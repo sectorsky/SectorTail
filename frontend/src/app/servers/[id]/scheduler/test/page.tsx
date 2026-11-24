@@ -66,8 +66,8 @@ function ServerSchedulerTestContent({ serverId }: { serverId: string }) {
       {sim.loading ? (
         <LoadingSpinner className="py-12" />
       ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="xl:col-span-5">
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+          <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-5">
             <SchedulerDryRunSimulator
               profiles={sim.profiles}
               selectedProfileId={sim.selectedProfileId}
@@ -92,7 +92,7 @@ function ServerSchedulerTestContent({ serverId }: { serverId: string }) {
               running={sim.running}
             />
           </div>
-          <div className="xl:col-span-7">
+          <div className="min-w-0 xl:col-span-7">
             <SchedulerDryRunTracePanel trace={sim.traceResult} />
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function ServerSchedulerTestPage() {
   const { title: pageTitle } = useServerPageTitle(serverId, 'scheduler.test_console.page_title')
 
   return (
-    <AppLayout requiredPermission="server.scheduler.read" title={pageTitle}>
+    <AppLayout requiredPermission="server.scheduler.read" title={pageTitle} maxWidth="standard">
       <Suspense fallback={<LoadingSpinner className="py-12" />}>
         <ServerSchedulerTestContent serverId={serverId} />
       </Suspense>

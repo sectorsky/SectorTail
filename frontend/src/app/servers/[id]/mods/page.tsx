@@ -61,8 +61,8 @@ export default function ServerModsPage() {
 
   if (!canRead) {
     return (
-      <AppLayout title={pageTitle}>
-        <div className="p-4 lg:p-8 space-y-6 max-w-5xl mx-auto">
+      <AppLayout title={pageTitle} maxWidth="standard">
+        <div className="mx-auto max-w-6xl space-y-6">
           <BackButton serverId={serverId} />
           <h2 className="text-2xl font-black text-gray-800 dark:text-white">{t('nav.mods')}</h2>
           <div className="card-puffy p-12 text-center text-gray-500 font-bold">{t('common.access_denied')}</div>
@@ -80,8 +80,8 @@ export default function ServerModsPage() {
 
   if (noticeMode) {
     return (
-      <AppLayout title={pageTitle}>
-        <div className="p-4 lg:p-8 space-y-6 max-w-5xl mx-auto">
+      <AppLayout title={pageTitle} maxWidth="standard">
+        <div className="mx-auto max-w-6xl space-y-6">
           <BackButton serverId={serverId} />
           <ProxyModsNotice serverId={serverId} mode={noticeMode} />
         </div>
@@ -90,8 +90,8 @@ export default function ServerModsPage() {
   }
 
   return (
-    <AppLayout title={pageTitle}>
-      <div className="p-4 lg:p-8 space-y-6 max-w-5xl mx-auto">
+    <AppLayout title={pageTitle} maxWidth="standard">
+      <div className="mx-auto max-w-6xl space-y-6">
         <BackButton serverId={serverId} />
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between">
@@ -209,13 +209,13 @@ export default function ServerModsPage() {
             <div className="p-12 text-center text-gray-500 font-bold">{t('common.empty')}</div>
           ) : (
             <div>
-              <div className="p-3 bg-pastel-blue/10 dark:bg-black/20 border-b border-pastel-blue/20 dark:border-dream-border flex items-center gap-4 text-sm font-bold text-gray-500 dark:text-gray-400">
+              <div className="flex items-center gap-4 border-b border-pastel-blue/20 bg-pastel-blue/10 px-3 py-3 text-sm font-bold text-gray-500 dark:border-dream-border dark:bg-black/20 dark:text-gray-400 md:px-4">
                 <button type="button" onClick={handleToggleAll} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                   {allFilteredSelected ? <CheckSquare size={18} /> : <Square size={18} />}
                 </button>
                 <div className="flex-1">{t('api.mods.th_filename')}</div>
-                <div className="w-32 hidden md:block">{t('api.mods.th_status')}</div>
-                <div className="w-28 text-right hidden md:block">{t('api.mods.th_actions')}</div>
+                <div className="hidden w-24 shrink-0 md:block">{t('api.mods.th_status')}</div>
+                <div className="hidden w-44 shrink-0 text-right md:block">{t('api.mods.th_actions')}</div>
               </div>
               <div className="divide-y divide-pastel-blue/20 dark:divide-dream-border">
                 {filteredMods.map((mod) => (

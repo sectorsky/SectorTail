@@ -28,7 +28,7 @@ export default function PlayerWhitelistToggleBar({
 
   return (
     <div className="card-puffy flex flex-wrap items-center justify-between gap-3 p-4">
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
           <ShieldCheck size={18} />
         </div>
@@ -44,7 +44,7 @@ export default function PlayerWhitelistToggleBar({
         aria-checked={enabled}
         disabled={!canEdit || busy}
         onClick={() => onToggle(!enabled)}
-        className={`flex items-center gap-2 rounded-2xl px-4 py-2 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-2 text-xs font-black transition disabled:cursor-not-allowed disabled:opacity-50 ${
           enabled
             ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-200'
             : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dream-surface dark:text-gray-300'

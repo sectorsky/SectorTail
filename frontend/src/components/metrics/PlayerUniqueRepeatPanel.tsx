@@ -158,7 +158,7 @@ export default function PlayerUniqueRepeatPanel({
 
         {/* 新規 vs リピーター比率パネル */}
         <div className="card-puffy p-5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-black text-gray-800 dark:text-white text-sm sm:text-base flex items-center gap-2">
               <YumekawaIcon name="refresh" tone="blue" size={16} />
               <span>{t('analytics.pu_title')}</span>
@@ -299,7 +299,7 @@ export default function PlayerUniqueRepeatPanel({
                 type="button"
                 disabled={rotating}
                 onClick={handleRotateSalt}
-                className="btn-puffy-purple px-4 py-2 rounded-xl text-xs font-black"
+                className="btn-puffy btn-puffy-violet px-4 py-2 rounded-xl text-xs font-black"
               >
                 {rotating ? t('common.saving') : t('analytics.pu_rotate_confirm_btn')}
               </button>

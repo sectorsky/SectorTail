@@ -38,7 +38,7 @@ export function PlayerWhitelistTab({
   return (
     <div>
       {canWhitelist && (
-        <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <div className="mb-4 flex max-w-2xl flex-col gap-2 sm:flex-row">
           <input
             value={playerInput}
             onChange={(e) => setPlayerInput(e.target.value)}
@@ -62,11 +62,11 @@ export function PlayerWhitelistTab({
           {t('players.whitelist_empty')}
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {whitelist.map((p) => (
             <div
               key={p.uuid || p.name}
-              className="flex items-center justify-between gap-2 px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl border border-pastel-blue/25 dark:border-dream-border/50"
+              className="flex items-center justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 transition hover:bg-pastel-blue/15 dark:border-dream-border/50 dark:bg-dream-surface dark:hover:bg-dream-bg/60"
             >
               <span className="font-bold text-gray-700 dark:text-white break-words min-w-0">
                 {p.name}
@@ -110,11 +110,11 @@ export function PlayerBannedTab({ banned, canBan, onUnban }: BannedTabProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
       {banned.map((p) => (
         <div
           key={p.uuid || p.name}
-          className="flex items-center justify-between gap-2 px-4 py-3 bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-200/60 dark:border-red-800/40"
+          className="flex items-center justify-between gap-2 rounded-xl border border-red-200/60 bg-red-50 px-4 py-3 transition hover:bg-red-100/70 dark:border-red-800/40 dark:bg-red-900/20 dark:hover:bg-red-900/30"
         >
           <div className="min-w-0 flex-1">
             <span className="font-bold text-gray-700 dark:text-white break-words">{p.name}</span>

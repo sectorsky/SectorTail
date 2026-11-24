@@ -94,7 +94,7 @@ export default function AlertRuleCard({
           {' / '}{serverLabel}
         </p>
       </div>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         {(rule.channels || []).map((ch) => (
           <span key={ch} className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-dream-border dark:text-gray-300">
             {t(`alerts.channel_${ch}`)}
@@ -152,7 +152,7 @@ export default function AlertRuleCard({
               title={t('alerts.edit_rule')}
               className="rounded-xl p-2 hover:bg-gray-100 dark:hover:bg-dream-border"
             >
-              <Pencil size={16} className="text-gray-500" />
+              <Pencil size={16} className="text-gray-500 dark:text-gray-300" />
             </button>
             <button
               type="button"

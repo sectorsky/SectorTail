@@ -88,10 +88,10 @@ export default function PlayerOfflineTab({
         return (
           <div
             key={p.uuid || p.name}
-            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 bg-pastel-blue/10 dark:bg-dream-surface rounded-xl border border-pastel-blue/25 dark:border-dream-border/50 shadow-sm"
+            className="flex flex-col gap-3 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm transition hover:bg-pastel-blue/15 dark:border-dream-border/50 dark:bg-dream-surface dark:hover:bg-dream-bg/60 lg:flex-row lg:items-center lg:justify-between"
           >
-            <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-              <div className="w-8 h-8 bg-pastel-blue/30 dark:bg-pastel-blue/20 rounded-xl flex items-center justify-center text-pastel-blue dark:text-dream-neon-blue font-bold text-sm shrink-0 mt-0.5 sm:mt-0">
+            <div className="flex min-w-0 flex-1 items-start gap-3 lg:items-center">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/30 text-sm font-bold text-pastel-blue dark:bg-pastel-blue/20 dark:text-dream-neon-blue lg:mt-0">
                 {(p.name || 'P')[0]?.toUpperCase()}
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
@@ -114,7 +114,7 @@ export default function PlayerOfflineTab({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-pastel-blue/20 dark:border-dream-border/40 sm:border-t-0 shrink-0">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/20 pt-2 dark:border-dream-border/40 lg:justify-end lg:border-t-0 lg:pt-0">
               {p.last_seen && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
                   <Clock size={12} className="text-pastel-blue dark:text-dream-neon-blue shrink-0" />

@@ -33,7 +33,8 @@ const WD_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 function cellColor(avg: number | null, max: number | null): string {
   if (avg == null || max == null || max <= 0) return DESIGN_HEX.chartGrid
   const ratio = Math.max(0, Math.min(1, avg / max))
-  // 薄い青 → 濃い青 の単色スケール (色覚多様性に配慮し色相は変えない)。
+  // EN: Monochromatic blue scale from light pastel blue to deep navy for colorblind accessibility.
+  // JA: 薄い青から濃い青の単色スケール（色覚多様性に配慮し色相は固定）。
   const base = [189, 224, 254] // pastelBlue
   const dark = [30, 90, 200]
   const c = base.map((b, i) => Math.round(b + (dark[i] - b) * ratio))
@@ -63,7 +64,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
         </span>
       </div>
       <div className="overflow-x-auto">
-        <div className="inline-block min-w-[560px]">
+        <div className="w-full min-w-[560px]">
           <div className="flex">
             <div className="w-10 shrink-0" />
             {hours.map(h => (
@@ -73,7 +74,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
             ))}
           </div>
           {grid.map((row, wd) => (
-            <div key={wd} className="flex items-center gap-px py-px">
+            <div key={wd} className="flex items-center gap-0.5 py-0.5">
               <div className="w-10 shrink-0 text-[10px] font-bold text-gray-500 dark:text-gray-300">
                 {t(`analytics.wd_${WD_KEYS[wd]}`)}
               </div>
@@ -84,7 +85,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
                   role="img"
                   aria-label={`${t(`analytics.wd_${WD_KEYS[wd]}`)} ${h}:00 — ${avg == null ? t('analytics.not_measured') : formatByUnit(avg, unit)}`}
                   title={avg == null ? t('analytics.not_measured') : formatByUnit(avg, unit)}
-                  className="h-4 flex-1 rounded-sm outline-none focus:ring-2 focus:ring-pastel-blue"
+                  className="h-5 flex-1 rounded-sm outline-none focus:ring-2 focus:ring-pastel-blue sm:h-6 lg:h-7"
                   style={{ backgroundColor: cellColor(avg, data.max_value) }}
                 />
               ))}
@@ -92,7 +93,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
           ))}
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-gray-400">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold text-gray-400">
         <span>{t('analytics.heatmap_low')}</span>
         <div className="h-2 w-24 rounded" style={{ background: `linear-gradient(to right, ${DESIGN_HEX.pastelBlue}, rgb(30,90,200))` }} />
         <span>{t('analytics.heatmap_high')}</span>

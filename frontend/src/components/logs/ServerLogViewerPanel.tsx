@@ -146,11 +146,11 @@ export default function ServerLogViewerPanel({
       : logData?.name || '—'
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {/* EN: Truncation warning banner shown when a large log file or archive is partially loaded.
           JA: 巨大ログまたは圧縮アーカイブの一部のみを切り詰めて表示している場合の案内バナー。 */}
       {logData?.truncated && (
-        <div className="card-puffy flex flex-col justify-between gap-3 border-2 border-yellow-300/80 bg-pastel-yellow/35 p-4 dark:border-yellow-500/40 dark:bg-yellow-900/20 sm:flex-row sm:items-center">
+        <div className="card-puffy flex shrink-0 flex-col justify-between gap-3 border-2 border-yellow-300/80 bg-pastel-yellow/35 p-4 dark:border-yellow-500/40 dark:bg-yellow-900/20 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
             <AlertCircle size={18} className="mt-0.5 shrink-0 text-yellow-700 dark:text-yellow-300" />
             <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
@@ -170,10 +170,10 @@ export default function ServerLogViewerPanel({
         </div>
       )}
 
-      <div className="card-puffy overflow-hidden p-0">
+      <div className="card-puffy flex flex-col overflow-hidden p-0 lg:min-h-0 lg:flex-1">
         {/* EN: Viewer header with metadata badges and top/bottom scroll controls matching ConsoleViewer surface tokens.
             JA: ConsoleViewer と同一のヘッダー配色トークンを用いたメタデータバッジおよび先頭・末尾スクロールバー。 */}
-        <div className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-2.5', CONSOLE_HEADER_BG_CLS)}>
+        <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5', CONSOLE_HEADER_BG_CLS)}>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
             <FileCode size={15} className="text-blue-500 dark:text-blue-400" />
             <span className="font-black text-gray-800 dark:text-white">{displayName}</span>
@@ -219,18 +219,18 @@ export default function ServerLogViewerPanel({
         {/* EN: Monospace log viewport with light/dark theme surface, line numbers, severity badges, and syntax coloring.
             JA: ライト・ダーク両テーマの背景、行番号、重要度バッジ、および構文カラーリングを備えた等幅フォントのログ表示領域。 */}
         {loading ? (
-          <div className={cn('py-20', CONSOLE_VIEWPORT_BG_CLS)}>
+          <div className={cn('py-20 lg:flex lg:flex-1 lg:items-center lg:justify-center', CONSOLE_VIEWPORT_BG_CLS)}>
             <LoadingSpinner />
           </div>
         ) : displayedLines.length === 0 ? (
-          <div className={cn('px-6 py-16 text-center font-mono text-sm text-gray-500 dark:text-gray-400', CONSOLE_VIEWPORT_BG_CLS)}>
+          <div className={cn('px-6 py-16 text-center font-mono text-sm text-gray-500 dark:text-gray-400 lg:flex lg:flex-1 lg:items-center lg:justify-center', CONSOLE_VIEWPORT_BG_CLS)}>
             {t('server_logs.empty_lines')}
           </div>
         ) : (
           <div
             ref={scrollContainerRef}
             className={cn(
-              'relative min-h-[16rem] max-h-[calc(100dvh-22rem)] lg:max-h-[calc(100vh-24rem)] overflow-y-auto overflow-x-auto overscroll-contain p-3 font-mono text-xs leading-relaxed sm:text-sm',
+              'relative min-h-[16rem] max-h-[calc(100dvh-22rem)] lg:min-h-0 lg:flex-1 lg:max-h-none overflow-y-auto overflow-x-auto overscroll-contain p-3 font-mono text-xs leading-relaxed sm:text-sm',
               CONSOLE_VIEWPORT_BG_CLS,
             )}
           >

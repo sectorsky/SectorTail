@@ -176,7 +176,7 @@ export default function ServerDetailOverviewGrid({
           ))}
         </div>
       </div>
-      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-3">
         {infoItems.map(item => (
           <InfoCard key={item.label} {...item} />
         ))}

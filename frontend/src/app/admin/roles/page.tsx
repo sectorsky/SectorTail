@@ -11,6 +11,7 @@ import toast from 'react-hot-toast'
 import AppLayout from '@/components/layout/AppLayout'
 import AccessManagementTabs from '@/components/rbac/AccessManagementTabs'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import RoleEditModal, { type RoleCloneDraft } from '@/components/roles/RoleEditModal'
 import { roleApi, serverApi, serverScopeApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
@@ -106,7 +107,7 @@ export default function RolesPage() {
   }
 
   return (
-    <AppLayout title={t('roles.title')}>
+    <AppLayout title={t('roles.title')} maxWidth="standard">
       <div className="space-y-4">
         <AccessManagementTabs active="roles" />
 
@@ -131,7 +132,7 @@ export default function RolesPage() {
 
         <div className="card-puffy p-4">
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-6">{t('common.loading')}</p>
+            <LoadingSpinner className="py-10" />
           ) : roles.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">{t('roles.no_roles')}</p>
           ) : (
@@ -164,8 +165,8 @@ export default function RolesPage() {
                           )}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-gray-600 dark:text-gray-300 max-w-[280px] truncate">
-                        {r.description || <span className="text-gray-300">—</span>}
+                      <td className="max-w-[240px] truncate px-3 py-2 text-gray-600 dark:text-gray-300 lg:max-w-[320px] xl:max-w-[440px] 2xl:max-w-[560px]" title={r.description || undefined}>
+                        {r.description || <span className="text-gray-300 dark:text-gray-600">—</span>}
                       </td>
                       <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300">
                         {(() => {
@@ -182,7 +183,7 @@ export default function RolesPage() {
                         })()}
                       </td>
                       <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{r.user_count}</td>
-                      <td className="px-3 py-2 text-gray-500 dark:text-gray-400 text-xs">
+                      <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
                         {r.updated_at ? formatDateTZ(r.updated_at) : '—'}
                       </td>
                       <td className="px-3 py-2 text-right">

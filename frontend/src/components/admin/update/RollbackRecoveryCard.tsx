@@ -40,7 +40,8 @@ async function copyTextSafe(text: string): Promise<boolean> {
       return true
     }
   } catch {
-    // LAN IP (HTTP) 等で Clipboard API が拒否された場合は execCommand フォールバックへ
+    // EN: Fall back to document.execCommand when Clipboard API is blocked over HTTP LAN origins.
+    // JA: LAN IP（HTTP）等で Clipboard API が拒否された場合は execCommand フォールバックを使用する。
   }
 
   try {
@@ -166,7 +167,7 @@ export default function RollbackRecoveryCard({
               {t('update.cli.desc')}
             </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-1">
               {/* Linux / Termux */}
               <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-surface p-3.5 space-y-2">
                 <p className="text-xs font-black text-gray-600 dark:text-gray-300">{t('update.cli.linux_label')}</p>

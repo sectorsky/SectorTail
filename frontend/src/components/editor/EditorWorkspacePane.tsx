@@ -73,7 +73,7 @@ export function EditorWorkspacePane({
         <button
           type="button"
           onClick={onShowDiff}
-          className="absolute bottom-6 right-6 z-10 rounded-full bg-pastel-blue dark:bg-dream-surface px-4 py-2 text-xs font-bold text-blue-800 dark:text-blue-200 shadow-puffy transition-transform hover:scale-105"
+          className={`absolute bottom-6 z-10 rounded-full bg-pastel-blue px-4 py-2 text-xs font-bold text-blue-800 shadow-puffy transition-transform hover:scale-105 dark:bg-dream-surface dark:text-blue-200 ${showMinimap ? 'right-28' : 'right-6'}`}
         >
           {diffLabel}
         </button>
@@ -82,7 +82,7 @@ export function EditorWorkspacePane({
         <button
           type="button"
           onClick={onHideDiff}
-          className="absolute bottom-6 right-6 z-10 rounded-full bg-gray-800 dark:bg-dream-surface px-4 py-2 text-xs font-bold text-white shadow-puffy transition-transform hover:scale-105"
+          className="absolute bottom-6 right-8 z-10 rounded-full bg-gray-800 dark:bg-dream-surface px-4 py-2 text-xs font-bold text-white shadow-puffy transition-transform hover:scale-105"
         >
           {backLabel}
         </button>

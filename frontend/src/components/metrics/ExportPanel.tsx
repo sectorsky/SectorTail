@@ -120,7 +120,7 @@ export default function ExportPanel({
   }
 
   return (
-    <div className="card-puffy p-4 space-y-3">
+    <div className="card-puffy min-w-0 p-4 space-y-3">
       <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.export_title')}</h3>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.export_format')}</label>

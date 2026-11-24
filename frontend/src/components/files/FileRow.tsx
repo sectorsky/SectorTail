@@ -105,7 +105,7 @@ export default function FileRow({
       onTouchEnd={handleTouchEnd}
       onTouchMove={handleTouchMove}
       onClick={onClick}
-      className={`flex items-center gap-3 px-4 py-3 rounded-2xl transition-all cursor-pointer group ${
+      className={`group flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 transition-all sm:px-4 ${
         isSelected
           ? 'bg-pastel-pink/10 border border-pastel-pink/30'
           : 'hover:bg-pastel-blue/10 dark:hover:bg-dream-bg border border-transparent'
@@ -126,9 +126,9 @@ export default function FileRow({
         
         {viewMode === 'table' && (
           <>
-            <span className="text-xs font-mono text-gray-400 w-16 hidden md:block">{ext}</span>
-            <span className="text-xs text-gray-400 w-20 text-right hidden sm:block">{item.is_dir ? '-' : formatBytes(item.size)}</span>
-            <span className="text-xs text-gray-400 w-32 text-right hidden lg:block">{formatDate(item.modified)}</span>
+            <span className="hidden w-20 shrink-0 font-mono text-xs text-gray-400 md:block">{ext}</span>
+            <span className="hidden w-24 shrink-0 text-right text-xs text-gray-400 sm:block">{item.is_dir ? '-' : formatBytes(item.size)}</span>
+            <span className="hidden w-44 shrink-0 whitespace-nowrap text-right text-xs text-gray-400 lg:block">{formatDate(item.modified)}</span>
           </>
         )}
       </div>

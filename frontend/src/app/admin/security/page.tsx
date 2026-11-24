@@ -19,7 +19,7 @@ export default function AdminSecurityPage() {
   const { t } = useI18n()
 
   return (
-    <AppLayout title={t('security.admin_title')} adminOnly>
+    <AppLayout title={t('security.admin_title')} adminOnly maxWidth="standard">
       <div className="space-y-6">
         <div className="card-puffy p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-pastel-blue/15 to-pastel-pink/15 dark:from-dream-surface dark:to-dream-surface">
           <div className="flex items-start gap-2.5">
@@ -38,8 +38,14 @@ export default function AdminSecurityPage() {
           </Link>
         </div>
 
-        <AdminMfaPolicyCard />
-        <AdminSessionsCard />
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+          <div className="min-w-0 xl:col-span-5">
+            <AdminMfaPolicyCard />
+          </div>
+          <div className="min-w-0 xl:col-span-7">
+            <AdminSessionsCard />
+          </div>
+        </div>
       </div>
     </AppLayout>
   )

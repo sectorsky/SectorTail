@@ -101,7 +101,7 @@ export default function ServerSettingsTabBar({
       <div
         role="tablist"
         aria-label={t('server_settings.tabs_aria_label')}
-        className="flex gap-2 p-1.5 rounded-2xl bg-white/70 dark:bg-dream-surface/70 border border-pastel-blue/30 dark:border-dream-border shadow-sm overflow-x-auto max-w-full custom-scrollbar"
+        className="flex gap-2 p-1.5 rounded-2xl bg-white/70 dark:bg-dream-surface/70 border border-pastel-blue/30 dark:border-dream-border shadow-sm overflow-x-auto max-w-full lg:w-fit custom-scrollbar"
       >
         {SERVER_SETTINGS_TABS.map((tab) => {
           const Icon = TAB_ICONS[tab.id]

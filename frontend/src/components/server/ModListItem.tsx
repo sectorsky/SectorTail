@@ -68,7 +68,7 @@ export default function ModListItem({
           {selected ? <CheckSquare size={18} /> : <Square size={18} />}
         </button>
 
-        {/* アイコン表示 */}
+        {/* EN: Mod icon preview or edition status placeholder. / JA: MOD アイコンまたは状態フォールバックアイコン表示。 */}
         {mod.icon ? (
           <img
             src={mod.icon}
@@ -113,20 +113,20 @@ export default function ModListItem({
 
           <div className="text-xs text-gray-500 font-bold flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
             {mod.name && (
-              <span className="font-mono text-[11px] text-gray-400 truncate max-w-xs" title={mod.filename}>
+              <span className="max-w-xs truncate font-mono text-[11px] text-gray-400 md:max-w-md lg:max-w-lg" title={mod.filename}>
                 {mod.filename}
               </span>
             )}
             {displayAuthor && <span>{t('api.mods.by_author', { author: displayAuthor })}</span>}
             <span>{formatBytes(mod.size)}</span>
             <span
-              className={
+              className={`md:hidden ${
                 mod.status === 'enabled'
                   ? 'text-emerald-600 dark:text-dream-neon-green'
                   : mod.status === 'disabled'
                   ? 'text-amber-500 dark:text-dream-neon-yellow'
                   : 'text-gray-400'
-              }
+              }`}
             >
               {t(`api.mods.status_${mod.status}`)}
             </span>
@@ -140,7 +140,22 @@ export default function ModListItem({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 w-full md:w-auto justify-end flex-shrink-0 border-t md:border-t-0 border-pastel-blue/20 dark:border-dream-border pt-2 md:pt-0">
+      {/* EN: Dedicated desktop status column aligned with table header. / JA: テーブル見出しと列幅を揃えたデスクトップ専用ステータス列。 */}
+      <div className="hidden w-24 shrink-0 items-center md:flex">
+        <span
+          className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-bold ${
+            mod.status === 'enabled'
+              ? 'bg-pastel-green/30 text-emerald-700 dark:bg-dream-neon-green/15 dark:text-dream-neon-green'
+              : mod.status === 'disabled'
+              ? 'bg-amber-100/80 text-amber-700 dark:bg-amber-900/30 dark:text-dream-neon-yellow'
+              : 'bg-gray-100 text-gray-500 dark:bg-dream-bg dark:text-gray-400'
+          }`}
+        >
+          {t(`api.mods.status_${mod.status}`)}
+        </span>
+      </div>
+
+      <div className="flex w-full flex-shrink-0 items-center justify-end gap-1 border-t border-pastel-blue/20 pt-2 dark:border-dream-border md:w-44 md:border-t-0 md:pt-0">
         {updateInfo?.status === 'update_available' && canWrite && (
           <button
             type="button"

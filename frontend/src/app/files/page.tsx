@@ -14,8 +14,8 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi } from '@/lib/api'
 import { motion } from 'framer-motion'
 import { Server, FolderOpen, ArrowLeft } from 'lucide-react'
-// サーバー選択カードのアイコンを ServerIcon に統一。
-// (一覧/詳細画面と同じく、server-icon.png 優先 + エディション別 SVG フォールバック)
+// EN: Unify server selection icons with ServerIcon (custom server-icon.png preferred, edition SVG fallback).
+// JA: サーバー選択カードのアイコンを ServerIcon（server-icon.png 優先 + エディション別 SVG フォールバック）に統一する。
 import ServerIcon from '@/components/server/ServerIcon'
 import { useI18n } from '@/contexts/I18nContext'
 
@@ -57,10 +57,11 @@ function FilesPageInner() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.files.read" title={t('files.title')}>
+    <AppLayout requiredPermission="menu.files.read" title={t('files.title')} maxWidth="wide">
       {selectedId ? (
-        <div className="space-y-4">
-          {/* サーバー選択に戻るボタン + 現在のサーバー名 */}
+        <div className="mx-auto w-full max-w-[1440px] space-y-4">
+          {/* EN: Return-to-server-list button paired with active server name badge.
+              JA: サーバー選択へ戻るボタンと現在選択中のサーバー名表示。 */}
           <div className="flex items-center gap-3 flex-wrap">
             <motion.button
               whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
@@ -68,7 +69,7 @@ function FilesPageInner() {
                 setSelectedId(null)
                 router.replace('/files', { scroll: false })
               }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl border-2 border-pastel-blue/40 text-gray-500 font-bold text-sm hover:bg-pastel-blue/10 transition-colors"
+              className="flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ArrowLeft size={14} />
               {t('files.back_to_select')}
@@ -79,13 +80,15 @@ function FilesPageInner() {
             </span>
           </div>
 
-          {/* 共通 FileManager（拡張機能すべて利用可能） */}
+          {/* EN: Shared FileManager instance with full archive and editor capabilities.
+              JA: アーカイブ操作・エディタ機能を備えた共通 FileManager コンポーネント。 */}
           <FileManager serverId={selectedId} serverName={selectedName} t={t} />
         </div>
       ) : (
-        /* サーバー選択画面 */
-        <div className="space-y-4">
-          <p className="text-sm text-gray-500 font-semibold">{t('files.select_server')}</p>
+        /* EN: Server picker view when no target server query parameter is provided.
+           JA: 対象サーバー未選択時のサーバー選択画面。 */
+        <div className="mx-auto w-full max-w-[1440px] space-y-4">
+          <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">{t('files.select_server')}</p>
           {loading ? (
             <LoadingSpinner className="py-20" />
           ) : servers.length === 0 ? (
@@ -93,7 +96,7 @@ function FilesPageInner() {
               <p className="text-gray-400">{t('files.no_servers')}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {servers.map(s => (
                 <motion.button
                   key={s.id}

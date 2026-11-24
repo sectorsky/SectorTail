@@ -16,7 +16,7 @@ import type { User } from '@/types'
 
 const INPUT_CLS =
   'px-2.5 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-  'bg-white dark:bg-dream-surface text-xs font-bold text-gray-700 dark:text-white focus:outline-none disabled:opacity-50'
+  'bg-white dark:bg-dream-bg text-xs font-bold text-gray-700 dark:text-white focus:outline-none disabled:opacity-50'
 
 /**
  * EN: Displays MFA policy compliance metrics and allows authorized admins to change per-user policy modes.
@@ -97,7 +97,7 @@ export default function AdminMfaPolicyCard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-          <span className="px-3 py-1 rounded-full bg-pastel-blue/20 dark:bg-dream-surface text-blue-700 dark:text-dream-neon-blue">
+          <span className="rounded-full bg-pastel-blue/20 px-3 py-1 text-blue-700 dark:bg-dream-bg/60 dark:text-dream-neon-blue">
             {t('security.mfa_enabled_ratio', {
               enabled: stats.enabledCount,
               total: stats.total,
@@ -115,14 +115,14 @@ export default function AdminMfaPolicyCard() {
         </div>
       </div>
 
-      <div className="relative max-w-xs">
+      <div className="relative max-w-xs xl:max-w-none">
         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type="text"
           value={query}
           onChange={e => setQuery(e.target.value)}
           placeholder={t('security.mfa_search_user')}
-          className="w-full pl-8 pr-3 py-2 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-xs font-semibold text-gray-700 dark:text-white focus:outline-none"
+          className="w-full rounded-xl border border-pastel-blue/40 bg-white py-2 pl-8 pr-3 text-xs font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white"
         />
       </div>
 
@@ -131,7 +131,7 @@ export default function AdminMfaPolicyCard() {
       ) : filteredUsers.length === 0 ? (
         <p className="text-xs text-gray-400 text-center py-6">{t('users.no_users')}</p>
       ) : (
-        <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+        <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1 xl:max-h-[560px]">
           {filteredUsers.map(u => {
             const currentPolicy = u.mfa_policy || 'optional'
             const enabled = Boolean(u.mfa_enabled)
@@ -139,7 +139,7 @@ export default function AdminMfaPolicyCard() {
             return (
               <div
                 key={u.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-surface p-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

@@ -185,7 +185,7 @@ export default function AdminSchedulerPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.scheduler.read" title={t('scheduler.title')}>
+    <AppLayout requiredPermission="menu.scheduler.read" title={t('scheduler.title')} maxWidth="standard">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -197,7 +197,7 @@ export default function AdminSchedulerPage() {
             <button
               type="button"
               onClick={() => setHistoryTarget({ profileId: null })}
-              className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3.5 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3.5 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
             >
               <History size={15} /> {t('scheduler.history.open_all')}
             </button>
@@ -212,7 +212,7 @@ export default function AdminSchedulerPage() {
                 <button
                   type="button"
                   onClick={() => importInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3.5 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+                  className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3.5 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
                 >
                   <Upload size={14} /> {t('scheduler.import_json')}
                 </button>
@@ -229,7 +229,7 @@ export default function AdminSchedulerPage() {
         {loading ? (
           <LoadingSpinner className="py-12" />
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {profiles.map((profile) => {
               const canProfileWrite = profile.server_id ? hasServerPermission(PERM.SCHEDULER_WRITE, profile.server_id) : isAdmin
               const canProfileExecute = profile.server_id ? hasServerPermission(PERM.SCHEDULER_EXECUTE, profile.server_id) : isAdmin

@@ -145,10 +145,10 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
   }
 
   return (
-    <div className="card-puffy relative flex flex-col overflow-hidden p-0">
+    <div className="card-puffy relative flex flex-col overflow-hidden p-0 lg:min-h-0 lg:flex-1">
       <div className={`flex shrink-0 flex-wrap items-center gap-2 p-3 ${CONSOLE_HEADER_BG_CLS}`}>
         <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
-        <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-pastel-blue/30 bg-white px-3 py-1.5 dark:border-gray-700 dark:bg-gray-900">
+        <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-pastel-blue/30 bg-white px-3 py-1.5 lg:max-w-md dark:border-gray-700 dark:bg-gray-900">
           <Search size={14} className="shrink-0 text-gray-400" />
           <input
             value={searchQuery}
@@ -166,7 +166,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 lg:ml-auto">
           <button
             type="button"
             aria-pressed={useRegex}
@@ -220,7 +220,7 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className={`relative min-h-[16rem] max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain p-4 font-mono text-sm lg:max-h-[calc(100vh-24rem)] ${CONSOLE_VIEWPORT_BG_CLS}`}
+        className={`relative min-h-[16rem] max-h-[calc(100dvh-22rem)] overflow-y-auto overscroll-contain p-4 font-mono text-sm lg:min-h-0 lg:flex-1 lg:max-h-none ${CONSOLE_VIEWPORT_BG_CLS}`}
       >
         {serverStopped && filteredLogs.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400">{t('console.server_offline_hint')}</p>

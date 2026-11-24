@@ -88,11 +88,11 @@ export default function UsersPage() {
     { key: 'updated_at', i18nKey: 'users.sort_updated_at' },
   ]
   const selectCls =
-    'px-3 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
+    'px-3 py-2 rounded-xl border-2 border-pastel-blue/40 bg-white dark:border-dream-border ' +
     'dark:bg-dream-surface dark:text-white text-sm font-semibold focus:outline-none'
 
   return (
-    <AppLayout title={t('users.title')}>
+    <AppLayout title={t('users.title')} maxWidth="standard">
       <div className="space-y-4">
         <AccessManagementTabs active="users" />
         <div className="flex flex-wrap items-center gap-2">

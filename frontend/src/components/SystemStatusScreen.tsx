@@ -115,7 +115,7 @@ export default function SystemStatusScreen({
     <div
       role="status"
       aria-live="polite"
-      className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden p-4 select-none"
+      className="relative flex min-h-screen select-none items-center justify-center overflow-hidden bg-gradient-light px-4 pt-16 pb-6 dark:bg-gradient-dark sm:p-6"
     >
       <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
         <ThemeToggle />
@@ -173,7 +173,7 @@ export default function SystemStatusScreen({
               <button
                 type="button"
                 onClick={() => void handleCopyDiag()}
-                className="select-none inline-flex items-center gap-1 rounded-lg border border-pastel-blue/40 dark:border-dream-border px-2 py-1 text-[11px] font-bold text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/15"
+                className="inline-flex select-none items-center gap-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-bg/60"
               >
                 {copiedDiag ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                 <span>{copiedDiag ? t('common.copied') : t('system_status.copy_diagnostics')}</span>

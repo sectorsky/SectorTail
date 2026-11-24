@@ -105,7 +105,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.dashboard.read" title={t('dashboard.title')}>
+    <AppLayout requiredPermission="menu.dashboard.read" title={t('dashboard.title')} maxWidth="standard">
       <div className="space-y-5">
         <DashboardHeader
           lastUpdatedAt={lastUpdatedAt}

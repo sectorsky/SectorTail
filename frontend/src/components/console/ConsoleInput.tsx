@@ -132,9 +132,9 @@ export default function ConsoleInput({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="shrink-0 space-y-2">
       <form onSubmit={sendCommand} className="flex gap-2 sm:gap-3">
-        <div className="relative flex flex-1 items-center">
+        <div className="relative flex min-w-0 flex-1 items-center">
           <input
             value={cmd}
             onChange={(e) => {

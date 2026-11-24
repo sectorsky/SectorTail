@@ -34,7 +34,7 @@ export default function ServerMetricsPanel({ metrics, t, loading = false, errorK
   const tpsStatus = latest?.tps_status ?? 'not_measured'
   const notMeasured = t('analytics.not_measured')
   return (
-    <div className="card-puffy p-6">
+    <div className="card-puffy flex h-full flex-col p-5 sm:p-6">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white">
           <YumekawaIcon name="chart" tone="blue" size={18} />
@@ -53,35 +53,37 @@ export default function ServerMetricsPanel({ metrics, t, loading = false, errorK
         <div className="py-10 text-center text-sm text-gray-400">{t('server_detail.metrics_empty')}</div>
       ) : (
         <>
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={metrics}>
-              <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
-              <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-              {/* 単位別の軸分離: 左=CPU%、右=MB/人数、tps=専用 (0〜20) */}
-              <YAxis yAxisId="pct" domain={[0, 100]} tick={{ fontSize: 11 }} />
-              <YAxis yAxisId="raw" orientation="right" tick={{ fontSize: 11 }} />
-              {hasTps && <YAxis yAxisId="tps" orientation="right" domain={[0, 20]} hide />}
-              <Tooltip
-                contentStyle={{ borderRadius: '12px', border: `1px solid ${DESIGN_HEX.pastelBlue}` }}
-                formatter={(v, name) => {
-                  if (v == null) return [notMeasured, name]
-                  const n = Number(v)
-                  const key = String(name)
-                  if (key === t('server_detail.metrics_cpu')) return [formatPercent(n), name]
-                  if (key === t('server_detail.metrics_memory')) return [formatMb(n), name]
-                  if (key === t('server_detail.metrics_tps')) return [formatTps(n), name]
-                  return [String(n), name]
-                }}
-              />
-              <Legend />
-              <Line yAxisId="pct" type="monotone" dataKey="cpu_percent" name={t('server_detail.metrics_cpu')} stroke={DESIGN_HEX.pastelBlue} strokeWidth={2} dot={false} connectNulls={false} />
-              <Line yAxisId="raw" type="monotone" dataKey="memory_mb" name={t('server_detail.metrics_memory')} stroke={DESIGN_HEX.pastelPink} strokeWidth={2} dot={false} connectNulls={false} />
-              <Line yAxisId="raw" type="monotone" dataKey="player_count" name={t('server_detail.metrics_players')} stroke={DESIGN_HEX.pastelPurple} strokeWidth={2} dot={false} connectNulls={false} />
-              {hasTps && (
-                <Line yAxisId="tps" type="monotone" dataKey="tps" name={t('server_detail.metrics_tps')} stroke={DESIGN_HEX.pastelGreen} strokeWidth={2} dot={false} connectNulls={false} />
-              )}
-            </LineChart>
-          </ResponsiveContainer>
+          <div className="h-60 w-full flex-1 lg:h-68">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={metrics}>
+                <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
+                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
+                {/* EN: Separate axes by unit (left=CPU%, right=MB/players, hidden=TPS 0-20). JA: 単位別の軸分離（左=CPU%、右=MB/人数、TPS=専用 0〜20）。 */}
+                <YAxis yAxisId="pct" domain={[0, 100]} tick={{ fontSize: 11 }} />
+                <YAxis yAxisId="raw" orientation="right" tick={{ fontSize: 11 }} />
+                {hasTps && <YAxis yAxisId="tps" orientation="right" domain={[0, 20]} hide />}
+                <Tooltip
+                  contentStyle={{ borderRadius: '12px', border: `1px solid ${DESIGN_HEX.pastelBlue}` }}
+                  formatter={(v, name) => {
+                    if (v == null) return [notMeasured, name]
+                    const n = Number(v)
+                    const key = String(name)
+                    if (key === t('server_detail.metrics_cpu')) return [formatPercent(n), name]
+                    if (key === t('server_detail.metrics_memory')) return [formatMb(n), name]
+                    if (key === t('server_detail.metrics_tps')) return [formatTps(n), name]
+                    return [String(n), name]
+                  }}
+                />
+                <Legend />
+                <Line yAxisId="pct" type="monotone" dataKey="cpu_percent" name={t('server_detail.metrics_cpu')} stroke={DESIGN_HEX.pastelBlue} strokeWidth={2} dot={false} connectNulls={false} />
+                <Line yAxisId="raw" type="monotone" dataKey="memory_mb" name={t('server_detail.metrics_memory')} stroke={DESIGN_HEX.pastelPink} strokeWidth={2} dot={false} connectNulls={false} />
+                <Line yAxisId="raw" type="monotone" dataKey="player_count" name={t('server_detail.metrics_players')} stroke={DESIGN_HEX.pastelPurple} strokeWidth={2} dot={false} connectNulls={false} />
+                {hasTps && (
+                  <Line yAxisId="tps" type="monotone" dataKey="tps" name={t('server_detail.metrics_tps')} stroke={DESIGN_HEX.pastelGreen} strokeWidth={2} dot={false} connectNulls={false} />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
           {!hasTps && tpsStatus === 'not_supported' && (
             <p className="mt-2 text-xs text-amber-500 font-semibold">{t('server_detail.metrics_not_supported')}</p>
           )}

@@ -54,10 +54,10 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
   }
 
   return (
-    <div className="card-puffy p-6">
+    <div className="card-puffy p-6 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
       <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.channel_settings_title')}</h2>
       <p className="mb-4 text-xs text-gray-400">{t('alerts.settings_hint')}</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-1">
         <div>
           <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">
             {t('alerts.set_alert_eval_interval_seconds')}
@@ -93,7 +93,7 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
             />
           </div>
         ))}
-        <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 sm:col-span-2">
+        <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 sm:col-span-2 xl:col-span-1">
           <input
             type="checkbox"
             checked={(settings.alert_smtp_tls ?? 'true') === 'true'}

@@ -110,7 +110,7 @@ export default function SortableServerCardItem({
         onDrop(server.id)
       }}
       onDragEnd={onDragEnd}
-      className={`space-y-2 rounded-3xl border-2 p-2.5 shadow-sm transition-all ${containerRingClass}`}
+      className={`flex h-full flex-col space-y-2 rounded-3xl border-2 p-2.5 shadow-sm transition-all ${containerRingClass}`}
     >
       <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -160,7 +160,7 @@ export default function SortableServerCardItem({
 
       {/* EN: Suppress link navigation and card actions so dragging/clicking never triggers accidental server mutations.
           JA: 並べ替え操作中の誤遷移やサーバー操作実行を防ぐため、配下カードのポインター操作を無効化する。 */}
-      <div className="pointer-events-none select-none">
+      <div className="pointer-events-none flex-1 select-none">
         <ServerCard
           server={server}
           tasks={tasks}

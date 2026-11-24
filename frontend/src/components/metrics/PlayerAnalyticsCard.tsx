@@ -27,7 +27,7 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
   const item = (label: string, value: string) => (
     <div className="min-w-0">
       <div className="text-[11px] font-semibold text-gray-400">{label}</div>
-      <div className="truncate text-lg font-black text-gray-800 dark:text-white">{value}</div>
+      <div className="truncate text-lg font-black text-gray-800 dark:text-white" title={value}>{value}</div>
     </div>
   )
   return (
@@ -41,7 +41,7 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
           {t('analytics.player_analysis_unavailable', { reason: t(`analytics.pa_reason_${data.unavailable_reason}`) })}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           {item(t('analytics.pa_avg'), data.avg_concurrent == null ? nm : String(data.avg_concurrent))}
           {item(t('analytics.pa_peak'), data.peak_concurrent == null ? nm : String(data.peak_concurrent))}
           {item(t('analytics.pa_peak_at'), data.peak_at ? fmtTime(data.peak_at) : nm)}

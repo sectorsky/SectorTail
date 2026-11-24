@@ -85,8 +85,8 @@ export default function AdminLogPreviewPanel({
   const isDownloading = Boolean(selectedFile && downloadingFile === selectedFile.filename)
 
   return (
-    <section className="card-puffy overflow-hidden">
-      <div className={cn('space-y-2.5 px-4 py-3', CONSOLE_HEADER_BG_CLS)}>
+    <section className="card-puffy flex flex-col overflow-hidden xl:h-full xl:min-h-0">
+      <div className={cn('shrink-0 space-y-2.5 px-4 py-3', CONSOLE_HEADER_BG_CLS)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2">
             {isZip ? (
@@ -224,7 +224,7 @@ export default function AdminLogPreviewPanel({
                 type="button"
                 onClick={() => onSearchQueryChange('')}
                 aria-label={t('common.clear')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:text-gray-600"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
               >
                 <X size={12} />
               </button>
@@ -250,7 +250,7 @@ export default function AdminLogPreviewPanel({
         </div>
       </div>
 
-      <div className={cn('h-[420px] overflow-auto p-3 font-mono text-xs leading-5', CONSOLE_VIEWPORT_BG_CLS)}>
+      <div className={cn('h-[420px] overflow-auto p-3 font-mono text-xs leading-5 xl:h-auto xl:min-h-0 xl:flex-1', CONSOLE_VIEWPORT_BG_CLS)}>
         {!selectedFile ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-gray-400 dark:text-gray-400">
             {t('admin_logs.preview_select')}

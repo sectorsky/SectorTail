@@ -4,7 +4,7 @@
  * EN: System update administration page (/admin/update) providing online updates, offline ZIP uploads, and rollback recovery.
  * JA: オンライン更新、オフラインZIP手動更新、およびロールバック復旧を提供する管理者専用システム更新画面 (/admin/update)。
  */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ChevronDown, FileArchive } from 'lucide-react'
 import toast from 'react-hot-toast'
 import AppLayout from '@/components/layout/AppLayout'
@@ -29,6 +29,8 @@ export default function SystemUpdatePage() {
   const { isAdmin, info, loading: checking, refresh } = useSystemUpdateCheck()
   const [manualToggleOverride, setManualToggleOverride] = useState<boolean | null>(null)
 
+  const handleRefreshCheck = useCallback(() => refresh(true, { silent: true }), [refresh])
+
   const {
     phase,
     job,
@@ -42,7 +44,7 @@ export default function SystemUpdatePage() {
     triggerManualReload,
   } = useSystemUpdateExecution({
     isAdmin,
-    onRefreshCheck: () => refresh(true, { silent: true }),
+    onRefreshCheck: handleRefreshCheck,
   })
 
   const currentVersion = info?.current_version || appInfo.version
@@ -104,49 +106,55 @@ export default function SystemUpdatePage() {
   }
 
   return (
-    <AppLayout title={t('update.page_title')} adminOnly>
-      <div className="max-w-4xl space-y-6">
+    <AppLayout title={t('update.page_title')} maxWidth="standard" adminOnly>
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">{t('update.page_description')}</p>
 
-        <OnlineUpdateCard
-          info={info}
-          checking={checking}
-          isBusy={isBusy}
-          onCheckNow={() => void handleManualCheck()}
-          onRequestOnlineUpdate={() => void handleRequestOnlineUpdate()}
-        />
-
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => setManualToggleOverride(!isManualExpanded)}
-            aria-expanded={isManualExpanded}
-            className="card-puffy w-full flex items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
-          >
-            <span className="flex items-center gap-2 text-sm font-black text-gray-700 dark:text-white">
-              <FileArchive size={16} className="text-pastel-pink flex-shrink-0" />
-              <span>{t('update.manual.collapsible_title')}</span>
-            </span>
-            <ChevronDown
-              size={16}
-              className={`text-gray-400 transition-transform duration-200 ${isManualExpanded ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          {isManualExpanded && (
-            <ManualZipUpdateCard
-              currentVersion={currentVersion}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
+          <div className="min-w-0 xl:col-span-7">
+            <OnlineUpdateCard
+              info={info}
+              checking={checking}
               isBusy={isBusy}
-              onRequestApplyZip={inspected => void handleRequestApplyZip(inspected)}
+              onCheckNow={() => void handleManualCheck()}
+              onRequestOnlineUpdate={() => void handleRequestOnlineUpdate()}
             />
-          )}
-        </div>
+          </div>
 
-        <RollbackRecoveryCard
-          info={info}
-          isBusy={isBusy}
-          onRequestRollback={() => void handleRequestRollback()}
-        />
+          <div className="min-w-0 space-y-6 xl:col-span-5">
+            <RollbackRecoveryCard
+              info={info}
+              isBusy={isBusy}
+              onRequestRollback={() => void handleRequestRollback()}
+            />
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setManualToggleOverride(!isManualExpanded)}
+                aria-expanded={isManualExpanded}
+                className="card-puffy w-full flex items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
+              >
+                <span className="flex items-center gap-2 text-sm font-black text-gray-700 dark:text-white">
+                  <FileArchive size={16} className="text-pastel-pink flex-shrink-0" />
+                  <span>{t('update.manual.collapsible_title')}</span>
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={`text-gray-400 transition-transform duration-200 ${isManualExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isManualExpanded && (
+                <ManualZipUpdateCard
+                  currentVersion={currentVersion}
+                  isBusy={isBusy}
+                  onRequestApplyZip={inspected => void handleRequestApplyZip(inspected)}
+                />
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       <UpdateConfirmModal

@@ -51,7 +51,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
   }
 
   return (
-    <div className="card-puffy space-y-3 p-6">
+    <div className="card-puffy min-w-0 space-y-3 p-6">
       <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
         <YumekawaIcon name="shield" tone="purple" size={20} />
         <span>{t('settings.privacy_section')}</span>
@@ -78,9 +78,9 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.retention_zero_days')}</p>
       <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.retention_preview_hint')}</p>
       {retention?.targets?.length > 0 && (
-        <ul className="space-y-1 font-mono text-xs text-gray-600 dark:text-gray-300">
+        <ul className="max-h-48 space-y-1 overflow-y-auto pr-1 font-mono text-xs text-gray-600 dark:text-gray-300">
           {retention.targets.slice(0, 16).map((tg: any, i: number) => (
-            <li key={i}>
+            <li key={i} className="break-words">
               {tg.layer === 'raw' ? (tg.server_name || tg.server_id) : `rollup/${tg.granularity}`}
               {' — '}
               {tg.unlimited
@@ -91,7 +91,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
         </ul>
       )}
       {privacy && (
-        <p className="font-mono text-[11px] text-gray-400 dark:text-gray-400">
+        <p className="break-words font-mono text-[11px] text-gray-400 dark:text-gray-400">
           {`player_name_storage=${privacy.player_name_storage} / hash=${privacy?.hash?.algorithm} salt=${privacy?.hash?.salt_bytes}B rotate=${privacy?.hash?.salt_rotation_days}d keep=${privacy?.hash?.retention_days}d`}
         </p>
       )}

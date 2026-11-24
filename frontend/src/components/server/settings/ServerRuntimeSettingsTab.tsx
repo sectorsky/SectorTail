@@ -125,7 +125,7 @@ export default function ServerRuntimeSettingsTab({
               />
 
               <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1 flex items-center gap-1.5">
+                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
                   <Coffee size={16} className="text-pastel-pink" />
                   <span>{t('server_settings.java_version')}</span>
                 </label>

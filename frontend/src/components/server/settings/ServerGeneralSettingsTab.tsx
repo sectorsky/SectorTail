@@ -173,7 +173,7 @@ export default function ServerGeneralSettingsTab({
               />
             )}
 
-            <div className={isBedrockType ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+            <div className={isBedrockType || !isProxyType ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : ''}>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
                   {isBedrockType ? t('server_settings.port_ipv4') : t('server_settings.port')}
@@ -189,10 +189,10 @@ export default function ServerGeneralSettingsTab({
                 />
                 <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_hint')}</p>
               </div>
-              {isBedrockType && (
+              {(isBedrockType || !isProxyType) && (
                 <div>
                   <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                    {t('server_settings.port_ipv6')}
+                    {isBedrockType ? t('server_settings.port_ipv6') : t('server_settings.query_port')}
                   </label>
                   <input
                     type="number"
@@ -204,7 +204,9 @@ export default function ServerGeneralSettingsTab({
                     placeholder={t('server_settings.port_auto_placeholder')}
                     className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
                   />
-                  <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_ipv6_hint')}</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {isBedrockType ? t('server_settings.port_ipv6_hint') : t('server_settings.query_port_hint')}
+                  </p>
                 </div>
               )}
             </div>
@@ -218,25 +220,6 @@ export default function ServerGeneralSettingsTab({
                     names: conflictingPortServerNames.join(', '),
                   })}
                 </span>
-              </div>
-            )}
-
-            {!isBedrockType && !isProxyType && (
-              <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                  {t('server_settings.query_port')}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={form.port_secondary}
-                  onChange={(e) => onChangeForm({ port_secondary: e.target.value })}
-                  disabled={!canUpdateServer}
-                  placeholder={t('server_settings.port_auto_placeholder')}
-                  className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
-                />
-                <p className="text-xs text-gray-400 mt-1">{t('server_settings.query_port_hint')}</p>
               </div>
             )}
           </div>

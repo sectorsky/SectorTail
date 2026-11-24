@@ -64,7 +64,7 @@ export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }:
   const safeMapUrl = mapUrl && isSafeUrl(mapUrl) ? mapUrl : null
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-[repeat(auto-fit,minmax(124px,1fr))]">
       {visibleLinks.map(({ key, icon: Icon, color }) => (
         <Link key={key} href={href(key)}>
           <motion.div whileHover={{ y: -3, scale: 1.03 }} whileTap={{ scale: 0.97 }} className="card-puffy flex cursor-pointer flex-col items-center gap-2 p-4 text-center">

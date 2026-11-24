@@ -147,8 +147,8 @@ export default function FileManager({ serverId, serverName, t }: Props) {
   const hasProtectedTarget = Boolean(ops.pendingDeletePaths && isProtectedServerPath(ops.pendingDeletePaths))
 
   return (
-    <div className="relative space-y-4 pb-24">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="relative space-y-4 pb-24 md:pb-20">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <FileBreadcrumbs
           serverName={serverName}
           currentPath={currentPath}

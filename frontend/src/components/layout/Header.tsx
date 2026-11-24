@@ -80,7 +80,7 @@ export default function Header({ title, onOpenSettings, onOpenCommandPalette }: 
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between px-4 lg:px-6 py-3 lg:py-4 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border min-h-[56px]">
+      <header className="sticky top-0 z-30 flex h-14 lg:h-16 items-center justify-between gap-3 px-4 lg:px-6 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border">
         <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
           {title !== undefined && title !== '' ? title : title === undefined ? appInfo.name : ''}
         </h1>
@@ -92,10 +92,12 @@ export default function Header({ title, onOpenSettings, onOpenCommandPalette }: 
               onClick={onOpenCommandPalette}
               aria-label={t('command_palette.trigger')}
               title={t('command_palette.trigger')}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-pastel-blue/15 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:hover:bg-dream-border/40 border border-pastel-blue/30 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-200 transition-colors"
+              className="flex items-center gap-2 px-2.5 py-1.5 lg:min-w-[210px] lg:justify-between lg:px-3.5 lg:py-2 rounded-xl bg-pastel-blue/15 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:hover:bg-dream-border/40 border border-pastel-blue/30 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-200 transition-colors"
             >
-              <Search size={15} className="text-gray-500 dark:text-gray-300" />
-              <span className="hidden md:inline">{t('command_palette.trigger')}</span>
+              <span className="flex items-center gap-2">
+                <Search size={15} className="text-gray-500 dark:text-gray-300" />
+                <span className="hidden md:inline">{t('command_palette.trigger')}</span>
+              </span>
               <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[10px] font-black bg-white/80 dark:bg-dream-bg text-gray-500 dark:text-gray-300 border border-pastel-blue/20 dark:border-dream-border">
                 Ctrl K
               </kbd>

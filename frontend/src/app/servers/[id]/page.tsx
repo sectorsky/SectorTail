@@ -38,7 +38,7 @@ export default function ServerDetailPage() {
 
   if (detail.loadingServer) {
     return (
-      <AppLayout requiredPermission="server.read" title="">
+      <AppLayout requiredPermission="server.read" title="" maxWidth="standard">
         <LoadingSpinner className="py-16" />
       </AppLayout>
     )
@@ -46,7 +46,7 @@ export default function ServerDetailPage() {
 
   if (!detail.server) {
     return (
-      <AppLayout requiredPermission="server.read" title={t('server_detail.title')}>
+      <AppLayout requiredPermission="server.read" title={t('server_detail.title')} maxWidth="standard">
         <div className="card-puffy p-10 text-center text-gray-400">{t('server_detail.not_found')}</div>
       </AppLayout>
     )
@@ -58,7 +58,7 @@ export default function ServerDetailPage() {
   const canForceKill = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
 
   return (
-    <AppLayout requiredPermission="server.read" title={detail.server.display_name || detail.server.name}>
+    <AppLayout requiredPermission="server.read" title={detail.server.display_name || detail.server.name} maxWidth="standard">
       <div className="space-y-6">
         <div>
           <Link href="/servers" aria-label={t('common.back_to_server_list_hint')} title={t('common.back_to_server_list_hint')}>
@@ -104,23 +104,28 @@ export default function ServerDetailPage() {
           serverType={detail.server.server_type}
         />
 
-        <ServerBackupQuickPanel
-          backups={detail.backups}
-          creatingBackup={detail.creatingBackup}
-          loadingBackups={detail.loadingBackups}
-          serverId={serverId}
-          setCreatingBackup={detail.setCreatingBackup}
-          t={t}
-          onRestore={detail.openRestoreModal}
-        />
-
-        <ServerMetricsPanel
-          metrics={detail.metrics}
-          t={t}
-          loading={detail.metricsLoading}
-          errorKey={detail.metricsErrorKey}
-          actions={!detail.metricsErrorKey ? <ReportButton serverId={serverId} timezone={detail.timezone} /> : undefined}
-        />
+        <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-12">
+          <div className="min-w-0 xl:col-span-7">
+            <ServerMetricsPanel
+              metrics={detail.metrics}
+              t={t}
+              loading={detail.metricsLoading}
+              errorKey={detail.metricsErrorKey}
+              actions={!detail.metricsErrorKey ? <ReportButton serverId={serverId} timezone={detail.timezone} /> : undefined}
+            />
+          </div>
+          <div className="min-w-0 xl:col-span-5">
+            <ServerBackupQuickPanel
+              backups={detail.backups}
+              creatingBackup={detail.creatingBackup}
+              loadingBackups={detail.loadingBackups}
+              serverId={serverId}
+              setCreatingBackup={detail.setCreatingBackup}
+              t={t}
+              onRestore={detail.openRestoreModal}
+            />
+          </div>
+        </div>
 
         {!detail.metricsLoading && !detail.metricsErrorKey && detail.metrics.length > 0 && (
           <AdvancedTelemetryAccordion metrics={detail.metrics} caps={detail.metricsCaps} t={t} />

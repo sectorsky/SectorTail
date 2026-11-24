@@ -178,7 +178,7 @@ export default function ServerDetailHeader({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
           {isStopped && canStart && (
             <div className="inline-flex items-center gap-1.5">
               <ActionButton
@@ -245,7 +245,7 @@ export default function ServerDetailHeader({
       </div>
 
       {!isProxy && (
-        <div className="mt-3 sm:mt-4">
+        <div className="mt-3 max-w-2xl sm:mt-4">
           <div className="mb-1.5 flex items-center gap-1.5">
             <MessageSquare size={12} className="text-gray-400 dark:text-gray-500" />
             <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">

@@ -192,7 +192,7 @@ export default function ServerSchedulerPage() {
   }
 
   return (
-    <AppLayout requiredPermission="server.scheduler.read" title={pageTitle}>
+    <AppLayout requiredPermission="server.scheduler.read" title={pageTitle} maxWidth="standard">
       <div className="space-y-6">
         <BackButton serverId={serverId} />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -237,7 +237,7 @@ export default function ServerSchedulerPage() {
         {loading ? (
           <LoadingSpinner className="py-12" />
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {profiles.map((profile) => (
               <SchedulerProfileCard
                 key={profile.id}

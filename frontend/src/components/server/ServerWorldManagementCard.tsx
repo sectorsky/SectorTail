@@ -156,12 +156,12 @@ export default function ServerWorldManagementCard({
                     key={dim.id}
                     className="flex flex-col justify-between gap-3 p-3.5 transition hover:bg-pastel-blue/5 sm:flex-row sm:items-center"
                   >
-                    <div className="space-y-0.5">
+                    <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-gray-800 dark:text-white">{dimLabel}</span>
                         <span className="font-mono text-[11px] text-gray-400">({dim.size_mb} MB)</span>
                       </div>
-                      <p className="max-w-sm truncate font-mono text-[11px] text-gray-400 dark:text-gray-500 sm:max-w-md">
+                      <p title={dim.path} className="truncate font-mono text-[11px] text-gray-400 dark:text-gray-500">
                         {dim.path}
                       </p>
                     </div>
@@ -169,7 +169,7 @@ export default function ServerWorldManagementCard({
                       type="button"
                       disabled={!canWrite || isRunning || !dim.exists || resetting}
                       onClick={() => setTargetDim(dim)}
-                      className="btn-puffy flex items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-40 sm:self-auto"
+                      className="btn-puffy flex shrink-0 items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-40 sm:self-auto"
                     >
                       <RefreshCw size={13} />
                       {t('world_manager.reset_btn')}
@@ -180,33 +180,35 @@ export default function ServerWorldManagementCard({
             </div>
           </div>
 
-          <WorldResetBackupsSection
-            backups={resetBackups}
-            canWrite={canWrite}
-            isRunning={isRunning}
-            restoring={restoring}
-            restoreTarget={restoreTarget}
-            onRequestRestore={setRestoreTarget}
-            onCancelRestore={() => setRestoreTarget(null)}
-            onConfirmRestore={() => void handleConfirmRestore()}
-          />
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+            <WorldResetBackupsSection
+              backups={resetBackups}
+              canWrite={canWrite}
+              isRunning={isRunning}
+              restoring={restoring}
+              restoreTarget={restoreTarget}
+              onRequestRestore={setRestoreTarget}
+              onCancelRestore={() => setRestoreTarget(null)}
+              onConfirmRestore={() => void handleConfirmRestore()}
+            />
 
-          <div className="space-y-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
-            <div className="flex items-center gap-2 text-pastel-blue">
-              <Upload size={18} />
-              <h3 className="text-sm font-bold text-gray-800 dark:text-white">{t('world_manager.import_title')}</h3>
+            <div className="space-y-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
+              <div className="flex items-center gap-2 text-pastel-blue">
+                <Upload size={18} />
+                <h3 className="text-sm font-bold text-gray-800 dark:text-white">{t('world_manager.import_title')}</h3>
+              </div>
+              <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t('world_manager.import_desc')}</p>
+              <input ref={fileInputRef} type="file" accept=".zip" className="hidden" onChange={handleFileChange} disabled={!canWrite || isRunning || importing} />
+              <button
+                type="button"
+                disabled={!canWrite || isRunning || importing}
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
+              >
+                <Upload size={14} />
+                {importing ? t('world_manager.importing') : t('world_manager.import_btn')}
+              </button>
             </div>
-            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t('world_manager.import_desc')}</p>
-            <input ref={fileInputRef} type="file" accept=".zip" className="hidden" onChange={handleFileChange} disabled={!canWrite || isRunning || importing} />
-            <button
-              type="button"
-              disabled={!canWrite || isRunning || importing}
-              onClick={() => fileInputRef.current?.click()}
-              className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
-            >
-              <Upload size={14} />
-              {importing ? t('world_manager.importing') : t('world_manager.import_btn')}
-            </button>
           </div>
         </>
       )}

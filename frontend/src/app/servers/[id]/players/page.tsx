@@ -74,7 +74,7 @@ export default function PlayersPage() {
   ] as const
 
   return (
-    <AppLayout requiredPermission="server.player.read" title={pageTitle}>
+    <AppLayout requiredPermission="server.player.read" title={pageTitle} maxWidth="form">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <BackButton serverId={serverId} />
@@ -169,8 +169,8 @@ export default function PlayersPage() {
                     const inspectId = matchedHist?.uuid || p
                     const isOp = mgr.opNameSet.has(p.toLowerCase())
                     return (
-                      <div key={p} className="flex flex-col gap-2.5 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm dark:border-dream-border/50 dark:bg-dream-surface sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-center gap-3">
+                      <div key={p} className="flex flex-col gap-2.5 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm transition hover:bg-pastel-blue/15 dark:border-dream-border/50 dark:bg-dream-surface dark:hover:bg-dream-bg/60 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-green-300 to-green-500 text-sm font-bold text-white">{p[0]?.toUpperCase() || 'P'}</div>
                           <span className="min-w-0 break-words font-bold text-gray-700 dark:text-white">{p}</span>
                         </div>

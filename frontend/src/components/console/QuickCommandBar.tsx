@@ -117,7 +117,7 @@ export default function QuickCommandBar({ serverId, serverType, canSend, onRunCo
   }
 
   return (
-    <div className="card-puffy space-y-2 px-3.5 py-2.5">
+    <div className="card-puffy shrink-0 space-y-2 px-3.5 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 text-xs font-black text-gray-500 dark:text-gray-300">
           <Terminal size={13} className="text-pastel-blue" />

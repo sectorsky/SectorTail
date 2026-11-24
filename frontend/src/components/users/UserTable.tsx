@@ -47,7 +47,8 @@ export default function UserTable({
   const myRank = me?.role === 'admin' ? 0 : (me?.permission_level ?? 100)
   const canEditTarget = (u: User): boolean => {
     if (u.id === me?.id) return false
-    if (isSuper(u)) return false                       // 初期 admin は誰からも編集不可
+    // EN: Super admin accounts cannot be modified by anyone. / JA: 初期管理者アカウントは誰からも編集できない。
+    if (isSuper(u)) return false
     if (me?.role === 'admin') return isSuper(me) || u.role !== 'admin'
     const targetRank = u.role === 'admin' ? 0 : (u.permission_level ?? 100)
     return myRank < targetRank
@@ -59,42 +60,42 @@ export default function UserTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[960px]">
+      <table className="w-full min-w-[720px]">
         <thead>
-          <tr className="text-left text-xs font-bold text-gray-400 border-b border-pastel-blue/20 pb-2">
-            <th className="pb-3 pl-2">{t('users.username')}</th>
-            <th className="pb-3">{t('users.display_name')}</th>
+          <tr className="border-b border-pastel-blue/20 pb-2 text-left text-xs font-bold text-gray-400 dark:border-dream-border">
+            <th className="whitespace-nowrap px-2.5 pb-3 pl-2">{t('users.username')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3">{t('users.display_name')}</th>
             {/* EN: Account type and assigned roles columns. JA: アカウント種別とロール列。 */}
-            <th className="pb-3">{t('users.account_type')}</th>
-            <th className="pb-3">{t('users.roles_section_label')}</th>
-            <th className="pb-3">{t('users.status')}</th>
-            <th className="pb-3">{t('users.permission_level')}</th>
-            <th className="pb-3">{t('users.last_login')}</th>
-            <th className="pb-3">{t('users.created_at')}</th>
-            <th className="pb-3">{t('users.updated_at')}</th>
-            <th className="pb-3">{t('users.actions')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3">{t('users.account_type')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3">{t('users.roles_section_label')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3">{t('users.status')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3">{t('users.permission_level')}</th>
+            <th className="hidden whitespace-nowrap px-2.5 pb-3 xl:table-cell">{t('users.last_login')}</th>
+            <th className="hidden whitespace-nowrap px-2.5 pb-3 2xl:table-cell">{t('users.created_at')}</th>
+            <th className="hidden whitespace-nowrap px-2.5 pb-3 2xl:table-cell">{t('users.updated_at')}</th>
+            <th className="whitespace-nowrap px-2.5 pb-3 pr-2">{t('users.actions')}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-pastel-blue/10">
+        <tbody className="divide-y divide-pastel-blue/10 dark:divide-dream-border">
           {users.map(u => {
             const assigned = u.roles || []
             const shown = assigned.slice(0, 3)
             const extra = Math.max(0, assigned.length - shown.length)
             return (
-              <tr key={u.id} className="hover:bg-pastel-blue/5 transition-colors">
-                <td className="py-3 pl-2 font-bold text-gray-700 dark:text-white">{u.username}</td>
-                <td className="py-3 text-gray-500 dark:text-gray-400">{u.display_name || '-'}</td>
-                <td className="py-3">
+              <tr key={u.id} className="transition-colors hover:bg-pastel-blue/5 dark:hover:bg-dream-surface/50">
+                <td className="px-2.5 py-3 pl-2 font-bold text-gray-700 dark:text-white">{u.username}</td>
+                <td className="px-2.5 py-3 text-gray-500 dark:text-gray-400">{u.display_name || '-'}</td>
+                <td className="px-2.5 py-3">
                   {/* EN: Account type badge. JA: アカウント種別バッジ。 */}
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'}`}>
+                  <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${u.role === 'admin' ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'}`}>
                     {u.role === 'admin' ? t('users.account_type_admin') : t('users.account_type_user')}
                   </span>
                 </td>
-                <td className="py-3">
+                <td className="px-2.5 py-3">
                   {shown.length === 0 ? (
-                    <span className="text-xs text-gray-300" title={t('users.no_roles_assigned')}>-</span>
+                    <span className="text-xs text-gray-300 dark:text-gray-600" title={t('users.no_roles_assigned')}>-</span>
                   ) : (
-                    <div className="flex flex-wrap gap-1 max-w-[240px]">
+                    <div className="flex max-w-[240px] flex-wrap gap-1 xl:max-w-[280px]">
                       {shown.map(r => (
                         <span
                           key={r.id}
@@ -115,21 +116,21 @@ export default function UserTable({
                     </div>
                   )}
                 </td>
-                <td className="py-3">
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${u.is_active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400'}`}>
+                <td className="px-2.5 py-3">
+                  <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${u.is_active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400'}`}>
                     {u.is_active ? t('users.active') : t('users.inactive')}
                   </span>
                 </td>
-                <td className="py-3">
+                <td className="px-2.5 py-3">
                   {u.role === 'admin'
-                    ? <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{t('users.permission_admin')}</span>
-                    : <span className="text-xs font-bold text-gray-600 dark:text-gray-300">{t('users.permission_display', { level: u.permission_level })}</span>
+                    ? <span className="whitespace-nowrap rounded-full bg-purple-100 px-2.5 py-1 text-xs font-bold text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{t('users.permission_admin')}</span>
+                    : <span className="whitespace-nowrap text-xs font-bold text-gray-600 dark:text-gray-300">{t('users.permission_display', { level: u.permission_level })}</span>
                   }
                 </td>
-                <td className="py-3 text-xs text-gray-400">{fmt(u.last_login)}</td>
-                <td className="py-3 text-xs text-gray-400">{fmt(u.created_at)}</td>
-                <td className="py-3 text-xs text-gray-400">{fmt(u.updated_at)}</td>
-                <td className="py-3 pr-2">
+                <td className="hidden whitespace-nowrap px-2.5 py-3 text-xs text-gray-400 xl:table-cell">{fmt(u.last_login)}</td>
+                <td className="hidden whitespace-nowrap px-2.5 py-3 text-xs text-gray-400 2xl:table-cell">{fmt(u.created_at)}</td>
+                <td className="hidden whitespace-nowrap px-2.5 py-3 text-xs text-gray-400 2xl:table-cell">{fmt(u.updated_at)}</td>
+                <td className="px-2.5 py-3 pr-2">
                   <div className="flex items-center gap-1">
                     {onInspectPermissions && (
                       <button
@@ -144,15 +145,15 @@ export default function UserTable({
                     )}
                     {canUpdate && canEditTarget(u) && (
                       <button onClick={() => onEdit(u)}
-                        className="p-1.5 rounded-lg hover:bg-blue-100 text-blue-400"
+                        className="rounded-lg p-1.5 text-blue-400 hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-900/30"
                         aria-label={t('users.edit')} title={t('users.edit')}>
                         <Pencil size={14} />
                       </button>
                     )}
-                    {/* 初期 admin 削除不可は isSuper() 側に集約済み */}
+                    {/* EN: Deletion protection for super admins is enforced via isSuper(). / JA: 初期 admin の削除制限は isSuper() で判定済み。 */}
                     {canDelete && canEditTarget(u) && u.id !== me?.id && (
                       <button onClick={() => onDelete(u)}
-                        className="p-1.5 rounded-lg hover:bg-red-100 text-red-400"
+                        className="rounded-lg p-1.5 text-red-400 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/30"
                         aria-label={t('users.delete_confirm')} title={t('users.delete_confirm')}>
                         <Trash2 size={14} />
                       </button>

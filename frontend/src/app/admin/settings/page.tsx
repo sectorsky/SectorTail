@@ -20,23 +20,23 @@ import { useAdminSettings } from '@/hooks/useAdminSettings'
 
 type SettingsTab = 'general' | 'integrations' | 'advanced'
 
+const TABS = [
+  { key: 'general', labelKey: 'settings.tab_general', icon: SettingsIcon },
+  { key: 'integrations', labelKey: 'settings.tab_integrations', icon: Link2 },
+  { key: 'advanced', labelKey: 'settings.tab_advanced', icon: SlidersHorizontal },
+] as const
+
 export default function AdminSettingsPage() {
   const { t } = useI18n()
   const state = useAdminSettings()
   const [tab, setTab] = useState<SettingsTab>('general')
 
-  const TABS = [
-    { key: 'general', labelKey: 'settings.tab_general', icon: SettingsIcon },
-    { key: 'integrations', labelKey: 'settings.tab_integrations', icon: Link2 },
-    { key: 'advanced', labelKey: 'settings.tab_advanced', icon: SlidersHorizontal },
-  ] as const
-
   return (
-    <AppLayout requiredPermission="menu.settings.read" title={t('settings.title')}>
+    <AppLayout requiredPermission="menu.settings.read" title={t('settings.title')} maxWidth="form">
       {state.loading ? (
         <LoadingSpinner className="py-20" />
       ) : (
-        <div className="max-w-2xl space-y-6 pb-24">
+        <div className="space-y-6 pb-20">
           <div className="flex flex-wrap gap-2">
             {TABS.map((item) => {
               const Icon = item.icon
@@ -104,18 +104,25 @@ export default function AdminSettingsPage() {
 
           {state.canWriteSettings && state.hasUnsavedChanges && (
             <motion.div
-              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-              className="sticky bottom-4 z-30"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-none sticky bottom-4 z-30 flex justify-end"
             >
-              <button
-                type="button"
-                onClick={() => void state.save()}
-                disabled={state.saving}
-                className="btn-puffy flex w-full items-center justify-center gap-2 py-3.5 text-base font-black text-gray-800 shadow-lg disabled:opacity-50"
-              >
-                <Save size={18} />
-                {state.saving ? t('settings.saving_button') : t('settings.save_button')}
-              </button>
+              <div className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border-2 border-pastel-pink/55 bg-white/95 px-4 py-2.5 shadow-puffy-pink backdrop-blur-md dark:border-dream-neon-pink/45 dark:bg-dream-surface/95 dark:shadow-puffy-dark">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-200">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-pastel-pink dark:bg-dream-neon-pink" />
+                  {t('server_settings.tab_unsaved_badge')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void state.save()}
+                  disabled={state.saving}
+                  className="btn-puffy inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-black text-gray-800 disabled:opacity-50"
+                >
+                  <Save size={15} />
+                  {state.saving ? t('settings.saving_button') : t('settings.save_button')}
+                </button>
+              </div>
             </motion.div>
           )}
         </div>

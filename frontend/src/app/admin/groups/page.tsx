@@ -11,6 +11,7 @@ import toast from 'react-hot-toast'
 import AppLayout from '@/components/layout/AppLayout'
 import AccessManagementTabs from '@/components/rbac/AccessManagementTabs'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import GroupEditModal, { type GroupTab } from '@/components/groups/GroupEditModal'
 import { groupApi, roleApi, userApi, serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
@@ -104,13 +105,13 @@ export default function GroupsPage() {
   }
 
   return (
-    <AppLayout requiredPermission="group.read" title={t('groups.title')}>
+    <AppLayout requiredPermission="group.read" title={t('groups.title')} maxWidth="standard">
       <div className="space-y-4">
         <AccessManagementTabs active="groups" />
 
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('groups.description')}</p>
-        {canCreate && (
-          <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-500 dark:text-gray-400">{t('groups.description')}</p>
+          {canCreate && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -119,21 +120,21 @@ export default function GroupsPage() {
                 setShowCreate(true)
                 setActiveTab('basic')
               }}
-              className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm flex items-center gap-2"
+              className="btn-puffy ml-auto flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700"
             >
               <Plus size={14} /> {t('groups.add_group')}
             </motion.button>
-          </div>
-        )}
+          )}
+        </div>
 
         <div className="card-puffy p-4">
           {loading ? (
-            <p className="text-sm text-gray-400 text-center py-6">{t('common.loading')}</p>
+            <LoadingSpinner className="py-10" />
           ) : groups.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">{t('groups.no_groups')}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="text-left text-xs font-black text-gray-400 uppercase tracking-wider">
                     <th className="px-3 py-2">{t('groups.col_name')}</th>
@@ -152,8 +153,8 @@ export default function GroupsPage() {
                           {g.name}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-gray-600 dark:text-gray-300 max-w-[300px] truncate">
-                        {g.description || <span className="text-gray-300">—</span>}
+                      <td className="max-w-[260px] truncate px-3 py-2 text-gray-600 dark:text-gray-300 xl:max-w-[460px] 2xl:max-w-[600px]" title={g.description || undefined}>
+                        {g.description || <span className="text-gray-300 dark:text-gray-600">—</span>}
                       </td>
                       <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{g.member_count}</td>
                       <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{g.role_count}</td>

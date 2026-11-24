@@ -63,7 +63,7 @@ function withFormattedTime(
  * EN: JVM heap memory, garbage collection, and world chunk metrics breakdown panel.
  * JA: JVM ヒープメモリ、GC レイテンシ、およびワールドチャンク統計の内訳パネル。
  */
-export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
+export default function JvmWorldPanel({ data, caps, t, height = 220 }: Props) {
   const { lang } = useI18n()
   const { timezone } = useAppSettings()
   const chartData = withFormattedTime(data, timezone, langToBcp47(lang))
@@ -96,7 +96,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
         <YumekawaIcon name="cpu" tone="purple" size={18} />
         <span>{t('analytics.section_jvm_world')}</span>
       </h2>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {/* EN: JVM Heap memory usage (MB axis). JA: JVM ヒープメモリ使用量 (MB 軸)。 */}
         <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_heap_title')}`}>
           <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words flex items-center gap-2">
@@ -148,7 +148,7 @@ export default function JvmWorldPanel({ data, caps, t, height = 200 }: Props) {
         </div>
 
         {/* EN: Loaded chunk and tile entity count (count axis). JA: ロード済みチャンク数およびタイルエンティティ数 (個数軸)。 */}
-        <div className="card-puffy p-6 min-w-0 lg:col-span-2" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.world_advanced_title')}`}>
+        <div className="card-puffy min-w-0 p-6 lg:col-span-2 xl:col-span-1" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.world_advanced_title')}`}>
           <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
             <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white break-words">
               <MetricFieldIcon i18nKey="analytics.world_advanced_title" size={16} />

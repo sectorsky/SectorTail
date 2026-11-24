@@ -49,7 +49,7 @@ export default function EditorToolbar({
   const locked = !canWrite || isReadOnly
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pastel-blue/20 bg-white/80 px-4 py-2 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/80">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-pastel-blue/20 bg-white/80 px-4 py-2 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/80">
       <div className="flex flex-shrink-0 flex-wrap items-center gap-1.5">
         <motion.button
           whileHover={{ scale: 1.05 }}
@@ -111,7 +111,7 @@ export default function EditorToolbar({
 
       <div className="ml-auto flex flex-shrink-0 flex-wrap items-center gap-2.5">
         {syntaxError ? (
-          <span title={syntaxError} className="inline-flex max-w-[220px] items-center gap-1 truncate rounded-xl bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:bg-red-900/35 dark:text-red-300">
+          <span title={syntaxError} className="inline-flex max-w-[220px] items-center gap-1 truncate rounded-xl bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:bg-red-900/35 dark:text-red-300 lg:max-w-sm xl:max-w-md">
             <AlertTriangle size={12} className="shrink-0" />
             <span className="truncate">{syntaxError}</span>
           </span>

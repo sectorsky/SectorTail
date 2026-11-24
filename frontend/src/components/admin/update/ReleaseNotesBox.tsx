@@ -158,7 +158,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   }
 
   return (
-    <div className="max-h-72 overflow-y-auto rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/80 dark:bg-dream-bg/70 p-4 space-y-2.5 shadow-inner">
+    <div className="max-h-72 overflow-y-auto rounded-2xl border border-pastel-blue/30 bg-white/80 p-4 space-y-2.5 shadow-inner dark:border-dream-border dark:bg-dream-bg/70 xl:max-h-96">
       {blocks}
     </div>
   )

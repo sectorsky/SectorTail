@@ -215,7 +215,7 @@ export default function ServerGamePropertiesCard({
             disabled={disabled}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {specs.map((prop) => {
               const curVal = values[prop.key]
               const isBool = prop.type === 'bool' || prop.type === 'boolean'
@@ -232,8 +232,8 @@ export default function ServerGamePropertiesCard({
                   className="p-3.5 rounded-2xl border border-pastel-blue/20 dark:border-dream-border/50 bg-pastel-blue/5 dark:bg-dream-surface/30 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-gray-800 dark:text-white">{labelText}</span>
-                    <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
+                    <span className="min-w-0 truncate text-xs font-black text-gray-800 dark:text-white" title={labelText}>{labelText}</span>
+                    <span className="shrink-0 text-[10px] font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
                   </div>
                   {descText && <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>}
 

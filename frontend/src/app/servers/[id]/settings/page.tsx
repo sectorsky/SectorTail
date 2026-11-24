@@ -54,7 +54,7 @@ function ServerSettingsContent() {
 
   if (loading) {
     return (
-      <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}>
+      <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')} maxWidth="form">
         <LoadingSpinner className="py-20" />
       </AppLayout>
     )
@@ -62,7 +62,7 @@ function ServerSettingsContent() {
 
   if (!server || !form) {
     return (
-      <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}>
+      <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')} maxWidth="form">
         <div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div>
       </AppLayout>
     )
@@ -71,7 +71,7 @@ function ServerSettingsContent() {
   const isSavedProxy = isProxyServerType(settings.savedServerType)
 
   return (
-    <AppLayout requiredPermission="server.settings.read" title={pageTitle}>
+    <AppLayout requiredPermission="server.settings.read" title={pageTitle} maxWidth="form">
       <div className="space-y-6">
         <BackButton serverId={serverId} />
 
@@ -219,7 +219,7 @@ export default function ServerSettingsPage() {
   return (
     <Suspense
       fallback={
-        <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')}>
+        <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')} maxWidth="form">
           <LoadingSpinner className="py-20" />
         </AppLayout>
       }

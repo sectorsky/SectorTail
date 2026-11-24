@@ -34,7 +34,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
 
 const FILTER =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white sm:min-w-[10.5rem]'
+  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-surface dark:text-white sm:w-auto sm:min-w-[10.5rem]'
 
 const normalizePreset = (preset?: string) =>
   preset === 'store' ? 'none' : (preset || 'medium')
@@ -48,11 +48,11 @@ export default function BackupPage() {
   const resolveProfileName = useResolveProfileName()
   const params = useParams()
   const serverId = params.id as string
-  // EN: Dynamic page title hook generating "Server Name - Page Name".
-  // JA: 「サーバー名 - ページ名」形式でページタイトルを生成するフック。
-  // (i18n キー common.server_page_title を使用)。
+  // EN: Dynamic page title in "Server Name - Page Name" format using common.server_page_title.
+  // JA: 「サーバー名 - ページ名」形式のページタイトルを生成する。
   const { title: pageTitle } = useServerPageTitle(serverId, 'backup.management_title')
-  // サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
+  // EN: Evaluate server-scoped permissions so per-server denials take precedence over roles.
+  // JA: サーバー依存権限は対象サーバー単位で評価し、個別 deny をロールより優先。
   const { hasServerPermission } = useAuth()
   const canBackupCreate  = hasServerPermission(PERM.BACKUP_CREATE, serverId)
   const canBackupRestore = hasServerPermission(PERM.BACKUP_RESTORE, serverId)
@@ -276,7 +276,7 @@ export default function BackupPage() {
     }
   }
 
-  // ── 履歴フィルタ ─────────────────────────────────────
+  // EN: Filter backup history by profile, storage type, and date range. / JA: プロファイル・保存先・日付範囲によるバックアップ履歴絞り込み。
   const filteredBackups = useMemo(() => backups.filter((backup) => {
     if (profileFilter !== 'all' && backup.profile_id !== profileFilter) return false
     if (storageFilter !== 'all') {
@@ -298,7 +298,7 @@ export default function BackupPage() {
   const storageLabelKey = (st: string) => `backup.source_label_${st}`
 
   return (
-    <AppLayout requiredPermission="server.backup.read" title={pageTitle}>
+    <AppLayout requiredPermission="server.backup.read" title={pageTitle} maxWidth="standard">
       <div className="space-y-6">
         <BackButton serverId={serverId} />
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -325,10 +325,10 @@ export default function BackupPage() {
                 <div className="flex gap-2">
                   {/* EN: Profile edit and delete buttons shown when user has corresponding permissions. / JA: 対応権限保持時のみプロファイル編集・削除ボタンを表示。 */}
                   {canBackupCreate && (
-                    <button onClick={() => { setEditProfile(profile); setShowModal(true) }} className="min-h-12 min-w-12 rounded-2xl p-3 text-gray-500 transition hover:bg-pastel-blue/20 dark:hover:bg-dream-bg"><Settings size={20} /></button>
+                    <button onClick={() => { setEditProfile(profile); setShowModal(true) }} aria-label={t('common.edit')} className="min-h-10 min-w-10 rounded-2xl p-2.5 text-gray-500 transition hover:bg-pastel-blue/20 lg:min-h-9 lg:min-w-9 lg:p-2 dark:hover:bg-dream-bg"><Settings size={18} /></button>
                   )}
                   {canBackupDelete && (
-                    <button onClick={() => setDeleteProfileTarget(profile)} className="min-h-12 min-w-12 rounded-2xl p-3 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"><Trash2 size={20} /></button>
+                    <button onClick={() => setDeleteProfileTarget(profile)} aria-label={t('common.delete')} className="min-h-10 min-w-10 rounded-2xl p-2.5 text-red-400 transition hover:bg-red-50 lg:min-h-9 lg:min-w-9 lg:p-2 dark:hover:bg-red-500/10"><Trash2 size={18} /></button>
                   )}
                 </div>
               </div>

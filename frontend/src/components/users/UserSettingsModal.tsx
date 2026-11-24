@@ -170,7 +170,7 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.9, y: 20, opacity: 0 }}
               transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-              className="card-puffy w-full max-w-md max-h-[90vh] overflow-y-auto p-6"
+              className="card-puffy w-full max-w-md md:max-w-2xl max-h-[90vh] overflow-y-auto p-6"
             >
               <div className="flex justify-between items-center mb-5">
                 <h2 id="user-settings-modal-title" className="text-xl font-black text-gray-800 dark:text-white">
@@ -187,64 +187,78 @@ export default function UserSettingsModal({ open, onClose }: { open: boolean; on
                 </button>
               </div>
 
-              <label className="block text-sm font-bold text-gray-700 dark:text-gray-200 mb-1">
-                {t('language.language')}
-              </label>
-              <LanguageSelector value={selected} onChange={setSelected} fullWidth />
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                {/* EN: Left column houses display language preferences and quick security link.
+                    JA: 左カラムに表示言語設定および個人セキュリティページへの導線を配置。 */}
+                <div className="flex flex-col justify-between gap-5">
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 dark:text-gray-200 mb-1">
+                      {t('language.language')}
+                    </label>
+                    <LanguageSelector value={selected} onChange={setSelected} fullWidth />
 
-              {langDirty && (
-                <div className="mt-3 flex items-center justify-between gap-2 p-3 bg-pastel-pink/10 dark:bg-dream-surface rounded-2xl">
-                  <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2 min-w-0">
-                    <span className="text-xs px-2.5 py-1 rounded-full bg-pastel-pink/25 text-pink-600 dark:text-pink-300 font-bold flex-shrink-0">
-                      {t('settings.language_pending')}
-                    </span>
-                    <span className="font-mono font-bold text-gray-700 dark:text-white truncate">{selected}</span>
+                    {langDirty && (
+                      <div className="mt-3 flex items-center justify-between gap-2 p-3 bg-pastel-pink/10 dark:bg-dream-surface rounded-2xl">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2 min-w-0">
+                          <span className="text-xs px-2.5 py-1 rounded-full bg-pastel-pink/25 text-pink-600 dark:text-pink-300 font-bold flex-shrink-0">
+                            {t('settings.language_pending')}
+                          </span>
+                          <span className="font-mono font-bold text-gray-700 dark:text-white truncate">{selected}</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void applyLanguage()}
+                          disabled={langBusy}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-2xl btn-puffy text-gray-700 dark:text-gray-900 font-bold text-xs disabled:opacity-50 flex-shrink-0"
+                        >
+                          {langBusy
+                            ? <><LoadingSpinner size="sm" hideText /> {t('settings.applying_lang_btn')}</>
+                            : <><Check size={11} /> {t('settings.apply_lang_btn')}</>
+                          }
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="border-t border-pastel-blue/20 pt-4 dark:border-dream-border md:border-t-0 md:pt-0">
+                    <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 p-4 dark:border-dream-border dark:bg-dream-bg/60">
+                      <Link
+                        href="/security"
+                        onClick={() => onClose()}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-pastel-blue/40 bg-white/90 px-4 py-2.5 text-sm font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-border/40"
+                      >
+                        <ShieldCheck size={16} className="text-pastel-pink shrink-0" />
+                        <span>{t('security.manage_mfa_and_sessions')}</span>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+
+                {/* EN: Right column houses personal password update controls on desktop viewports.
+                    JA: 右カラムにパスワード変更フォームを配置し、PC 表示時の縦長スクロールを防止。 */}
+                <div className="border-t border-pastel-blue/20 pt-5 dark:border-dream-border md:border-t-0 md:border-l md:pl-6 md:pt-0">
+                  <h3 className="font-black text-gray-800 dark:text-white mb-1.5">{t('users.password_change')}</h3>
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
+                    {t('users.password_rules_hint')}
                   </p>
+                  {renderPw(current, setCurrent, showCurrent, () => setShowCurrent(v => !v), t('users.current_password'), 'current-password', 'cur')}
+                  {renderPw(next, setNext, showNext, () => setShowNext(v => !v), t('users.new_password'), 'new-password', 'new')}
+                  {renderPw(confirm, setConfirm, showConfirm, () => setShowConfirm(v => !v), t('users.new_password_confirm'), 'new-password', 'conf')}
+
+                  {pwMismatch && (
+                    <p className="text-xs font-bold text-red-500 dark:text-red-400 mb-3">{t('users.password_mismatch')}</p>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => void applyLanguage()}
-                    disabled={langBusy}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-2xl btn-puffy text-gray-700 dark:text-gray-900 font-bold text-xs disabled:opacity-50 flex-shrink-0"
+                    disabled={pwBusy || !pwReady || pwMismatch}
+                    onClick={() => void savePassword()}
+                    className="btn-puffy w-full py-3 font-black text-gray-700 dark:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
                   >
-                    {langBusy
-                      ? <><LoadingSpinner size="sm" hideText /> {t('settings.applying_lang_btn')}</>
-                      : <><Check size={11} /> {t('settings.apply_lang_btn')}</>
-                    }
+                    {pwBusy && <LoadingSpinner size="sm" hideText />}
+                    <span>{pwBusy ? t('common.saving') : t('common.save')}</span>
                   </button>
                 </div>
-              )}
-
-              <h3 className="font-black text-gray-800 dark:text-white mt-6 mb-1.5">{t('users.password_change')}</h3>
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
-                {t('users.password_rules_hint')}
-              </p>
-              {renderPw(current, setCurrent, showCurrent, () => setShowCurrent(v => !v), t('users.current_password'), 'current-password', 'cur')}
-              {renderPw(next, setNext, showNext, () => setShowNext(v => !v), t('users.new_password'), 'new-password', 'new')}
-              {renderPw(confirm, setConfirm, showConfirm, () => setShowConfirm(v => !v), t('users.new_password_confirm'), 'new-password', 'conf')}
-
-              {pwMismatch && (
-                <p className="text-xs font-bold text-red-500 dark:text-red-400 mb-3">{t('users.password_mismatch')}</p>
-              )}
-
-              <button
-                type="button"
-                disabled={pwBusy || !pwReady || pwMismatch}
-                onClick={() => void savePassword()}
-                className="btn-puffy w-full py-3 font-black text-gray-700 dark:text-gray-900 disabled:opacity-50 inline-flex items-center justify-center gap-2"
-              >
-                {pwBusy && <LoadingSpinner size="sm" hideText />}
-                <span>{pwBusy ? t('common.saving') : t('common.save')}</span>
-              </button>
-
-              <div className="mt-5 pt-4 border-t border-pastel-blue/20 dark:border-dream-border">
-                <Link
-                  href="/security"
-                  onClick={() => onClose()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-pastel-blue/40 px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface"
-                >
-                  <ShieldCheck size={16} className="text-pastel-pink" />
-                  {t('security.manage_mfa_and_sessions')}
-                </Link>
               </div>
             </motion.div>
           </motion.div>

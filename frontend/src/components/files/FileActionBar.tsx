@@ -43,8 +43,8 @@ export default function FileActionBar({
 }: Props) {
   const count = selectedPaths.length
 
-  // 選択中の全アイテムが解凍可能な場合のみ「解凍」項目を表示。
-  // 1件でも非アーカイブ (フォルダ含む) が混ざっていれば非表示。
+  // EN: Show batch extract only when every selected path is a supported archive format (exclude folders and regular files).
+  // JA: 選択中の全アイテムが展開可能なアーカイブ形式のときのみ一括展開ボタンを表示する（フォルダ・通常ファイル混在時は非表示）。
   const canExtractAll = areAllExtractable(selectedPaths)
 
   return (
@@ -57,22 +57,18 @@ export default function FileActionBar({
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
           className={[
             'fixed z-40',
-            // モバイル: 画面下部全幅固定。セーフエリア対応。
-            'bottom-0 left-0 right-0',
-            // PC (md以上): ヘッダー直下・水平中央。max-width で見切れ防止。
-            'md:bottom-auto md:top-[64px]',
-            'md:left-1/2 md:-translate-x-1/2',
-            'md:w-auto md:max-w-max', // 広がりすぎないように max-w-max に変更
-            'px-3',
-            // [タスク④] セーフエリア対応 padding
-            'pb-[max(12px,env(safe-area-inset-bottom))]',
-            'md:pb-0', // md以上は下部padding不要
+            // EN: Pin full-width bottom bar with safe-area bottom inset on mobile screens.
+            // JA: モバイルではセーフエリアを考慮して画面下部全幅に固定配置する。
+            'bottom-0 left-0 right-0 px-3 pb-[max(12px,env(safe-area-inset-bottom))]',
+            // EN: Dock compactly at bottom center on desktop, offsetting for the fixed lg sidebar width.
+            // JA: デスクトップでは固定サイドバー幅を考慮しつつ画面下部中央にコンパクトなピル状でドッキング表示する。
+            'md:bottom-6 md:left-1/2 md:right-auto md:w-auto md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 md:px-0 md:pb-0 lg:left-[calc(50%+8rem)] lg:max-w-[calc(100vw-18rem)]',
           ].join(' ')}
         >
-          <div className="card-puffy shadow-[0_10px_40px_rgba(0,0,0,0.2)] border-2 border-pastel-blue">
+          <div className="card-puffy border-2 border-pastel-blue shadow-[0_10px_40px_rgba(0,0,0,0.2)] md:flex md:items-center md:gap-2 md:px-3 md:py-1.5">
 
             {/* EN: Selection count and clear button. JA: 選択件数および選択解除ボタン。 */}
-            <div className="flex items-center gap-3 px-4 pt-3 pb-2 border-b border-pastel-blue/20 dark:border-dream-border">
+            <div className="flex items-center gap-3 border-b border-pastel-blue/20 px-4 pb-2 pt-3 dark:border-dream-border md:border-b-0 md:border-r md:px-2 md:py-1 md:pr-3">
               <button
                 onClick={onClearSelection}
                 className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-400 transition-colors flex-shrink-0"
@@ -84,12 +80,9 @@ export default function FileActionBar({
               </span>
             </div>
 
-            {/*
-              [タスク③] モバイルでも常にテキストを表示（text-[10px]）。
-              [タスク④] flex-wrap で狭い画面でも折り返す。
-              ボタン群は2段に折り返し可能。
-            */}
-            <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2 justify-center">
+            {/* EN: Responsive batch action buttons wrapping on mobile and staying single-row pill on desktop.
+                JA: モバイルでは折り返し配置し、デスクトップでは 1 行ピル内に整列する一括操作ボタン群。 */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5 px-4 pb-3 pt-2 md:flex-nowrap md:gap-1 md:p-0">
               {/* EN: Copy/move/archive operations requiring write permission. JA: 書き込み権限が必要なコピー/移動/圧縮操作。 */}
               {canWrite && (
                 <>
@@ -113,10 +106,8 @@ export default function FileActionBar({
                   />
                 </>
               )}
-              {/*
-                一括解凍ボタン: 選択中の全アイテムが zip/tar.gz/tgz/7z/rar
-                のときのみ表示。フォルダや非アーカイブが混ざっている場合は表示しない。
-              */}
+              {/* EN: Bulk extract trigger enabled when all selected paths are archives.
+                  JA: 選択中の全アイテムが zip/tar.gz/tgz/7z/rar のときに表示する一括解凍ボタン。 */}
               {canExtractAll && canWrite && (
                 <ActionButton
                   icon={FileBox}
@@ -169,14 +160,13 @@ function ActionButton({ icon: Icon, label, onClick, color }: {
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
-      // [タスク③] モバイルでテキストを表示するため flex-col でアイコン + テキストを縦並び
-      //[タスク④] flex-shrink-0 で縮まない、min-w-[52px] でタップ領域確保
-      className={`flex flex-col items-center justify-center gap-0.5 px-3 py-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg transition-colors flex-shrink-0 min-w-[52px] ${color}`}
+      className={`flex min-w-[52px] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-2 transition-colors hover:bg-gray-100 dark:hover:bg-dream-bg md:min-w-0 md:flex-row md:gap-1.5 md:px-2.5 md:py-1.5 ${color}`}
       title={label}
     >
       <Icon size={18} />
-      {/* EN: Responsive label text. JA: レスポンシブラベル表示。 */}
-      <span className="text-[10px] font-bold leading-tight text-center">{label}</span>
+      {/* EN: Responsive label text rendered stacked on mobile and inline on desktop.
+          JA: モバイルでは縦並び・デスクトップでは横並び表示するレスポンシブラベル。 */}
+      <span className="text-center text-[10px] font-bold leading-tight md:whitespace-nowrap md:text-xs">{label}</span>
     </motion.button>
   )
 }

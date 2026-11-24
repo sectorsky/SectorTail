@@ -5,7 +5,7 @@
  * JA: 管理者設定の「外部連携」タブ（Discord Webhook・クラウド OAuth クライアント保管庫・SFTP サービス制御）。
  */
 
-import { type Dispatch, type SetStateAction, useEffect, useState } from 'react'
+import { type Dispatch, type SetStateAction, useSyncExternalStore } from 'react'
 import { Copy, Link, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -34,13 +34,19 @@ interface Props {
   onRequestRestartSftp: () => void
 }
 
+const noopSubscribe = () => () => {}
+
 function useBrowserHost() {
-  const [origin, setOrigin] = useState('')
-  const [host, setHost] = useState('your-server-ip')
-  useEffect(() => {
-    setOrigin(window.location.origin)
-    setHost(window.location.hostname)
-  }, [])
+  const origin = useSyncExternalStore(
+    noopSubscribe,
+    () => window.location.origin,
+    () => '',
+  )
+  const host = useSyncExternalStore(
+    noopSubscribe,
+    () => window.location.hostname || 'your-server-ip',
+    () => 'your-server-ip',
+  )
   return { origin, host }
 }
 
@@ -81,7 +87,7 @@ export default function AdminIntegrationsSettingsTab({
         <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">{t('settings.oauth_section.description')}</p>
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-3.5 py-2.5 dark:border-dream-border dark:bg-dream-bg/50">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-black text-gray-600 dark:text-gray-300">{t('settings.oauth_section.redirect_uri_label')}</p>
             <p className="truncate font-mono text-xs text-gray-700 dark:text-gray-200">{redirectUri}</p>
           </div>
@@ -93,12 +99,12 @@ export default function AdminIntegrationsSettingsTab({
           </button>
         </div>
 
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {OAUTH_PROVIDERS.map((provider) => {
             const registered = oauthClients.find((c) => c.provider === provider)
             const draft = oauthDrafts[provider] || { client_id: '', client_secret: '' }
             return (
-              <div key={provider} className="space-y-2 rounded-2xl bg-pastel-blue/10 p-4 dark:bg-dream-surface">
+              <div key={provider} className="flex min-w-0 flex-col justify-between space-y-2 rounded-2xl border border-pastel-blue/25 bg-pastel-blue/10 p-4 dark:border-dream-border dark:bg-dream-bg/60">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-bold text-gray-700 dark:text-white">{OAUTH_PROVIDER_LABELS[provider]}</p>
                   <span className={`text-xs font-bold ${registered?.has_client_secret ? 'text-green-600 dark:text-green-400' : 'text-gray-400 dark:text-gray-500'}`}>
@@ -147,11 +153,11 @@ export default function AdminIntegrationsSettingsTab({
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400">{t('settings.sftp_desc')}</p>
           </div>
-          <button type="button" onClick={() => void onRefreshSftpStatus()} className="rounded-xl p-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface" title={t('common.refresh')}>
+          <button type="button" onClick={() => void onRefreshSftpStatus()} className="rounded-xl p-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg" title={t('common.refresh')}>
             <RefreshCw size={16} />
           </button>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 px-4 py-3 dark:border-dream-border">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 px-4 py-3 dark:border-dream-border dark:bg-dream-bg/40">
           <div className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200">
             <span className={`h-3 w-3 rounded-full ${sftpStatus?.running ? 'bg-emerald-400' : 'bg-red-400'}`} />
             {sftpStatus ? (sftpStatus.running ? t('settings.sftp_running') : t('settings.sftp_stopped')) : t('settings.sftp_loading')}
@@ -168,7 +174,7 @@ export default function AdminIntegrationsSettingsTab({
             {t('settings.sftp_last_error')}: {sftpStatus.last_error}
           </p>
         )}
-        <div className="mt-3 space-y-1 rounded-2xl bg-gray-950 p-4 font-mono text-sm text-green-400">
+        <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 rounded-2xl bg-gray-950 p-4 font-mono text-sm text-green-400 sm:grid-cols-2">
           <p>{t('settings.sftp_host')}: {sftpStatus?.host || host}</p>
           <p>{t('settings.sftp_port')}: {sftpStatus?.port ?? '—'}</p>
           <p>{t('settings.sftp_protocol')}</p>

@@ -57,6 +57,8 @@ export default function BaselinePanel({
     }
   }, [serverId])
 
+  const rangeKey = JSON.stringify(rangeParams)
+
   useEffect(() => {
     if (baseline === 'event' && !eventId) {
       setData(null)
@@ -82,12 +84,12 @@ export default function BaselinePanel({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverId, baseline, metric, eventId, JSON.stringify(rangeParams)])
+  }, [serverId, baseline, metric, eventId, rangeKey])
 
   const fmt = (v: number | null | undefined) => (v == null ? t('analytics.baseline_na') : String(v))
 
   return (
-    <div className="card-puffy p-4 space-y-3">
+    <div className="card-puffy min-w-0 p-4 space-y-3">
       <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.baseline_title')}</h3>
       <div className="flex flex-wrap gap-2 text-xs">
         <select
@@ -132,24 +134,26 @@ export default function BaselinePanel({
         <p className="text-xs text-amber-500 font-semibold">{t('analytics.baseline_insufficient')}</p>
       )}
       {data && data.status === 'ok' && (
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-gray-400">
-              <th className="py-1">{t('analytics.baseline_current')}</th>
-              <th className="py-1">{t('analytics.baseline_window')}</th>
-              <th className="py-1">{t('analytics.baseline_diff')}</th>
-              <th className="py-1">{t('analytics.baseline_pct')}</th>
-            </tr>
-          </thead>
-          <tbody className="font-semibold text-gray-700 dark:text-gray-200">
-            <tr>
-              <td className="py-1">{fmt(data.current.avg)} ({data.current.measured_count})</td>
-              <td className="py-1">{fmt(data.baseline_window.avg)} ({data.baseline_window.measured_count})</td>
-              <td className="py-1">{fmt(data.diff)}</td>
-              <td className="py-1">{data.pct_change == null ? t('analytics.baseline_na') : `${data.pct_change}%`}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-gray-400">
+                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_current')}</th>
+                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_window')}</th>
+                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_diff')}</th>
+                <th className="py-1 whitespace-nowrap">{t('analytics.baseline_pct')}</th>
+              </tr>
+            </thead>
+            <tbody className="font-semibold text-gray-700 dark:text-gray-200">
+              <tr>
+                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.current.avg)} ({data.current.measured_count})</td>
+                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.baseline_window.avg)} ({data.baseline_window.measured_count})</td>
+                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.diff)}</td>
+                <td className="py-1 whitespace-nowrap">{data.pct_change == null ? t('analytics.baseline_na') : `${data.pct_change}%`}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

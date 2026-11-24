@@ -54,7 +54,7 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
     : ''
 
   return (
-    <div className="card-puffy p-4 space-y-3">
+    <div className="card-puffy min-w-0 p-4 space-y-3">
       <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.forecast_title')}</h3>
       <div className="flex flex-wrap gap-2 text-xs">
         <select

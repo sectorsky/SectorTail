@@ -54,7 +54,7 @@ function AdminSchedulerTestContent() {
         </div>
         <Link
           href="/admin/scheduler"
-          className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-bold text-gray-700 shadow-btn transition hover:-translate-y-0.5 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+          className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-bold text-gray-700 shadow-btn transition hover:-translate-y-0.5 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
         >
           <ChevronLeft size={14} className="text-blue-400" />
           {t('scheduler.test_console.back_to_scheduler')}
@@ -64,8 +64,8 @@ function AdminSchedulerTestContent() {
       {sim.loading ? (
         <LoadingSpinner className="py-12" />
       ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="xl:col-span-5">
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+          <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-5">
             <SchedulerDryRunSimulator
               profiles={sim.profiles}
               selectedProfileId={sim.selectedProfileId}
@@ -90,7 +90,7 @@ function AdminSchedulerTestContent() {
               running={sim.running}
             />
           </div>
-          <div className="xl:col-span-7">
+          <div className="min-w-0 xl:col-span-7">
             <SchedulerDryRunTracePanel trace={sim.traceResult} />
           </div>
         </div>
@@ -107,7 +107,7 @@ export default function AdminSchedulerTestPage() {
   const { t } = useI18n()
 
   return (
-    <AppLayout requiredPermission="menu.scheduler.read" title={t('scheduler.test_console.page_title')}>
+    <AppLayout requiredPermission="menu.scheduler.read" title={t('scheduler.test_console.page_title')} maxWidth="standard">
       <Suspense fallback={<LoadingSpinner className="py-12" />}>
         <AdminSchedulerTestContent />
       </Suspense>

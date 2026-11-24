@@ -16,21 +16,25 @@ export default function PersonalSecurityPage() {
   const { t } = useI18n()
 
   return (
-    <AppLayout title={t('security.personal_title')}>
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-black text-gray-800 dark:text-white">
-            {t('security.personal_title')}
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {t('security.personal_desc')}
-          </p>
+    <AppLayout title={t('security.personal_title')} maxWidth="form">
+      <div className="space-y-6">
+        <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+          {t('security.personal_desc')}
+        </p>
+
+        {/* EN: Group password changes and personal account utilities side-by-side on desktop screens.
+            JA: PC 表示時はパスワード変更カードと個人アカウントツールカードを横並び 2 列に配置する。 */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7">
+            <PasswordChangeCard />
+          </div>
+          <div className="lg:col-span-5">
+            <PersonalAccountToolsCard />
+          </div>
         </div>
 
-        <PasswordChangeCard />
         <MfaSetupCard />
         <PersonalSessionsCard />
-        <PersonalAccountToolsCard />
       </div>
     </AppLayout>
   )

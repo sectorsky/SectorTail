@@ -161,8 +161,8 @@ export default function ServersPage() {
   const ghostCount = servers.filter((s) => s.status === 'lost').length
 
   return (
-    <AppLayout requiredPermission="menu.servers.read" title={t('servers.title')}>
-      <div className="space-y-4">
+    <AppLayout requiredPermission="menu.servers.read" title={t('servers.title')} maxWidth="wide">
+      <div className="mx-auto w-full max-w-[1440px] space-y-4">
         <ServerListHeader
           serverCount={servers.length}
           ghostCount={ghostCount}
@@ -227,7 +227,7 @@ export default function ServersPage() {
             {t('servers.filter_no_match')}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             <AnimatePresence>
               {visibleServers.map((s, idx) => (
                 <SortableServerCardItem

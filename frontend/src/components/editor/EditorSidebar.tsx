@@ -70,11 +70,11 @@ export default function EditorSidebar({ isOpen, onClose, tree, loading, onToggle
             onClick={onClose}
           />
           <motion.div
-            initial={{ x: -250 }} animate={{ x: 0 }} exit={{ x: -250 }}
+            initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed md:static top-0 left-0 h-full w-64 bg-white/90 dark:bg-dream-surface/90 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border z-50 flex flex-col shadow-2xl md:shadow-none pb-[max(16px,env(safe-area-inset-bottom))]"
+            className="fixed md:static top-0 left-0 h-full w-64 shrink-0 xl:w-72 bg-white/90 dark:bg-dream-surface/90 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border z-50 flex flex-col shadow-2xl md:shadow-none pb-[max(16px,env(safe-area-inset-bottom))]"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-pastel-blue/20 dark:border-dream-border">
+            <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-pastel-blue/20 dark:border-dream-border">
               <div className="flex items-center gap-2">
                 <button onClick={onExit} className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-bg text-gray-500 transition-colors md:hidden" title={t('editor.close_editor')}>
                   <ArrowLeft size={16} />
@@ -85,7 +85,7 @@ export default function EditorSidebar({ isOpen, onClose, tree, loading, onToggle
                 <X size={16} className="text-gray-500" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-2">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2">
               {loading ? (
                 <div className="text-center py-10 text-xs text-gray-400">{t('editor.loading')}</div>
               ) : tree.length === 0 ? (

@@ -84,7 +84,7 @@ export default function LiveServersWidget({
           <p className="text-xs mt-1">{t('dashboard.no_servers_hint')}</p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className={isFullWidth ? 'grid grid-cols-1 gap-3 xl:grid-cols-2' : 'space-y-2.5'}>
           {servers.map((srv) => {
             const busy = Boolean(busyServerIds[srv.id])
             const isRunning = srv.status === 'running'
@@ -106,15 +106,11 @@ export default function LiveServersWidget({
             return (
               <div
                 key={srv.id}
-                className={
-                  isFullWidth
-                    ? 'flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 p-3.5 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/30 dark:border-dream-border'
-                    : 'flex flex-col gap-2.5 p-3.5 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/30 dark:border-dream-border'
-                }
+                className="flex h-full flex-col justify-between gap-3 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 p-3.5 shadow-xs transition-shadow hover:shadow-sm dark:border-dream-border dark:bg-dream-bg/60"
               >
-                <div className="flex items-start gap-3 min-w-0 flex-1">
+                <div className="flex items-start gap-2.5 min-w-0">
                   <span className={`status-dot ${srv.status} mt-1.5 shrink-0`} />
-                  <div className={isFullWidth ? 'min-w-0 flex-1 space-y-2 lg:space-y-1.5' : 'min-w-0 flex-1 space-y-2'}>
+                  <div className="min-w-0 flex-1 space-y-2.5">
                     <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
                       <Link
                         href={`/servers/${srv.id}`}
@@ -140,39 +136,16 @@ export default function LiveServersWidget({
                       )}
                     </div>
 
-                    <div
-                      className={
-                        isFullWidth
-                          ? 'grid grid-cols-2 gap-2 lg:flex lg:items-center lg:gap-4 lg:flex-wrap'
-                          : 'grid grid-cols-2 gap-2'
-                      }
-                    >
+                    <div className={isFullWidth ? 'grid grid-cols-2 gap-2 sm:grid-cols-4' : 'grid grid-cols-2 gap-2'}>
                       {metrics.map((metric) => (
                         <div
                           key={metric.key}
-                          className={
-                            isFullWidth
-                              ? 'flex flex-col px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-dream-surface/70 border border-pastel-blue/25 dark:border-dream-border/60 shadow-xs min-w-0 lg:flex-row lg:items-baseline lg:gap-1 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:border-0 lg:shadow-none'
-                              : 'flex flex-col px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-dream-surface/70 border border-pastel-blue/25 dark:border-dream-border/60 shadow-xs min-w-0'
-                          }
+                          className="flex flex-col px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-dream-surface/70 border border-pastel-blue/25 dark:border-dream-border/60 shadow-xs min-w-0"
                         >
-                          <span
-                            className={
-                              isFullWidth
-                                ? 'text-[10px] font-bold text-gray-500 dark:text-gray-400 leading-tight lg:text-xs lg:font-semibold'
-                                : 'text-[10px] font-bold text-gray-500 dark:text-gray-400 leading-tight'
-                            }
-                          >
+                          <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 leading-tight truncate">
                             {metric.label}
-                            <span className={isFullWidth ? 'hidden lg:inline' : 'hidden'}>:</span>
                           </span>
-                          <strong
-                            className={
-                              isFullWidth
-                                ? 'text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate lg:font-bold'
-                                : 'text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate'
-                            }
-                          >
+                          <strong className="text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate">
                             {metric.value}
                           </strong>
                         </div>
@@ -181,57 +154,55 @@ export default function LiveServersWidget({
                   </div>
                 </div>
 
-                <div
-                  className={
-                    isFullWidth
-                      ? 'flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-pastel-blue/25 dark:border-dream-border/60 lg:pt-0 lg:border-t-0 lg:shrink-0 lg:justify-end'
-                      : 'flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-pastel-blue/25 dark:border-dream-border/60'
-                  }
-                >
-                  {isStopped && !srv.ghost && srv.can_start && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => triggerPower(srv, 'start')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-green/60 dark:bg-emerald-900/50 text-emerald-800 dark:text-dream-neon-green text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
-                    >
-                      <Play size={12} /> {t('dashboard.btn_start')}
-                    </button>
-                  )}
-                  {isRunning && !srv.ghost && srv.can_restart && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => triggerPower(srv, 'restart')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-blue/50 dark:bg-blue-900/40 text-blue-800 dark:text-dream-neon-blue text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
-                    >
-                      <RotateCw size={12} /> {t('dashboard.btn_restart')}
-                    </button>
-                  )}
-                  {isRunning && !srv.ghost && srv.can_stop && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => triggerPower(srv, 'stop')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-pink/60 dark:bg-pink-900/40 text-pink-800 dark:text-dream-neon-pink text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40"
-                    >
-                      <Square size={12} /> {t('dashboard.btn_stop')}
-                    </button>
-                  )}
-                  {srv.can_console && !srv.ghost && (
+                <div className="mt-auto flex items-center justify-between gap-2 flex-wrap pt-2.5 border-t border-pastel-blue/25 dark:border-dream-border/60">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {isStopped && !srv.ghost && srv.can_start && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => triggerPower(srv, 'start')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-green/60 dark:bg-emerald-900/50 text-emerald-800 dark:text-dream-neon-green text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Play size={12} /> {t('dashboard.btn_start')}
+                      </button>
+                    )}
+                    {isRunning && !srv.ghost && srv.can_restart && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => triggerPower(srv, 'restart')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-blue/50 dark:bg-blue-900/40 text-blue-800 dark:text-dream-neon-blue text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <RotateCw size={12} /> {t('dashboard.btn_restart')}
+                      </button>
+                    )}
+                    {isRunning && !srv.ghost && srv.can_stop && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => triggerPower(srv, 'stop')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-pink/60 dark:bg-pink-900/40 text-pink-800 dark:text-dream-neon-pink text-xs font-bold hover:opacity-90 shadow-xs transition-opacity whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Square size={12} /> {t('dashboard.btn_stop')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap ml-auto">
+                    {srv.can_console && !srv.ghost && (
+                      <Link
+                        href={`/servers/${srv.id}/console`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/40 dark:border-dream-border text-gray-700 dark:text-gray-200 text-xs font-bold hover:bg-pastel-blue/15 shadow-xs whitespace-nowrap"
+                      >
+                        <Terminal size={12} /> {t('dashboard.open_console')}
+                      </Link>
+                    )}
                     <Link
-                      href={`/servers/${srv.id}/console`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/40 dark:border-dream-border text-gray-700 dark:text-gray-200 text-xs font-bold hover:bg-pastel-blue/15 shadow-xs whitespace-nowrap"
+                      href={`/servers/${srv.id}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 text-xs font-bold hover:bg-pastel-blue/15 shadow-xs whitespace-nowrap"
                     >
-                      <Terminal size={12} /> {t('dashboard.open_console')}
+                      {t('dashboard.open_detail')}
                     </Link>
-                  )}
-                  <Link
-                    href={`/servers/${srv.id}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 text-xs font-bold hover:bg-pastel-blue/15 shadow-xs whitespace-nowrap"
-                  >
-                    {t('dashboard.open_detail')}
-                  </Link>
+                  </div>
                 </div>
               </div>
             )

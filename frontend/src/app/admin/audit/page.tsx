@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react'
+import { AnimatePresence } from 'framer-motion'
 import { ClipboardList, Download, Filter, RefreshCw, RotateCcw, Search } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
@@ -51,7 +52,7 @@ export default function AuditPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.audit.read" title={t('audit.title')}>
+    <AppLayout requiredPermission="menu.audit.read" title={t('audit.title')} maxWidth="standard">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -86,7 +87,7 @@ export default function AuditPage() {
             <button
               type="button"
               onClick={refresh}
-              className="rounded-xl border border-pastel-blue/30 bg-white p-2.5 shadow-sm hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface"
+              className="rounded-xl border border-pastel-blue/30 bg-white p-2.5 shadow-sm hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:hover:bg-dream-bg"
               title={t('common.refresh')}
             >
               <RefreshCw size={16} className={`text-gray-500 dark:text-gray-300 ${loading ? 'animate-spin' : ''}`} />
@@ -118,7 +119,7 @@ export default function AuditPage() {
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-pastel-blue/30 bg-white px-3 py-2 text-xs font-bold text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-pastel-blue/30 bg-white px-3 py-2 text-xs font-bold text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
             >
               <Filter size={13} />
               <span>{t('audit.advanced_filters')}</span>
@@ -129,7 +130,7 @@ export default function AuditPage() {
           </div>
 
           {showAdvanced && (
-            <div className="grid grid-cols-1 gap-2.5 border-t border-pastel-blue/20 pt-3 dark:border-dream-border sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-2.5 border-t border-pastel-blue/20 pt-3 dark:border-dream-border sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <input
                 value={filters.actor}
                 onChange={(e) => updateFilter('actor', e.target.value)}
@@ -170,7 +171,7 @@ export default function AuditPage() {
                   type="button"
                   onClick={resetFilters}
                   title={t('audit.reset_filters')}
-                  className="rounded-xl border border-pastel-blue/30 p-1.5 text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-300"
+                  className="rounded-xl border border-pastel-blue/30 p-1.5 text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-bg"
                 >
                   <RotateCcw size={14} />
                 </button>
@@ -189,7 +190,7 @@ export default function AuditPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <div className="max-h-[560px] min-w-[680px] overflow-y-auto">
+              <div className="min-h-[320px] max-h-[calc(100vh-22rem)] min-w-[680px] overflow-y-auto">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 z-10 bg-white dark:bg-dream-surface">
                     <tr className="border-b-2 border-pastel-blue/30 text-left text-xs font-black text-gray-500 dark:text-gray-300">
@@ -266,13 +267,15 @@ export default function AuditPage() {
         </div>
       </div>
 
-      {selectedLog && (
-        <AuditDetailDrawer
-          log={selectedLog}
-          actionLabel={getActionLabel(selectedLog.action)}
-          onClose={() => setSelectedLog(null)}
-        />
-      )}
+      <AnimatePresence>
+        {selectedLog && (
+          <AuditDetailDrawer
+            log={selectedLog}
+            actionLabel={getActionLabel(selectedLog.action)}
+            onClose={() => setSelectedLog(null)}
+          />
+        )}
+      </AnimatePresence>
     </AppLayout>
   )
 }

@@ -22,6 +22,20 @@ import FirstRunSetupWizard from '@/components/onboarding/FirstRunSetupWizard'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
+ * EN: Maximum desktop width presets applied inside AppLayout main containers.
+ * JA: AppLayout のメインコンテンツ領域に適用するデスクトップ向け最大幅プリセット。
+ */
+export type AppLayoutMaxWidth = 'narrow' | 'form' | 'standard' | 'wide' | 'full'
+
+const MAX_WIDTH_CLASSES: Record<AppLayoutMaxWidth, string> = {
+  narrow: 'mx-auto w-full max-w-4xl',
+  form: 'mx-auto w-full max-w-5xl',
+  standard: 'mx-auto w-full max-w-7xl',
+  wide: 'mx-auto w-full max-w-[1600px]',
+  full: 'w-full',
+}
+
+/**
  * EN: Props for AppLayout component.
  * JA: AppLayout コンポーネントのプロパティ定義。
  */
@@ -38,6 +52,11 @@ interface AppLayoutProps {
    * JA: true の場合、管理者ロール (role === 'admin') のみにアクセスを限定。
    */
   adminOnly?: boolean
+  /**
+   * EN: Controls the maximum content container width on desktop viewports.
+   * JA: PC 表示時のコンテンツ最大幅プリセットを指定（既定値は standard）。
+   */
+  maxWidth?: AppLayoutMaxWidth
 }
 
 export default function AppLayout({
@@ -45,6 +64,7 @@ export default function AppLayout({
   title,
   requiredPermission,
   adminOnly = false,
+  maxWidth = 'standard',
 }: AppLayoutProps) {
   const { user, isLoading } = useAuth()
   const { t } = useI18n()
@@ -120,37 +140,42 @@ export default function AppLayout({
         {/* EN: Prominent security alert banner prompting password change when default admin credentials are in use.
             JA: 初期管理者パスワードが使用されている場合にパスワード変更を促す重要セキュリティ警告バナー。 */}
         {user.default_password_active && (
-          <div className="mx-4 mt-4 lg:mx-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 p-3.5 text-xs font-bold text-amber-800 dark:text-amber-200 shadow-sm">
-            <div className="flex items-center gap-2">
-              <YumekawaIcon name="warning" tone="yellow" size={18} />
-              <span>{t('auth.default_password_warning')}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {user.role === 'admin' && (
+          <div className="px-4 pt-4 lg:px-6">
+            <div className={`${MAX_WIDTH_CLASSES[maxWidth]} flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 p-3.5 text-xs font-bold text-amber-800 dark:text-amber-200 shadow-sm`}>
+              <div className="flex items-center gap-2">
+                <YumekawaIcon name="warning" tone="yellow" size={18} />
+                <span>{t('auth.default_password_warning')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {user.role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setSetupWizardOpen(true)}
+                    className="btn-puffy btn-puffy-violet text-xs whitespace-nowrap"
+                  >
+                    {t('onboarding.open_wizard_btn')}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSetupWizardOpen(true)}
-                  className="btn-puffy btn-puffy-violet text-xs whitespace-nowrap"
+                  onClick={() => setUserSettingsOpen(true)}
+                  className="btn-puffy text-xs whitespace-nowrap"
                 >
-                  {t('onboarding.open_wizard_btn')}
+                  {t('auth.change_password')}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setUserSettingsOpen(true)}
-                className="btn-puffy text-xs whitespace-nowrap"
-              >
-                {t('auth.change_password')}
-              </button>
+              </div>
             </div>
           </div>
         )}
-        {/* EN: Main content container. JA: メインコンテンツ描画領域。 */}
+        {/* EN: Main content container constrained by the selected desktop width preset.
+            JA: 画面種別に応じた最大幅プリセットで中央配置されるメインコンテンツ描画領域。 */}
         <main className="flex-1 p-4 lg:p-6">
           {/* EN: Granular UI permission gating with ultimate enforcement at API endpoints. JA: 機能単位権限による表示制御（最終強制は API）。 */}
-          <PermissionGate permission={requiredPermission} adminOnly={adminOnly}>
-            {children}
-          </PermissionGate>
+          <div className={MAX_WIDTH_CLASSES[maxWidth]}>
+            <PermissionGate permission={requiredPermission} adminOnly={adminOnly}>
+              {children}
+            </PermissionGate>
+          </div>
         </main>
         <footer className="py-3.5 px-4 text-xs text-gray-400 dark:text-gray-500 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <span>{t('footer')}</span>

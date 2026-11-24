@@ -60,14 +60,14 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
 
   return (
     <>
-      <div className="card-puffy p-6">
-        <div className="mb-4 flex items-center justify-between">
+      <div className="card-puffy flex h-full flex-col p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white">
             <Archive size={18} className="text-purple-400" />
             {t('server_detail.backup_panel_title')}
           </h3>
           <div className="flex gap-2">
-            {/* 修正: 共通 btn-puffy スタイルに揃える */}
+            {/* EN: Trigger manual backup profile selection modal. JA: 手動バックアップ実行プロファイル選択モーダルを開く。 */}
             <motion.button
               whileHover={{ scale: 1.04, y: -1 }}
               whileTap={{ scale: 0.96 }}

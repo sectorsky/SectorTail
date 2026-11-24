@@ -67,7 +67,7 @@ export default function PlayerOpsTab({
       </div>
 
       {canOp && (
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex max-w-2xl flex-col gap-2 sm:flex-row">
           <input
             value={opInput}
             onChange={(e) => setOpInput(e.target.value)}
@@ -114,7 +114,7 @@ export default function PlayerOpsTab({
             return (
               <div
                 key={`${entry.uuid || entry.xuid || entry.name || idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm dark:border-dream-border/50 dark:bg-dream-surface"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm transition hover:bg-pastel-blue/15 dark:border-dream-border/50 dark:bg-dream-surface dark:hover:bg-dream-bg/60"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">

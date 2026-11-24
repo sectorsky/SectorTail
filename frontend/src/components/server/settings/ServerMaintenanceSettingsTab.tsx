@@ -77,49 +77,47 @@ export default function ServerMaintenanceSettingsTab({
           </div>
         </div>
 
-        {/* EN: Metrics retention override card supporting null reset back to system global policy.
-            JA: メトリクス保持日数の個別設定カード（空欄・クリアでシステム既定値へ復帰可能）。 */}
-        <div className="card-puffy p-6 space-y-4">
-          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-            <Database size={20} className="text-pastel-blue" /> {t('server_settings.metrics_retention_title')}
-          </h2>
+        {/* EN: Metrics retention override and maintenance mode toggle grouped side-by-side on desktop.
+            JA: メトリクス保持日数設定とメンテナンスモード切替をデスクトップでは 2 列に配置する。 */}
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+          <div className="card-puffy h-full p-6 space-y-4">
+            <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+              <Database size={20} className="text-pastel-blue" /> {t('server_settings.metrics_retention_title')}
+            </h2>
 
-          <div className="space-y-2">
-            <label className="block text-sm font-bold text-gray-700 dark:text-white">
-              {t('server_settings.metrics_retention_days')}
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="number"
-                min={0}
-                max={3650}
-                value={form.metrics_retention_days}
-                onChange={(e) => onChangeForm({ metrics_retention_days: e.target.value })}
-                disabled={!canUpdateServer}
-                placeholder={t('server_settings.metrics_retention_placeholder')}
-                className={SETTINGS_INPUT_CLS + ' flex-1 font-mono disabled:opacity-60'}
-              />
-              {form.metrics_retention_days !== '' && canUpdateServer && (
-                <button
-                  type="button"
-                  onClick={() => onChangeForm({ metrics_retention_days: '' })}
-                  className="px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface flex items-center gap-1.5 shrink-0 transition"
-                >
-                  <RotateCcw size={13} />
-                  <span>{t('server_settings.metrics_retention_reset_default')}</span>
-                </button>
-              )}
+            <div className="space-y-2">
+              <label className="block text-sm font-bold text-gray-700 dark:text-white">
+                {t('server_settings.metrics_retention_days')}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={3650}
+                  value={form.metrics_retention_days}
+                  onChange={(e) => onChangeForm({ metrics_retention_days: e.target.value })}
+                  disabled={!canUpdateServer}
+                  placeholder={t('server_settings.metrics_retention_placeholder')}
+                  className={SETTINGS_INPUT_CLS + ' flex-1 font-mono disabled:opacity-60'}
+                />
+                {form.metrics_retention_days !== '' && canUpdateServer && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeForm({ metrics_retention_days: '' })}
+                    className="px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface flex items-center gap-1.5 shrink-0 transition"
+                  >
+                    <RotateCcw size={13} />
+                    <span>{t('server_settings.metrics_retention_reset_default')}</span>
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {t('server_settings.metrics_retention_hint')}
+              </p>
             </div>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {t('server_settings.metrics_retention_hint')}
-            </p>
           </div>
-        </div>
 
-        {/* EN: Maintenance mode toggle gating scheduler execution rules configured with only_when_maintenance.
-            JA: スケジューラの「メンテナンス中のみ実行」条件と連動するサーバーメンテナンスモード切替カード。 */}
-        <div className="card-puffy p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="card-puffy flex h-full flex-col justify-between p-6 space-y-4">
             <div className="space-y-1">
               <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
                 <Wrench size={20} className="text-pastel-blue" /> {t('server_settings.maintenance_mode_title')}
@@ -128,7 +126,7 @@ export default function ServerMaintenanceSettingsTab({
                 {t('server_settings.maintenance_mode_desc')}
               </p>
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2.5 select-none">
+            <label className="inline-flex cursor-pointer items-center gap-2.5 self-start select-none">
               <input
                 type="checkbox"
                 checked={Boolean(form.maintenance_mode)}
@@ -159,65 +157,65 @@ export default function ServerMaintenanceSettingsTab({
         badgeLabel={t('server_settings.instant_apply_badge')}
       />
 
-      {/* EN: Version and core software upgrade card opening ServerVersionUpgradeModal.
-          JA: バージョン・サーバーコアのアップグレードモーダルを開く運用カード。 */}
-      <div className="card-puffy p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <ArrowUpCircle size={20} className="text-pastel-blue" />
-          <h2 className="font-black text-gray-800 dark:text-white text-xl">
-            {t('server_upgrade.title')}
-          </h2>
-        </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{t('server_upgrade.subtitle')}</p>
-
-        {hasPendingTypeChange && (
-          <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-start gap-2">
-            <Info size={14} className="shrink-0 mt-0.5" />
-            <span>{t('server_settings.upgrade_pending_type_note')}</span>
+      {/* EN: Core version upgrade and server duplication cards displayed side-by-side on desktop.
+          JA: バージョンアップグレードとサーバー複製カード（デスクトップは 2 列配置）。 */}
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+        <div className="card-puffy flex h-full flex-col p-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <ArrowUpCircle size={20} className="text-pastel-blue" />
+            <h2 className="font-black text-gray-800 dark:text-white text-xl">
+              {t('server_upgrade.title')}
+            </h2>
           </div>
-        )}
+          <p className="text-xs text-gray-500 dark:text-gray-400">{t('server_upgrade.subtitle')}</p>
 
-        {!canWriteSettings && (
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-            {t('server_settings.permission_settings_write_required')}
+          {hasPendingTypeChange && (
+            <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-start gap-2">
+              <Info size={14} className="shrink-0 mt-0.5" />
+              <span>{t('server_settings.upgrade_pending_type_note')}</span>
+            </div>
+          )}
+
+          {!canWriteSettings && (
+            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+              {t('server_settings.permission_settings_write_required')}
+            </p>
+          )}
+
+          <div className="mt-auto pt-2">
+            <button
+              type="button"
+              onClick={onOpenUpgradeModal}
+              disabled={!canWriteSettings}
+              className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
+            >
+              <ArrowUpCircle size={16} />
+              <span>{t('server_upgrade.open_btn')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="card-puffy flex h-full flex-col p-6 space-y-3">
+          <div className="flex items-center gap-2">
+            <Copy size={20} className="text-pastel-blue" />
+            <h2 className="font-black text-gray-800 dark:text-white text-xl">
+              {t('server_settings.clone_section_title')}
+            </h2>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {t('server_settings.clone_section_desc')}
           </p>
-        )}
-
-        <div>
-          <button
-            type="button"
-            onClick={onOpenUpgradeModal}
-            disabled={!canWriteSettings}
-            className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
-          >
-            <ArrowUpCircle size={16} />
-            <span>{t('server_upgrade.open_btn')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* EN: Server duplication card opening ServerCloneModal.
-          JA: サーバー複製設定モーダルを開くクローン操作カード。 */}
-      <div className="card-puffy p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <Copy size={20} className="text-pastel-blue" />
-          <h2 className="font-black text-gray-800 dark:text-white text-xl">
-            {t('server_settings.clone_section_title')}
-          </h2>
-        </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t('server_settings.clone_section_desc')}
-        </p>
-        <div>
-          <button
-            type="button"
-            onClick={onOpenCloneModal}
-            disabled={!canCloneServer}
-            className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
-          >
-            <Copy size={16} />
-            {t('server_settings.clone_section_btn')}
-          </button>
+          <div className="mt-auto pt-2">
+            <button
+              type="button"
+              onClick={onOpenCloneModal}
+              disabled={!canCloneServer}
+              className="btn-puffy px-5 py-2.5 text-sm font-bold text-gray-800 dark:text-dream-bg flex items-center gap-2 disabled:opacity-50"
+            >
+              <Copy size={16} />
+              {t('server_settings.clone_section_btn')}
+            </button>
+          </div>
         </div>
       </div>
 

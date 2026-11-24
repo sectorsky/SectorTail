@@ -44,7 +44,7 @@ export default function PersonalAccountToolsCard() {
   }
 
   return (
-    <section className="card-puffy space-y-4 p-6">
+    <section className="card-puffy flex h-full flex-col justify-between space-y-4 p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
@@ -57,11 +57,11 @@ export default function PersonalAccountToolsCard() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap lg:flex-col">
         <button
           type="button"
           onClick={() => setInspectOpen(true)}
-          className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-700 dark:text-white"
+          className="btn-puffy inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-black text-gray-700 sm:w-auto lg:w-full dark:text-white"
         >
           <ShieldCheck size={15} />
           <span>{t('security.inspect_my_permissions')}</span>
@@ -70,7 +70,7 @@ export default function PersonalAccountToolsCard() {
           type="button"
           disabled={exporting}
           onClick={() => void handleExport()}
-          className="btn-puffy btn-puffy-green inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-50"
+          className="btn-puffy btn-puffy-green inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-black text-gray-800 sm:w-auto lg:w-full disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Download size={15} />
           <span>{t('security.export_my_data')}</span>

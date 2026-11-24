@@ -70,7 +70,7 @@ export default function BackupHistoryList({
       {backups.map((backup) => (
         <div
           key={backupCardKey(backup)}
-          className="flex flex-col gap-3 rounded-[28px] bg-pastel-blue/10 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4 dark:bg-dream-surface"
+          className="flex flex-col gap-3 rounded-[28px] bg-pastel-blue/10 p-3 transition-colors hover:bg-pastel-blue/15 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4 dark:bg-dream-surface dark:hover:bg-dream-surface/80"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -107,11 +107,11 @@ export default function BackupHistoryList({
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:flex-nowrap sm:items-center sm:gap-2">
             <button
               onClick={() => onDownload(backup)}
               disabled={downloadingPath === backup.path}
-              className="rounded-2xl bg-emerald-50 px-3 py-3 text-xs font-black text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50 sm:px-4 sm:text-sm dark:bg-emerald-500/10 dark:text-emerald-300"
+              className="rounded-2xl bg-emerald-50 px-3 py-2.5 text-xs font-black text-emerald-600 transition hover:bg-emerald-100 disabled:opacity-50 sm:px-4 sm:py-2 sm:text-sm dark:bg-emerald-500/10 dark:text-emerald-300"
             >
               <Download size={14} className="mr-1 inline" />
               {downloadingPath === backup.path ? t('common.loading') : t('backup.download')}
@@ -120,7 +120,7 @@ export default function BackupHistoryList({
             {canRestore && (
               <button
                 onClick={() => onRestore(backup)}
-                className="rounded-2xl bg-blue-50 px-3 py-3 text-xs font-black text-blue-600 transition hover:bg-blue-100 sm:px-4 sm:text-sm dark:bg-blue-500/10 dark:text-blue-300"
+                className="rounded-2xl bg-blue-50 px-3 py-2.5 text-xs font-black text-blue-600 transition hover:bg-blue-100 sm:px-4 sm:py-2 sm:text-sm dark:bg-blue-500/10 dark:text-blue-300"
               >
                 {t('backup.restore')}
               </button>
@@ -128,7 +128,7 @@ export default function BackupHistoryList({
             {canDelete && (
               <button
                 onClick={() => onDelete(backup)}
-                className="rounded-2xl bg-red-50 px-3 py-3 text-xs font-black text-red-500 transition hover:bg-red-100 sm:px-4 sm:text-sm dark:bg-red-500/10 dark:text-red-300"
+                className="rounded-2xl bg-red-50 px-3 py-2.5 text-xs font-black text-red-500 transition hover:bg-red-100 sm:px-4 sm:py-2 sm:text-sm dark:bg-red-500/10 dark:text-red-300"
               >
                 {t('backup.delete')}
               </button>

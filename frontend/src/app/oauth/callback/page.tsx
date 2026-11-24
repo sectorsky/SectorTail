@@ -143,8 +143,8 @@ function OAuthCallbackInner() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-light p-6 font-sans dark:bg-gradient-dark">
-      <div className="card-puffy w-full max-w-[520px] px-7 py-8">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-light p-4 font-sans dark:bg-gradient-dark sm:p-6">
+      <div className="card-puffy w-full max-w-[520px] px-5 py-6 sm:px-7 sm:py-8">
         {status === 'success' && (
           <>
             <h1 className="m-0 text-[22px] font-black text-gray-800 dark:text-white">
@@ -188,7 +188,7 @@ function OAuthCallbackInner() {
                 onClick={() => void handleCopyCode()}
                 className={`flex-1 cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 text-sm font-extrabold transition-colors ${
                   copied
-                    ? 'border-pastel-green bg-pastel-green/40 text-emerald-700 dark:text-emerald-300'
+                    ? 'border-pastel-green bg-pastel-green/40 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/30 dark:text-emerald-300'
                     : 'border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-bg'
                 }`}
               >
@@ -256,7 +256,7 @@ function OAuthCallbackInner() {
 
 function OAuthCallbackFallback() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-light dark:bg-gradient-dark">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-light p-4 dark:bg-gradient-dark sm:p-6">
       <LoadingSpinner size="lg" />
     </main>
   )

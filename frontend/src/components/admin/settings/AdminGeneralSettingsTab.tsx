@@ -49,8 +49,8 @@ export default function AdminGeneralSettingsTab({
   const hasPending = pendingLang !== null && pendingLang !== appliedLang
 
   return (
-    <div className="space-y-6">
-      <div className="card-puffy p-6">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="card-puffy min-w-0 p-6">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
             <Globe size={22} className="text-pastel-pink" />
@@ -77,7 +77,7 @@ export default function AdminGeneralSettingsTab({
               initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <div className="mt-3 flex items-center justify-between rounded-2xl bg-pastel-pink/10 p-3 dark:bg-dream-surface">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-pink/25 bg-pastel-pink/10 p-3 dark:border-dream-border dark:bg-dream-bg/60">
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   {t('settings.language_label')}:{' '}
                   <span className="font-mono font-bold text-gray-700 dark:text-white">{selectedLangCode}</span>
@@ -100,7 +100,21 @@ export default function AdminGeneralSettingsTab({
         </p>
       </div>
 
-      <div className="card-puffy p-6">
+      <div className="card-puffy min-w-0 p-6">
+        <h2 className="mb-1 flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
+          <Clock size={22} className="text-pastel-blue" />
+          {t('settings.timezone_section')}
+        </h2>
+        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('settings.timezone_desc')}</p>
+        <TimezonePicker
+          value={settings.timezone}
+          onChange={(iana) => onChangeField('timezone', iana)}
+          showFollowsGlobalHint={false}
+          disabled={!canWriteSettings}
+        />
+      </div>
+
+      <div className="card-puffy min-w-0 p-6">
         <h2 className="mb-1 text-xl font-black text-gray-800 dark:text-white">{t('common.language_file')}</h2>
         <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('common.language_file_desc')}</p>
         {canWriteSettings && (
@@ -115,7 +129,7 @@ export default function AdminGeneralSettingsTab({
         <div className="mt-4 space-y-2">
           {languageFiles.map((file) => (
             <div key={file.code} className="flex items-center gap-2 rounded-xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
-              <span className="flex-1 font-mono text-sm text-gray-700 dark:text-gray-200">{file.code}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-sm text-gray-700 dark:text-gray-200">{file.code}</span>
               <button type="button" onClick={() => void onDownloadLanguage(file.code)} className="text-xs font-bold text-gray-700 hover:underline dark:text-gray-200">
                 {t('common.download')}
               </button>
@@ -129,21 +143,7 @@ export default function AdminGeneralSettingsTab({
         </div>
       </div>
 
-      <div className="card-puffy p-6">
-        <h2 className="mb-1 flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-          <Clock size={22} className="text-pastel-blue" />
-          {t('settings.timezone_section')}
-        </h2>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('settings.timezone_desc')}</p>
-        <TimezonePicker
-          value={settings.timezone}
-          onChange={(iana) => onChangeField('timezone', iana)}
-          showFollowsGlobalHint={false}
-          disabled={!canWriteSettings}
-        />
-      </div>
-
-      <div className="card-puffy p-6">
+      <div className="card-puffy min-w-0 p-6">
         <h2 className="mb-4 flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
           <Clock size={22} className="text-pastel-blue" />
           {t('settings.backup_metrics_section')}

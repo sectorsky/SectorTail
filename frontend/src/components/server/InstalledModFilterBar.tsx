@@ -43,9 +43,9 @@ export default function InstalledModFilterBar({
   ]
 
   return (
-    <div className="card-puffy p-3 sm:p-4 space-y-3 bg-white dark:bg-dream-surface">
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        {/* 検索入力欄 */}
+    <div className="card-puffy flex flex-col gap-3 bg-white p-3 sm:p-4 dark:bg-dream-surface xl:flex-row xl:items-center xl:justify-between">
+      <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center xl:max-w-lg xl:flex-1">
+        {/* EN: Search input field for installed mods/plugins. / JA: インストール済み MOD・プラグイン検索入力欄。 */}
         <div className="relative flex-1">
           <Search
             size={16}
@@ -69,7 +69,7 @@ export default function InstalledModFilterBar({
           )}
         </div>
 
-        {/* ソートセレクタ */}
+        {/* EN: Sort order selector dropdown. / JA: 並び順ソートセレクタ。 */}
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <div className="relative flex items-center">
             <ArrowUpDown size={14} className="absolute left-3 text-gray-400 dark:text-gray-500 pointer-events-none" />
@@ -87,10 +87,10 @@ export default function InstalledModFilterBar({
         </div>
       </div>
 
-      {/* ステータス絞り込みタブ & 件数表示 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-pastel-blue/15 dark:border-dream-border">
+      {/* EN: Status filter tabs and filtered item count indicator. / JA: ステータス絞り込みタブと表示件数インジケータ。 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/15 pt-2 dark:border-dream-border xl:flex-nowrap xl:border-t-0 xl:pt-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400 mr-1 hidden sm:flex">
+          <div className="mr-1 hidden items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400 sm:flex">
             <Filter size={13} />
           </div>
           {filterTabs.map((tab) => {

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { MonitorSmartphone, RefreshCw, ShieldOff, Trash2, Users } from 'lucide-react'
 import toast from 'react-hot-toast'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { securityApi, userApi } from '@/lib/api'
@@ -37,8 +38,7 @@ interface UserOption {
 }
 
 const SELECT_CLS =
-  'px-3 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-  'dark:bg-dream-surface dark:text-white text-sm font-semibold focus:outline-none'
+  'max-w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 /**
  * EN: Displays cross-user sessions with per-user filter, modal revocation, and global session invalidation.
@@ -141,13 +141,13 @@ export default function AdminSessionsCard() {
             title={t('common.refresh')}
             aria-label={t('common.refresh')}
           >
-            <RefreshCw size={14} className={`text-gray-500 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw size={14} className={`text-gray-500 dark:text-gray-300 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
             type="button"
             onClick={() => setRevokeAllOpen(true)}
             disabled={revokingAll || nonCurrentCount === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:hover:bg-red-900/20"
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-900/20"
           >
             <ShieldOff size={13} />
             {t('sessions.revoke_all_btn')}
@@ -169,13 +169,13 @@ export default function AdminSessionsCard() {
       </div>
 
       {loading ? (
-        <div className="py-8 text-center text-gray-400">{t('common.loading')}</div>
+        <LoadingSpinner className="py-8" />
       ) : sessions.length === 0 ? (
         <div className="py-8 text-center text-gray-400">{t('sessions.empty')}</div>
       ) : (
         <div className="space-y-2">
           {sessions.map(s => (
-            <div key={s.jti} className="flex items-center gap-3 rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-surface">
+            <div key={s.jti} className="flex items-center gap-3 rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
               <MonitorSmartphone size={18} className="flex-shrink-0 text-gray-400" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -205,7 +205,7 @@ export default function AdminSessionsCard() {
                 onClick={() => setRevokeTarget(s)}
                 disabled={Boolean(s.current) || busyJti === s.jti}
                 title={s.current ? t('sessions.cannot_revoke_current') : undefined}
-                className="flex flex-shrink-0 items-center gap-1 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-red-900/40 dark:hover:bg-red-900/20"
+                className="flex flex-shrink-0 items-center gap-1 rounded-xl border border-red-200 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/40 dark:text-red-300 dark:hover:bg-red-900/20"
               >
                 <Trash2 size={12} />
                 {t('sessions.revoke_btn')}

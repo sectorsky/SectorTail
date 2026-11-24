@@ -9,25 +9,18 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowLeft, CheckCircle2, PlayCircle, XCircle } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import IncidentTimelineList from '@/components/alerts/IncidentTimelineList'
+import IncidentTriagePanel from '@/components/alerts/IncidentTriagePanel'
 import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
 import { PERM } from '@/lib/permissions'
-
-const NEXT_STATUSES: Record<string, string[]> = {
-  open: ['acknowledged', 'in_progress', 'resolved', 'suppressed'],
-  acknowledged: ['in_progress', 'resolved', 'suppressed'],
-  in_progress: ['resolved', 'suppressed'],
-  resolved: [],
-  suppressed: [],
-}
 
 export default function AlertIncidentDetailPage() {
   const { t, lang } = useI18n()
@@ -143,14 +136,14 @@ export default function AlertIncidentDetailPage() {
   })()
 
   if (view === 'loading') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><LoadingSpinner className="py-12" /></AppLayout>
+    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><LoadingSpinner className="py-12" /></AppLayout>
   }
   if (view === 'error') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}><div className="card-puffy p-6 text-center text-sm font-bold text-red-500" role="alert">{error}</div></AppLayout>
+    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div></AppLayout>
   }
 
-  const inputCls = 'w-full rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-semibold dark:bg-dream-surface dark:text-white dark:border-dream-border focus:outline-none'
   const isOpen = ['open', 'acknowledged', 'in_progress'].includes(incident.status)
+  const hasRightRail = canUpdate || (canApprove && isOpen && Boolean(pendingProposal)) || (canExecute && isOpen)
   const sevTone: Record<string, string> = {
     info: 'bg-pastel-blue/35 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
     warning: 'bg-pastel-yellow/55 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
@@ -158,134 +151,66 @@ export default function AlertIncidentDetailPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')}>
+    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard">
       <div className="space-y-6">
-        <Link href="/alerts/incidents" className="inline-flex items-center gap-1 text-sm font-bold text-gray-500 hover:text-gray-700 dark:text-gray-300">
+        <Link href="/alerts/incidents" className="inline-flex items-center gap-1 text-sm font-bold text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white">
           <ArrowLeft size={16} /> {t('alerts.title_incidents')}
         </Link>
 
-        <div className="card-puffy p-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-lg font-black text-gray-800 dark:text-white">
-              {incident.server_name || incident.server_id} — {t(`alerts.metric_${incident.metric}`)}
-            </h1>
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevTone[incident.severity] || sevTone.warning}`}>
-              {t(`alerts.severity_${incident.severity}`)}
-            </span>
-            <span className="text-sm font-black text-gray-500">{t(`alerts.status_${incident.status}`)}</span>
-          </div>
-          <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.fired_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.fired_at)}</dd></div>
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.resolved_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.resolved_at)}</dd></div>
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.value')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.fire_value ?? '—'}</dd></div>
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.notify_count')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.notify_count}</dd></div>
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.rule_label')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.rule_name || incident.rule_id || '—'}</dd></div>
-            <div><dt className="text-xs font-black text-gray-400">{t('alerts.eval_status')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.detail?.eval_status ? t(`alerts.eval_${incident.detail.eval_status}`) : '—'}</dd></div>
-          </dl>
-          {incident.server_id && (
-            <Link href={`/analytics?server=${incident.server_id}`} className="mt-3 inline-block text-sm font-bold text-blue-500 hover:underline">
-              {t('alerts.open_analytics')}
-            </Link>
-          )}
-        </div>
-
-        {canUpdate && (
-          <div className="card-puffy space-y-4 p-6">
-            <h2 className="font-black text-gray-800 dark:text-white">{t('alerts.status_update')}</h2>
-            <div className="flex flex-wrap gap-2">
-              {(NEXT_STATUSES[incident.status] || []).map(s => (
-                <button
-                  key={s} disabled={busy}
-                  onClick={() => doUpdate({ status: s })}
-                  className="rounded-xl bg-pastel-blue px-3 py-2 text-xs font-black text-gray-700 shadow-btn disabled:opacity-50"
-                >
-                  {t(`alerts.status_${s}`)}
-                </button>
-              ))}
-              {(NEXT_STATUSES[incident.status] || []).length === 0 && (
-                <p className="text-xs font-semibold text-gray-400">{t('alerts.status_terminal')}</p>
+        <div className={hasRightRail ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : 'space-y-6'}>
+          <div className={hasRightRail ? 'min-w-0 space-y-6 xl:col-span-8' : 'space-y-6'}>
+            <div className="card-puffy p-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-lg font-black text-gray-800 dark:text-white">
+                  {incident.server_name || incident.server_id} — {t(`alerts.metric_${incident.metric}`)}
+                </h1>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevTone[incident.severity] || sevTone.warning}`}>
+                  {t(`alerts.severity_${incident.severity}`)}
+                </span>
+                <span className="text-sm font-black text-gray-500 dark:text-gray-300">{t(`alerts.status_${incident.status}`)}</span>
+              </div>
+              <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.fired_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.fired_at)}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.resolved_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.resolved_at)}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.value')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.fire_value ?? '—'}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.notify_count')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.notify_count}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.rule_label')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.rule_name || incident.rule_id || '—'}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.eval_status')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.detail?.eval_status ? t(`alerts.eval_${incident.detail.eval_status}`) : '—'}</dd></div>
+              </dl>
+              {incident.server_id && (
+                <Link href={`/analytics?server=${incident.server_id}`} className="mt-3 inline-block text-sm font-bold text-blue-500 hover:underline dark:text-dream-neon-blue">
+                  {t('alerts.open_analytics')}
+                </Link>
               )}
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">{t('alerts.assignee')}</label>
-                <select className={inputCls} value={assignee} onChange={e => setAssignee(e.target.value)}>
-                  <option value="">{t('alerts.assignee_none')}</option>
-                  {users.map((u: any) => <option key={u.id} value={u.id}>{u.display_name || u.username}</option>)}
-                </select>
-              </div>
-              <div className="flex items-end">
-                <button disabled={busy} onClick={() => doUpdate({ assignee_id: assignee || null })} className="rounded-xl bg-white px-3 py-2 text-xs font-bold text-gray-600 shadow-btn dark:bg-dream-surface dark:text-gray-300 disabled:opacity-50">
-                  {t('alerts.assignee_save')}
-                </button>
-              </div>
+
+            <div className="card-puffy p-6">
+              <h2 className="mb-3 font-black text-gray-800 dark:text-white">{t('alerts.timeline')}</h2>
+              <IncidentTimelineList entries={entries} formatTimestamp={fmt} />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">{t('alerts.comment')}</label>
-              <textarea
-                className={inputCls} rows={3} maxLength={2000}
-                value={comment} onChange={e => setComment(e.target.value)}
-                placeholder={t('alerts.comment_placeholder')}
+          </div>
+
+          {hasRightRail && (
+            <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-4">
+              <IncidentTriagePanel
+                status={incident.status}
+                isOpen={isOpen}
+                busy={busy}
+                canUpdate={canUpdate}
+                canApprove={canApprove}
+                canExecute={canExecute}
+                pendingProposal={pendingProposal}
+                assignee={assignee}
+                onChangeAssignee={setAssignee}
+                users={users}
+                comment={comment}
+                onChangeComment={setComment}
+                onUpdate={doUpdate}
+                onProposalDecision={doProposalDecision}
+                onSelectExecuteAction={setPendingAction}
               />
-              <div className="mt-2 flex justify-end">
-                <button disabled={busy || !comment.trim()} onClick={() => doUpdate({ comment })} className="rounded-xl bg-gradient-to-r from-pastel-blue to-pastel-pink px-4 py-2 text-xs font-black text-gray-800 shadow-btn disabled:opacity-50">
-                  {t('alerts.comment_submit')}
-                </button>
-              </div>
             </div>
-          </div>
-        )}
-
-        {canApprove && isOpen && pendingProposal && (
-          <div className="card-puffy border-2 border-pastel-pink/50 p-6">
-            <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.proposal_title')}</h2>
-            <p className="mb-3 text-xs font-semibold text-gray-500 dark:text-gray-300">
-              {t('alerts.proposal_pending', { action: t(`alerts.execute_${pendingProposal}`) })}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => doProposalDecision('approve', pendingProposal)}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-40"
-              >
-                <CheckCircle2 size={14} />
-                {t('alerts.proposal_approve_btn')}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => doProposalDecision('reject', pendingProposal)}
-                className="flex items-center gap-1.5 rounded-xl border-2 border-red-200 bg-white px-4 py-2 text-xs font-black text-red-500 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/40 dark:bg-dream-surface dark:text-red-300"
-              >
-                <XCircle size={14} />
-                {t('alerts.proposal_reject_btn')}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {canExecute && isOpen && (
-          <div className="card-puffy p-6">
-            <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.execute_action')}</h2>
-            <p className="mb-3 text-xs text-gray-400">{t('alerts.execute_note')}</p>
-            <div className="flex flex-wrap gap-2">
-              {(['warning', 'backup', 'restart'] as const).map(a => (
-                <button
-                  key={a} disabled={busy}
-                  onClick={() => setPendingAction(a)}
-                  className="flex items-center gap-1 rounded-xl border-2 border-pastel-blue/40 px-3 py-2 text-xs font-black text-gray-600 disabled:opacity-50 dark:text-gray-300"
-                >
-                  <PlayCircle size={14} /> {t(`alerts.execute_${a}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="card-puffy p-6">
-          <h2 className="mb-3 font-black text-gray-800 dark:text-white">{t('alerts.timeline')}</h2>
-          <IncidentTimelineList entries={entries} formatTimestamp={fmt} />
+          )}
         </div>
       </div>
 

@@ -82,7 +82,7 @@ export default function SchedulerDryRunTracePanel({ trace }: SchedulerDryRunTrac
 
   if (!trace) {
     return (
-      <div className="card-puffy flex min-h-[320px] flex-col items-center justify-center p-8 text-center">
+      <div className="card-puffy flex min-h-[320px] flex-col items-center justify-center p-8 text-center xl:min-h-[480px]">
         <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-blue/20 text-pastel-blue dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
           <FlaskConical size={22} />
         </div>

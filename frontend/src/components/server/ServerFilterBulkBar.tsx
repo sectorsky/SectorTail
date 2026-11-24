@@ -70,7 +70,7 @@ export default function ServerFilterBulkBar({
   return (
     <div className="card-puffy space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
+        <div className="relative min-w-[180px] flex-1 lg:max-w-md">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             value={search}

@@ -67,11 +67,11 @@ export default function JavaInstalledTable({
               {javas.map((item, index) => {
                 const srvList = item.servers || []
                 return (
-                  <tr key={`${item.version ?? 'java'}-${index}`} className="border-b border-pastel-blue/10">
+                  <tr key={`${item.version ?? 'java'}-${index}`} className="border-b border-pastel-blue/10 dark:border-dream-border/50">
                     <td className="px-3 py-3 font-bold text-gray-700 dark:text-white">
                       {item.version ?? t('common.unknown')}
                     </td>
-                    <td className="max-w-[280px] px-3 font-mono text-xs text-gray-500 dark:text-gray-400">
+                    <td className="max-w-[280px] px-3 font-mono text-xs text-gray-500 dark:text-gray-400 lg:max-w-[340px] xl:max-w-[460px] 2xl:max-w-[560px]" title={item.path ?? undefined}>
                       <div className="custom-scrollbar overflow-x-auto whitespace-nowrap py-3">
                         {item.path ?? t('common.unknown')}
                       </div>
@@ -86,7 +86,7 @@ export default function JavaInstalledTable({
                         <span
                           className={`inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-bold ${
                             (item.server_count ?? 0) > 0
-                              ? 'bg-pastel-blue/20 text-pastel-blue dark:bg-pastel-blue/30 dark:text-blue-300'
+                              ? 'bg-pastel-blue/25 text-blue-700 dark:bg-pastel-blue/30 dark:text-dream-neon-blue'
                               : 'bg-gray-100 text-gray-400 dark:bg-dream-border dark:text-gray-400'
                           }`}
                         >
@@ -96,7 +96,7 @@ export default function JavaInstalledTable({
                           <Link
                             key={srv.id}
                             href={`/servers/${srv.id}/settings`}
-                            className="max-w-[110px] truncate rounded-xl border border-pastel-blue/30 bg-white/80 px-2 py-0.5 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+                            className="max-w-[110px] truncate rounded-xl border border-pastel-blue/30 bg-white/80 px-2 py-0.5 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg xl:max-w-[150px]"
                             title={srv.name}
                           >
                             {srv.name}

@@ -36,8 +36,8 @@ export default function FilesPage() {
   const { title: pageTitle, serverName } = useServerPageTitle(serverId, 'files.title')
 
   return (
-    <AppLayout requiredPermission="server.file.read" title={pageTitle}>
-      <div className="space-y-4">
+    <AppLayout requiredPermission="server.file.read" title={pageTitle} maxWidth="wide">
+      <div className="mx-auto w-full max-w-[1440px] space-y-4">
         <BackButton serverId={serverId} />
         <FileManager serverId={serverId} serverName={serverName} t={t} />
       </div>

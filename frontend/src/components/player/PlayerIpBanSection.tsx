@@ -84,12 +84,12 @@ export default function PlayerIpBanSection({
       </div>
 
       {canBan && (
-        <form onSubmit={handleAddBan} className="flex flex-col gap-2 sm:flex-row">
+        <form onSubmit={handleAddBan} className="flex max-w-3xl flex-col gap-2 sm:flex-row">
           <input
             value={ipInput}
             onChange={(e) => setIpInput(e.target.value)}
             placeholder={t('players.ip_placeholder')}
-            className="min-w-0 flex-1 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 font-mono text-sm font-semibold focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-w-0 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 font-mono text-sm font-semibold focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white sm:w-52 sm:flex-none"
           />
           <input
             value={reasonInput}
@@ -114,11 +114,11 @@ export default function PlayerIpBanSection({
           {t('players.ip_ban_empty')}
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {bannedIps.map((entry) => (
             <div
               key={entry.ip}
-              className="flex items-center justify-between gap-2 rounded-xl border border-red-200/60 bg-red-50 px-4 py-2.5 dark:border-red-800/40 dark:bg-red-900/20"
+              className="flex items-center justify-between gap-2 rounded-xl border border-red-200/60 bg-red-50 px-4 py-2.5 transition hover:bg-red-100/70 dark:border-red-800/40 dark:bg-red-900/20 dark:hover:bg-red-900/30"
             >
               <div className="min-w-0 flex-1">
                 <p className="break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{entry.ip}</p>

@@ -34,11 +34,11 @@ export default function ServerResourceLimitsCard({
   const isHardCap = cpuQuotaMode === 'os_hard_cap'
 
   return (
-    <div className="card-puffy p-6 space-y-5">
+    <div className="space-y-4 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-4 sm:p-5 dark:border-dream-border dark:bg-dream-bg/40">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-            <Cpu size={20} className="text-pastel-blue" />
+          <h2 className="flex items-center gap-2 text-base font-black text-gray-800 dark:text-white">
+            <Cpu size={18} className="text-pastel-blue" />
             {t('resource_limits.title')}
           </h2>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -69,7 +69,7 @@ export default function ServerResourceLimitsCard({
         )}
       </div>
 
-      <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-pastel-blue/10 border border-pastel-blue/20 text-xs text-gray-600 dark:text-gray-300">
+      <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/10 p-3 text-xs text-gray-600 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300">
         <ShieldAlert size={16} className="text-pastel-blue shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="leading-relaxed">{t('resource_limits.rss_hint')}</p>

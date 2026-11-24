@@ -61,21 +61,14 @@ export default function AdminLogsPage() {
   }
 
   return (
-    <AppLayout title={t('admin_logs.title')} adminOnly>
-      <div className="space-y-5">
-        <div className="card-puffy flex flex-wrap items-center justify-between gap-4 p-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-pastel-blue/25 text-blue-500 dark:bg-pastel-blue/20 dark:text-dream-neon-blue">
-              <FileText size={22} />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-gray-800 dark:text-white">
-                {t('admin_logs.title')}
-              </h1>
-              <p className="text-xs font-semibold text-gray-500 dark:text-gray-300">
-                {t('admin_logs.subtitle')}
-              </p>
-            </div>
+    <AppLayout title={t('admin_logs.title')} adminOnly maxWidth="wide">
+      <div className="space-y-3 xl:flex xl:h-[calc(100vh-8.5rem)] xl:flex-col xl:space-y-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <FileText size={18} className="shrink-0 text-blue-400" />
+            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+              {t('admin_logs.subtitle')}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -110,7 +103,7 @@ export default function AdminLogsPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {ADMIN_LOG_CATEGORIES.map((cat) => {
             const active = category === cat
             return (
@@ -131,9 +124,9 @@ export default function AdminLogsPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <section className="card-puffy overflow-hidden xl:col-span-5">
-            <div className="max-h-[472px] overflow-auto">
+        <div className="grid grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-12">
+          <section className="card-puffy flex flex-col overflow-hidden xl:col-span-4 xl:h-full xl:min-h-0">
+            <div className="max-h-[420px] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
               {loadingList ? (
                 <div className="flex h-64 items-center justify-center">
                   <LoadingSpinner />
@@ -143,34 +136,30 @@ export default function AdminLogsPage() {
                   {t('admin_logs.no_files')}
                 </div>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-pastel-blue/15 text-[11px] font-black uppercase text-gray-600 backdrop-blur dark:bg-dream-surface dark:text-gray-300">
-                    <tr>
-                      <th className="px-3 py-2.5">{t('admin_logs.col_file')}</th>
-                      <th className="px-2 py-2.5">{t('admin_logs.col_size')}</th>
-                      <th className="px-2 py-2.5">{t('admin_logs.col_modified')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('admin_logs.col_actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-pastel-blue/15 dark:divide-dream-border">
-                    {files.map((item) => {
-                      const isZip = item.filename.toLowerCase().endsWith('.zip')
-                      const isSelected = selectedFile?.filename === item.filename
-                      return (
-                        <tr
-                          key={item.filename}
-                          className={cn(
-                            'transition-colors hover:bg-pastel-blue/10 dark:hover:bg-white/5',
-                            isSelected && 'bg-pastel-pink/15 dark:bg-pastel-pink/10',
-                          )}
+                <div className="divide-y divide-pastel-blue/15 dark:divide-dream-border">
+                  {files.map((item) => {
+                    const isZip = item.filename.toLowerCase().endsWith('.zip')
+                    const isSelected = selectedFile?.filename === item.filename
+                    return (
+                      <div
+                        key={item.filename}
+                        className={cn(
+                          'flex items-start justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-white/5',
+                          isSelected && 'bg-pastel-pink/15 dark:bg-pastel-pink/10',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectPreview(item)}
+                          className="min-w-0 flex-1 text-left"
                         >
-                          <td className="px-3 py-2.5">
-                            <div className="break-all font-mono font-bold text-gray-800 dark:text-white">
-                              {item.filename}
-                            </div>
+                          <div className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white" title={item.filename}>
+                            {item.filename}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
                             <span
                               className={cn(
-                                'mt-0.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
+                                'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
                                 isZip
                                   ? 'bg-pastel-pink/25 text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
                                   : 'bg-pastel-blue/20 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
@@ -179,44 +168,40 @@ export default function AdminLogsPage() {
                               {isZip && <Archive size={10} />}
                               <span>{localizeCategory(item.category)}</span>
                             </span>
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-2.5 font-semibold text-gray-600 dark:text-gray-300">
-                            {formatBytes(item.size_bytes)}
-                          </td>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-[11px] text-gray-500 dark:text-gray-400">
-                            {formatDateTZ(item.modified_at)}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => selectPreview(item)}
-                                title={t('admin_logs.preview_btn')}
-                                className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-                              >
-                                <Eye size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={downloadingFile === item.filename}
-                                onClick={() => void downloadFile(item.filename)}
-                                title={t('admin_logs.download_btn')}
-                                className="rounded-xl border border-pastel-pink/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-pink/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-                              >
-                                <Download size={13} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
+                            <span className="font-semibold text-gray-600 dark:text-gray-300">
+                              {formatBytes(item.size_bytes)}
+                            </span>
+                            <span>{formatDateTZ(item.modified_at)}</span>
+                          </div>
+                        </button>
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectPreview(item)}
+                            title={t('admin_logs.preview_btn')}
+                            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={downloadingFile === item.filename}
+                            onClick={() => void downloadFile(item.filename)}
+                            title={t('admin_logs.download_btn')}
+                            className="rounded-xl border border-pastel-pink/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-pink/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+                          >
+                            <Download size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </div>
           </section>
 
-          <div className="xl:col-span-7">
+          <div className="min-w-0 xl:col-span-8 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
             <AdminLogPreviewPanel
               selectedFile={selectedFile}
               archiveEntries={archiveEntries}

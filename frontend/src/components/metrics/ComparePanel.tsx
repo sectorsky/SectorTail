@@ -66,7 +66,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
       normalize,
       ...rangeParams,
     }).then(r => {
-      if (reqId.current !== id) return // 古いレスポンスは破棄
+      if (reqId.current !== id) return // EN: Discard stale out-of-order response. JA: 古いレスポンスは破棄する。
       const d: MetricsCompareResponse = r.data
       setData(d)
       setState(d.series.length === 0 ? 'empty' : 'ready')
@@ -131,7 +131,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
           <select
             value={metric}
             onChange={e => setMetric(e.target.value as MetricKey)}
-            className="ml-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-xs dark:bg-dream-surface dark:text-white"
+            className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs dark:border-dream-border dark:bg-dream-surface dark:text-white"
           >
             {(['player_count', 'cpu_percent', 'memory_mb', 'tps', 'mspt'] as MetricKey[]).map(k => (
               <option key={k} value={k}>{t(`analytics.hm_field_${k}`)}</option>
@@ -143,7 +143,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
           <select
             value={normalize}
             onChange={e => setNormalize(e.target.value as CompareNormalize)}
-            className="ml-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-xs dark:bg-dream-surface dark:text-white"
+            className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs dark:border-dream-border dark:bg-dream-surface dark:text-white"
           >
             <option value="none">{t('analytics.compare_norm_none')}</option>
             <option value="max">{t('analytics.compare_norm_max')}</option>
@@ -166,7 +166,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
               aria-pressed={on}
               onClick={() => toggle(s.id)}
               className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
-                on ? 'border-transparent text-gray-700' : 'border-gray-300 text-gray-400 opacity-60 dark:border-dream-border'
+                on ? 'border-transparent text-gray-700 dark:text-white' : 'border-gray-300 text-gray-400 opacity-60 dark:border-dream-border'
               }`}
               style={on ? { backgroundColor: `${COLORS[i % COLORS.length]}55` } : undefined}
             >
@@ -182,7 +182,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
       {state === 'error' && <div className="py-10 text-center text-sm font-semibold text-red-500">{errorMessage}</div>}
       {state === 'empty' && <div className="py-10 text-center text-sm text-gray-400">{t('analytics.compare_empty')}</div>}
       {state === 'ready' && (
-        <ResponsiveContainer width="100%" height={300}>
+        <ResponsiveContainer width="100%" height={340}>
           <LineChart data={rows}>
             <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
             <XAxis dataKey="epoch" type="number" domain={['dataMin', 'dataMax']} tick={{ fontSize: 11 }} tickFormatter={v => formatTime(Number(v))} />

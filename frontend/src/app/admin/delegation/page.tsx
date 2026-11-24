@@ -118,22 +118,22 @@ export default function DelegationPage() {
   }
 
   return (
-    <AppLayout title={t('delegation.title')}>
+    <AppLayout title={t('delegation.title')} maxWidth="standard">
       <div className="space-y-4">
         <AccessManagementTabs active="delegation" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">{t('delegation.description')}</p>
-        {canCreate && (
-          <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-500 dark:text-gray-400">{t('delegation.description')}</p>
+          {canCreate && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => { setEditTarget(null); setShowCreate(true) }}
-              className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700"
+              className="btn-puffy ml-auto flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700"
             >
               <Plus size={14} /> {t('delegation.add_rule')}
             </motion.button>
-          </div>
-        )}
+          )}
+        </div>
 
         {mySummary && mySummary.active && (
           <div className="card-puffy flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
@@ -166,17 +166,17 @@ export default function DelegationPage() {
             <p className="py-6 text-center text-sm text-gray-400">{t('delegation.no_rules')}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[960px] text-sm">
+              <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="text-left text-xs font-black uppercase tracking-wider text-gray-400">
-                    <th className="px-3 py-2">{t('delegation.col_granter')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_delegatee')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_status')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_max_level')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_roles')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_permissions')}</th>
-                    <th className="px-3 py-2">{t('delegation.col_servers')}</th>
-                    <th className="px-3 py-2 text-right">{t('delegation.col_actions')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_granter')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_delegatee')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_status')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_max_level')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_roles')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_permissions')}</th>
+                    <th className="whitespace-nowrap px-3 py-2">{t('delegation.col_servers')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('delegation.col_actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -212,13 +212,13 @@ export default function DelegationPage() {
                           </div>
                         </td>
                         <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{r.max_permission_level}</td>
-                        <td className="max-w-[160px] truncate px-3 py-2 text-xs text-gray-600 dark:text-gray-300" title={(r.allowed_roles || []).map((x) => x.name).join(', ')}>
+                        <td className="max-w-[160px] truncate px-3 py-2 text-xs text-gray-600 dark:text-gray-300 xl:max-w-[240px] 2xl:max-w-[300px]" title={(r.allowed_roles || []).map((x) => x.name).join(', ')}>
                           {r.allowed_roles && r.allowed_roles.length > 0 ? r.allowed_roles.map((x) => x.name).join(', ') : '—'}
                         </td>
-                        <td className="max-w-[160px] truncate px-3 py-2 text-xs text-gray-600 dark:text-gray-300" title={r.allowed_permission_keys.join(', ')}>
+                        <td className="max-w-[160px] truncate px-3 py-2 text-xs text-gray-600 dark:text-gray-300 xl:max-w-[220px]" title={r.allowed_permission_keys.join(', ')}>
                           {r.allowed_permission_keys.length > 0 ? t('delegation.permissions_count', { count: r.allowed_permission_keys.length }) : '—'}
                         </td>
-                        <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300">{renderServers(r.allowed_server_ids)}</td>
+                        <td className="max-w-[180px] truncate px-3 py-2 text-xs text-gray-600 dark:text-gray-300 xl:max-w-[280px]" title={renderServers(r.allowed_server_ids)}>{renderServers(r.allowed_server_ids)}</td>
                         <td className="px-3 py-2 text-right">
                           <div className="inline-flex items-center gap-1">
                             {canUpdate && (
@@ -235,7 +235,7 @@ export default function DelegationPage() {
                                 <button
                                   type="button"
                                   onClick={() => { setShowCreate(false); setEditTarget(r) }}
-                                  className="rounded-xl p-2 text-blue-500 hover:bg-pastel-blue/20"
+                                  className="rounded-xl p-2 text-blue-500 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface"
                                   title={t('delegation.edit_modal_title')}
                                 >
                                   <Pencil size={14} />

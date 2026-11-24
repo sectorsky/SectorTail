@@ -69,7 +69,7 @@ export default function FileToolbar({
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
               placeholder={t('files.search_placeholder')}
-              className="w-44 rounded-2xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-7 text-xs font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white sm:w-56"
+              className="w-44 rounded-2xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-7 text-xs font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white sm:w-56 lg:w-64"
             />
             {searchQuery && (
               <button

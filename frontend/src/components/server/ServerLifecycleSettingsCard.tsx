@@ -35,7 +35,7 @@ export default function ServerLifecycleSettingsCard({
   const { t } = useI18n()
 
   const inputCls =
-    'w-full px-4 py-2 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white text-sm'
+    'w-full px-4 py-2 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white text-sm disabled:opacity-60'
 
   return (
     <div className="card-puffy p-6 space-y-5">
@@ -64,7 +64,7 @@ export default function ServerLifecycleSettingsCard({
             checked={autoStartOnBoot}
             onChange={(e) => onChangeAutoStartOnBoot(e.target.checked)}
             disabled={disabled}
-            className="w-5 h-5 accent-blue-500 rounded cursor-pointer disabled:opacity-50"
+            className="w-5 h-5 shrink-0 accent-blue-500 rounded cursor-pointer disabled:opacity-50"
           />
         </div>
       </div>
@@ -89,7 +89,7 @@ export default function ServerLifecycleSettingsCard({
             checked={autoRestartOnCrash}
             onChange={(e) => onChangeAutoRestartOnCrash(e.target.checked)}
             disabled={disabled}
-            className="w-5 h-5 accent-blue-500 rounded cursor-pointer disabled:opacity-50"
+            className="w-5 h-5 shrink-0 accent-blue-500 rounded cursor-pointer disabled:opacity-50"
           />
         </div>
 

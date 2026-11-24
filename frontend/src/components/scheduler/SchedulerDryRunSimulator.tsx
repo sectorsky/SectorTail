@@ -179,7 +179,7 @@ export default function SchedulerDryRunSimulator({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs">
               <span className="flex items-center gap-1 font-bold text-gray-700 dark:text-gray-200">
                 {t('scheduler.test_console.mock_status_label')}

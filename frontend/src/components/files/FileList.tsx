@@ -28,6 +28,23 @@ interface Props {
   t: (key: string) => string
 }
 
+/**
+ * EN: Renders ascending or descending sort direction icon for the active column header.
+ * JA: アクティブなソート列ヘッダーに対して昇順・降順アイコンを描画する。
+ */
+function SortIcon({
+  column,
+  sortKey,
+  sortDirection,
+}: {
+  column: SortKey
+  sortKey: SortKey
+  sortDirection: SortDirection
+}) {
+  if (sortKey !== column) return null
+  return sortDirection === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+}
+
 export default function FileList({
   items, viewMode, sortKey, sortDirection, onSort,
   selectedPaths, onToggleSelect, onSelectAll, onClearSelection, onContextMenu, onItemClick, onDrop, formatDate, t
@@ -64,11 +81,6 @@ export default function FileList({
     }
   }
 
-  const SortIcon = ({ column }: { column: SortKey }) => {
-    if (sortKey !== column) return null
-    return sortDirection === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
-  }
-
   return (
     <div
       className="relative min-h-[400px] card-puffy p-2 sm:p-4"
@@ -92,7 +104,7 @@ export default function FileList({
       </AnimatePresence>
 
       {viewMode === 'table' && items.length > 0 && (
-        <div className="flex items-center gap-3 px-4 py-2 mb-2 border-b border-pastel-blue/20 dark:border-dream-border">
+        <div className="mb-2 flex items-center gap-3 border-b border-pastel-blue/20 px-3 py-2 dark:border-dream-border sm:px-4">
           <div className="w-9 flex items-center justify-center">
             <input
               type="checkbox"
@@ -106,18 +118,18 @@ export default function FileList({
             />
           </div>
           <div className="w-5" />
-          <div className="flex-1 flex items-center gap-1 sm:gap-4">
-            <button onClick={() => onSort('name')} className="flex-1 flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
-              {t('files.sort_name')} <SortIcon column="name" />
+          <div className="flex flex-1 min-w-0 items-center gap-1 sm:gap-4">
+            <button onClick={() => onSort('name')} className="flex flex-1 min-w-0 items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+              {t('files.sort_name')} <SortIcon column="name" sortKey={sortKey} sortDirection={sortDirection} />
             </button>
-            <button onClick={() => onSort('type')} className="w-16 hidden md:flex items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
-              {t('files.sort_type')} <SortIcon column="type" />
+            <button onClick={() => onSort('type')} className="hidden w-20 shrink-0 items-center gap-1 text-xs font-bold text-gray-400 hover:text-gray-600 md:flex dark:hover:text-gray-200">
+              {t('files.sort_type')} <SortIcon column="type" sortKey={sortKey} sortDirection={sortDirection} />
             </button>
-            <button onClick={() => onSort('size')} className="w-20 hidden sm:flex items-center justify-end gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
-              <SortIcon column="size" /> {t('files.sort_size')}
+            <button onClick={() => onSort('size')} className="hidden w-24 shrink-0 items-center justify-end gap-1 text-xs font-bold text-gray-400 hover:text-gray-600 sm:flex dark:hover:text-gray-200">
+              <SortIcon column="size" sortKey={sortKey} sortDirection={sortDirection} /> {t('files.sort_size')}
             </button>
-            <button onClick={() => onSort('modified')} className="w-32 hidden lg:flex items-center justify-end gap-1 text-xs font-bold text-gray-400 hover:text-gray-600">
-              <SortIcon column="modified" /> {t('files.sort_date')}
+            <button onClick={() => onSort('modified')} className="hidden w-44 shrink-0 items-center justify-end gap-1 text-xs font-bold text-gray-400 hover:text-gray-600 lg:flex dark:hover:text-gray-200">
+              <SortIcon column="modified" sortKey={sortKey} sortDirection={sortDirection} /> {t('files.sort_date')}
             </button>
           </div>
         </div>
@@ -129,7 +141,15 @@ export default function FileList({
           <p className="font-bold">{t('files.empty_dir')}</p>
         </div>
       ) : (
-        <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4' : 'space-y-1'}>
+        <div
+          className={
+            viewMode === 'grid'
+              ? 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+              : viewMode === 'list'
+                ? 'grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-3'
+                : 'divide-y divide-pastel-blue/10 dark:divide-dream-border/40'
+          }
+        >
           {items.map((item, index) => (
             <FileRow
               key={item.path}

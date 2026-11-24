@@ -85,12 +85,12 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
   ]
 
   return (
-    <div className="card-puffy space-y-4 p-4 sm:p-5">
+    <div className="card-puffy shrink-0 space-y-2.5 p-3 sm:p-4">
       {/* EN: Top row with categorized file selector dropdown, refresh button, crash report quick button, and export actions.
           JA: カテゴリ別ファイル選択プルダウン、再読み込み、クラッシュレポート即時表示、およびコピー・ダウンロード操作の上段行。 */}
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          <div className="flex min-w-[260px] flex-1 items-center gap-2 sm:max-w-xl">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2 sm:max-w-xl xl:max-w-2xl">
             <FileText size={18} className="shrink-0 text-blue-400" />
             <select
               aria-label={t('server_logs.select_file_aria')}
@@ -153,9 +153,10 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
         </div>
       </div>
 
-      {/* EN: Second row with severity level filter pills (ALL, INFO, WARN, ERROR, DEBUG, OTHER), view mode switch, word wrap, and IP mask toggles.
-          JA: ログレベル絞り込みフィルタ（ALL, INFO, WARN, ERROR, DEBUG, OTHER）、表示モード切替、折り返し、およびIPマスク切替の中段行。 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pastel-blue/30 pt-3 dark:border-dream-border/60">
+      {/* EN: Filter pills, view controls, search input, regex/case toggles, and match navigation grouped cleanly.
+          JA: レベルフィルタ・表示切替・検索入力・一致ジャンプ操作をまとめたツールバー下部領域。 */}
+      <div className="space-y-2.5 border-t border-pastel-blue/30 pt-2.5 dark:border-dream-border/60">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400">
             <Filter size={13} />
@@ -204,10 +205,10 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
         </div>
       </div>
 
-      {/* EN: Third row with search input, labeled Case Sensitive (Aa) and Regex (.*) option buttons with tooltips, match counter, and prev/next jump buttons.
-          JA: 検索入力欄、ラベルとツールチップを備えた「大文字・小文字を区別 (Aa)」「正規表現 (.*)」切替ボタン、一致件数、および前後ジャンプボタンの下段行。 */}
+      {/* EN: Search input row with labeled Case Sensitive and Regex buttons, match counter, and prev/next jump buttons.
+          JA: 検索入力欄、大文字・小文字区別・正規表現トグル、一致件数、および前後ジャンプボタンの下段行。 */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-[200px] flex-1 xl:max-w-md">
           <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
@@ -267,7 +268,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 lg:ml-auto">
           <span className="rounded-xl bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
             {matchCount > 0 ? t('server_logs.match_count', { current: activeMatchIndex + 1, total: matchCount }) : t('server_logs.match_none')}
           </span>
@@ -278,6 +279,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
             <ChevronDown size={14} />
           </button>
         </div>
+      </div>
       </div>
 
       {regexError && <p className="text-xs font-bold text-red-500 dark:text-red-400">{t('server_logs.regex_error', { error: regexError })}</p>}

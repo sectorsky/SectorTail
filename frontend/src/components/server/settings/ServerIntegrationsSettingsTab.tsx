@@ -107,42 +107,44 @@ export default function ServerIntegrationsSettingsTab({
               </label>
             </div>
 
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('servers.settings.rcon_port')}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={65535}
-                value={form.rcon_port}
-                onChange={(e) => onChangeForm({ rcon_port: e.target.value })}
-                disabled={!canUpdateServer}
-                placeholder={t('server_settings.rcon_port_default_placeholder')}
-                className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('servers.settings.rcon_password')}
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-mono text-gray-500 dark:text-gray-300 flex-1">
-                  {rconPasswordSet ? '••••••••' : '—'}
-                </span>
-                <button
-                  type="button"
-                  onClick={onRegenerateRcon}
-                  disabled={rconRegenerating || !canUpdateServer}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-puffy text-gray-800 dark:text-dream-bg font-bold text-xs disabled:opacity-50"
-                >
-                  <RefreshCw size={12} className={rconRegenerating ? 'animate-spin' : ''} />
-                  {t('servers.settings.rcon_regenerate')}
-                </button>
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
+                  {t('servers.settings.rcon_port')}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={form.rcon_port}
+                  onChange={(e) => onChangeForm({ rcon_port: e.target.value })}
+                  disabled={!canUpdateServer}
+                  placeholder={t('server_settings.rcon_port_default_placeholder')}
+                  className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
+                />
               </div>
-              <p className="text-xs text-gray-400 mt-1">{t('servers.settings.rcon_note_plain')}</p>
-              <p className="text-xs text-amber-500 mt-0.5">{t('servers.settings.rcon_restart_note')}</p>
+
+              <div>
+                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
+                  {t('servers.settings.rcon_password')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-mono text-gray-500 dark:text-gray-300 flex-1">
+                    {rconPasswordSet ? '••••••••' : '—'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onRegenerateRcon}
+                    disabled={rconRegenerating || !canUpdateServer}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl btn-puffy text-gray-800 dark:text-dream-bg font-bold text-xs disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} className={rconRegenerating ? 'animate-spin' : ''} />
+                    {t('servers.settings.rcon_regenerate')}
+                  </button>
+                </div>
+                <p className="text-xs text-gray-400 mt-1">{t('servers.settings.rcon_note_plain')}</p>
+                <p className="text-xs text-amber-500 mt-0.5">{t('servers.settings.rcon_restart_note')}</p>
+              </div>
             </div>
           </div>
         )}

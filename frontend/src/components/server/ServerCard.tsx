@@ -91,7 +91,7 @@ export default function ServerCard({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -4, scale: 1.015 }}
-      className={`card-puffy p-5 transition-shadow hover:shadow-puffy-dark ${selected ? 'ring-2 ring-pastel-blue dark:ring-dream-neon-blue' : ''}`}
+      className={`card-puffy flex h-full flex-col p-5 transition-shadow hover:shadow-puffy-dark ${selected ? 'ring-2 ring-pastel-blue dark:ring-dream-neon-blue' : ''}`}
     >
       <div className="flex items-start gap-3">
         {onToggleSelect && (
@@ -169,7 +169,7 @@ export default function ServerCard({
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
         {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && canStart ? (
           <button
             type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void runLifecycle('start') }}

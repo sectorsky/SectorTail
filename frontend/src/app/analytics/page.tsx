@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi, metricsApi, type MetricsQueryParams } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -29,7 +30,7 @@ import MetricsHeatmap from '@/components/metrics/MetricsHeatmap'
 import PlayerAnalyticsCard from '@/components/metrics/PlayerAnalyticsCard'
 import PlayerUniqueRepeatPanel from '@/components/metrics/PlayerUniqueRepeatPanel'
 import ComparePanel from '@/components/metrics/ComparePanel'
-//  欠測バッジの詳細モーダル
+// EN: Modal showing per-field missing telemetry breakdown. / JA: 欠測バッジの詳細モーダル。
 import MissingDataDetailModal from '@/components/metrics/MissingDataDetailModal'
 // EN: JVM Heap, GC, Tile Entity, and chunk telemetry display panel.
 // JA: JVMヒープ、GC、Tile Entity、チャンク等の高度指標表示パネル。
@@ -193,12 +194,14 @@ export default function AnalyticsPage() {
 
   const effectiveGranularity = getEffectiveGranularity(granularity, hours, customRange)
 
-  const rangeParams: MetricsQueryParams = customRange
-    ? { start: customRange.startIso, end: customRange.endIso, limit: 5000 }
-    : { hours, limit: 5000 }
-  const summaryParams: Record<string, string | number> = customRange
-    ? { start: customRange.startIso, end: customRange.endIso }
-    : { hours }
+  const rangeParams: MetricsQueryParams = useMemo(
+    () => (customRange ? { start: customRange.startIso, end: customRange.endIso, limit: 5000 } : { hours, limit: 5000 }),
+    [customRange, hours],
+  )
+  const summaryParams = useMemo((): Record<string, string | number> => {
+    if (customRange) return { start: customRange.startIso, end: customRange.endIso }
+    return { hours }
+  }, [customRange, hours])
 
   // ── メイン取得 (リクエスト ID で古いレスポンスの上書きを防止) ──
   //  タブ別遅延ロード:
@@ -358,20 +361,15 @@ export default function AnalyticsPage() {
     { key: 'tps', titleKey: 'analytics.tps_short', format: (v: number | null) => formatTps(v) },
   ], [])
 
-  //  プレイヤー詳細タブはデータ 0 件 (empty) でもパネルを表示する
-  // (既存挙動の維持: パネル内で空状態を説明するため)。
+  // EN: Render player analytics panel even on empty metrics to display empty-state guidance. / JA: プレイヤー詳細タブはデータ 0 件時でも空状態案内を表示する。
   const showContent = view === 'ready' || (view === 'empty' && activeTab === 'player_unique_repeat')
 
   return (
-    <AppLayout requiredPermission="menu.metrics.read" title={t('analytics.title')}>
+    <AppLayout requiredPermission="menu.metrics.read" title={t('analytics.title')} maxWidth="wide">
       <div className="space-y-6">
-        {/* スティッキーコントロールバー (超コンパクト化: 高さ約 48〜52px)
-            ヘッダー直下に吸着固定 (top-[56px] lg:top-[64px] z-20)。
-            サーバー選択・期間プリセット・表示条件トグルを 1 行に集約。
-            空白スペースにタイムゾーン・最終サンプル・欠測バッジを配置。 */}
+        {/* EN: Sticky compact controls bar pinned below the top header. / JA: ヘッダー直下に追従固定するコンパクトコントロールバー。 */}
         <div className="sticky top-[56px] lg:top-[64px] z-20 card-puffy px-3 py-2 space-y-2 bg-white/90 dark:bg-dream-surface/90 backdrop-blur shadow-sm">
-          {/* 主行: サーバー選択・期間プリセット・表示条件トグル・状態バッジ */}
-          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-between gap-2 xl:flex-nowrap">
             {/* 左側: 必須 3 要素 (サーバー・期間・表示条件) */}
             <div className="flex items-center gap-2 flex-wrap">
               {/* サーバー選択 (スリム化) */}
@@ -424,7 +422,7 @@ export default function AnalyticsPage() {
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
                   controlsOpen
                     ? 'bg-pastel-blue text-gray-700 dark:text-gray-800 shadow-btn'
-                    : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 border border-pastel-blue/20'
+                    : 'border border-pastel-blue/20 bg-white text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
                 }`}
               >
                 <SlidersHorizontal size={14} />
@@ -502,7 +500,7 @@ export default function AnalyticsPage() {
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 ${
                     (customOpen || customRange)
                       ? 'bg-pastel-blue text-gray-700 shadow-btn'
-                      : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-blue/20 border border-pastel-blue/20'
+                      : 'border border-pastel-blue/20 bg-white text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
                   }`}
                 >
                   {t('analytics.custom_active')}
@@ -538,7 +536,7 @@ export default function AnalyticsPage() {
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                       viewsOpen
                         ? 'bg-pastel-purple text-gray-700 shadow-btn'
-                        : 'bg-white dark:bg-dream-surface text-gray-500 hover:bg-pastel-purple/20 border border-pastel-blue/20'
+                        : 'border border-pastel-blue/20 bg-white text-gray-500 hover:bg-pastel-purple/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
                     }`}
                   >
                     {t('analytics.views_toggle')}
@@ -591,12 +589,11 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        {/*  5 タブ型 IA (概要 / プレイヤー詳細 / 時間帯分析 / サーバー比較 / 詳細ツール)。
-            モバイル幅では横スクロール可能な 1 行表示とする。 */}
+        {/* EN: Five-tab navigation bar (Overview / Player Detail / Heatmap / Compare / Tools). / JA: 5 タブナビゲーション（概要 / プレイヤー詳細 / 時間帯分析 / サーバー比較 / 詳細ツール）。 */}
         <div
           role="tablist"
           aria-label={t('analytics.title')}
-          className="flex gap-2 p-1.5 rounded-2xl bg-white/60 dark:bg-dream-surface/60 border border-pastel-blue/30 dark:border-dream-border shadow-sm overflow-x-auto max-w-full"
+          className="flex max-w-full gap-2 overflow-x-auto rounded-2xl border border-pastel-blue/30 bg-white/60 p-1.5 shadow-sm dark:border-dream-border dark:bg-dream-surface/60 lg:w-fit"
         >
           {TAB_DEFS.map(({ key, labelKey, activeClass }) => (
             <button
@@ -617,7 +614,9 @@ export default function AnalyticsPage() {
         </div>
 
         {view === 'loading' && (
-          <div className="card-puffy p-6 text-center text-sm text-gray-500">{t('analytics.loading')}</div>
+          <div className="card-puffy p-6">
+            <LoadingSpinner className="py-10" />
+          </div>
         )}
         {view === 'forbidden' && (
           <div className="card-puffy p-6 text-center text-sm text-red-500 font-semibold">{errorMessage}</div>
@@ -629,18 +628,14 @@ export default function AnalyticsPage() {
           <div className="card-puffy p-6 text-center text-sm text-gray-400">{t('analytics.error_no_data')}</div>
         )}
 
-        {/*  タブ別コンテンツ。非アクティブなタブのパネル群は
-            条件付きレンダーで unmount し、描画コストを抑える。
-            loadAll が参照する state はすべてこのコンポーネントのスコープに
-            残るため、自動更新の挙動に影響しない。 */}
+        {/* EN: Render only the active tab content to keep chart updates lightweight. / JA: アクティブタブのみを描画しチャート更新負荷を軽減する。 */}
         {showContent && (
           <>
             {activeTab === 'overview' && (
               <>
                 {summary && <KpiCards summary={summary} t={t} fmtTime={fmtTime} fields={kpiFields} />}
 
-                {/* , 6, 9: 高機能共通チャート (ズーム/ブラシ/系列切替/単位別軸/欠測非接続)。
-                     見出しはチャート内部の title に一本化 (ページ側 h2 は削除)。 */}
+                {/* EN: Multi-series telemetry chart supporting zoom, brush, and anomaly overlays. / JA: ズーム・ブラシ・異常検知オーバーレイを備えた共通時系列チャート。 */}
                 <AdvancedChart
                   title={t('analytics.section_charts')}
                   data={metrics}
@@ -660,11 +655,10 @@ export default function AnalyticsPage() {
                     JA: JVMヒープ・GC・Tile Entity・チャンクの高度指標パネル（未計測時は理由表示）。 */}
                 <JvmWorldPanel data={metrics} caps={caps} t={t} />
 
-                {/* プレイヤー分析 */}
+                {/* EN: Player concurrency and session summary card. / JA: プレイヤー分析カード。 */}
                 <PlayerAnalyticsCard data={playerAnalysis} t={t} fmtTime={fmtTime} fmtHour={fmtHour} />
 
-                {/*  全サーバーサマリーは overview タブ最下部の
-                    「全サーバー一覧」セクションとして配置。行選択でサーバー切替。 */}
+                {/* EN: Cross-server telemetry summary table at the bottom of Overview. / JA: 概要タブ下部の全サーバーサマリー一覧。 */}
                 {serverSummaries.length > 0 && (
                   <section className="space-y-3">
                     <h2 className="font-black text-gray-800 dark:text-white">{t('analytics.section_all_servers')}</h2>
@@ -687,7 +681,7 @@ export default function AnalyticsPage() {
 
             {activeTab === 'time' && (
               <>
-                {/* 曜日×時間帯ヒートマップ (指標選択可能) */}
+                {/* EN: Day-of-week by hour metric selector for heatmap display. / JA: 曜日×時間帯ヒートマップの指標選択コントロール。 */}
                 <div className="flex flex-wrap gap-2" role="group" aria-label={t('analytics.heatmap_title')}>
                   {(['player_count', 'cpu_percent', 'tps', 'mspt', 'tick_lag_ms'] as HeatmapField[]).map(f => (
                     <button
@@ -696,46 +690,41 @@ export default function AnalyticsPage() {
                       aria-pressed={hmField === f}
                       onClick={() => setHmField(f)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                        hmField === f ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'bg-white text-gray-500 dark:bg-dream-surface'
+                        hmField === f ? 'bg-pastel-blue text-gray-700 shadow-btn' : 'border border-pastel-blue/20 bg-white text-gray-500 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
                       }`}
                     >
                       {t(`analytics.hm_field_${f}`)}
                     </button>
                   ))}
                 </div>
-                {/*  期間取得上限 (5000 件) 到達時の切り捨て警告を
-                    ヒートマップ側にも伝播させる (KPI カードは既に表示済み) */}
                 <MetricsHeatmap data={heatmap} field={hmField} timezone={timezone} t={t} truncated={summary?.data_quality.truncated ?? false} />
               </>
             )}
 
             {activeTab === 'compare' && (
-              <>
-                {/* 複数サーバー比較 */}
-                <ComparePanel servers={servers} rangeParams={summaryParams} t={t} formatTime={fmtEpoch} />
-
-                {/* ベースライン比較 (前日 / 前週 / 前月) */}
-                <BaselinePanel serverId={selectedServer} rangeParams={summaryParams} />
-              </>
+              <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+                <div className="min-w-0 xl:col-span-8">
+                  <ComparePanel servers={servers} rangeParams={summaryParams} t={t} formatTime={fmtEpoch} />
+                </div>
+                <div className="min-w-0 xl:col-span-4">
+                  <BaselinePanel serverId={selectedServer} rangeParams={summaryParams} />
+                </div>
+              </div>
             )}
 
             {activeTab === 'tools' && (
-              <>
-                {/* 容量予測 (データ不足/不安定/季節性は予測不能表示) */}
+              <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
                 <ForecastCard serverId={selectedServer} />
-
-                {/* 変更イベント (グラフマーカー) の手動登録 */}
                 <ChangeEventForm serverId={selectedServer} onCreated={() => loadAll(true)} />
-
-                {/* エクスポート (CSV/JSON、粒度/集計/TZ 指定、
-                    ダウンロード状態・権限不足・レート制限の i18n 表示) */}
-                <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
-              </>
+                <div className="min-w-0 xl:col-span-2">
+                  <ExportPanel serverId={selectedServer} rangeParams={summaryParams} timezone={timezone} />
+                </div>
+              </div>
             )}
           </>
         )}
 
-        {/*  欠測データ内訳モーダル (手元の metrics から集計・追加 API 不要) */}
+        {/* EN: Client-side breakdown modal for missing metric intervals. / JA: 欠測データ内訳モーダル。 */}
         <MissingDataDetailModal
           open={missingOpen}
           onClose={() => setMissingOpen(false)}

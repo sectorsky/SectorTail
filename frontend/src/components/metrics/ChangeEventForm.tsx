@@ -104,9 +104,9 @@ export default function ChangeEventForm({
   }
 
   return (
-    <div className="card-puffy p-4 space-y-3">
+    <div className="card-puffy min-w-0 p-4 space-y-3">
       <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.events_add_title')}</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+      <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
         <select
           value={eventType}
           onChange={(e) => setEventType(e.target.value as (typeof TYPES)[number])}

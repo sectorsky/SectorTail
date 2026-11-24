@@ -77,7 +77,7 @@ export default function PasswordChangeCard() {
   )
 
   return (
-    <div className="card-puffy p-5">
+    <div className="card-puffy flex h-full flex-col p-5">
       <div className="mb-2 flex items-center gap-2">
         <Lock size={18} className="text-pastel-blue" />
         <h3 className="font-black text-gray-800 dark:text-white">{t('users.password_change')}</h3>
@@ -86,21 +86,23 @@ export default function PasswordChangeCard() {
         {t('security.password_revokes_others_hint')}
       </p>
 
-      <form onSubmit={handleSubmit} className="space-y-3">
-        {renderField(current, setCurrent, showCurrent, () => setShowCurrent((v) => !v), t('users.current_password'), 'current-password')}
-        {renderField(next, setNext, showNext, () => setShowNext((v) => !v), t('users.new_password'), 'new-password')}
-        {renderField(confirm, setConfirm, showConfirm, () => setShowConfirm((v) => !v), t('users.new_password_confirm'), 'new-password')}
+      <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between gap-3">
+        <div className="space-y-3">
+          {renderField(current, setCurrent, showCurrent, () => setShowCurrent((v) => !v), t('users.current_password'), 'current-password')}
+          {renderField(next, setNext, showNext, () => setShowNext((v) => !v), t('users.new_password'), 'new-password')}
+          {renderField(confirm, setConfirm, showConfirm, () => setShowConfirm((v) => !v), t('users.new_password_confirm'), 'new-password')}
 
-        {pwMismatch && (
-          <p className="text-xs font-bold text-red-500">{t('users.password_mismatch')}</p>
-        )}
+          {pwMismatch && (
+            <p className="text-xs font-bold text-red-500">{t('users.password_mismatch')}</p>
+          )}
+        </div>
 
         <motion.button
           type="submit"
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
           disabled={busy || !pwReady || pwMismatch}
-          className="btn-puffy w-full rounded-2xl py-2.5 text-sm font-black text-gray-700 disabled:opacity-50 dark:text-gray-900"
+          className="btn-puffy w-full rounded-2xl py-2.5 text-sm font-black text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed dark:text-gray-900"
         >
           {busy ? t('common.saving') : t('users.password_change')}
         </motion.button>

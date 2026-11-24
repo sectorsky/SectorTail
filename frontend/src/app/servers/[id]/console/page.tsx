@@ -47,12 +47,11 @@ export default function ConsolePage() {
         : ''
 
   return (
-    <AppLayout requiredPermission="server.console.read" title={pageTitle}>
-      <div className="space-y-4">
-        <BackButton serverId={serverId} />
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <AppLayout requiredPermission="server.console.read" title={pageTitle} maxWidth="wide">
+      <div className="space-y-3 lg:flex lg:h-[calc(100vh-8.5rem)] lg:flex-col lg:space-y-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
+            <BackButton serverId={serverId} />
             <Terminal size={20} className="text-gray-500" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
 

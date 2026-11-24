@@ -131,7 +131,7 @@ export default function AlertsPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_rules')}>
+    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_rules')} maxWidth="standard">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
@@ -156,41 +156,47 @@ export default function AlertsPage() {
           </div>
         </div>
 
-        {view === 'loading' && <LoadingSpinner className="py-10" />}
-        {view === 'error' && (
-          <div className="card-puffy p-6 text-center text-sm font-bold text-red-500" role="alert">{error}</div>
-        )}
-        {view === 'empty' && (
-          <div className="card-puffy p-10 text-center">
-            <p className="font-black text-gray-500 dark:text-gray-300">{t('alerts.empty_rules')}</p>
-            <p className="mt-1 text-sm text-gray-400">{t('alerts.empty_rules_desc')}</p>
+        <div className={canSettings ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : ''}>
+          <div className={canSettings ? 'min-w-0 space-y-3 xl:col-span-8' : 'space-y-3'}>
+            {view === 'loading' && <LoadingSpinner className="py-10" />}
+            {view === 'error' && (
+              <div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div>
+            )}
+            {view === 'empty' && (
+              <div className="card-puffy p-10 text-center">
+                <p className="font-black text-gray-500 dark:text-gray-300">{t('alerts.empty_rules')}</p>
+                <p className="mt-1 text-sm text-gray-400">{t('alerts.empty_rules_desc')}</p>
+              </div>
+            )}
+            {view === 'ready' && (
+              <div className="space-y-3">
+                {rules.map((rule) => (
+                  <AlertRuleCard
+                    key={rule.id}
+                    rule={rule}
+                    servers={servers}
+                    canWrite={canWrite}
+                    onDryRun={() => setDryRunTarget(rule)}
+                    onSilence={(mins) => void handleSilence(rule, mins)}
+                    onToggle={() => void toggleRule(rule)}
+                    onEdit={() => { setEditing(rule); setModalOpen(true) }}
+                    onDelete={() => setDeleteTarget(rule)}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-        )}
-        {view === 'ready' && (
-          <div className="space-y-3">
-            {rules.map((rule) => (
-              <AlertRuleCard
-                key={rule.id}
-                rule={rule}
-                servers={servers}
-                canWrite={canWrite}
-                onDryRun={() => setDryRunTarget(rule)}
-                onSilence={(mins) => void handleSilence(rule, mins)}
-                onToggle={() => void toggleRule(rule)}
-                onEdit={() => { setEditing(rule); setModalOpen(true) }}
-                onDelete={() => setDeleteTarget(rule)}
-              />
-            ))}
-          </div>
-        )}
 
-        {canSettings && (
-          <AlertChannelSettingsCard
-            settings={channelSettings}
-            onChange={setChannelSettings}
-            onSave={saveChannelSettings}
-          />
-        )}
+          {canSettings && (
+            <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-4">
+              <AlertChannelSettingsCard
+                settings={channelSettings}
+                onChange={setChannelSettings}
+                onSave={saveChannelSettings}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {modalOpen && (
