@@ -80,7 +80,7 @@ def _read_json(path: str) -> list:
     """
     if os.path.exists(path):
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:  # noqa: BLE001
             return []

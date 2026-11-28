@@ -53,6 +53,10 @@ def main() -> int:
     EN: Main entrypoint to inspect SSOT synchronization across all dependent files.
     JA: すべての依存ファイルにわたるSSOT同期状態を検査するメインエントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     errors: list[str] = []
 
     # EN: 0. Load Single Source of Truth file.

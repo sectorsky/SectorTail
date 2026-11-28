@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 from core.config import settings
-from core.platform_utils import is_termux
+from core.platform_utils import is_termux, is_windows
 
 from services import sevenzip
-from services.import_engine.safety import classify_member
+from services.import_engine.safety import classify_member, sanitize_windows_name
 from services.path_safety import UnsafePathError, ensure_no_symlink_ancestors
 
 logger = logging.getLogger(__name__)
@@ -200,12 +200,16 @@ def _check_limits(total_declared: int, compressed_bytes: int, limits: ExtractLim
 
 def _dest_for(dest_dir: Path, name: str) -> Optional[Path]:
     """
-    EN: Resolve normalized member path safely within target root directory preventing directory traversal.
-    JA: ディレクトリトラバーサルを防止しつつ正規化済みエントリ名を展開先ルート配下の安全なパスへ解決する。
+    EN: Resolve normalized member path safely within target root directory, sanitizing Windows-incompatible names on Windows.
+    JA: ディレクトリトラバーサルを防止しつつ正規化済みエントリ名を解決し、Windows環境では予約名や禁止文字をサニタイズする。
     """
     parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".", "..")]
     if not parts:
         return None
+    if is_windows():
+        # EN: Prevent Win32 reserved devices (CON, NUL, etc.) and NTFS ADS colons during archive writes.
+        # JA: アーカイブ展開時の Win32 予約デバイス誤書込および NTFS 代替データストリーム生成を防止する。
+        parts = [sanitize_windows_name(p)[0] for p in parts]
     return dest_dir.joinpath(*parts)
 
 

@@ -271,6 +271,10 @@ def main(argv: list[str] | None = None) -> int:
     EN: CLI entrypoint checking or fixing SPDX license headers across SectorTail source files.
     JA: SectorTail のソースファイル群に対する SPDX ライセンスヘッダー検証・修復の CLI エントリポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(
         description="Check or insert SectorSky GPL-3.0-or-later copyright and SPDX headers.",
     )

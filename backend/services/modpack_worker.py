@@ -95,7 +95,7 @@ async def run_modpack_install(
                 if not os.path.exists(index_path):
                     raise RuntimeError("i18n:api.mods.modpack_missing_index")
 
-                with open(index_path, "r") as f:
+                with open(index_path, "r", encoding="utf-8") as f:
                     manifest = json.load(f)
 
                 files = manifest.get("files", [])
@@ -169,7 +169,7 @@ async def run_modpack_install(
                 if not os.path.exists(index_path):
                     raise RuntimeError("i18n:api.mods.modpack_missing_manifest")
 
-                with open(index_path, "r") as f:
+                with open(index_path, "r", encoding="utf-8") as f:
                     manifest = json.load(f)
 
                 files = manifest.get("files", [])

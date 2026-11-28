@@ -178,6 +178,10 @@ def main() -> int:
     EN: CLI execution entrypoint for configuration integrity checks.
     JA: 設定整合性チェックのCLI実行エントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     errors = check_configuration()
     if errors:
         print(f"FAILED: {len(errors)} configuration integrity violation(s) found:", file=sys.stderr)

@@ -78,6 +78,10 @@ def main() -> int:
     EN: Main entrypoint for scanning frontend source code for design violations.
     JA: フロントエンドソースコードを走査しデザイン違反を検出するメインエントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     violations: list[str] = []
 
     for path in sorted(SRC.rglob("*")):

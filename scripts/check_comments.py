@@ -326,6 +326,10 @@ def main() -> int:
     EN: Main entrypoint for comment quality audit CLI.
     JA: コメント品質監査CLIのメインエントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="SectorTail Code Comment Quality and Bilingual (EN/JA) Audit Linter")
     parser.add_argument(
         "--scope",

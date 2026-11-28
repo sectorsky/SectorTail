@@ -15,6 +15,7 @@ import stat
 import sys
 import tarfile
 import zipfile
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -321,26 +322,26 @@ def test_apply_import_properties(tmp_path):
     )
     assert result["created"] is False
     assert "server-port" in result["updated"]
-    content = (directory / "server.properties").read_text()
+    content = (directory / "server.properties").read_text(encoding="utf-8")
     assert "server-port=26000" in content
     assert "query.port" not in content
     assert "max-players=20" in content  # 未知キー保持
     assert "#Minecraft server properties" in content  # コメント保持
 
     # 既存 query.port は更新される
-    (directory / "server.properties").write_text("server-port=1\nquery.port=2\n")
+    (directory / "server.properties").write_text("server-port=1\nquery.port=2\n", encoding="utf-8")
     result = server_properties.apply_import_properties(
         str(directory), server_type="java", port=26000, port_secondary=26002
     )
-    content = (directory / "server.properties").read_text()
+    content = (directory / "server.properties").read_text(encoding="utf-8")
     assert "server-port=26000" in content
     assert "query.port=26002" in content
     assert set(result["updated"]) == {"server-port", "query.port"}
 
     # Bedrock: server-portv6
-    (directory / "server.properties").write_text("server-port=1\nserver-portv6=2\n")
+    (directory / "server.properties").write_text("server-port=1\nserver-portv6=2\n", encoding="utf-8")
     server_properties.apply_import_properties(str(directory), server_type="bedrock", port=19132, port_secondary=19133)
-    content = (directory / "server.properties").read_text()
+    content = (directory / "server.properties").read_text(encoding="utf-8")
     assert "server-port=19132" in content
     assert "server-portv6=19133" in content
 
@@ -359,41 +360,73 @@ def test_os_fixups_unix(tmp_path, monkeypatch):
     root.mkdir()
     sh = root / "start.sh"
     sh.write_bytes(b"#!/bin/sh\n")
-    os.chmod(sh, 0o644)
     bedrock = root / "bedrock_server"
     bedrock.write_bytes(b"bin")
-    os.chmod(bedrock, 0o644)
     binary = root / "server.jar"
     binary.write_bytes(b"jar")
-    os.chmod(binary, 0o644)
+    if os.name != "nt":
+        os.chmod(sh, 0o644)
+        os.chmod(bedrock, 0o644)
+        os.chmod(binary, 0o644)
+        chmod_calls: list[tuple[str, int]] = []
+    else:
+        chmod_calls = []
+        real_chmod = os.chmod
+
+        def _spy_chmod(path, mode):
+            chmod_calls.append((Path(path).name, mode))
+            return real_chmod(path, mode)
+
+        monkeypatch.setattr(os_fixups.os, "chmod", _spy_chmod)
 
     result = os_fixups.apply_os_fixups(root, server_type="vanilla")
-    assert (sh.stat().st_mode & 0o777) == 0o755
-    assert (bedrock.stat().st_mode & 0o777) == 0o755
-    # 一般バイナリは一律変更しない (アーカイブ属性維持)
-    assert (binary.stat().st_mode & 0o777) == 0o644
+    if os.name != "nt":
+        assert (sh.stat().st_mode & 0o777) == 0o755
+        assert (bedrock.stat().st_mode & 0o777) == 0o755
+        # 一般バイナリは一律変更しない (アーカイブ属性維持)
+        assert (binary.stat().st_mode & 0o777) == 0o644
+    else:
+        assert set(chmod_calls) == {("start.sh", 0o755), ("bedrock_server", 0o755)}
     assert set(result["chmod"]) == {"start.sh", "bedrock_server"}
     assert result["renamed"] == []
 
 
 def test_os_fixups_windows(tmp_path, monkeypatch):
+    assert safety.sanitize_windows_name("bad:name.txt") == ("bad_name.txt", True)
+    assert safety.sanitize_windows_name("CON") == ("CON_", True)
+
     monkeypatch.setattr(os_fixups, "is_windows", lambda: True)
-    root = tmp_path / "srv"
-    root.mkdir()
-    (root / "bad:name.txt").write_bytes(b"x")
-    (root / "CON").write_bytes(b"x")
-    result = os_fixups.apply_os_fixups(root, server_type="vanilla")
-    assert (root / "bad_name.txt").is_file()
-    assert (root / "CON_").is_file()
-    assert len(result["renamed"]) == 2
-    assert result["chmod"] == []
+    if os.name != "nt":
+        root = tmp_path / "srv"
+        root.mkdir()
+        (root / "bad:name.txt").write_bytes(b"x")
+        (root / "CON").write_bytes(b"x")
+        result = os_fixups.apply_os_fixups(root, server_type="vanilla")
+        assert (root / "bad_name.txt").is_file()
+        assert (root / "CON_").is_file()
+        assert len(result["renamed"]) == 2
+        assert result["chmod"] == []
+
+    # EN: Verify archive extraction + Windows fixup path end-to-end including real Windows NTFS hosts.
+    # JA: Windows NTFS 実環境を含む全環境でアーカイブ展開と Windows サニタイズの統合経路を検証する。
+    monkeypatch.setattr(archives, "is_windows", lambda: True)
+    zip_path = tmp_path / "win_names.zip"
+    zip_path.write_bytes(_make_zip({"bad:name.txt": (b"x", None), "CON": (b"x", None)}))
+    zip_dest = tmp_path / "srv_zip"
+    asyncio.run(archives.extract_archive(zip_path, zip_dest, fmt="zip", limits=archives.default_limits()))
+    zip_result = os_fixups.apply_os_fixups(zip_dest, server_type="vanilla")
+    assert (zip_dest / "bad_name.txt").read_bytes() == b"x"
+    assert (zip_dest / "CON_").read_bytes() == b"x"
+    assert zip_result["chmod"] == []
 
 
 def test_load_executable_allowlist(tmp_path, monkeypatch):
     # 既定 + ユーザー上書きの union
     data_dir = tmp_path / "data"
     (data_dir / "config").mkdir(parents=True)
-    (data_dir / "config" / "executable_allowlist.json").write_text(json.dumps({"executables": ["custom_bin"]}))
+    (data_dir / "config" / "executable_allowlist.json").write_text(
+        json.dumps({"executables": ["custom_bin"]}), encoding="utf-8"
+    )
     monkeypatch.setattr(settings, "DATA_DIR", str(data_dir))
     allowlist = os_fixups.load_executable_allowlist()
     assert "bedrock_server" in allowlist
@@ -558,7 +591,7 @@ def test_detect_server(tmp_path):
     # purpur.yml + server.jar -> purpur
     root_purpur = tmp_path / "purpur_srv"
     root_purpur.mkdir()
-    (root_purpur / "purpur.yml").write_text("settings: {}\n")
+    (root_purpur / "purpur.yml").write_text("settings: {}\n", encoding="utf-8")
     (root_purpur / "server.jar").write_bytes(b"fake")
     res_purpur = minecraft_detect.detect_server(root_purpur)
     assert res_purpur.server_type == "purpur"
@@ -567,7 +600,7 @@ def test_detect_server(tmp_path):
     # velocity.toml + server.jar -> velocity
     root_velocity = tmp_path / "velocity_srv"
     root_velocity.mkdir()
-    (root_velocity / "velocity.toml").write_text("bind = '0.0.0.0:25577'\n")
+    (root_velocity / "velocity.toml").write_text("bind = '0.0.0.0:25577'\n", encoding="utf-8")
     (root_velocity / "server.jar").write_bytes(b"fake")
     res_velocity = minecraft_detect.detect_server(root_velocity)
     assert res_velocity.server_type == "velocity"
@@ -575,7 +608,7 @@ def test_detect_server(tmp_path):
     # config.yml (listeners) + server.jar -> bungeecord
     root_bungee = tmp_path / "bungee_srv"
     root_bungee.mkdir()
-    (root_bungee / "config.yml").write_text("listeners:\n  - query_port: 25577\nip_forward: true\n")
+    (root_bungee / "config.yml").write_text("listeners:\n  - query_port: 25577\nip_forward: true\n", encoding="utf-8")
     (root_bungee / "server.jar").write_bytes(b"fake")
     res_bungee = minecraft_detect.detect_server(root_bungee)
     assert res_bungee.server_type == "bungeecord"
@@ -591,7 +624,7 @@ def test_detect_server(tmp_path):
     # folia.yml + server.jar -> folia
     root_folia = tmp_path / "folia_srv"
     root_folia.mkdir()
-    (root_folia / "folia.yml").write_text("threaded-regions: {}\n")
+    (root_folia / "folia.yml").write_text("threaded-regions: {}\n", encoding="utf-8")
     (root_folia / "server.jar").write_bytes(b"fake")
     res_folia = minecraft_detect.detect_server(root_folia)
     assert res_folia.server_type == "folia"
@@ -639,11 +672,11 @@ async def test_phase4_archive_end_to_end(app_ctx):
     async with app_ctx["sf"]() as db:
         _server = await db.get(MinecraftServer, session.server_id)
         expected_port = _server.port
-    content = (dest / "server.properties").read_text()
+    content = (dest / "server.properties").read_text(encoding="utf-8")
     assert f"server-port={expected_port}" in content
     assert "query.port" not in content
     # EULA 同意済み → eula.txt 生成
-    assert "eula=true" in (dest / "eula.txt").read_text().lower()
+    assert "eula=true" in (dest / "eula.txt").read_text(encoding="utf-8").lower()
     # ステージングは回収済み
     staging = svc.staging_dir_for(session.id)
     assert not staging.exists()
@@ -773,7 +806,7 @@ async def test_local_directory_register(app_ctx):
         # directory は移動せず既存ディレクトリのまま登録する
         assert server.directory == str(source.resolve())
         assert server.eula_accepted is True
-    assert "eula=true" in (source / "eula.txt").read_text().lower()
+    assert "eula=true" in (source / "eula.txt").read_text(encoding="utf-8").lower()
 
 
 @pytest.mark.anyio

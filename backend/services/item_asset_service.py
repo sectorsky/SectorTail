@@ -16,6 +16,7 @@ import sqlite3
 import threading
 import zipfile
 from collections import OrderedDict
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -144,7 +145,7 @@ class ItemAssetService:
         EN: Initialize SQLite schema for archive metadata, translations, and asset indices.
         JA: アーカイブメタデータ、翻訳辞書、およびアセット目次用の SQLite スキーマを初期化する。
         """
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             cursor = conn.cursor()
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS archive_meta (
@@ -191,15 +192,14 @@ class ItemAssetService:
         JA: サーバー内アーカイブ（MOD、プラグイン、server.jar、リソースパック等）を走査し差分目次を更新する。
         """
         empty_stats = {"scanned_archives": 0, "total_translations": 0, "total_assets": 0}
+        db_path = cls.get_db_path(server_id)
+        cls.init_db(db_path)
         if not os.path.isdir(server_dir):
             return empty_stats
 
-        db_path = cls.get_db_path(server_id)
-        cls.init_db(db_path)
-
         archives_to_scan = cls._discover_server_archives(server_dir, server_id=server_id)
         scanned_count = 0
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             cursor = conn.cursor()
             # Prune obsolete or deleted archives
             cursor.execute("SELECT path FROM archive_meta")
@@ -548,7 +548,7 @@ class ItemAssetService:
         db_path = cls.get_db_path(server_id)
         clean_locale = (locale or "ja_jp").lower().replace("-", "_")
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             cursor = conn.cursor()
             # 1) Target locale in SQLite index
             cursor.execute(
@@ -571,7 +571,7 @@ class ItemAssetService:
 
         # 3) en_us in SQLite index
         if clean_locale != "en_us":
-            with sqlite3.connect(db_path) as conn:
+            with closing(sqlite3.connect(db_path)) as conn:
                 cursor = conn.cursor()
                 cursor.execute(
                     "SELECT value FROM translations WHERE locale = 'en_us' AND translation_key = ?",
@@ -715,7 +715,7 @@ class ItemAssetService:
         cls.ensure_server_indexed(server_dir, server_id)
         db_path = cls.get_db_path(server_id)
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             cursor = conn.cursor()
 
             def _read_bytes(arch_path: str, member_path: str) -> Optional[bytes]:
@@ -787,7 +787,7 @@ class ItemAssetService:
         basename_tga = f"{stem}.tga"
         has_subdir = "/" in rel_lower
 
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             cursor = conn.cursor()
             namespaces_to_try = [ns] if ns == "minecraft" else [ns, "minecraft"]
             for q_ns in namespaces_to_try:

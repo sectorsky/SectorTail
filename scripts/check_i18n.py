@@ -350,6 +350,10 @@ def main(argv: list[str] | None = None) -> int:
     EN: CLI entrypoint validating bilingual dictionaries, placeholders, fallbacks, and code references.
     JA: 日英辞書対称性、プレースホルダー、フォールバック辞書、静的キー参照を検証する CLI エントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Verify SectorTail i18n parity and references.")
     parser.add_argument(
         "--root",

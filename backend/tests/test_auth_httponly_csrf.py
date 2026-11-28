@@ -208,7 +208,8 @@ async def test_bootstrap_admin_random_password_and_must_change_gate(tmp_path: Pa
 
         pw_file = db_mod.initial_admin_password_path()
         assert pw_file.is_file()
-        assert stat.S_IMODE(os.stat(pw_file).st_mode) == 0o600
+        if os.name != "nt":
+            assert stat.S_IMODE(os.stat(pw_file).st_mode) == 0o600
         initial_pw = pw_file.read_text(encoding="utf-8").strip()
         assert initial_pw != "admin"
         assert len(initial_pw) >= 24

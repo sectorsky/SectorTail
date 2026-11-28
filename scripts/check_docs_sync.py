@@ -378,6 +378,10 @@ def main(argv: list[str] | None = None) -> int:
     EN: CLI entrypoint verifying bilingual EN/JA documentation parity and link integrity.
     JA: 日英バイリンガル文書の対称性およびリンク整合性を検証する CLI エントリーポイント。
     """
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Verify SectorTail bilingual documentation sync.")
     parser.add_argument(
         "--root",

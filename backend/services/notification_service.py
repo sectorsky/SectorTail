@@ -22,10 +22,23 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from database import AsyncSessionLocal
+import database as _db_mod
+from database import AsyncSessionLocal as _InitialAsyncSessionLocal
 from models import Notification
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+AsyncSessionLocal = _InitialAsyncSessionLocal
+
+
+def _get_session_factory():
+    """
+    EN: Resolve the active async session factory honoring module overrides and database.AsyncSessionLocal updates.
+    JA: モジュール上書きおよび database.AsyncSessionLocal の動的差し替えの双方を反映した非同期セッションファクトリを返す。
+    """
+    if AsyncSessionLocal is not _InitialAsyncSessionLocal:
+        return AsyncSessionLocal
+    return _db_mod.AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +99,8 @@ class NotificationService:
         JA: 通知レコードを更新し、任意で構造化されたサブステージ進捗を detail JSON にマージ保存する。
         """
         if db is None:
-            async with AsyncSessionLocal() as session:
+            session_factory = _get_session_factory()
+            async with session_factory() as session:
                 await NotificationService.update(
                     session,
                     id,

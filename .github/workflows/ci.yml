@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONUTF8: '1'
+
 jobs:
   backend:
     name: Backend (${{ matrix.os }}, Python ${{ matrix.python-version }})

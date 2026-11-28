@@ -848,12 +848,17 @@ async def restore_backup(
                         elif os.path.exists(full_path):
                             os.remove(full_path)
 
-                await NotificationService.update(
-                    None,
-                    notif_id,
-                    progress=20,
-                    message="i18n:backup.notif.restore_extracting",
-                )
+                # EN: Keep restore execution resilient when auxiliary progress notification persistence is unavailable.
+                # JA: 補助的な進捗通知の永続化に失敗しても、サーバー復元処理自体は中断せず継続させる。
+                try:
+                    await NotificationService.update(
+                        None,
+                        notif_id,
+                        progress=20,
+                        message="i18n:backup.notif.restore_extracting",
+                    )
+                except Exception as notif_exc:  # noqa: BLE001
+                    logger.warning("Failed to update restore progress notification: %s", notif_exc)
 
                 await asyncio.to_thread(
                     _extract_archive,
