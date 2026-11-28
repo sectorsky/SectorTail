@@ -76,6 +76,9 @@
    - 実装・修正前に既存テストと各 OS スクリプトの挙動を確認し、16 種のサーバー種別、RBAC / `must_change_password` 強制ゲート、冪等 `_run_migrations`、既存 API 契約を明示指示なく破壊しないでください。
 9. **サードパーティライセンス・Mojang 資産非同梱原則**:
    - Mojang 権利資産（`client.jar`、バニラ `en_us.json` / `ja_jp.json` 等）を Git や配布 ZIP に絶対に含めないでください。Python / Node パッケージを追加・更新した場合は `GPL-3.0-or-later` 互換性を確認し、`data/license/{node,python}-licenses.json` と `NOTICE` を更新して `node frontend/scripts/validate-licenses.js` をパスさせてください。
+10. **CI マトリックス・クリーン環境互換性**:
+    - すべての変更は、事前に生成された `.env` や `./data/` 状態に依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.13**・Node.js **20.18 / 22**・Docker（`node:20-bookworm-slim`）のすべてを通過する必要があります。
+    - Python テキスト入出力（`open` / `.read_text` / `.write_text`）での `encoding="utf-8"` 明示、CLI スクリプトでの `sys.stdout` / `sys.stderr` UTF-8 再設定、SQLite スキーマの事前初期化と `contextlib.closing` によるハンドル解放、`database.AsyncSessionLocal` の動的解決、Node `20.18` / `22` 互換の `engines`・`npm ci`・`npm audit --audit-level=high` 検証を遵守し、下記全ゲート通過を確認した上でコミット・プッシュを行ってください。
 
 ---
 
@@ -133,6 +136,8 @@
 # バックエンド静的解析・テスト（リポジトリルートから実行）
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
 
 # リポジトリ全体の静的整合性チェック群
 python3 scripts/check_app_info_sync.py
@@ -143,6 +148,9 @@ python3 scripts/check_i18n.py
 python3 scripts/check_design.py
 python3 scripts/check_docs_sync.py --strict --require-full-tree
 
+# コンテナ定義構文チェック（リポジトリルートから実行）
+docker compose config --quiet
+
 # フロントエンド検証（frontend/ 配下で実行）
-npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js
+npm ci && npm audit --audit-level=high && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js && npm run sbom > /dev/null
 ```

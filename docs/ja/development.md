@@ -75,3 +75,19 @@ python3 scripts/check_i18n.py
 
 - **参照正本**: UI 実装前に必ず [DESIGN.ja.md](../../DESIGN.ja.md)、[docs/design-tokens.json](../../docs/design-tokens.json)、および [globals.css](../../frontend/src/app/globals.css) を確認してください。
 - **設計原則**: HEX 直書きや `bg-[#...]` を禁止し（`python3 scripts/check_design.py`）、`dark:` バリアントを必須とし、`.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot` と `opacity` 減色 Disabled を徹底します。1 コンポーネントが 300 行を超える場合は `frontend/src/hooks/` 配下へフック分割し、`globals.css` 更新時は `DESIGN.{md,ja.md}` と `docs/design-tokens.json` も同時に更新します。
+
+---
+
+## 6. クロスプラットフォーム・クリーン CI 互換チェックリスト
+
+ローカル環境（既存の `.env` / `./data/` や新しい Node.js 版）だけで通過し GitHub Actions（Ubuntu / Windows クリーンランナー・Python `3.11`/`3.13`・Node.js `20.18`/`22`・Docker `node:20-bookworm-slim`）で失敗する事象を防ぐため、コミット前に以下を徹底します:
+
+- **クリーン環境独立性**: 事前に作られた `./data/` や `.env` に依存せず、SQLite テーブルを遅延初期化（`ensure_server_indexed` / `init_db`）し、バックグラウンド処理では `database.AsyncSessionLocal` を動的解決して補助進捗通知は例外保護します。
+- **Windows UTF-8・NTFS・権限互換**: すべてのテキスト `open()` / `.read_text()` / `.write_text()` に `encoding="utf-8"` を指定し、CLI スクリプトで `sys.stdout` / `sys.stderr` を UTF-8 再設定します。さらに `contextlib.closing(sqlite3.connect(...))` による確実なクローズ、アーカイブ展開時の Windows 予約デバイス名（`CON`, `NUL` 等）・禁止文字（`:`）サニタイズ、およびテスト内の `if os.name != "nt":` 分岐を守ります。
+- **Node.js `20.18` / `22` とロックファイル整合**: `frontend/package.json` の全 `dependencies` / `devDependencies` が Node `20.18` / `22` の `engines` 条件を満たすことを確認し、CJS 設定ファイルからの ESM パッケージ読込には非同期 `await import(...)` を用います。依存変更時は `npm ci`・`npm audit --audit-level=high`・`npm run licenses` を必ず同期実行します。
+- **初期リリース基準のコメント・文書衛生**: `EN:` / `JA:` コメントは現在形で設計理由（Why）のみを記述し、コメントアウト残骸や改修履歴表現を含めず以下で検証します:
+
+```bash
+python3 scripts/check_comments.py --strict
+python3 scripts/check_docs_sync.py --strict --require-full-tree
+```

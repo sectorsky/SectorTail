@@ -13,7 +13,7 @@
 - **Authentication & Cryptography**:
   - Use `joserfc` for JWT signing/verification and `argon2-cffi` for password hashing (`backend/core/security.py`). Never import or add `python-jose` or `passlib`.
   - Enforce `HttpOnly` access cookies + double-submit `X-CSRF-Token` validation (`backend/core/csrf.py`), forced first-boot password rotation (`must_change_password`), TOTP MFA + single-use recovery codes, and `X-Reauth-Token` for high-privilege endpoints.
-- **Database Evolution**: Schema creation and idempotent column/index upgrades belong in `backend/database.py` (`_run_migrations`), matching all 38 models in `backend/models.py`.
+- **Database & Session Lifecycle**: Schema creation and idempotent column/index upgrades belong in `backend/database.py` (`_run_migrations`), matching all 38 models in `backend/models.py`. In background services, resolve `database.AsyncSessionLocal` dynamically (avoid stale import-only bindings that bypass test isolation), wrap auxiliary notification progress updates with exception guards so non-fatal failures never abort primary jobs, lazily run schema `init_db` before SQLite queries, and close synchronous `sqlite3.connect(...)` handles deterministically via `contextlib.closing(...)` to prevent `ResourceWarning` and Windows file locks.
 
 ---
 
@@ -30,6 +30,7 @@
 
 - **Path Confinement**: Resolve every user-supplied file, backup, or import path using strict containment helpers (`resolve_within`), reject symlinks/hardlinks inside archives, enforce decompression byte/entry limits, and restrict local backup paths to `BACKUP_DIR` + `BACKUP_ALLOWED_LOCAL_ROOTS`.
 - **SSRF & Process Safety**: Remote storage/webhook adapters always block loopback (`127.0.0.0/8`, `::1`), link-local metadata (`169.254.0.0/16`), and CGNAT (`100.64.0.0/10`) while gating RFC1918 LAN targets behind `BACKUP_ALLOW_PRIVATE_NETWORK`; Mod/Modpack downloads (`mod_download_guard.py`) unconditionally enforce HTTPS, trusted CDN allowlists, and fail-closed DNS/IP checks. Enforce `FORBIDDEN_JVM_ARG_PREFIXES` / `@argfile` guards, admin-only protected launch files, and `data/config/executable_allowlist.default.json` permissions.
+- **Cross-Platform I/O & Windows Test Rules**: Always pass `encoding="utf-8"` explicitly to every text `open()`, `Path.read_text()`, and `Path.write_text()` call, reconfigure CLI script stdout/stderr to UTF-8, sanitize Windows reserved device names (`CON`, `NUL`, etc.) and illegal characters (`:`) during archive extraction (`archives.py` + `safety.py`), and guard POSIX-specific permission bit assertions (`0o600` / `0o755`) in `backend/tests/` with `if os.name != "nt":` (verifying intended `os.chmod` invocations on Windows without weakening behavior assertions).
 - **Release Exclusions & Protection**: Keep `backend/tests/` excluded via `RELEASE_EXCLUDED_REL_PREFIXES` alongside `frontend/src/__tests__/`, `frontend/e2e/`, `docs/release/`, `docs/assets/screenshots/` and `RELEASE_EXCLUDED_REL_PATHS` (`AGENTS.{md,ja.md}`, `DESIGN.{md,ja.md}`, `frontend/public/sw.js*`) in [update_archive.py](../backend/services/update_archive.py), and protect runtime data and custom language packs via `PROTECTED_REL_*` and `BUILTIN_LANG_FILES`.
 
 ---
@@ -41,6 +42,8 @@ Run from repository root:
 ```bash
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
 python3 scripts/check_comments.py --strict
 python3 scripts/check_spdx.py
 python3 scripts/check_config.py

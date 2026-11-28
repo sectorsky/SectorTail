@@ -29,18 +29,22 @@
 
 ---
 
-## 3. メタデータ・ライセンス・検証コマンド
+## 3. メタデータ・互換性・ライセンス・検証コマンド
 
 - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集せず、必ず `node frontend/scripts/sync-app-info.js` を経由して同期します。
-- NPM 依存パッケージを変更した場合は `npm run licenses` でライセンス JSON を再生成し、`node scripts/validate-licenses.js` で GPL-3.0-or-later 互換性を検証します。UI 変更時は `python3 ../scripts/check_design.py` も実行します。
+- すべての `dependencies` / `devDependencies` は CI マトリックスの Node.js **20.18** / **22** および Docker ビルド環境（`node:20-bookworm-slim`）の `engines` 要件に適合させ、CommonJS 設定ファイルから ESM 専用パッケージ（`next.config.js` の `@serwist/next` 等）を読み込む場合は `async` 設定ファクトリと動的 `import()` を使用します。
+- `frontend/package.json` を変更した場合は、`npm 10`（`Node 20.18` / `22`）およびホスト環境双方で `npm ci` が通る `package-lock.json` を生成・検証し、`npm run licenses`・`node scripts/validate-licenses.js`・`npm audit --audit-level=high`（High/Critical 脆弱性 0 件）・`npm run sbom` を実行してください。UI 変更時は `python3 ../scripts/check_design.py` も実行します。
 
 ```bash
 # frontend/ ディレクトリから実行
+npm ci
+npm audit --audit-level=high
 npm run sync-app-info
 npx tsc --noEmit
 npm run lint
 npm run test:unit
 npm run build
+npm run sbom > /dev/null
 node scripts/validate-licenses.js
 # 任意の E2E スモークテスト:
 npm run test:e2e

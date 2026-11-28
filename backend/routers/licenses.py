@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 # EN: Resolve repository root relative to router module location.
 # JA: ルーターモジュールの配置位置からリポジトリルートを相対解決する。
 _LICENSE_DIR = Path(__file__).resolve().parents[2] / "data" / "license"
+_FRONTEND_PACKAGE_JSON = Path(__file__).resolve().parents[2] / "frontend" / "package.json"
 _NODE_FILE = "node-licenses.json"
 _PYTHON_FILE = "python-licenses.json"
 
@@ -164,6 +165,30 @@ def _python_packages(data: Any) -> list[Any]:
     return []
 
 
+def _package_name_from_id(pkg_id: str) -> str:
+    """
+    EN: Strip trailing version suffix from a Name@Version or @scope/name@Version identifier.
+    JA: Name@Version または @scope/name@Version 形式の識別子から末尾バージョン表記を除去する。
+    """
+    idx = pkg_id.rfind("@")
+    return pkg_id[:idx] if idx > 0 else pkg_id
+
+
+def _direct_node_dependencies() -> frozenset[str]:
+    """
+    EN: Load direct runtime dependency names from frontend package.json so primary libraries sort first.
+    JA: 主要ライブラリを先頭に整列するため frontend/package.json の直接依存パッケージ名集合を取得する。
+    """
+    try:
+        raw = json.loads(_FRONTEND_PACKAGE_JSON.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return frozenset()
+    deps = raw.get("dependencies") if isinstance(raw, dict) else None
+    if not isinstance(deps, dict):
+        return frozenset()
+    return frozenset(str(name) for name in deps)
+
+
 @router.get("/summary")
 async def get_summary(response: Response):
     """
@@ -174,7 +199,15 @@ async def get_summary(response: Response):
     node_pkgs = _node_packages(_load(_NODE_FILE))
     python_pkgs = _python_packages(_load(_PYTHON_FILE))
 
+    direct_deps = _direct_node_dependencies()
     node_summary = [{"id": pkg_id, **_strip_summary(entry)} for pkg_id, entry in node_pkgs.items()]
+    node_summary.sort(
+        key=lambda item: (
+            0 if _package_name_from_id(str(item["id"])) in direct_deps else 1,
+            1 if str(item["id"]).startswith("@") else 0,
+            str(item["id"]).lower(),
+        )
+    )
     python_summary = []
     for entry in python_pkgs:
         if not isinstance(entry, dict):

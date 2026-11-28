@@ -75,3 +75,19 @@ python3 scripts/check_i18n.py
 
 - **Authoritative Spec**: Always review [DESIGN.md](../../DESIGN.md), [docs/design-tokens.json](../../docs/design-tokens.json), and [globals.css](../../frontend/src/app/globals.css) before writing UI code.
 - **Rules Summary**: Never write raw HEX colors or `bg-[#...]` classes (verified by `python3 scripts/check_design.py`), always include `dark:` variants, use `.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot`, indicate disabled states via `opacity`, keep component files <= 300 lines by extracting custom hooks in `frontend/src/hooks/`, and sync `DESIGN.{md,ja.md}` + `docs/design-tokens.json` whenever changing `globals.css`.
+
+---
+
+## 6. Cross-Platform & Clean-CI Portability Checklist
+
+Before committing code or documentation, verify these portability invariants so GitHub Actions (clean Ubuntu/Windows runners, Python `3.11`/`3.13`, Node.js `20.18`/`22`, Docker `node:20-bookworm-slim`) behaves identically to your local machine:
+
+- **Clean-Checkout State Independence**: Never depend on pre-populated `./data/`, `.env`, or local databases during tests; initialize SQLite tables lazily (`ensure_server_indexed` / `init_db`), resolve `database.AsyncSessionLocal` dynamically in background services, and keep auxiliary notification progress updates fault-tolerant.
+- **Windows UTF-8, NTFS & Permission Parity**: Pass `encoding="utf-8"` explicitly on all text `open()`, `.read_text()`, and `.write_text()` calls, reconfigure `sys.stdout` / `sys.stderr` to UTF-8 in CLI scripts, close `sqlite3` connections with `contextlib.closing(...)`, sanitize Win32 reserved device names (`CON`, `NUL`, etc.) and `:` before writing extracted archive entries on Windows, and handle POSIX permission checks (`0o600` / `0o755`) via `if os.name != "nt":` in tests.
+- **Node.js `20.18` / `22` & Lockfile Sync**: Verify `engines` compatibility across all `frontend/package.json` dependencies and `devDependencies`, use async config factories (`await import(...)`) when loading ESM-only packages from CommonJS configuration files, validate `npm ci` + `npm audit --audit-level=high` cleanly, and keep `data/license/node-licenses.json` synchronized.
+- **Zero Pre-Release Comment Artifacts**: Write `EN:` / `JA:` comments purely in the present tense explaining rationale (`why`), with zero commented-out dead code or history/step markers:
+
+```bash
+python3 scripts/check_comments.py --strict
+python3 scripts/check_docs_sync.py --strict --require-full-tree
+```

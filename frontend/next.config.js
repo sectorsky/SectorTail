@@ -7,7 +7,6 @@
  */
 const fs = require('fs')
 const path = require('path')
-const withSerwistInit = require('@serwist/next').default
 
 // EN: Load .env from repository root to propagate NEXT_PUBLIC_* variables during direct next build/dev.
 // JA: next build / next dev の直接実行時にも NEXT_PUBLIC_* を伝播させるため、ルートの .env をロードする。
@@ -33,12 +32,6 @@ const IS_TERMUX = Boolean(
   process.env.TERMUX_VERSION
   || (process.env.PREFIX && process.env.PREFIX.indexOf('com.termux') >= 0)
 )
-
-const withSerwist = withSerwistInit({
-  swSrc: 'src/app/sw.ts',
-  swDest: 'public/sw.js',
-  disable: process.env.NODE_ENV !== 'production',
-})
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -170,4 +163,16 @@ const nextConfig = {
   },
 }
 
-module.exports = withSerwist(nextConfig)
+/**
+ * EN: Export an async Next.js configuration factory loading the ESM `@serwist/next` plugin dynamically across Node 20+.
+ * JA: Node 20 以降で ESM 専用 `@serwist/next` プラグインを動的読込するための非同期 Next.js 設定ファクトリをエクスポートする。
+ */
+module.exports = async () => {
+  const { default: withSerwistInit } = await import('@serwist/next')
+  const withSerwist = withSerwistInit({
+    swSrc: 'src/app/sw.ts',
+    swDest: 'public/sw.js',
+    disable: process.env.NODE_ENV !== 'production',
+  })
+  return withSerwist(nextConfig)
+}

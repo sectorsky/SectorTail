@@ -30,8 +30,8 @@
 
 ## 2. CI およびリリースワークフロー (`.github/workflows/`)
 
-- **[ci.yml](../../.github/workflows/ci.yml)**: Ubuntu / Windows（Python `3.11`, `3.13`）マトリックスのバックエンド検証、Ubuntu / Windows（Node `20.18` / `22`）マトリックスのフロントエンド検証および `check_design.py`、Playwright E2E、`pip-audit`（`backend/requirements.txt` と `backend/requirements-termux.txt`）、`npm audit --audit-level=high`、`docker compose config --quiet` と `docker build`、7 種の静的スクリプト監査、PR の日英片側更新防止チェック（`--check-git-diff`）を実行します。
-- **[lint.yml](../../.github/workflows/lint.yml)**: push / pull_request 時に `ruff check backend scripts` および静的監査スクリプト（`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`）を実行します。
+- **[ci.yml](../../.github/workflows/ci.yml)**: `PYTHONUTF8=1` を有効化した上で、Ubuntu / Windows（Python `3.11`, `3.13`）マトリックスのバックエンド検証、Ubuntu / Windows（Node `20.18` / `22`）マトリックスのフロントエンド検証および `check_design.py`、Playwright E2E、`pip-audit`（`backend/requirements.txt` と `backend/requirements-termux.txt`）、`npm audit --audit-level=high`、`docker compose config --quiet` と `docker build`、7 種の静的スクリプト監査、PR の日英片側更新防止チェック（`--check-git-diff`）を実行します。
+- **[lint.yml](../../.github/workflows/lint.yml)**: `PYTHONUTF8=1` 環境で `ruff` に加えて `pydantic` / `pydantic-settings` を導入し、push / pull_request 時に `ruff check backend scripts` および静的監査スクリプト（`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`）を実行します。
 - **[design-lint.yml](../../.github/workflows/design-lint.yml)**: `frontend/src/**`, `DESIGN.md`, `scripts/check_design.py` 変更時に `python3 scripts/check_design.py` を実行します。
 - **[release.yml](../../.github/workflows/release.yml)**: `v*.*.*` タグプッシュ時に `data/app-info.json` とのバージョン完全一致検証、`sync-app-info`＋`git diff --exit-code` と全リリース前ゲートを実行し、`build_release_archive` で `SectorTail-v<version>.zip`、SHA-256 ダイジェスト（`.sha256` および `SHA256SUMS.txt`）、および検証済み Python（`cyclonedx-py environment ... --pyproject pyproject.toml --of JSON --sv 1.6 --validate`）/ Node.js CycloneDX 1.6 SBOM を生成して GitHub Releases へ公開します。
 
@@ -42,7 +42,7 @@
 SectorTail 本体のライセンスは **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** です（[LICENSE](../../LICENSE) および [NOTICE](../../NOTICE) 参照）。
 
 サードパーティ OSS のライセンス一覧は `data/license/` に格納され、管理画面内の [AboutAppModal.tsx](../../frontend/src/components/about/AboutAppModal.tsx) から閲覧できます:
-- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js 依存パッケージ帰属一覧（`648` パッケージ収録、`license-checker-rseidelsohn` で抽出）。
+- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js 依存パッケージ帰属一覧（`586` パッケージ収録、`license-checker-rseidelsohn` で抽出）。
 - [`data/license/python-licenses.json`](../../data/license/python-licenses.json): 標準＋Termux 要件を含む Python パッケージ帰属一覧（`127` パッケージ収録、ルート `.venv` 内の `pip-licenses` で抽出）。
 
 依存パッケージを追加・変更した際は、ローカル絶対パス等のホスト情報を自動除去しつつ両 JSON を再生成・検証してください:
@@ -70,4 +70,44 @@ cd frontend && npm run sbom > ../node.sbom.cdx.json
 
 # Python SBOM (cyclonedx-bom 導入済みの .venv を対象に実行)
 cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON --sv 1.6 --validate -o python.sbom.cdx.json
+```
+
+---
+
+## 5. プッシュ前ローカル CI 一括検証
+
+`dev` や `main` へプッシュする前にリポジトリルートおよび `frontend/` から以下の一連コマンドを実行し、バックエンド・フロントエンド・静的監査・脆弱性スキャン・コンテナ定義・E2E の全 CI ゲートを通過することを確認してください:
+
+```bash
+# 1. バックエンド静的解析・全件テスト・脆弱性監査（リポジトリルート）
+ruff check backend scripts
+.venv/bin/python -m pytest -W default backend/tests
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+
+# 2. 全 7 種の静的コンプライアンス監査（リポジトリルート）
+.venv/bin/python scripts/check_app_info_sync.py
+.venv/bin/python scripts/check_config.py
+.venv/bin/python scripts/check_comments.py --strict
+.venv/bin/python scripts/check_spdx.py
+.venv/bin/python scripts/check_i18n.py
+.venv/bin/python scripts/check_design.py
+.venv/bin/python scripts/check_docs_sync.py --strict --require-full-tree
+
+# 3. Docker Compose 構文検証とイメージビルド（リポジトリルート）
+docker compose config --quiet
+docker build -t sectortail:ci-test .
+
+# 4. フロントエンドクリーン導入・脆弱性検査・ビルド・SBOM・ライセンス検証・E2E（frontend/ 配下）
+cd frontend
+npm ci
+npm audit --audit-level=high
+npm run sync-app-info
+npx tsc --noEmit
+npm run lint
+npm run test:unit
+npm run build
+npm run sbom > /dev/null
+node scripts/validate-licenses.js
+npm run test:e2e
 ```

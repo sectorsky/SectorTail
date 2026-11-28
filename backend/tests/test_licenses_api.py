@@ -56,6 +56,19 @@ def test_summary_shape_and_etag():
     assert res.headers.get("cache-control") == "no-store"
 
 
+def test_summary_prioritizes_direct_node_dependencies():
+    """
+    EN: Verify direct frontend runtime packages appear within the initial 50 summary entries for immediate visibility.
+    JA: フロントエンドの主要直接依存パッケージがサマリー先頭50件以内に優先配置されることを検証する。
+    """
+    res = _get("/api/licenses/summary")
+    assert res.status_code == 200
+    top50_ids = [str(item.get("id", "")) for item in res.json()["node"][:50]]
+    assert any(pkg_id.startswith("next@") for pkg_id in top50_ids)
+    assert any(pkg_id.startswith("react@") for pkg_id in top50_ids)
+    assert any(pkg_id.startswith("axios@") for pkg_id in top50_ids)
+
+
 def test_summary_rows_exclude_license_text():
     """
     EN: Verify that summary rows exclude verbose license texts to optimize payload size.

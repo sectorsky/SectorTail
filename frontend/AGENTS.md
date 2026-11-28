@@ -29,18 +29,22 @@
 
 ---
 
-## 3. Metadata, Licensing & Verification Commands
+## 3. Metadata, Compatibility, Licensing & Verification Commands
 
 - Sync application metadata via `node frontend/scripts/sync-app-info.js` instead of editing `frontend/package.json` or `frontend/src/lib/appInfo.generated.json` directly.
-- Whenever modifying NPM dependencies, update license data (`npm run licenses`), verify GPL-3.0-or-later compatibility with `node scripts/validate-licenses.js`, and run `python3 ../scripts/check_design.py` after UI changes.
+- Ensure all `dependencies` and `devDependencies` remain compatible with the supported Node.js **20.18** / **22** CI matrix and Docker **`node:20-bookworm-slim`** builder (`engines` check), and load ESM-only packages inside CommonJS config files (e.g., `@serwist/next` in `next.config.js`) via an `async` config factory using dynamic `import()`.
+- Whenever modifying `frontend/package.json`, regenerate `package-lock.json` reproducibly across `npm 10` (`Node 20.18` / `22`) and host `npm`, update license data (`npm run licenses`), verify GPL-3.0-or-later compatibility with `node scripts/validate-licenses.js`, check `npm ci` + `npm audit --audit-level=high` (0 high/critical vulnerabilities) + `npm run sbom`, and run `python3 ../scripts/check_design.py` after UI changes.
 
 ```bash
 # Run from frontend/
+npm ci
+npm audit --audit-level=high
 npm run sync-app-info
 npx tsc --noEmit
 npm run lint
 npm run test:unit
 npm run build
+npm run sbom > /dev/null
 node scripts/validate-licenses.js
 # Optional E2E smoke test:
 npm run test:e2e

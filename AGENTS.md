@@ -76,6 +76,9 @@ This document is the primary repository-wide specification for contributors and 
    - Read existing tests and cross-OS entrypoints before modifying code; never regress the 16 server types, RBAC/`must_change_password` gates, idempotent `_run_migrations`, or documented CLI contracts without explicit instruction.
 9. **Third-Party Licenses & Mojang Asset Isolation**:
    - Never bundle proprietary Mojang assets (`client.jar`, vanilla `en_us.json`/`ja_jp.json`) in Git or release archives. For any Python or Node dependency change, verify `GPL-3.0-or-later` compatibility, update `data/license/{node,python}-licenses.json` / `NOTICE`, and run `node frontend/scripts/validate-licenses.js`.
+10. **CI Matrix & Clean-Room Parity**:
+    - Every change must pass on clean checkouts (no pre-existing `.env` or `./data/` state) across **Ubuntu** & **Windows**, Python **3.11 / 3.13**, Node.js **20.18 / 22**, and Docker **`node:20-bookworm-slim`**.
+    - Specify `encoding="utf-8"` on all Python text file I/O (`open`, `.read_text`, `.write_text`), reconfigure `sys.stdout`/`sys.stderr` to UTF-8 in CLI scripts, initialize SQLite schemas lazily before querying and close `sqlite3` handles via `contextlib.closing`, resolve `database.AsyncSessionLocal` dynamically in background services, keep frontend dependencies compatible with Node `20.18` / `22` (`engines`, `npm ci`, `npm audit --audit-level=high`), and avoid `git commit`/`git push` until all checks below pass.
 
 ---
 
@@ -133,6 +136,8 @@ Subdirectory AI guides cover local module details and defer to this root specifi
 # Backend checks & tests (run from repository root)
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
 
 # Repository static compliance checks
 python3 scripts/check_app_info_sync.py
@@ -143,6 +148,9 @@ python3 scripts/check_i18n.py
 python3 scripts/check_design.py
 python3 scripts/check_docs_sync.py --strict --require-full-tree
 
+# Container definition check (run from repository root)
+docker compose config --quiet
+
 # Frontend checks (run inside frontend/)
-npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js
+npm ci && npm audit --audit-level=high && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js && npm run sbom > /dev/null
 ```

@@ -5,13 +5,13 @@
  * EN: Vitest configuration targeting frontend unit tests with `@/` alias resolution and jsdom.
  * JA: `@/` エイリアス解決および jsdom 環境を備えたフロントエンド単体テスト用 Vitest 設定。
  */
-import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
   test: {

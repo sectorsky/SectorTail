@@ -30,8 +30,8 @@ Run backend and repository-wide audits from the project root, and frontend check
 
 ## 2. CI & Release Automation (`.github/workflows/`)
 
-- **[ci.yml](../../.github/workflows/ci.yml)**: Executes matrix backend runs (`ubuntu-latest`, `windows-latest`; Python `3.11`, `3.13`), matrix frontend checks (`ubuntu-latest`, `windows-latest`; Node `20.18`, `22`) plus `check_design.py`, Chromium Playwright E2E smoke tests, `pip-audit` (`backend/requirements.txt` and `backend/requirements-termux.txt`), `npm audit --audit-level=high`, `docker compose config --quiet`, `docker build`, all 7 static checks, and PR one-sided doc diff enforcement (`--check-git-diff`).
-- **[lint.yml](../../.github/workflows/lint.yml)**: Runs fast `ruff check backend scripts` and static compliance audits (`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`) on every push and pull request.
+- **[ci.yml](../../.github/workflows/ci.yml)**: Executes with `PYTHONUTF8=1` across matrix backend runs (`ubuntu-latest`, `windows-latest`; Python `3.11`, `3.13`), matrix frontend checks (`ubuntu-latest`, `windows-latest`; Node `20.18`, `22`) plus `check_design.py`, Chromium Playwright E2E smoke tests, `pip-audit` (`backend/requirements.txt` and `backend/requirements-termux.txt`), `npm audit --audit-level=high`, `docker compose config --quiet`, `docker build`, all 7 static checks, and PR one-sided doc diff enforcement (`--check-git-diff`).
+- **[lint.yml](../../.github/workflows/lint.yml)**: Installs `ruff` alongside `pydantic` and `pydantic-settings` with `PYTHONUTF8=1`, executing `ruff check backend scripts` and static compliance audits (`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`) on every push and pull request.
 - **[design-lint.yml](../../.github/workflows/design-lint.yml)**: Runs `python3 scripts/check_design.py` when `frontend/src/**`, `DESIGN.md`, or `scripts/check_design.py` changes.
 - **[release.yml](../../.github/workflows/release.yml)**: Triggers on `v*.*.*` tags, enforces exact tag parity against `data/app-info.json`, runs `sync-app-info` + `git diff --exit-code` and pre-release gates, packages `SectorTail-v<version>.zip` via `build_release_archive`, generates `SectorTail-v<version>.zip.sha256` and `SHA256SUMS.txt`, produces validated Python (`cyclonedx-py environment ... --pyproject pyproject.toml --of JSON --sv 1.6 --validate`) and Node.js CycloneDX 1.6 SBOMs, and publishes the GitHub Release.
 
@@ -42,7 +42,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 SectorTail itself is licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE).
 
 Third-party dependency attributions are maintained inside `data/license/` and rendered in-app via [AboutAppModal.tsx](../../frontend/src/components/about/AboutAppModal.tsx):
-- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js dependency attributions (`648` recorded packages, extracted via `license-checker-rseidelsohn`).
+- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js dependency attributions (`586` recorded packages, extracted via `license-checker-rseidelsohn`).
 - [`data/license/python-licenses.json`](../../data/license/python-licenses.json): Python dependency attributions covering standard + Termux manifests (`127` recorded packages, extracted via `pip-licenses` from unified `.venv`).
 
 When updating any Python or npm dependency, regenerate and validate both attribution files cleanly without embedding absolute filesystem paths (`path` / `LicenseFile` are stripped for host privacy):
@@ -70,4 +70,44 @@ cd frontend && npm run sbom > ../node.sbom.cdx.json
 
 # Python SBOM (run against production .venv after pip install cyclonedx-bom)
 cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON --sv 1.6 --validate -o python.sbom.cdx.json
+```
+
+---
+
+## 5. Pre-Push CI Parity Verification
+
+Run the complete verification sequence from a clean state before pushing to `dev` or `main` so backend, frontend, compliance linters, security audits, container config, and browser smoke tests match GitHub Actions:
+
+```bash
+# 1. Backend lint, full warning-strict test suite, and vulnerability audits (repo root)
+ruff check backend scripts
+.venv/bin/python -m pytest -W default backend/tests
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+
+# 2. All 7 repository static compliance checks (repo root)
+.venv/bin/python scripts/check_app_info_sync.py
+.venv/bin/python scripts/check_config.py
+.venv/bin/python scripts/check_comments.py --strict
+.venv/bin/python scripts/check_spdx.py
+.venv/bin/python scripts/check_i18n.py
+.venv/bin/python scripts/check_design.py
+.venv/bin/python scripts/check_docs_sync.py --strict --require-full-tree
+
+# 3. Docker Compose validation and build (repo root)
+docker compose config --quiet
+docker build -t sectortail:ci-test .
+
+# 4. Frontend reproducible install, vulnerability scan, build, SBOM, license validation & E2E (inside frontend/)
+cd frontend
+npm ci
+npm audit --audit-level=high
+npm run sync-app-info
+npx tsc --noEmit
+npm run lint
+npm run test:unit
+npm run build
+npm run sbom > /dev/null
+node scripts/validate-licenses.js
+npm run test:e2e
 ```
