@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Delegation service managing scoped administrative access and privilege delegation rules.
 JA: スコープ付き管理権限および権限委任ルールを管理する委任管理サービス。
@@ -430,14 +433,14 @@ async def validate_rule_within_granter_bounds(
         return await perms.user_has_permission(db, granter, key)
 
     for key in allowed_permission_keys or []:
-        if limits.active and limits.allowed_permission_keys and key not in limits.allowed_permission_keys:
+        if limits.active and key not in limits.allowed_permission_keys:
             return False, "delegation.error_permission_not_allowed"
         if not await _granter_holds_key(key):
             return False, "delegation.error_cannot_grant_unowned"
 
     role_ids = list(dict.fromkeys(str(r) for r in (allowed_role_ids or [])))
     if role_ids:
-        if limits.active and limits.allowed_role_ids and not set(role_ids).issubset(limits.allowed_role_ids):
+        if limits.active and not set(role_ids).issubset(limits.allowed_role_ids):
             return False, "delegation.error_role_not_allowed"
         role_perms = await _role_permission_keys(db, role_ids)
         for pk in role_perms:

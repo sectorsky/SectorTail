@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Advanced S3-compatible provider presets and connection configuration fields (Path-Style, SSL, storage class, multipart).

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Internationalization helper loading and resolving translated messages across backend services.
 JA: バックエンドサービス全体で翻訳メッセージを読み込み解決する国際化（i18n）ヘルパー。

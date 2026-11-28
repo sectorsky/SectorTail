@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: NeoForge version sorting and compatibility helper functions for version selection menus.
 JA: バージョン選択メニュー用の NeoForge バージョンソートおよび互換性判定ヘルパー関数群。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Whitelist and banned player tabs displaying add/remove whitelist and unban management rows.

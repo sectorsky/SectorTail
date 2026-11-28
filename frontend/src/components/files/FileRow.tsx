@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Single file or directory row entry rendering metadata, selection checkboxes, and click handlers.

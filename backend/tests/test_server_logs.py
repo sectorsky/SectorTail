@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and API endpoint tests for server log archive discovery, .log.gz decompression, encoding detection, stack trace classification, and path traversal defense.
 JA: サーバー過去ログ探索、.log.gz 展開、文字コード自動判別、スタックトレースレベル継承、およびパストラバーサル防御の単体・APIテスト。

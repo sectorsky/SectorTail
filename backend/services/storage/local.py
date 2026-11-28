@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Local Disk 保存先アダプタ。
 
@@ -15,6 +18,7 @@ import shutil
 import time
 from pathlib import Path
 
+from services.path_safety import UnsafePathError, resolve_within, validate_local_backup_path
 from services.storage.base import (
     BaseStorageAdapter,
     BrowseResult,
@@ -47,7 +51,7 @@ class LocalStorageAdapter(BaseStorageAdapter):
         root = self.remote_path or self.credentials.get("path") or ""
         if not _is_safe_absolute(root):
             raise ValueError(f"Unsafe or non-absolute local path: {root!r}")
-        return Path(root)
+        return validate_local_backup_path(root)
 
     def _auto_create(self) -> bool:
         return bool(self.credentials.get("auto_create", True))
@@ -60,6 +64,11 @@ class LocalStorageAdapter(BaseStorageAdapter):
             errors.append("missing credential: path")
         elif not _is_safe_absolute(root):
             errors.append("path must be an absolute path without '..'")
+        else:
+            try:
+                validate_local_backup_path(root)
+            except UnsafePathError as exc:
+                errors.append(str(exc))
         return ValidationResult(ok=not errors, errors=errors)
 
     async def test_connection(self) -> ConnectionTestResult:
@@ -81,30 +90,49 @@ class LocalStorageAdapter(BaseStorageAdapter):
             return ConnectionTestResult(False, str(exc), 0, "error")
 
     async def list_directory(self, path: str | None = None) -> BrowseResult:
-        target = Path(path) if path else self._resolve_root()
-        if not _is_safe_absolute(str(target)):
-            raise ValueError(f"Unsafe local path: {target!r}")
-        if not target.exists() and self._auto_create():
-            target.mkdir(parents=True, exist_ok=True)
-        if not target.is_dir():
+        root = self._resolve_root().resolve()
+        if path:
+            raw_path = str(path).strip()
+            p = Path(raw_path)
+            if p.is_absolute():
+                if ".." in p.parts:
+                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+                target = validate_local_backup_path(raw_path)
+                if not target.is_relative_to(root):
+                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+            else:
+                target = resolve_within(root, raw_path)
+        else:
+            target = root
+        if not target.exists():
+            raise ValueError(f"Directory not found: {target}")
+        if not target.is_dir() or target.is_symlink():
             raise ValueError(f"Not a directory: {target}")
         entries: list[RemoteEntry] = []
         for child in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+            if child.is_symlink():
+                continue
             try:
-                stat = child.stat()
+                st = child.stat(follow_symlinks=False)
+                is_dir = child.is_dir()
             except OSError:
                 continue
             entries.append(
                 RemoteEntry(
                     name=child.name,
                     path=str(child),
-                    is_dir=child.is_dir(),
-                    size=int(stat.st_size) if not child.is_dir() else 0,
-                    modified=float(stat.st_mtime),
+                    is_dir=is_dir,
+                    size=int(st.st_size) if not is_dir else 0,
+                    modified=float(st.st_mtime),
                     display_path=str(child),
                 )
             )
-        parent = str(target.parent) if target.parent != target else None
+        parent_candidate = target.parent
+        parent = (
+            str(parent_candidate)
+            if target != root and parent_candidate.is_relative_to(root)
+            else None
+        )
         return BrowseResult(current=str(target), parent=parent, entries=entries)
 
     # ------------------------------------------------------------------
@@ -112,9 +140,11 @@ class LocalStorageAdapter(BaseStorageAdapter):
         root = self._resolve_root()
         if not root.exists() and self._auto_create():
             root.mkdir(parents=True, exist_ok=True)
-        if not root.is_dir():
+        if not root.is_dir() or root.is_symlink():
             return UploadResult(False, "", False, f"not a directory: {root}")
-        dst = root / os.path.basename(file_path)
+        dst = resolve_within(root, os.path.basename(file_path))
+        if dst.is_symlink():
+            return UploadResult(False, "", False, "symlink destination rejected")
         shutil.copyfile(file_path, dst)
         verified = dst.stat().st_size == os.path.getsize(file_path)
         if verified:
@@ -139,6 +169,8 @@ class LocalStorageAdapter(BaseStorageAdapter):
         if raw_target:
             p = Path(raw_target)
             if p.is_absolute():
+                if ".." in p.parts:
+                    return False
                 candidate = p.resolve()
             else:
                 if ".." in p.parts:
@@ -154,12 +186,12 @@ class LocalStorageAdapter(BaseStorageAdapter):
             return False
         if not candidate.is_relative_to(root):
             return False
-        if not candidate.exists() or not candidate.is_file():
+        if candidate.is_symlink() or not candidate.exists() or not candidate.is_file():
             return False
         try:
             candidate.unlink()
             checksum_sidecar = candidate.with_name(f"{candidate.name}.checksums.json")
-            if checksum_sidecar.exists() and checksum_sidecar.is_file():
+            if checksum_sidecar.exists() and checksum_sidecar.is_file() and not checksum_sidecar.is_symlink():
                 checksum_sidecar.unlink()
             return True
         except OSError:
@@ -167,9 +199,10 @@ class LocalStorageAdapter(BaseStorageAdapter):
 
     async def upload_temp_file(self, temp_path: str, directory: str) -> None:
         root = self._resolve_root()
-        sub = root / directory if directory else root
+        sub = resolve_within(root, directory) if directory else root
         sub.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(temp_path, sub / os.path.basename(temp_path))
+        dst = resolve_within(sub, os.path.basename(temp_path))
+        shutil.copyfile(temp_path, dst)
 
 
 __all__ = ["LocalStorageAdapter"]

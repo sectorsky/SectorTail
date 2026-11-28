@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Application metadata accessor reading build-time generated SSOT app info.
  * JA: ビルド時に生成されたSSOTアプリケーション基本情報を参照するアクセサー。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Normalizer converting legacy trigger configuration structures to the unified scheduler model.
 JA: 旧形式のトリガー設定構造を統合スケジューラモデルへ変換する正規化モジュール。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Natural language description generator for schedules, condition groups, and execution controls.
 JA: スケジュール、条件グループ、および実行制御を自然言語説明文へ変換する記述生成モジュール。

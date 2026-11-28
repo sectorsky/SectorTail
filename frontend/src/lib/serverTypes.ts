@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Server edition categories, software variants, and metadata definitions.
  * JA: サーバーエディションカテゴリ、ソフトウェア派生種別、およびメタデータ定義。

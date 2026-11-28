@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Discord credentials service managing encrypted storage of bot tokens and webhooks.
 JA: Bot トークンおよび Webhook の暗号化保存を管理する Discord 資格情報サービス。

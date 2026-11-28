@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry analysis service computing percentiles, summaries, data quality, and uptime ratios.
 JA: パーセンタイル、サマリー統計、データ品質、および稼働率を算出するテレメトリ分析サービス。

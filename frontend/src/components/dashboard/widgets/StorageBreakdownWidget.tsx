@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Disk storage usage breakdown widget displaying system categories or scoped per-server sizes.

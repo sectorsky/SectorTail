@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Procedural pixel-art texture and sprite synthesis for Minecraft block and item fallbacks.
 JA: Minecraft ブロックおよびアイテムのフォールバック用プロシージャルピクセルアート合成エンジン。

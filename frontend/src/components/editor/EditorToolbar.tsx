@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Action toolbar for the editor providing save, undo/redo, wrap, minimap, whitespace, EOL, and validation indicators.

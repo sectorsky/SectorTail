@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Authentication context providing user state, login/logout, MFA flows, and permission checks.
@@ -8,8 +10,7 @@ import React, {
   createContext, useContext, useState,
   useEffect, useRef, ReactNode, useCallback,
 } from 'react'
-import Cookies from 'js-cookie'
-import { authApi, setAuthCookie, clearAuthCookie } from '@/lib/api'
+import { authApi, clearAuthCookie } from '@/lib/api'
 import type { RoleBrief } from '@/types'
 
 export interface PermissionGrantBrief {
@@ -27,90 +28,51 @@ export interface AuthUser {
   status: 'active' | 'disabled'
   permission_level: number
   language_preference: string
-  /**
-   * EN: Whether MFA (TOTP) is active on this account.
-   * JA: アカウントでMFA (TOTP) が有効化されているかを示すフラグ。
-   */
+  /** EN: Whether MFA (TOTP) is active on this account. JA: アカウントでMFA (TOTP) が有効化されているかを示すフラグ。 */
   mfa_enabled?: boolean
-  /**
-   * EN: Whether MFA is mandatory under policy but not yet configured.
-   * JA: 運用方針上MFAが必須かつ未設定の状態であるかを示すフラグ。
-   */
+  /** EN: Whether MFA is mandatory under policy but not yet configured. JA: 運用方針上MFAが必須かつ未設定の状態であるかを示すフラグ。 */
   mfa_required?: boolean
-  /**
-   * EN: MFA policy category (required, optional, disabled, or exempt).
-   * JA: MFA運用区分（required=必須 / optional=任意 / disabled=不要 / exempt=免除）。
-   */
+  /** EN: MFA policy category (required, optional, or disabled). JA: MFA運用区分（required=必須 / optional=任意 / disabled=不要）。 */
   mfa_policy?: 'required' | 'optional' | 'disabled'
-  /**
-   * EN: Whether user chose to dismiss login-time MFA setup prompt.
-   * JA: ログイン時のMFA設定案内を非表示にする設定フラグ。
-   */
+  /** EN: Whether user chose to dismiss login-time MFA setup prompt. JA: ログイン時のMFA設定案内を非表示にする設定フラグ。 */
   mfa_setup_dismissed?: boolean
-  /**
-   * EN: Remaining count of unused one-time MFA recovery codes.
-   * JA: 未使用の MFA ワンタイムリカバリーコード残数。
-   */
+  /** EN: Remaining count of unused one-time MFA recovery codes. JA: 未使用の MFA ワンタイムリカバリーコード残数。 */
   mfa_recovery_codes_remaining?: number
-  /**
-   * EN: Indicates whether the initial default administrator password is still in use.
-   * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
-   */
+  /** EN: Whether the initial default administrator password is still in use. JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。 */
   default_password_active?: boolean
-  /**
-   * EN: Minimal role summaries assigned to this user.
-   * JA: ユーザーに割り当てられたロールの最小情報。
-   */
+  /** EN: Whether user must rotate password before accessing standard features. JA: 通常機能を利用する前にパスワード変更が必須であるかを示す強制変更フラグ。 */
+  must_change_password?: boolean
+  /** EN: Minimal role summaries assigned to this user. JA: ユーザーに割り当てられたロールの最小情報。 */
   roles?: RoleBrief[]
   /** EN: Aggregated permission keys derived from assigned roles. JA: ロール群から合算された permission key 配列。 */
   permissions?: string[]
-  /**
-   * EN: Active individual user-level permissions.
-   * JA: 有効なユーザー個別権限（allow / deny および対象サーバー）。
-   */
+  /** EN: Active individual user-level permissions. JA: 有効なユーザー個別権限（allow / deny および対象サーバー）。 */
   permission_grants?: PermissionGrantBrief[]
-  /**
-   * EN: Group-derived permissions with lower priority than user grants.
-   * JA: グループ由来の権限（優先度はユーザー個別権限より下位）。
-   */
+  /** EN: Group-derived permissions with lower priority than user grants. JA: グループ由来の権限（優先度はユーザー個別権限より下位）。 */
   group_permission_grants?: PermissionGrantBrief[]
-  /**
-   * EN: Server scope evaluation result (null=all servers allowed / string[]=allowed IDs only).
-   * JA: サーバースコープ評価結果（null=全サーバー許可 / 配列=許可サーバーIDのみ）。
-   */
+  /** EN: Server scope evaluation result (null=all servers allowed / string[]=allowed IDs only). JA: サーバースコープ評価結果（null=全サーバー許可 / 配列=許可サーバーIDのみ）。 */
   server_scope_allowed?: string[] | null
 }
 
 interface AuthContextType {
   user: AuthUser | null
-  token: string | null
-  login: (username: string, password: string) => Promise<void>
-  /**
-   * EN: Complete second-factor authentication with intermediate MFA token and TOTP or recovery code.
-   * JA: 中間MFAトークンとTOTPまたはリカバリーコードを用いて2段階認証ログインを完了する。
-   */
+  login: (username: string, password: string) => Promise<AuthUser>
+  /** EN: Complete step-2 authentication with intermediate MFA token and TOTP or recovery code. JA: 中間MFAトークンとTOTPまたはリカバリーコードを用いて2段階認証ログインを完了する。 */
   loginWithMfa: (
     mfaToken: string,
     code: string,
     options?: { deferSetUser?: boolean },
-  ) => Promise<{ access_token: string; recovery_codes?: string[] }>
-  logout: () => void
+  ) => Promise<{ recovery_codes?: string[]; user?: AuthUser }>
+  /** EN: Skip optional MFA setup during login, verify the issued session, and store user state. JA: 任意MFA設定をスキップし、発行されたセッションを検証してユーザー状態を確定する。 */
+  skipMfa: (mfaToken: string, dismiss?: boolean) => Promise<AuthUser>
+  logout: () => Promise<void>
   isLoading: boolean
-  refreshUser: () => Promise<void>
-  /**
-   * EN: Update user state immediately following MFA configuration changes.
-   * JA: MFA有効化時などにユーザー状態を即時更新するためのセッター。
-   */
+  refreshUser: () => Promise<AuthUser | null>
+  /** EN: Update user state immediately following MFA configuration changes. JA: MFA有効化時などにユーザー状態を即時更新するためのセッター。 */
   setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>
-  /**
-   * EN: Evaluate whether the authenticated user holds the specified permission key (fail-closed when missing).
-   * JA: 指定された permission key を現在のユーザーが保持しているか判定する (未取得時は拒否 / admin は常に許可)。
-   */
+  /** EN: Evaluate whether the authenticated user holds the specified permission key. JA: 指定された permission key を現在のユーザーが保持しているか判定する (admin は常に許可)。 */
   hasPermission: (key: string) => boolean
-  /**
-   * EN: Evaluate server-scoped permission for a specific server instance.
-   * JA: 対象サーバーインスタンス単位でサーバースコープ権限を評価する。
-   */
+  /** EN: Evaluate server-scoped permission for a specific server instance. JA: 対象サーバーインスタンス単位でサーバースコープ権限を評価する。 */
   hasServerPermission: (key: string, serverId: string) => boolean
 }
 
@@ -118,57 +80,49 @@ const AuthContext = createContext<AuthContextType | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user,      setUser]      = useState<AuthUser | null>(null)
-  const [token,     setToken]     = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const mounted = useRef(false)
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     try {
       const res = await authApi.me()
-      setUser(res.data as AuthUser)
-    } catch {}
+      const me = res.data as AuthUser
+      setUser(me)
+      return me
+    } catch {
+      return null
+    }
   }, [])
 
   useEffect(() => {
     if (mounted.current) return
     mounted.current = true
 
-    const t = Cookies.get('token')
-    if (t) {
-      setToken(t)
-      authApi.me()
-        .then(res => { setUser(res.data as AuthUser) })
-        .catch((err: any) => {
-          const status = err?.response?.status
-          // EN: Clear auth token only on explicit rejection (401/403); preserve session during 502/network outages.
-          // JA: 認証拒否 (401/403) の場合のみトークンを破棄し、502 等サーバー停止・起動待機時はセッションを維持する。
-          if (status === 401 || status === 403) {
-            clearAuthCookie()
-            setToken(null)
-            setUser(null)
-          }
-        })
-        .finally(() => setIsLoading(false))
-    } else {
-      setIsLoading(false)
-    }
+    authApi.me()
+      .then(res => { setUser(res.data as AuthUser) })
+      .catch((err: any) => {
+        const status = err?.response?.status
+        // EN: Clear auth state only on explicit rejection (401/403); preserve session during 502/network outages.
+        // JA: 認証拒否 (401/403) の場合のみセッション状態を破棄し、502 等サーバー停止・起動待機時は維持する。
+        if (status === 401 || status === 403) {
+          clearAuthCookie()
+          setUser(null)
+        }
+      })
+      .finally(() => setIsLoading(false))
   }, [])
 
   // EN: Re-sync user profile automatically when backend connectivity recovers from startup or outage.
-  // JA: 起動完了やオフラインからの復帰検知時に保持していたトークンでユーザー情報を自動再同期する。
+  // JA: 起動完了やオフラインからの復帰検知時に HttpOnly セッション Cookie を用いてユーザー情報を自動再同期する。
   useEffect(() => {
     const onRecovered = () => {
-      const t = Cookies.get('token')
-      if (t) {
-        setToken(t)
-        void refreshUser()
-      }
+      void refreshUser()
     }
     window.addEventListener('sectortail:server-recovered', onRecovered)
     return () => window.removeEventListener('sectortail:server-recovered', onRecovered)
   }, [refreshUser])
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string): Promise<AuthUser> => {
     const res = await authApi.login(username, password)
     const data = res.data
     //  MFA のログイン挙動はユーザーごとの運用区分 (mfa_policy) に従う。
@@ -187,11 +141,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       err.mfaToken = data.mfa_token
       throw err
     }
-    const { access_token } = data
-    setAuthCookie(access_token)
-    setToken(access_token)
     const meRes = await authApi.me()
-    setUser(meRes.data as AuthUser)
+    const me = meRes.data as AuthUser
+    setUser(me)
+    return me
   }
 
   // EN: Step-2 login completion accepting either TOTP or backup recovery code.
@@ -200,25 +153,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mfaToken: string,
     code: string,
     options?: { deferSetUser?: boolean },
-  ): Promise<{ access_token: string; recovery_codes?: string[] }> => {
+  ): Promise<{ recovery_codes?: string[]; user?: AuthUser }> => {
     const res = await authApi.mfaVerify(mfaToken, code)
-    const { access_token, recovery_codes } = res.data
-    setAuthCookie(access_token)
-    setToken(access_token)
+    const { recovery_codes } = res.data
     const hasIssuedCodes = Array.isArray(recovery_codes) && recovery_codes.length > 0
+    const meRes = await authApi.me()
+    const me = meRes.data as AuthUser
     if (!(options?.deferSetUser && hasIssuedCodes)) {
-      const meRes = await authApi.me()
-      setUser(meRes.data as AuthUser)
+      setUser(me)
     }
-    return { access_token, recovery_codes }
+    return { recovery_codes, user: me }
   }
 
-  const logout = () => {
-    try { authApi.logout().catch(() => {}) } catch {}
-    clearAuthCookie()
-    setToken(null)
-    setUser(null)
-    window.location.replace('/')
+  // EN: Complete optional MFA skip flow, verify the issued HttpOnly session via /auth/me, and store user state.
+  // JA: 任意 MFA セットアップのスキップを確定し、/auth/me で HttpOnly セッションを検証してユーザー状態を反映する。
+  const skipMfa = async (mfaToken: string, dismiss = false): Promise<AuthUser> => {
+    if (dismiss) {
+      try {
+        await authApi.mfaDismiss(mfaToken)
+      } catch {
+        // EN: Continue skip completion even if prompt dismissal persistence fails.
+        // JA: 非表示設定の保存に失敗してもスキップによるログイン完了を継続する。
+      }
+    }
+    await authApi.mfaSkip(mfaToken)
+    const meRes = await authApi.me()
+    const me = meRes.data as AuthUser
+    setUser(me)
+    return me
+  }
+
+  const logout = async () => {
+    try {
+      await authApi.logout()
+    } catch {
+    } finally {
+      clearAuthCookie()
+      setUser(null)
+      window.location.replace('/')
+    }
   }
 
   const hasPermission = useCallback((key: string) => {
@@ -287,7 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, hasGroupGrant])
 
   return (
-    <AuthContext.Provider value={{ user, token, login, loginWithMfa, logout, isLoading, refreshUser, setUser, hasPermission, hasServerPermission }}>
+    <AuthContext.Provider value={{ user, login, loginWithMfa, skipMfa, logout, isLoading, refreshUser, setUser, hasPermission, hasServerPermission }}>
       {children}
     </AuthContext.Provider>
   )

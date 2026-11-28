@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: System update pipeline service coordinating online/offline updates, preflight checks, and rollback.
 JA: オンライン/オフライン更新、事前検証、およびロールバックを統括するシステム更新パイプラインサービス。
@@ -6,6 +9,7 @@ JA: オンライン/オフライン更新、事前検証、およびロールバ
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -20,7 +24,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import httpx
-from core.config import APP_VERSION, settings
+from core.config import APP_VERSION, is_container_environment, settings
 from core.logging import get_logger
 from core.platform_utils import is_termux
 from database import AsyncSessionLocal
@@ -43,10 +47,14 @@ from services.update_archive import (
     REQUIRED_ARCHIVE_FILES,
     UpdateValidationError,
     apply_clean_sync,
+    build_release_archive,
     compute_file_sha256,
     create_lightweight_snapshot,
     inspect_archive_file,
+    is_custom_lang_file,
     is_protected_rel_path,
+    is_release_excluded_rel_path,
+    iter_release_archive_files,
     iter_whitelisted_files,
     load_latest_backup_manifest,
     prune_old_backups,
@@ -65,6 +73,7 @@ __all__ = [
     "RESTART_EXIT_CODE",
     "UpdateValidationError",
     "apply_uploaded_update_zip",
+    "build_release_archive",
     "check_for_updates",
     "compare_versions",
     "get_current_version",
@@ -72,8 +81,12 @@ __all__ = [
     "get_update_job_status",
     "inspect_uploaded_update_zip",
     "invalidate_update_cache",
+    "is_container_environment",
+    "is_custom_lang_file",
     "is_newer_version",
     "is_protected_rel_path",
+    "is_release_excluded_rel_path",
+    "iter_release_archive_files",
     "iter_whitelisted_files",
     "normalize_version",
     "prune_old_backups",
@@ -91,6 +104,8 @@ RESTART_DELAY_SECONDS: float = 3.0
 OFFLINE_CACHE_MAX_TTL_SECONDS: int = 60
 
 _UPLOAD_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_MAX_SHA256_MANIFEST_BYTES = 64 * 1024
 _ACTIVE_IMPORT_STATUSES = ("uploading", "extracting", "processing", "registering")
 _HTTP_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
 
@@ -360,9 +375,31 @@ def _build_github_headers(current_version: str, *, accept: str = "application/vn
     return headers
 
 
-def _select_release_archive_url(payload: dict[str, Any], latest_version: str, raw_tag: str) -> Optional[str]:
-    """GitHub Release ペイロードから更新用 ZIP アセットのダウンロード URL を選択する。"""
+def _ensure_not_container_mode() -> None:
+    """
+    EN: Abort self-modifying update or rollback actions when running inside a container image.
+    JA: コンテナイメージ上で稼働している場合に自己書き換え型更新・ロールバック操作を安全に拒否する。
+    """
+    if is_container_environment():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="i18n:update.container.blocked_error",
+        )
+
+
+def _select_release_assets(
+    payload: dict[str, Any],
+    latest_version: str,
+    raw_tag: str,
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """
+    EN: Select release ZIP download URL, archive filename, and accompanying SHA-256 checksum asset URL.
+    JA: GitHub Release ペイロードから更新用 ZIP URL・ファイル名・対応する SHA-256 チェックサムアセット URL を解決する。
+    """
     assets = payload.get("assets")
+    archive_url: Optional[str] = None
+    archive_name: Optional[str] = None
+
     if isinstance(assets, list):
         preferred_names = {
             f"sectortail-v{latest_version.lower()}.zip",
@@ -373,22 +410,58 @@ def _select_release_archive_url(payload: dict[str, Any], latest_version: str, ra
         for asset in assets:
             if not isinstance(asset, dict):
                 continue
-            name = str(asset.get("name") or "").strip().lower()
+            raw_name = str(asset.get("name") or "").strip()
             dl_url = str(asset.get("browser_download_url") or "").strip()
-            if name in preferred_names and dl_url:
-                return dl_url
+            if raw_name.lower() in preferred_names and dl_url:
+                archive_url, archive_name = dl_url, raw_name
+                break
 
         # 第2優先: 任意の .zip アセット (.sha256 等は除外)
+        if archive_url is None:
+            for asset in assets:
+                if not isinstance(asset, dict):
+                    continue
+                raw_name = str(asset.get("name") or "").strip()
+                dl_url = str(asset.get("browser_download_url") or "").strip()
+                if raw_name.lower().endswith(".zip") and dl_url:
+                    archive_url, archive_name = dl_url, raw_name
+                    break
+
+    checksum_url: Optional[str] = None
+    if archive_name and isinstance(assets, list):
+        sidecar_target = f"{archive_name.lower()}.sha256"
         for asset in assets:
             if not isinstance(asset, dict):
                 continue
-            name = str(asset.get("name") or "").strip().lower()
+            raw_name = str(asset.get("name") or "").strip().lower()
             dl_url = str(asset.get("browser_download_url") or "").strip()
-            if name.endswith(".zip") and dl_url:
-                return dl_url
+            if raw_name == sidecar_target and dl_url:
+                checksum_url = dl_url
+                break
+
+        if checksum_url is None:
+            for asset in assets:
+                if not isinstance(asset, dict):
+                    continue
+                raw_name = str(asset.get("name") or "").strip().lower()
+                dl_url = str(asset.get("browser_download_url") or "").strip()
+                if raw_name in {"sha256sums.txt", "sha256sum.txt"} and dl_url:
+                    checksum_url = dl_url
+                    break
+
+    if archive_url is not None:
+        return archive_url, archive_name, checksum_url
 
     zipball = str(payload.get("zipball_url") or "").strip()
-    return zipball or None
+    return (zipball or None), None, None
+
+
+def _select_release_archive_url(payload: dict[str, Any], latest_version: str, raw_tag: str) -> Optional[str]:
+    """
+    EN: Select the update ZIP archive download URL from a GitHub Release payload.
+    JA: GitHub Release ペイロードから更新用 ZIP アセットのダウンロード URL を選択する。
+    """
+    return _select_release_assets(payload, latest_version, raw_tag)[0]
 
 
 # ── 3. オンライン更新確認＆オフライン耐性 ───────────────────────────────
@@ -411,10 +484,12 @@ async def check_for_updates(
     current_version = get_current_version(root)
     latest_backup = load_latest_backup_manifest(root)
     running_ids = await get_running_server_ids(db)
+    container_mode = is_container_environment()
 
     local_context = {
         "current_version": current_version,
-        "can_rollback": latest_backup is not None,
+        "is_container": container_mode,
+        "can_rollback": (latest_backup is not None) and not container_mode,
         "last_backup_version": latest_backup.get("version") if latest_backup else None,
         "last_backup_at": latest_backup.get("created_at") if latest_backup else None,
         "running_servers_count": len(running_ids),
@@ -450,7 +525,7 @@ async def check_for_updates(
             payload = resp.json()
             raw_tag = str(payload.get("tag_name") or "").strip()
             latest_version = normalize_version(raw_tag) or current_version
-            download_url = _select_release_archive_url(payload, latest_version, raw_tag)
+            download_url, archive_name, checksum_url = _select_release_assets(payload, latest_version, raw_tag)
             raw_html_url = str(payload.get("html_url") or "").strip()
             safe_html_url = raw_html_url if raw_html_url.lower().startswith(("https://", "http://")) else None
             result = {
@@ -465,6 +540,8 @@ async def check_for_updates(
                 "published_at": payload.get("published_at"),
                 "html_url": safe_html_url,
                 "download_url": download_url,
+                "archive_name": archive_name,
+                "checksum_url": checksum_url,
                 "checked_at": checked_at,
             }
         elif resp.status_code == 404:
@@ -481,6 +558,8 @@ async def check_for_updates(
                 "published_at": None,
                 "html_url": None,
                 "download_url": None,
+                "archive_name": None,
+                "checksum_url": None,
                 "checked_at": checked_at,
             }
         else:
@@ -498,6 +577,8 @@ async def check_for_updates(
                 "published_at": None,
                 "html_url": None,
                 "download_url": None,
+                "archive_name": None,
+                "checksum_url": None,
                 "checked_at": checked_at,
             }
     except (httpx.RequestError, OSError, ValueError) as exc:
@@ -515,6 +596,8 @@ async def check_for_updates(
             "published_at": None,
             "html_url": None,
             "download_url": None,
+            "archive_name": None,
+            "checksum_url": None,
             "checked_at": checked_at,
         }
 
@@ -554,6 +637,7 @@ async def inspect_uploaded_update_zip(
     project_root: Optional[Path] = None,
 ) -> dict[str, Any]:
     """アップロードされた `.zip` をストリーム保存し、破損・Zip Slip・構造・バージョンを事前検査する。"""
+    _ensure_not_container_mode()
     if _update_lock.locked():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -758,6 +842,73 @@ async def _download_release_zip(url: str, dest_zip: Path, current_version: str) 
 
     if downloaded == 0:
         raise RuntimeError("Downloaded release archive was empty.")
+
+
+def _parse_sha256_manifest(manifest_text: str, expected_filename: Optional[str]) -> Optional[str]:
+    """
+    EN: Parse a GNU sha256sum sidecar or SHA256SUMS manifest and return the expected lowercase hex digest.
+    JA: GNU sha256sum 形式の .sha256 / SHA256SUMS マニフェストを解析し、対象アーカイブの期待ダイジェストを返す。
+    """
+    lines = [
+        line.strip()
+        for line in (manifest_text or "").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    if not lines:
+        return None
+    if len(lines) == 1 and _SHA256_HEX_RE.fullmatch(lines[0]):
+        return lines[0].lower()
+
+    target_lower = expected_filename.strip().lower() if expected_filename else None
+    for line in lines:
+        matched = re.match(r"^([0-9a-fA-F]{64})\s+\*?(.+)$", line)
+        if not matched:
+            continue
+        digest = matched.group(1).lower()
+        raw_name = matched.group(2).strip().lstrip("./")
+        base_name = raw_name.rsplit("/", 1)[-1].lower()
+        if target_lower is None or base_name == target_lower:
+            return digest
+    return None
+
+
+async def _download_and_verify_release_sha256(
+    checksum_url: str,
+    archive_path: Path,
+    expected_filename: Optional[str],
+    current_version: str,
+) -> str:
+    """
+    EN: Download the release .sha256 manifest and verify the downloaded archive in constant time.
+    JA: リリースの .sha256 ファイルを取得し、ダウンロード済みアーカイブの SHA-256 ダイジェストを定数時間比較で検証する。
+    """
+    headers = _build_github_headers(current_version, accept="text/plain, application/octet-stream, */*")
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(30.0, connect=10.0),
+            follow_redirects=True,
+        ) as client:
+            resp = await client.get(checksum_url, headers=headers)
+    except (httpx.RequestError, OSError) as exc:
+        archive_path.unlink(missing_ok=True)
+        raise UpdateValidationError("i18n:update.checksum_invalid") from exc
+
+    if resp.status_code != 200 or len(resp.content) > _MAX_SHA256_MANIFEST_BYTES:
+        archive_path.unlink(missing_ok=True)
+        raise UpdateValidationError("i18n:update.checksum_invalid")
+
+    expected_hex = _parse_sha256_manifest(resp.text, expected_filename)
+    if not expected_hex:
+        archive_path.unlink(missing_ok=True)
+        raise UpdateValidationError("i18n:update.checksum_invalid")
+
+    actual_hex = await asyncio.to_thread(compute_file_sha256, archive_path)
+    if not actual_hex or not hmac.compare_digest(actual_hex.lower(), expected_hex.lower()):
+        archive_path.unlink(missing_ok=True)
+        raise UpdateValidationError("i18n:update.checksum_mismatch")
+
+    logger.info("Verified downloaded release archive SHA-256 (%s).", actual_hex[:12])
+    return actual_hex
 
 
 def _select_python_requirements_rel(root: Path) -> str:
@@ -998,6 +1149,8 @@ async def _execute_update_pipeline(
     target_version: str,
     source_zip_path: Optional[Path],
     download_url: Optional[str],
+    checksum_url: Optional[str] = None,
+    archive_name: Optional[str] = None,
     stop_running_servers: bool,
     node_bin: str,
     npm_bin: str,
@@ -1078,7 +1231,8 @@ async def _execute_update_pipeline(
             )
             return
 
-        # pipeline stage〜4: コード展開・適用・ビルド (失敗時は必ず自動ロールバック)
+        # pipeline stage〜4: コード展開・適用・ビルド (適用前失敗時はロールバック不要、適用後失敗時は自動ロールバック)
+        applied_clean_sync = False
         try:
             req_rel = _select_python_requirements_rel(root)
             pre_py_hash = compute_file_sha256(root / req_rel)
@@ -1089,10 +1243,20 @@ async def _execute_update_pipeline(
             if mode == "online":
                 if not download_url:
                     raise RuntimeError("Missing release download URL for online update.")
+                if not checksum_url:
+                    raise UpdateValidationError("i18n:update.checksum_missing")
                 TaskManager.update(task_id, 32, f"Downloading SectorTail v{target_version}...")
                 _set_job_state(progress=32, step="download", detail=f"Downloading v{target_version}")
                 archive_path = staging_dir / "downloaded_release.zip"
                 await _download_release_zip(download_url, archive_path, current_version)
+                TaskManager.update(task_id, 38, "Verifying release SHA-256 checksum...")
+                _set_job_state(progress=38, step="verify_checksum", detail="Verifying release SHA-256 checksum")
+                await _download_and_verify_release_sha256(
+                    checksum_url,
+                    archive_path,
+                    archive_name,
+                    current_version,
+                )
             else:
                 if source_zip_path is None or not source_zip_path.is_file():
                     raise RuntimeError("Uploaded update ZIP archive is missing.")
@@ -1106,6 +1270,7 @@ async def _execute_update_pipeline(
             # pipeline stage: クリーン同期適用
             TaskManager.update(task_id, 52, "Applying clean program file sync...")
             _set_job_state(progress=52, step="apply_sync", detail="Synchronizing application files")
+            applied_clean_sync = True
             sync_stats = await asyncio.to_thread(apply_clean_sync, extracted_dir, root)
 
             # pipeline stage: スマート依存関係更新 & フロントエンド本番ビルド
@@ -1121,6 +1286,40 @@ async def _execute_update_pipeline(
 
         except Exception as apply_exc:  # noqa: BLE001
             err_msg = str(apply_exc)
+            if not applied_clean_sync:
+                logger.error("Update aborted before modifying workspace (%s).", err_msg)
+                shutil.rmtree(staging_dir, ignore_errors=True)
+                TaskManager.error(task_id, err_msg)
+                _set_job_state(
+                    status="failed",
+                    progress=100,
+                    step="failed",
+                    detail=err_msg,
+                    error=err_msg,
+                    rolled_back=False,
+                )
+                await _record_audit_and_notification_final(
+                    actor_id=actor_id,
+                    actor_username=actor_username,
+                    ip_address=ip_address,
+                    action=AuditAction.SYSTEM_UPDATE_FAILED,
+                    target=f"{current_version}->{target_version}",
+                    detail={
+                        "mode": mode,
+                        "stage": "download_or_verify",
+                        "error": err_msg,
+                        "auto_rolled_back": False,
+                        "backup_id": snapshot_manifest.get("backup_id"),
+                    },
+                    notif_id=notif_id,
+                    notif_type="system_update",
+                    notif_title="SectorTail Update",
+                    notif_status="failed",
+                    notif_message=err_msg,
+                    notif_progress=100,
+                )
+                return
+
             logger.error("Update failed (%s); starting automatic rollback to %s.", err_msg, current_version)
             TaskManager.update(task_id, 90, "Update failed; rolling back to previous snapshot...")
             _set_job_state(progress=90, step="auto_rollback", detail="Restoring previous snapshot", error=err_msg)
@@ -1362,6 +1561,7 @@ async def start_online_update(
 ) -> dict[str, Any]:
     """GitHub Releases からのオンライン更新を開始する。"""
     global _active_job_task
+    _ensure_not_container_mode()
     if _update_lock.locked():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1385,11 +1585,18 @@ async def start_online_update(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="SectorTail is already at the latest version.",
         )
+    if not check_info.get("checksum_url"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="i18n:update.checksum_missing",
+        )
 
     node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
     current_version = str(check_info["current_version"])
     target_version = str(check_info["latest_version"])
     download_url = str(check_info["download_url"])
+    checksum_url = str(check_info["checksum_url"])
+    archive_name = str(check_info["archive_name"]) if check_info.get("archive_name") else None
     ip_addr = audit_service.client_ip(request)
 
     audit_service.record(
@@ -1425,6 +1632,8 @@ async def start_online_update(
             target_version=target_version,
             source_zip_path=None,
             download_url=download_url,
+            checksum_url=checksum_url,
+            archive_name=archive_name,
             stop_running_servers=stop_running_servers,
             node_bin=node_bin,
             npm_bin=npm_bin,
@@ -1460,6 +1669,7 @@ async def apply_uploaded_update_zip(
     JA: 事前検証済みのアップロード済みアーカイブトークンを用いてオフライン手動更新を開始する。
     """
     global _active_job_task
+    _ensure_not_container_mode()
     if _update_lock.locked():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1561,6 +1771,7 @@ async def start_rollback(
     JA: 直前の軽量バックアップ世代へのシステムロールバックワークフローを開始する。
     """
     global _active_job_task
+    _ensure_not_container_mode()
     if _update_lock.locked():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

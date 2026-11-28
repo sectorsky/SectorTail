@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests for 64x64 software renderer, CPU adaptive queue, and icon cache API.
 JA: 64x64 ソフトウェアレンダラー、CPU 負荷適応型キュー、およびアイコンキャッシュ API の単体・統合テスト。
@@ -209,14 +212,21 @@ async def test_player_item_icon_api_flow(async_client, db_session, admin_user, a
         headers=headers,
     )
     assert cached_resp.status_code == 200
-    assert "public, max-age=86400" in cached_resp.headers.get("cache-control", "")
+    assert "private, max-age=86400" in cached_resp.headers.get("cache-control", "")
 
-    # Browser <img> tags do not send Authorization headers; unauthenticated fetch must succeed
-    unauth_resp = await async_client.get(
-        f"/api/servers/{server_id}/players/item-icon/test_gear/ruby_dagger?hash=test12345"
-    )
-    assert unauth_resp.status_code == 200
-    assert unauth_resp.headers["content-type"] == "image/png"
+    # Unauthenticated fetch must fail cleanly with HTTP 401 when no user override is active
+    from core.security import get_current_user
+    from main import app
+
+    saved_override = app.dependency_overrides.pop(get_current_user, None)
+    try:
+        unauth_resp = await async_client.get(
+            f"/api/servers/{server_id}/players/item-icon/test_gear/ruby_dagger?hash=test12345"
+        )
+        assert unauth_resp.status_code == 401
+    finally:
+        if saved_override is not None:
+            app.dependency_overrides[get_current_user] = saved_override
 
     # 2. GET item-render-spec
     spec_resp = await async_client.get(

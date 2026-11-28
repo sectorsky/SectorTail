@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure path normalization, glob matching, and tree reconciliation helpers for BackupPathTree.
  * JA: バックアップ対象パス選択ツリー（BackupPathTree）向けのパス正規化・グロブ照合・一致分類ヘルパー群。

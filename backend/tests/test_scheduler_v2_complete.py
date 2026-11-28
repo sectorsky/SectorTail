@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Comprehensive test suite for scheduler v2 execution controls, schedule windows, condition modifiers,
     confirmation approval/rejection/expiry lifecycle, telemetry cache, and event bridges.
@@ -346,8 +349,10 @@ async def test_scheduler_if_already_running_policies(tmp_path, monkeypatch):
     release.clear()
     t_old = asyncio.create_task(sched._execute_profile("p-cancel_previous", run_mode="manual"))
     await entered.wait()
-    release.set()  # Allow new invocation to finish immediately after cancelling previous
+    entered.clear()
     t_new = asyncio.create_task(sched._execute_profile("p-cancel_previous", run_mode="manual"))
+    await entered.wait()
+    release.set()
     res_new = await t_new
     assert res_new["status"] == "success"
     with pytest.raises(asyncio.CancelledError):

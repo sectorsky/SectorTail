@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Foundational unit tests for UUID v7 generation, table schemas, and configuration defaults.
 JA: UUID v7生成、テーブルスキーマ検証、および設定既定値の基盤単体テスト。

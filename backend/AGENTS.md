@@ -1,0 +1,47 @@
+# SectorTail Backend Engineering Guide (`backend/AGENTS.md`)
+
+> **Language / 言語**: **English** | [日本語](AGENTS.ja.md)
+
+**Scope**: Files under `backend/`.  
+**Precedence**: Repository root [AGENTS.md](../AGENTS.md) ([日本語](../AGENTS.ja.md)) always takes precedence if any rule here conflicts.
+
+---
+
+## 1. Framework, Auth & Persistence Rules
+
+- **Stack**: Python 3.11+, FastAPI, Pydantic v2, async SQLAlchemy 2.x (`aiosqlite` + WAL mode + `PRAGMA foreign_keys=ON`).
+- **Authentication & Cryptography**:
+  - Use `joserfc` for JWT signing/verification and `argon2-cffi` for password hashing (`backend/core/security.py`). Never import or add `python-jose` or `passlib`.
+  - Enforce `HttpOnly` access cookies + double-submit `X-CSRF-Token` validation (`backend/core/csrf.py`), forced first-boot password rotation (`must_change_password`), TOTP MFA + single-use recovery codes, and `X-Reauth-Token` for high-privilege endpoints.
+- **Database Evolution**: Schema creation and idempotent column/index upgrades belong in `backend/database.py` (`_run_migrations`), matching all 38 models in `backend/models.py`.
+
+---
+
+## 2. Logging, Audit & Process Isolation
+
+- **Structured Loggers**: Always obtain loggers via `get_logger(...)` in [backend/core/logging.py](../backend/core/logging.py) (`app.*`, `tasks.scheduler`, `tasks.metrics`, `tasks.backup`). Raw `print()` calls in application code are forbidden.
+- **Audit Trail**: Record administrative, security, and destructive operations via `audit_service.record(...)` (`audit.operations` logger -> `logs/audit/operations_YYYY-MM-DD.log` + `audit_logs` DB table).
+- **Minecraft Output Separation**: Never route Minecraft server child process stdout/stderr into system loggers; stream only to `logs/instances/<server_id>.log` and WebSocket subscribers.
+- **Secret Hygiene**: Never log raw passwords, JWTs, OAuth client secrets, recovery codes, or `Authorization` / `Cookie` headers.
+
+---
+
+## 3. Filesystem, Network & Subprocess Boundaries
+
+- **Path Confinement**: Resolve every user-supplied file, backup, or import path using strict containment helpers (`resolve_within`), reject symlinks/hardlinks inside archives, enforce decompression byte/entry limits, and restrict local backup paths to `BACKUP_DIR` + `BACKUP_ALLOWED_LOCAL_ROOTS`.
+- **SSRF & Process Safety**: Remote storage/webhook adapters always block loopback (`127.0.0.0/8`, `::1`), link-local metadata (`169.254.0.0/16`), and CGNAT (`100.64.0.0/10`) while gating RFC1918 LAN targets behind `BACKUP_ALLOW_PRIVATE_NETWORK`; Mod/Modpack downloads (`mod_download_guard.py`) unconditionally enforce HTTPS, trusted CDN allowlists, and fail-closed DNS/IP checks. Enforce `FORBIDDEN_JVM_ARG_PREFIXES` / `@argfile` guards, admin-only protected launch files, and `data/config/executable_allowlist.default.json` permissions.
+- **Release Exclusions & Protection**: Keep `backend/tests/` excluded via `RELEASE_EXCLUDED_REL_PREFIXES` alongside `frontend/src/__tests__/`, `frontend/e2e/`, `docs/release/`, `docs/assets/screenshots/` and `RELEASE_EXCLUDED_REL_PATHS` (`AGENTS.{md,ja.md}`, `DESIGN.{md,ja.md}`, `frontend/public/sw.js*`) in [update_archive.py](../backend/services/update_archive.py), and protect runtime data and custom language packs via `PROTECTED_REL_*` and `BUILTIN_LANG_FILES`.
+
+---
+
+## 4. Verification Commands
+
+Run from repository root:
+
+```bash
+ruff check backend scripts
+.venv/bin/python -m pytest -W default backend/tests
+python3 scripts/check_comments.py --strict
+python3 scripts/check_spdx.py
+python3 scripts/check_config.py
+```

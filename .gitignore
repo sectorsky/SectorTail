@@ -88,7 +88,6 @@ Thumbs.db
 *.swo
 
 # Environment
-.env
 .env.local
 .env.development.local
 .env.test.local
@@ -101,11 +100,23 @@ backend/data/
 *.crt
 *.csr
 
-# Temp
+# Temp, Lint/Type Caches, and Coverage Artifacts
 tmp/
 temp/
+.ruff_cache/
+.mypy_cache/
+coverage/
+htmlcov/
+.coverage
+.tmp-release-qa/
+frontend/playwright-report/
+frontend/test-results/
 
-# === [F-161] SectorTail 追加除外 ===
+# Local Java Runtimes and Release Checksums
+data/java/
+*.sha256
+
+# SectorTail Local Runtime & Environment Exclusions
 
 # Python 仮想環境 (プロジェクトルート。setup-ubuntu.sh / setup-windows.ps1 が作成)
 .venv/
@@ -117,6 +128,7 @@ temp/
 # SFTP ホスト鍵 (実行時に自動生成される秘密鍵。拡張子が無いため
 # 既存の *.key / *.pem では拾えない)
 data/sftp_host_key
+data/initial_admin_password.txt
 
 # ルート直下で uvicorn 起動した場合のサーバー作業ディレクトリ
 # (SERVERS_DIR=./servers は起動 CWD で解決される。systemd の

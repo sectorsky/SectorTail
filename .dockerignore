@@ -1,0 +1,78 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ==============================================================================
+# EN: Docker build context exclusions preventing secret, runtime data, and build cache leakage.
+# JA: シークレット・サーバーデータ・ビルドキャッシュのイメージ混入を防ぐ Docker ビルド除外定義。
+# ==============================================================================
+
+# Version control and CI metadata
+.git
+.gitignore
+.github
+
+# Secrets and host environment overrides
+.env
+.env.*
+!.env.example
+
+# Databases and SQLite sidecar journals
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite*
+*.sqlite3*
+
+# Persistent host runtime volumes
+servers/
+backups/
+logs/
+java_runtimes/
+
+# Mutable and runtime files under data/
+data/java/
+data/cache/
+data/update_backups/
+data/update_staging/
+data/sftp_host_key
+data/initial_admin_password.txt
+data/*.db*
+data/*.sqlite*
+data/license/validation-report.json
+data/lang/*.json
+!data/lang/en_US.json
+!data/lang/ja_JP.json
+
+# Node.js / Next.js artifacts
+node_modules/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/tsconfig.tsbuildinfo
+frontend/public/sw.js
+frontend/public/sw.js.map
+
+# Python virtual environments and caches
+.venv/
+venv/
+env/
+backend/.venv/
+backend/venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Test suites and internal QA workspaces
+backend/tests/
+docs/release/
+docs/assets/screenshots/
+.tmp-release-qa/
+
+# Logs, PID files, and OS metadata
+*.log
+*.log.*
+*.pid
+.DS_Store
+Thumbs.db

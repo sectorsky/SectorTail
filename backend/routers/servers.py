@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server management router.
 JA: Minecraftサーバー管理ルーター。
@@ -15,6 +18,7 @@ import platform
 import re
 import shutil
 import stat
+import tempfile
 
 # EN: Used to record server last started timestamp.
 # JA: サーバー最終起動日時の記録用。
@@ -754,10 +758,17 @@ async def get_fabric_versions(
     EN: Fetch Fabric loader and installer version lists for a Minecraft version.
     JA: Fabric 公式メタ API から指定 Minecraft バージョンのローダー・インストーラー一覧を取得する。
     """
+    from services.server_download import InvalidDownloadRequestError, _validate_version_token
+
+    try:
+        safe_mc_version = _validate_version_token(mc_version, "mc_version")
+    except InvalidDownloadRequestError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
             loaders_resp = await client.get(
-                f"https://meta.fabricmc.net/v2/versions/loader/{mc_version}",
+                f"https://meta.fabricmc.net/v2/versions/loader/{safe_mc_version}",
             )
             loaders_resp.raise_for_status()
             raw_loaders = loaders_resp.json()
@@ -1417,21 +1428,27 @@ async def reorder_server_cards(
 
 def _validate_safe_jvm_args(jvm_args: str | None) -> None:
     """
-    EN: Validate JVM arguments against dangerous flags capable of command or library execution.
-    JA: 任意のコマンド実行やネイティブライブラリ読み込みを引き起こす危険な JVM 引数を検査・拒否する。
+    EN: Validate JVM arguments rejecting dangerous native/exec flags, metadata prefixes, and @argfile references.
+    JA: 危険なネイティブ/コマンド実行フラグ、内部メタデータプレフィックス、および @argfile 指定を検証・拒否する。
     """
     if not jvm_args:
         return
     import shlex
 
-    from services.launch_command import FORBIDDEN_JVM_ARG_PREFIXES
+    from services.launch_command import _META_PREFIXES, FORBIDDEN_JVM_ARG_PREFIXES
 
     try:
         tokens = shlex.split(jvm_args)
     except ValueError:
         tokens = jvm_args.split()
     for tok in tokens:
-        if any(tok.lower().startswith(p) for p in FORBIDDEN_JVM_ARG_PREFIXES):
+        cleaned = tok.strip()
+        low = cleaned.lower()
+        if (
+            cleaned.startswith("@")
+            or any(low.startswith(p) for p in FORBIDDEN_JVM_ARG_PREFIXES)
+            or any(low.startswith(p) for p in _META_PREFIXES)
+        ):
             raise HTTPException(400, detail="i18n:api.servers.forbidden_jvm_arg")
 
 
@@ -1586,9 +1603,17 @@ async def create_server(
         # schemas.ServerCreate.jar_file の既定値 "server.jar" がそのまま DB に
         # 流入すると launch_file_exists が server.jar を探して起動不可となる。
         jar_file = ""
-        # 手動 URL が指定されている場合は jvm_args に埋め込む
-        manual_url = getattr(payload, "bedrock_manual_url", None) or ""
+        # 手動 URL が指定されている場合は SSRF 検査後に jvm_args に埋め込む
+        manual_url = (getattr(payload, "bedrock_manual_url", None) or "").strip()
         if manual_url:
+            if any(ch.isspace() for ch in manual_url):
+                raise HTTPException(400, detail="i18n:api.servers.invalid_download_url")
+            from services.server_download import InvalidDownloadRequestError, _validate_safe_download_url
+
+            try:
+                manual_url = _validate_safe_download_url(manual_url)
+            except InvalidDownloadRequestError:
+                raise HTTPException(400, detail="i18n:api.servers.invalid_download_url") from None
             extra_jvm = f"bedrock_manual_url={manual_url}"
 
     # EN: Enforce basename-only JAR and launch filenames during creation to block path traversal.
@@ -1931,7 +1956,9 @@ async def upload_server_icon(
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
-    data = await file.read()
+    data = await file.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise HTTPException(400, detail="i18n:api.servers.icon_too_large")
     png_bytes = _process_and_validate_icon(data)
 
     target_path = safe_join(server.directory, "server-icon.png")
@@ -2124,14 +2151,26 @@ async def import_world_endpoint(
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
-    content = await file.read()
-    if not content:
-        raise HTTPException(400, detail="i18n:api.servers.empty_file")
-
-    from services.world_manager import import_world_archive
-
+    max_bytes = int(settings.IMPORT_MAX_ARCHIVE_BYTES)
+    tmp_fd, tmp_path = tempfile.mkstemp(prefix="sectortail-world-import-", suffix=".zip")
+    os.close(tmp_fd)
+    total_size = 0
     try:
-        updated = import_world_archive(server, content)
+        with open(tmp_path, "wb") as out_f:
+            while True:
+                chunk = await file.read(65536)
+                if not chunk:
+                    break
+                total_size += len(chunk)
+                if total_size > max_bytes:
+                    raise HTTPException(413, detail="i18n:api.files.file_too_large")
+                out_f.write(chunk)
+        if total_size == 0:
+            raise HTTPException(400, detail="i18n:api.servers.empty_file")
+
+        from services.world_manager import import_world_archive
+
+        updated = await asyncio.to_thread(import_world_archive, server, tmp_path)
         await _log_audit(
             db,
             current_user,
@@ -2144,6 +2183,12 @@ async def import_world_endpoint(
         return ServerWorldInfoOut(**updated)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
 
 @router.get("/{server_id}/world/export")

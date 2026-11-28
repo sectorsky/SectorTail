@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Health probing, build validation, rollback detection, and recovery decision logic for startup supervisor.
 JA: 起動スーパーバイザー向けのヘルス検査・ビルド整合性判定・スナップショット確認・復旧分岐ロジック。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server import session management service coordinating state transitions, staging, and port reservations.
 JA: 状態遷移、ステージング、およびポート予約を統括するサーバーインポートセッション管理サービス。
@@ -621,7 +624,7 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
     # 循環 import とテストでのセッションファクトリ差し替えのため遅延 import。
     from database import AsyncSessionLocal
 
-    from services import import_phase4_worker
+    from services import import_execution_worker
     from services import import_upload_service as upload_svc
 
     async with AsyncSessionLocal() as db:
@@ -667,7 +670,7 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
             await transition(db, session, "commit_pending")
         await db.commit()
 
-        asyncio.create_task(import_phase4_worker.run_import_phase4(task.task_id, session.id))
+        asyncio.create_task(import_execution_worker.run_import_execution(task.task_id, session.id))
         logger.info("Import background worker を起動しました (session=%s, task=%s)", session.id, task.task_id)
         return task.task_id
 
@@ -860,7 +863,7 @@ async def recover_sessions_on_startup() -> None:
     """
     from database import AsyncSessionLocal
 
-    from services import import_phase4_worker
+    from services import import_execution_worker
 
     resume: list[tuple[str, str]] = []  # (task_id, session_id)
     async with AsyncSessionLocal() as db:
@@ -903,7 +906,7 @@ async def recover_sessions_on_startup() -> None:
 
     for task_id, session_id in resume:
         try:
-            asyncio.create_task(import_phase4_worker.run_import_phase4(task_id, session_id))
+            asyncio.create_task(import_execution_worker.run_import_execution(task_id, session_id))
             logger.info("Import background worker を自動再開しました (session=%s, task=%s)", session_id, task_id)
         except Exception:  # noqa: BLE001
             logger.error("Import background worker の自動再開に失敗しました (session=%s)", session_id, exc_info=True)

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Explicit restore mode selector (overwrite vs clean wipe) and pre-restore safety backup options.

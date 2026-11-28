@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: File transfer protocol storage adapters (FTP, FTPS, SFTP, SMB/CIFS).
 JA: ファイル転送プロトコル系ストレージアダプタ（FTP、FTPS、SFTP、SMB/CIFS）。
@@ -20,6 +23,7 @@ from services.storage.base import (
     RemoteEntry,
     UploadResult,
 )
+from services.storage.url_guard import validate_storage_host
 
 
 def _ensure_safe_ftp_arg(value: str, field_name: str = "path") -> str:
@@ -51,6 +55,7 @@ class FtpStorageAdapter(BaseStorageAdapter):
     def connect(self) -> FTP:
         host = self.credentials["host"]
         port = int(self.credentials.get("port", 21))
+        validate_storage_host(host, port=port)
         implicit = bool(self.credentials.get("implicit_tls", False))
         if self.use_tls:
             if implicit:
@@ -283,6 +288,10 @@ class SftpStorageAdapter(BaseStorageAdapter):
     async def _connect(self):
         import asyncssh
 
+        host = str(self.credentials["host"])
+        port = int(self.credentials.get("port", 22))
+        await asyncio.to_thread(validate_storage_host, host, port=port)
+
         client_keys: list[Any] = []
         pk = self.credentials.get("private_key")
         if pk:
@@ -292,14 +301,18 @@ class SftpStorageAdapter(BaseStorageAdapter):
                 )
             except Exception as exc:  # noqa: BLE001
                 raise ValueError(f"invalid private key: {exc}") from exc
-        return await asyncssh.connect(
-            self.credentials["host"],
-            port=int(self.credentials.get("port", 22)),
-            username=self.credentials["username"],
-            password=self.credentials.get("password") or None,
-            client_keys=client_keys or None,
-            passphrase=self.credentials.get("passphrase") or None,
-            known_hosts=self._known_hosts(),
+        timeout = float(self.credentials.get("timeout", 30))
+        return await asyncio.wait_for(
+            asyncssh.connect(
+                host,
+                port=port,
+                username=self.credentials["username"],
+                password=self.credentials.get("password") or None,
+                client_keys=client_keys or None,
+                passphrase=self.credentials.get("passphrase") or None,
+                known_hosts=self._known_hosts(),
+            ),
+            timeout=timeout,
         )
 
     async def test_connection(self) -> ConnectionTestResult:
@@ -433,22 +446,43 @@ class SmbStorageAdapter(BaseStorageAdapter):
 
     def _register(self) -> None:
         """
-        EN: Register or re-register an authenticated SMB session.
-        JA: 認証済みのSMBセッションを登録または再登録する。
+        EN: Register or re-register an authenticated SMB session after validating destination host safety.
+        JA: 接続先ホストの安全性検証後に認証済み SMB セッションを登録または再登録する。
         """
         import smbclient
 
+        server = str(self.credentials["server"])
+        port = int(self.credentials.get("port", 445))
+        validate_storage_host(server, port=port)
         smbclient.register_session(
-            self.credentials["server"],
+            server,
             username=self.credentials.get("username"),
             password=self.credentials.get("password"),
-            port=int(self.credentials.get("port", 445)),
+            port=port,
         )
+
+    def _validate_unc_within_share(self, unc_path: str) -> str:
+        """
+        EN: Verify an explicit SMB UNC path remains strictly under the configured server and share without traversal.
+        JA: 明示指定された SMB UNC パスが構成済みのサーバー・共有配下に留まりトラバーサルを含まないことを検証する。
+        """
+        norm = str(unc_path or "").replace("/", "\\").strip()
+        if "\x00" in norm:
+            raise ValueError("Unsafe SMB path: NUL byte not allowed")
+        share_prefix = f"\\\\{self.credentials['server']}\\{self.credentials['share']}"
+        norm_l = norm.lower()
+        prefix_l = share_prefix.lower()
+        if norm_l != prefix_l and not norm_l.startswith(prefix_l + "\\"):
+            raise ValueError("Unsafe SMB path: cross-share UNC redirection rejected")
+        tail = norm[len(share_prefix) :].strip("\\")
+        if any(seg == ".." for seg in tail.split("\\") if seg):
+            raise ValueError("Unsafe SMB path: traversal segment '..' rejected")
+        return norm
 
     def _smb_path(self, sub_path: str = "") -> str:
         """
-        EN: Construct a normalized UNC path safely without duplicate server or share prefixes.
-        JA: サーバー名や共有名の重複を排除して正規化されたUNCパスを安全に構築する。
+        EN: Construct a normalized UNC path safely without duplicate server, share prefixes, or traversal segments.
+        JA: サーバー名・共有名の重複および '..' トラバーサルを排除し、正規化済み UNC パスを安全に構築する。
         """
         share = self.credentials["share"]
         server = self.credentials["server"]
@@ -459,15 +493,16 @@ class SmbStorageAdapter(BaseStorageAdapter):
         if raw_remote.lower().startswith(unc_self):
             raw_remote = raw_remote[len(unc_self) :]
         elif raw_remote.startswith("\\\\"):
-            # 2) 別 server/share の UNC が混入していた場合は、share 部分まで切り捨てる。
-            #    (古い設定や他環境からのコピーに対する安全網)
-            tail = raw_remote.lstrip("\\")
-            seg = tail.split("\\", 2)
-            raw_remote = ("\\" + seg[2]) if len(seg) >= 3 else ""
+            # 2) 別 server/share の UNC が混入していた場合は拒否または安全範囲に限定する
+            raise ValueError("Unsafe SMB path: mismatched server or share in remote_path")
 
+        if "\x00" in raw_remote or "\x00" in (sub_path or ""):
+            raise ValueError("Unsafe SMB path: NUL byte not allowed")
         base_prefix = raw_remote.strip("\\")
         sub = (sub_path or "").replace("/", "\\").strip("\\")
         parts = [part for part in [base_prefix, sub] if part]
+        if any(part == ".." for part in "\\".join(parts).split("\\") if part):
+            raise ValueError("Unsafe SMB path: traversal segment '..' rejected")
         suffix = ("\\" + "\\".join(parts)) if parts else ""
         return f"\\\\{server}\\{share}{suffix}"
 
@@ -491,7 +526,9 @@ class SmbStorageAdapter(BaseStorageAdapter):
     async def list_directory(self, path: str | None = None) -> BrowseResult:
         share_root = self._smb_path()
         target = path or share_root
-        if not target.startswith("\\\\"):
+        if target.startswith("\\\\"):
+            target = self._validate_unc_within_share(target)
+        else:
             target = self._smb_path(target)
 
         def _run() -> list[dict[str, Any]]:
@@ -604,6 +641,8 @@ class SmbStorageAdapter(BaseStorageAdapter):
             raw = self._smb_path(os.path.basename(remote_filename))
         elif raw and not raw.startswith("\\\\"):
             raw = self._smb_path(raw)
+        elif raw and raw.startswith("\\\\"):
+            raw = self._validate_unc_within_share(raw)
         if not raw:
             return False
 

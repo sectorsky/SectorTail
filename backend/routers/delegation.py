@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Permission delegation router for scoped administrative rules and intermediary management.
 JA: 中間管理者向けの限定権限委任ルールおよび管理範囲を制御する委任管理ルーター。
@@ -44,6 +47,19 @@ async def _get_rule_or_404(db: AsyncSession, rule_id: str) -> DelegationRule:
     if rule is None:
         raise _err(404, "delegation.error_not_found")
     return rule
+
+
+async def _ensure_can_modify_rule(db: AsyncSession, current_user: User, rule: DelegationRule) -> None:
+    if deleg.is_admin_user(current_user):
+        return
+    if rule.delegatee_id == current_user.id:
+        raise _err(403, "delegation.error_self_delegation")
+    if rule.granter_id != current_user.id:
+        raise _err(403, "delegation.error_not_rule_owner")
+    current_delegatee = await _get_user_or_404(db, rule.delegatee_id)
+    ok_cur, key_cur = await deleg.can_manage_user(db, current_user, current_delegatee)
+    if not ok_cur:
+        raise _err(403, key_cur or "delegation.error_target_too_strong")
 
 
 async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
@@ -153,6 +169,9 @@ async def create_rule(
     delegatee = await _get_user_or_404(db, payload.delegatee_id)
     if getattr(delegatee, "role", "user") == "admin":
         raise _err(400, "delegation.error_delegatee_admin")
+    ok_target, key_target = await deleg.can_manage_user(db, current_user, delegatee)
+    if not ok_target:
+        raise _err(403, key_target or "delegation.error_target_too_strong")
 
     _validate_rule_fields(
         payload.max_permission_level,
@@ -240,6 +259,7 @@ async def update_rule(
     JA: 既存の委任ルールを更新し、対象の委任先ユーザーのセッションを失効させる。
     """
     rule = await _get_rule_or_404(db, rule_id)
+    await _ensure_can_modify_rule(db, current_user, rule)
 
     data = payload.model_dump(exclude_unset=True)
 
@@ -256,6 +276,9 @@ async def update_rule(
         delegatee = await _get_user_or_404(db, new_delegatee_id)
         if getattr(delegatee, "role", "user") == "admin":
             raise _err(400, "delegation.error_delegatee_admin")
+        ok_new, key_new = await deleg.can_manage_user(db, current_user, delegatee)
+        if not ok_new:
+            raise _err(403, key_new or "delegation.error_target_too_strong")
         dup = (
             await db.execute(
                 select(DelegationRule).where(
@@ -355,6 +378,7 @@ async def delete_rule(
     JA: 委任ルールを削除し、対象の委任先ユーザーのセッションを失効させる。
     """
     rule = await _get_rule_or_404(db, rule_id)
+    await _ensure_can_modify_rule(db, current_user, rule)
     # EN: Revoke delegatee's sessions when deleting delegation rule so stripped authority ends immediately.
     # JA: 委任削除に伴う権限剥奪を即時有効化するため対象セッションを失効させる。
     await session_registry.revoke_all_sessions(db, rule.delegatee_id)

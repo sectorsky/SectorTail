@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler condition evaluation engine supporting nested AND/OR/NOT groups and time persistence.
 JA: ネストされたAND/OR/NOTグループおよび時間継続条件を評価するスケジューラ条件評価エンジン。

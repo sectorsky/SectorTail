@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Timezone resolution utilities mapping application settings and task overrides to tzinfo objects.
 JA: アプリケーション全体設定およびタスク個別指定からtzinfoオブジェクトを解決するユーティリティ。

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Common utility functions including Tailwind class merging, error parsing, and i18n formatters.
  * JA: Tailwindクラス結合、APIエラー解析、および言語コード変換などの共通ユーティリティ。

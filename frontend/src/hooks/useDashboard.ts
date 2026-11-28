@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook managing dashboard overview polling, configurable refresh interval, layout editing, and inline actions.

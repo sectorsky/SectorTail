@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for privacy-preserving player detail analytics, salted hashing, and multi-tenant summaries.
 JA: プライバシー配慮型プレイヤー詳細分析、ソルト付きハッシュ化、およびマルチテナント集約のテスト。
@@ -110,6 +113,7 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
         JA: 詳細収集が無効な場合にDBへのハッシュ保存が行われないことを検証する。
         """
         db = AsyncMock()
+        db.add_all = MagicMock()
         sid = "server-opt-out"
 
         with patch("services.player_presence.is_detail_enabled", return_value=False):
@@ -126,6 +130,7 @@ class TestDetailConsentAndPersistence(unittest.IsolatedAsyncioTestCase):
         JA: 詳細収集が有効な場合にソルト付きハッシュのみが保存され平文が残らないことを検証する。
         """
         db = AsyncMock()
+        db.add_all = MagicMock()
         sid = "server-opt-in"
         test_salt = "mock_secure_salt_value_12345678"
 

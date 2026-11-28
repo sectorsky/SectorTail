@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests for Bedrock Dedicated Server online player querying, log history, LevelDB parsing, and API endpoints.
 JA: Bedrock Dedicated Server のオンラインプレイヤー照会、参加履歴ログ解析、LevelDB 復号、および API ルーターの単体・統合テスト。

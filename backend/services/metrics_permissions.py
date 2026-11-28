@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry access permission validation helpers checking view, export, and compare scopes.
 JA: 閲覧、エクスポート、および比較権限を検証するテレメトリアクセス権限バリデーションヘルパー。

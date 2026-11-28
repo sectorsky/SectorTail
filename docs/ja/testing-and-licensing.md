@@ -1,0 +1,73 @@
+# テスト・品質監査ゲート・OSS ライセンス管理ガイド (`docs/ja/testing-and-licensing.md`)
+
+> **Language / 言語**: [English](../en/testing-and-licensing.md) | **日本語**
+
+本ガイドでは、SectorTail の自動テストスイート、7 種の静的コンプライアンス監査スクリプト、CI / リリース自動化パイプライン、および `GPL-3.0-or-later` ライセンス・帰属 JSON・SBOM 管理手順を定義します。
+
+---
+
+## 1. 自動テストおよび静的品質チェック一覧
+
+バックエンドおよび静的チェックはリポジトリルートから、フロントエンド検証は `frontend/` 配下から実行します:
+
+| 対象領域 | 実行コマンド | 検証内容 |
+|---|---|---|
+| **Python 静的解析** | `ruff check backend scripts` | 構文・インポート順序・禁止パターン等の検証 |
+| **バックエンドテスト** | `.venv/bin/python -m pytest -W default backend/tests` | FastAPI API、認証/CSRF、アーカイブ、RBAC、ロギング、更新基盤、スクリプト検証 |
+| **型チェック・ESLint** | `cd frontend && npx tsc --noEmit && npm run lint` | TypeScript 厳格型検査および Next.js ESLint |
+| **フロントエンド単体テスト** | `cd frontend && npm run test:unit` | Vitest によるロジック・ヘルパー単体検証 |
+| **本番ビルド検証** | `cd frontend && npm run build` | Next.js App Router ビルド、CSS、Service Worker バンドル生成 |
+| **ブラウザ E2E スモーク** | `cd frontend && npm run test:e2e` | Playwright Chromium による起動・リダイレクト・ログイン検証 |
+| **SSOT 同期検証** | `python3 scripts/check_app_info_sync.py` | `data/app-info.json` と 10 依存ターゲットの一致検査（成功出力は `"9 target files"` 表記） |
+| **設定整合性検証** | `python3 scripts/check_config.py` | `.env.example`、`Settings`、`NEXT_PUBLIC_*` 機密隔離検査 |
+| **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
+| **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
+| **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合検査 |
+| **デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入を検出 |
+| **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性検証 |
+
+---
+
+## 2. CI およびリリースワークフロー (`.github/workflows/`)
+
+- **[ci.yml](../../.github/workflows/ci.yml)**: Ubuntu / Windows（Python `3.11`, `3.13`）マトリックスのバックエンド検証、Ubuntu / Windows（Node `20.18` / `22`）マトリックスのフロントエンド検証および `check_design.py`、Playwright E2E、`pip-audit`（`backend/requirements.txt` と `backend/requirements-termux.txt`）、`npm audit --audit-level=high`、`docker compose config --quiet` と `docker build`、7 種の静的スクリプト監査、PR の日英片側更新防止チェック（`--check-git-diff`）を実行します。
+- **[lint.yml](../../.github/workflows/lint.yml)**: push / pull_request 時に `ruff check backend scripts` および静的監査スクリプト（`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`）を実行します。
+- **[design-lint.yml](../../.github/workflows/design-lint.yml)**: `frontend/src/**`, `DESIGN.md`, `scripts/check_design.py` 変更時に `python3 scripts/check_design.py` を実行します。
+- **[release.yml](../../.github/workflows/release.yml)**: `v*.*.*` タグプッシュ時に `data/app-info.json` とのバージョン完全一致検証、`sync-app-info`＋`git diff --exit-code` と全リリース前ゲートを実行し、`build_release_archive` で `SectorTail-v<version>.zip`、SHA-256 ダイジェスト（`.sha256` および `SHA256SUMS.txt`）、および検証済み Python（`cyclonedx-py environment ... --pyproject pyproject.toml --of JSON --sv 1.6 --validate`）/ Node.js CycloneDX 1.6 SBOM を生成して GitHub Releases へ公開します。
+
+---
+
+## 3. プロジェクトライセンス・SPDX・サードパーティ帰属管理
+
+SectorTail 本体のライセンスは **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** です（[LICENSE](../../LICENSE) および [NOTICE](../../NOTICE) 参照）。
+
+サードパーティ OSS のライセンス一覧は `data/license/` に格納され、管理画面内の [AboutAppModal.tsx](../../frontend/src/components/about/AboutAppModal.tsx) から閲覧できます:
+- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js 依存パッケージ帰属一覧（`648` パッケージ収録、`license-checker-rseidelsohn` で抽出）。
+- [`data/license/python-licenses.json`](../../data/license/python-licenses.json): 標準＋Termux 要件を含む Python パッケージ帰属一覧（`127` パッケージ収録、ルート `.venv` 内の `pip-licenses` で抽出）。
+
+依存パッケージを追加・変更した際は、ローカル絶対パス等のホスト情報を自動除去しつつ両 JSON を再生成・検証してください:
+
+```bash
+# ルート .venv に backend 開発依存（pip-licenses 等）を導入しておく
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+
+cd frontend
+npm run licenses           # generate-licenses.js + validate-licenses.js を連続実行
+npm run validate-licenses  # または node scripts/validate-licenses.js
+```
+
+---
+
+## 4. ライセンスバリデータ規定と SBOM 生成
+
+[frontend/scripts/validate-licenses.js](../../frontend/scripts/validate-licenses.js) は `GPL-3.0-or-later` とのライセンス互換性判定（`evaluateGpl3Compatibility`）、`UNLICENSED` / `UNKNOWN`（`LICENSE_UNKNOWN`）や欠落・50 文字未満の極端に短い本文（`TEXT_MISSING` / `TEXT_TOO_SHORT`：ERROR 判定で終了コード `1`）、複合 SPDX 条項欠落（`LICENSE_COMPONENT_MISSING`）、およびロックファイル／requirements 同期チェック（`validateNodeLockfileSync` / `validatePythonRequirementsSync`）を実行します。条文終端が切り詰められた疑い（`TEXT_SUSPECTED_TRUNCATED`：同梱ファイル・SPDX 正典追補を除く）は WARN として出力し、`data/license/validation-report.json` を生成します。上流パッケージが本文を同梱していない場合は i18n キー `licenses.missing_text` で UI 上フォールバック表示する設計です。
+
+CycloneDX 1.6 JSON SBOM の手動出力例:
+
+```bash
+# Node.js SBOM (frontend/ 配下で実行)
+cd frontend && npm run sbom > ../node.sbom.cdx.json
+
+# Python SBOM (cyclonedx-bom 導入済みの .venv を対象に実行)
+cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON --sv 1.6 --validate -o python.sbom.cdx.json
+```

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Internationalization parameter encoding utilities for API error details.
 JA: APIエラー詳細向けの国際化 (i18n) パラメータエスケープユーティリティ。

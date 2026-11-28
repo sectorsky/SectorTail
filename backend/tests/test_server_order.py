@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression and integration tests for persistent server card ordering, slot-preserving RBAC reorder, and system-wide propagation.
 JA: サーバーカードの永続的並び順管理、権限・スコープを尊重した並べ替え更新、および関連機能への波及を検証する統合テストスイート。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Isolated dry-run simulation engine evaluating scheduler triggers and sequential task chains without production side effects.
 JA: 本番状態・プロセス・DB・通知に一切影響を与えず、スケジューラのトリガー判定とタスク連鎖を仮想評価する完全隔離ドライランエンジン。

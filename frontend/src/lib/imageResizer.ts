@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side image resizing utility converting user images to 64x64 PNG format via HTML5 Canvas.
  * JA: HTML5 Canvas を用いて任意の画像ファイルを 64x64 PNG 形式へ中央クロップ変換するユーティリティ。

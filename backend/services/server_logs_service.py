@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server log archive and crash report discovery, safe decompression, encoding detection, and structured parsing service.
 JA: サーバー過去ログアーカイブおよびクラッシュレポートの探索、安全な展開、文字コード自動判別、および構造化解析サービス。

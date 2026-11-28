@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side IPv4/IPv6 log redaction helper and server log option formatter.
  * JA: クライアント側 IPv4/IPv6 ログマスク処理およびサーバーログ選択表示フォーマッタ。

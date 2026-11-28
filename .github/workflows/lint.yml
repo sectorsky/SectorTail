@@ -1,45 +1,44 @@
 # ==============================================================================
-# EN: GitHub Actions Workflow: Python Lint & Config Validation
-# JA: GitHub Actions ワークフロー: Python 静的解析・設定管理整合性検証
+# EN: GitHub Actions Workflow: Python Lint & Static Compliance Audit
+# JA: GitHub Actions ワークフロー: Python 静的解析・設定・文書整合性監査
 # ==============================================================================
 name: lint
 
-# EN: Trigger on pushes and pull requests across all branches.
-# JA: すべてのブランチへの push および pull_request で実行されます。
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   python-lint:
     runs-on: ubuntu-latest
 
     steps:
-      # EN: Check out the repository source code.
-      # JA: リポジトリソースコードのチェックアウト。
       - name: Check out repository / リポジトリのチェックアウト
         uses: actions/checkout@v4
 
-      # EN: Install fast Python package manager 'uv'.
-      # JA: 高速パッケージマネージャ 'uv' のセットアップ。
-      - name: Set up uv / uv のセットアップ
-        uses: astral-sh/setup-uv@v5
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements*.txt'
 
-      # EN: Run Ruff check against backend and scripts directories.
-      # JA: backend および scripts ディレクトリに対して Ruff 静的解析を実行。
-      - name: Run Ruff check / Ruff による静的解析の実行
-        run: uvx ruff@0.17 check backend scripts
-
-      # EN: Verify application info synchronization and configuration integrity inside a Python 3.14/3.15 virtualenv.
-      # JA: Python 3.14/3.15 仮想環境 (.venv) 内で SSOT (app-info.json) 同期チェックおよび設定整合性リンターを実行。
-      - name: Run AppInfo & Config integrity checks / 設定管理整合性チェックの実行
+      - name: Install Ruff / Ruff の導入
         run: |
-          uv venv --python ">=3.14" .venv
-          uv pip install --python .venv/bin/python -r backend/requirements.txt
-          .venv/bin/python scripts/check_app_info_sync.py
-          .venv/bin/python scripts/check_config.py
+          python -m pip install --upgrade pip
+          python -m pip install ruff
 
-      # EN: Verify bilingual comments and prohibited temporary marker rules.
-      # JA: 日英2言語コメント規約および禁止表現の厳格検証。
-      - name: Run bilingual comments audit / 日英コメント規約厳格検証の実行
-        run: .venv/bin/python scripts/check_comments.py --strict
+      - name: Run Ruff static analysis / Ruff による静的解析の実行
+        run: ruff check backend scripts
+
+      - name: Run static SSOT, config, comments, SPDX, i18n, and doc sync audits / 各種静的監査スクリプトの実行
+        run: |
+          python scripts/check_app_info_sync.py
+          python scripts/check_config.py
+          python scripts/check_comments.py --strict
+          python scripts/check_spdx.py
+          python scripts/check_i18n.py
+          python scripts/check_docs_sync.py --strict

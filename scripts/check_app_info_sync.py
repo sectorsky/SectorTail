@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Single Source of Truth (data/app-info.json) synchronization validation linter.
 JA: Single Source of Truth (data/app-info.json) 同期検証リンター。
@@ -17,7 +20,7 @@ Target verification files / 検証対象:
   4. pyproject.toml: project.version == appInfo["version"], project.license.file == "LICENSE"
   5. data/lang/ja_JP.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
   6. data/lang/en_US.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
-  7. README.md: Contains appInfo["copyright"]["holder"] and year
+  7. README.md / README.ja.md: Contains appInfo["copyright"]["holder"] and year
 """
 
 from __future__ import annotations
@@ -147,6 +150,7 @@ def main() -> int:
 
     # EN: 5. Verify data/lang/ja_JP.json.
     # JA: 5. data/lang/ja_JP.json の検証。
+    expected_footer = f"© {expected_year} {expected_holder}"
     ja_path = ROOT / "data" / "lang" / "ja_JP.json"
     try:
         ja_lang = _read_json(ja_path)
@@ -158,6 +162,10 @@ def main() -> int:
         if pwa_ja.get("manifest_short_name") != expected_name:
             errors.append(
                 f"[ja_JP.json] 'pwa.manifest_short_name' mismatch: got {pwa_ja.get('manifest_short_name')!r}, expected {expected_name!r}"
+            )
+        if ja_lang.get("footer") != expected_footer:
+            errors.append(
+                f"[ja_JP.json] 'footer' mismatch: got {ja_lang.get('footer')!r}, expected {expected_footer!r}"
             )
     except Exception as e:  # noqa: BLE001
         errors.append(f"[ja_JP.json] check failed: {e}")
@@ -176,20 +184,43 @@ def main() -> int:
             errors.append(
                 f"[en_US.json] 'pwa.manifest_short_name' mismatch: got {pwa_en.get('manifest_short_name')!r}, expected {expected_name!r}"
             )
+        if en_lang.get("footer") != expected_footer:
+            errors.append(
+                f"[en_US.json] 'footer' mismatch: got {en_lang.get('footer')!r}, expected {expected_footer!r}"
+            )
     except Exception as e:  # noqa: BLE001
         errors.append(f"[en_US.json] check failed: {e}")
 
-    # EN: 7. Verify README.md copyright notice.
-    # JA: 7. README.md の著作権表示を検証。
-    readme_path = ROOT / "README.md"
+    # EN: 7. Verify frontend/src/contexts/i18nFallbacks.ts footer copyright.
+    # JA: 7. frontend/src/contexts/i18nFallbacks.ts のフッター著作権表示を検証。
+    fallbacks_path = ROOT / "frontend" / "src" / "contexts" / "i18nFallbacks.ts"
     try:
-        readme_text = readme_path.read_text(encoding="utf-8")
-        if expected_holder not in readme_text:
-            errors.append(f"[README.md] copyright holder mismatch: {expected_holder!r} not found in README.md")
-        if expected_year not in readme_text:
-            errors.append(f"[README.md] copyright year mismatch: {expected_year!r} not found in README.md")
+        fb_text = fallbacks_path.read_text(encoding="utf-8")
+        if fb_text.count(f"footer: '{expected_footer}'") < 2:
+            errors.append(
+                f"[i18nFallbacks.ts] expected at least 2 occurrences of \"footer: '{expected_footer}'\""
+            )
+        if "Shimarisu" in fb_text:
+            errors.append("[i18nFallbacks.ts] stale copyright holder 'Shimarisu' still present")
     except Exception as e:  # noqa: BLE001
-        errors.append(f"[README.md] check failed: {e}")
+        errors.append(f"[i18nFallbacks.ts] check failed: {e}")
+
+    # EN: 8. Verify README.md and README.ja.md copyright notices.
+    # JA: 8. README.md および README.ja.md の著作権表示を検証。
+    for readme_name in ("README.md", "README.ja.md"):
+        readme_path = ROOT / readme_name
+        try:
+            readme_text = readme_path.read_text(encoding="utf-8")
+            if expected_holder not in readme_text:
+                errors.append(
+                    f"[{readme_name}] copyright holder mismatch: {expected_holder!r} not found in {readme_name}"
+                )
+            if expected_year not in readme_text:
+                errors.append(
+                    f"[{readme_name}] copyright year mismatch: {expected_year!r} not found in {readme_name}"
+                )
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"[{readme_name}] check failed: {e}")
 
     if errors:
         print(f"FAILED: {len(errors)} SSOT synchronization violation(s) found:", file=sys.stderr)
@@ -198,7 +229,7 @@ def main() -> int:
         return 1
 
     print(
-        f"[check_app_info_sync] OK: All 7 target files are perfectly synchronized with {APP_INFO_PATH.relative_to(ROOT)} "
+        f"[check_app_info_sync] OK: All 9 target files are perfectly synchronized with {APP_INFO_PATH.relative_to(ROOT)} "
         f"(name={expected_name}, version={expected_version}, license={expected_spdx})"
     )
     return 0

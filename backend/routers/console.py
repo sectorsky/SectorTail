@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Console router providing WebSocket terminal streaming, command execution, and server log archive inspection.
 JA: WebSocket コンソールストリーミング、コマンド送信、およびサーバーログ・アーカイブ取得を提供するルーター。
@@ -20,15 +23,16 @@ import logging
 from typing import Annotated, Optional
 from urllib.parse import quote
 
-from core.dependencies import DbSession
-from core.security import decode_access_token, require_server_permission
-from database import AsyncSessionLocal
+import database as db_mod
+from core.csrf import is_allowed_origin
+from core.dependencies import CurrentUser, DbSession, OauthToken
+from core.security import authenticate_token, require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
-from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
 from models import MinecraftServer, User
 from schemas import ConsoleCommand
 from services import permission_service as perms
+from services import ws_ticket_service
 from services.minecraft import MinecraftManager
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
@@ -66,7 +70,7 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
     JA: JWT から復元した username を用いて WebSocket 接続用の機能権限キーとサーバースコープを検査する。
     """
     try:
-        async with AsyncSessionLocal() as db:
+        async with db_mod.AsyncSessionLocal() as db:
             result = await db.execute(select(User).where(User.username == username))
             user = result.scalar_one_or_none()
             if user is None or not user.is_active:
@@ -81,30 +85,61 @@ async def _ws_check_permission(server_id: str, username: str, key: str) -> bool:
         return False
 
 
+@router.post("/{server_id}/ws-ticket")
+async def issue_console_ws_ticket(
+    server_id: str,
+    db: DbSession,
+    token: OauthToken,
+    current_user: CurrentUser,
+    _: Annotated[object, Depends(require_server_permission(CONSOLE_READ))],
+):
+    """
+    EN: Issue a single-use short-lived WebSocket authentication ticket for streaming a server's console.
+    JA: サーバーコンソールの WebSocket 接続用ワンタイム・短命認証チケットを発行する。
+    """
+    await _get_server_or_404(db, server_id)
+    return await ws_ticket_service.create_ticket(
+        user_id=current_user.id,
+        server_id=server_id,
+        token=token,
+    )
+
+
 @router.websocket("/{server_id}/ws")
-async def console_ws(server_id: str, websocket: WebSocket, token: str = ""):
+async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
     """
-    EN: Stream live server console output and accept console commands over WebSocket.
-    JA: WebSocket 経由でリアルタイムのコンソール出力配信およびコマンド受付を行う。
+    EN: Stream live server console output and accept commands over WebSocket authenticated by single-use ticket.
+    JA: ワンタイムチケット認証および Origin 検証を経てリアルタイムのコンソール出力配信・コマンド受付を行う WebSocket。
     """
-    try:
-        claims = decode_access_token(token)
-        username = claims.get("sub")
-        if not username:
-            await websocket.close(code=4001)
-            return
-    except (DecodeError, ClaimError, InvalidPayloadError):
+    origin = websocket.headers.get("origin") or ""
+    if origin and not is_allowed_origin(origin, websocket):
+        await websocket.close(code=4003)
+        return
+
+    record = await ws_ticket_service.consume_ticket(ticket, server_id)
+    if record is None:
         await websocket.close(code=4001)
         return
 
-    # EN: Verify console read permission (server.console.read) and server scope before accepting the socket.
-    # JA: コンソール閲覧権限 (server.console.read) およびサーバースコープを接続受理前に検査する。
-    if not await _ws_check_permission(server_id, username, CONSOLE_READ):
-        await websocket.close(code=4003)
+    try:
+        async with db_mod.AsyncSessionLocal() as db:
+            user = await authenticate_token(db, record["token"])
+            if user.id != record["user_id"]:
+                await websocket.close(code=4001)
+                return
+            is_admin = getattr(user, "role", "user") == "admin"
+            can_read = True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_READ, server_id)
+            if not can_read:
+                await websocket.close(code=4003)
+                return
+            can_write = True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_WRITE, server_id)
+    except HTTPException as exc:
+        await websocket.close(code=4003 if exc.status_code == 403 else 4001)
         return
-    # EN: Evaluate command execution permission (server.console.write) at connection time.
-    # JA: コマンド送信可否 (server.console.write) を接続時に評価する。
-    can_write = await _ws_check_permission(server_id, username, CONSOLE_WRITE)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("console_ws authentication failed: %r", exc)
+        await websocket.close(code=4001)
+        return
 
     await websocket.accept()
 
@@ -247,7 +282,7 @@ async def get_logs(
     from collections import deque
     from pathlib import Path
 
-    async with AsyncSessionLocal() as db:
+    async with db_mod.AsyncSessionLocal() as db:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
         server = result.scalar_one_or_none()
     if not server:

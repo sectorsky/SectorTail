@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Database engine configuration, session management, and startup migrations.
 JA: データベースエンジンの設定、セッション管理、および起動時マイグレーション。
@@ -6,7 +9,11 @@ JA: データベースエンジンの設定、セッション管理、および�
 import json
 import logging
 import os
+import re
+import secrets
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from core.config import settings
 from sqlalchemy import event, text
@@ -260,6 +267,23 @@ async def _run_migrations(conn):
         except Exception:  # noqa: BLE001
             pass
 
+    await _ensure_column(conn, "users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0")
+    await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
+
+
+async def _ensure_column(conn, table: str, column: str, ddl: str) -> None:
+    """
+    EN: Add a missing SQLite column after checking PRAGMA table_info so schema errors are never masked.
+    JA: PRAGMA table_info で既存カラム有無を確認した上で未存在の列を追加するマイグレーションヘルパー。
+    """
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", column):
+        raise ValueError(f"Unsafe identifier for schema migration: {table}.{column}")
+    res = await conn.execute(text(f"PRAGMA table_info({table})"))
+    existing = {row[1] for row in res.fetchall()}
+    if column not in existing:
+        await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+        logger.info("Migration applied: %s.%s added", table, column)
+
 
 # EN: Required schema columns for server import sessions and tasks.
 # JA: サーバーインポートセッションおよびタスクの必須スキーマカラム定義。
@@ -458,10 +482,43 @@ async def init_db():
     logger.info("Database initialized")
 
 
+def initial_admin_password_path() -> Path:
+    """
+    EN: Return filesystem path for the one-time initial administrator password notice file.
+    JA: 初回管理者ランダムパスワードを書き出すワンタイムファイルパスを返す。
+    """
+    return Path(settings.DATA_DIR) / "initial_admin_password.txt"
+
+
+def remove_initial_admin_password_file() -> None:
+    """
+    EN: Remove the one-time initial administrator password file cleanly once credentials have been updated.
+    JA: 初期管理者パスワードの変更完了後にワンタイム認証情報ファイルを安全に削除する。
+    """
+    pw_path = initial_admin_password_path()
+    try:
+        pw_path.unlink()
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        logger.warning("Failed to delete initial admin password file %s: %s", pw_path, exc)
+
+
+def _generate_initial_admin_password() -> str:
+    """
+    EN: Generate a high-entropy random initial administrator password meeting strength policy requirements.
+    JA: パスワード強度ポリシーを満たす高エントロピーな初期管理者ランダムパスワードを生成する。
+    """
+    candidate = secrets.token_urlsafe(18)
+    if not (any(ch.isalpha() for ch in candidate) and any(ch.isdigit() for ch in candidate)):
+        candidate = f"{candidate}A1"
+    return candidate
+
+
 async def create_default_admin():
     """
-    EN: Seed default administrator user if no admin user is present and verify password posture.
-    JA: 管理者ユーザーが存在しない場合に初期管理者をシード投入し、パスワードの安全性を確認する。
+    EN: Seed initial administrator with a random bootstrap password or mark legacy default credentials for forced rotation.
+    JA: 初期管理者が存在しない場合はランダム初期パスワードで作成し、既存既定パスワード残存時は強制変更を要求する。
     """
     from core.security import hash_password, verify_password
     from models import User
@@ -471,24 +528,54 @@ async def create_default_admin():
         result = await db.execute(select(User).where(User.username == "admin"))
         admin = result.scalar_one_or_none()
         if admin is None:
+            initial_password = _generate_initial_admin_password()
             admin = User(
                 username="admin",
-                hashed_password=hash_password("admin"),
+                hashed_password=hash_password(initial_password),
                 display_name="管理者",
                 role="admin",
                 is_active=True,
                 permission_level=1,
+                must_change_password=True,
             )
             db.add(admin)
             await db.commit()
+
+            pw_path = initial_admin_password_path()
+            pw_path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(pw_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            try:
+                os.write(fd, (initial_password + "\n").encode("utf-8"))
+            finally:
+                os.close(fd)
+            try:
+                os.chmod(pw_path, 0o600)
+            except OSError:
+                pass
+
+            sys.stdout.write(
+                "\n"
+                "========================================================================\n"
+                "SectorTail Initial Administrator Account Created\n"
+                "  Username : admin\n"
+                f"  Password : saved with 0600 permissions to {pw_path}\n"
+                "  Action   : Sign in and set a new password immediately.\n"
+                "========================================================================\n"
+            )
+            sys.stdout.flush()
             logger.warning(
-                "SECURITY WARNING: Default admin user created (admin/admin). Change default password immediately!"
+                "Initial administrator account 'admin' created with a random bootstrap password stored in %s. "
+                "Password change is required on first sign-in.",
+                pw_path,
             )
         else:
             if verify_password("admin", admin.hashed_password):
+                if not getattr(admin, "must_change_password", False):
+                    admin.must_change_password = True
+                    await db.commit()
                 logger.warning(
                     "SECURITY WARNING: Default admin password ('admin') is still active! "
-                    "Change it immediately via user settings."
+                    "Password change is now enforced before accessing management features."
                 )
 
 

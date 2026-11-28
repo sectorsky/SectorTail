@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Daily and weekly server telemetry operational report router.
 JA: 日次および週次サーバーテレメトリ運用レポートルーター。

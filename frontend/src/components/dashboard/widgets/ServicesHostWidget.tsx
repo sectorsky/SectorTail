@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Dashboard widget summarizing Discord bot counts, admin-only SFTP/Java runtimes, and host environment posture.

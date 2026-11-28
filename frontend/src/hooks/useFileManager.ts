@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook providing aggregated file manager state, URL path sync, recursive search, and item sorting.
  * JA: ディレクトリ移動、URL パス同期、再帰検索、および並び替え状態を提供するファイルマネージャーフック。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task handler for dynamic profile state management (enabling, disabling, and triggers).
 JA: プロファイル状態の動的管理（有効化、無効化、即時発火）を実行するスケジューラタスクハンドラ。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Player presence, backup health, and schedule builders shared by the dashboard overview service.
 JA: ダッシュボード概要サービスが利用するプレイヤー在席・バックアップ健全性・次回スケジュールビルダー。

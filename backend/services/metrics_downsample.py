@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry rollup and downsampling service maintaining daily, hourly, and 5-minute aggregations.
 JA: 日次、1時間、および5分足集計データを生成・管理するテレメトリロールアップサービス。

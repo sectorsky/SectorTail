@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Comparison operator evaluator for scheduler conditional rules and threshold checks.
 JA: スケジューラの条件ルールおよびしきい値判定用比較演算子評価モジュール。

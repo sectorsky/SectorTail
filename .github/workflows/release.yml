@@ -1,6 +1,6 @@
 # ==============================================================================
-# EN: GitHub Actions Workflow: Release Packaging & Publishing
-# JA: GitHub Actions ワークフロー: リリースパッケージングおよび自動配布公開
+# EN: GitHub Actions Workflow: Release Packaging, Verification, SBOM & Checksum Publishing
+# JA: GitHub Actions ワークフロー: リリース検証・アーカイブ生成・CycloneDX SBOM・チェックサム公開
 # ==============================================================================
 name: release
 
@@ -23,12 +23,25 @@ jobs:
       - name: Set up Node.js / Node.js のセットアップ
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
 
-      - name: Set up uv / uv のセットアップ
-        uses: astral-sh/setup-uv@v5
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
         with:
-          python-version: '>=3.14'
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements*.txt'
+
+      - name: Install backend and QA dependencies / バックエンドおよび検証ツールの導入
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt pytest pytest-asyncio ruff cyclonedx-bom
+
+      - name: Install frontend dependencies / フロントエンド依存関係のインストール
+        working-directory: frontend
+        run: npm ci
 
       # EN: Verify that the git tag version strictly matches version defined in data/app-info.json.
       # JA: Git タグバージョンが data/app-info.json の正本バージョンと完全に一致することを検証する。
@@ -37,7 +50,7 @@ jobs:
         run: |
           TAG_NAME="${GITHUB_REF_NAME}"
           TAG_VERSION="${TAG_NAME#v}"
-          APP_VERSION="$(python3 -c 'import json; print(json.load(open("data/app-info.json", encoding="utf-8-sig"))["version"])')"
+          APP_VERSION="$(python -c 'import json; print(json.load(open("data/app-info.json", encoding="utf-8-sig"))["version"])')"
           echo "Tag version: ${TAG_VERSION}, app-info.json version: ${APP_VERSION}"
           if [[ "${TAG_VERSION}" != "${APP_VERSION}" ]]; then
             echo "::error::Git tag (${TAG_NAME}) does not match data/app-info.json version (${APP_VERSION})."
@@ -46,147 +59,139 @@ jobs:
           echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "archive_name=SectorTail-v${APP_VERSION}.zip" >> "$GITHUB_OUTPUT"
 
-      # EN: Execute linters and synchronization checks before building release artifacts.
-      # JA: リリースアーカイブ生成前にリンターおよび同期チェックを実行する。
-      - name: Run SSOT sync, design lint, and Ruff check / 事前検証スクリプトの実行
+      # EN: Execute full static, backend, frontend, and license compliance gates before packaging.
+      # JA: リリースアーカイブ生成前に静的監査・テスト・ビルド・ライセンス検証を全件実行する。
+      - name: Run pre-release verification gates / リリース前統合検証ゲートの実行
         run: |
           node frontend/scripts/sync-app-info.js
-          git diff --exit-code frontend/package.json frontend/src/generated/app-info.json
-          python3 scripts/check_app_info_sync.py
-          python3 scripts/check_design.py
-          uvx ruff@0.17 check backend scripts
+          git diff --exit-code \
+            frontend/package.json \
+            frontend/package-lock.json \
+            frontend/src/lib/appInfo.generated.json \
+            frontend/public/manifest.json \
+            pyproject.toml
+          ruff check backend scripts
+          python -m pytest -W default backend/tests
+          python scripts/check_app_info_sync.py
+          python scripts/check_config.py
+          python scripts/check_comments.py --strict
+          python scripts/check_spdx.py
+          python scripts/check_i18n.py
+          python scripts/check_docs_sync.py --strict --require-full-tree
+          python scripts/check_design.py
+          cd frontend
+          npx tsc --noEmit
+          npm run lint
+          npm run test:unit
+          npm run build
+          node scripts/validate-licenses.js
 
-      # EN: Package allowlisted program files into a clean release archive and compute SHA-256 digest.
-      # JA: ホワイトリスト化されたプログラムファイルをクリーンアーカイブへ格納し、SHA-256 チェックサムを算出する。
+      # EN: Package production-safe files via shared update_archive helper and verify mandatory contents.
+      # JA: 共通 update_archive モジュール経由で安全なリリースアーカイブを生成し、必須ファイルおよび除外条件を検査する。
       - name: Build clean release archive / クリーン配布アーカイブの生成と自己検査
         env:
           RELEASE_VERSION: ${{ steps.version_check.outputs.version }}
           ARCHIVE_NAME: ${{ steps.version_check.outputs.archive_name }}
         run: |
-          python3 - <<'PY'
-          import hashlib
+          mkdir -p dist
+          PYTHONPATH=backend python - <<'PY'
           import json
           import os
           import pathlib
           import zipfile
+          from services.update_archive import build_release_archive, inspect_archive_file
 
           root = pathlib.Path(".").resolve()
           version = os.environ["RELEASE_VERSION"]
           archive_name = os.environ["ARCHIVE_NAME"]
-          prefix = f"SectorTail-v{version}"
-          out_zip = root / archive_name
+          out_zip = root / "dist" / archive_name
+          top_prefix = f"SectorTail-v{version}"
 
-          # EN: Allowlisted directories and files to include in release archive.
-          # JA: リリースアーカイブに含めるホワイトリスト対象ディレクトリおよびファイル。
-          app_code_dirs = (
-              "backend",
-              "frontend/src",
-              "frontend/public",
-              "frontend/scripts",
-              "data/lang",
-              "data/license",
-              "scripts",
-              "deploy",
-              "docs",
-          )
-          app_code_files = (
+          file_count, digest = build_release_archive(root, out_zip, version)
+          info = inspect_archive_file(out_zip)
+
+          mandatory = [
+              "backend/main.py",
               "frontend/package.json",
-              "frontend/package-lock.json",
-              "frontend/next.config.js",
-              "frontend/tsconfig.json",
-              "frontend/postcss.config.js",
-              "frontend/eslint.config.mjs",
-              "frontend/next-env.d.ts",
               "data/app-info.json",
-              "data/config/executable_allowlist.default.json",
-              "pyproject.toml",
-              "uv.lock",
-              "README.md",
               "LICENSE",
-              "CONTRIBUTING.md",
-              "AGENTS.md",
-              "DESIGN.md",
-              ".env.example",
-              "setup-ubuntu.sh",
-              "setup-termux.sh",
-              "setup-windows.ps1",
-              "start-ubuntu-dev.sh",
-              "start-ubuntu-dev-concurrently.sh",
-              "start-ubuntu-prod.sh",
-              "start-termux.sh",
-              "start-termux-dev.sh",
-              "start-termux-prod.sh",
-              "start-windows-dev.bat",
-              "start-windows-prod.bat",
-              "rollback.sh",
-              "rollback.bat",
-          )
-          excluded_dirs = {
-              "__pycache__",
-              ".pytest_cache",
-              ".ruff_cache",
-              ".mypy_cache",
-              ".venv",
-              "venv",
-              "env",
-              "node_modules",
-              ".next",
-              ".git",
-              "servers",
-              "backups",
-              "java_runtimes",
-              "logs",
-          }
-          excluded_suffixes = (".pyc", ".pyo", ".pyd", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".pid", ".log")
-
-          collected: dict[str, pathlib.Path] = {}
-          for rel in app_code_files:
-              p = root / rel
-              if p.is_file():
-                  collected[rel] = p
-
-          for d in app_code_dirs:
-              base = root / d
-              if not base.is_dir():
-                  continue
-              for curr, dirs, files in os.walk(base, topdown=True):
-                  curr_p = pathlib.Path(curr)
-                  rel_curr = curr_p.relative_to(root).as_posix()
-                  dirs[:] = sorted(
-                      sub for sub in dirs
-                      if sub not in excluded_dirs and not (rel_curr == "backend" and sub == "data")
-                  )
-                  for f in sorted(files):
-                      if f == "tsconfig.tsbuildinfo" or f.endswith(excluded_suffixes):
-                          continue
-                      fp = curr_p / f
-                      if fp.is_file() and not fp.is_symlink():
-                          collected[f"{rel_curr}/{f}"] = fp
-
-          for req in ("backend/main.py", "frontend/package.json", "data/app-info.json"):
-              assert req in collected, f"Missing required release file: {req}"
-
-          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-              for rel_posix in sorted(collected):
-                  zf.write(collected[rel_posix], arcname=f"{prefix}/{rel_posix}")
+              "NOTICE",
+              "README.md",
+              "data/license/node-licenses.json",
+              "data/license/python-licenses.json",
+          ]
+          if (root / "README.ja.md").is_file():
+              mandatory.append("README.ja.md")
 
           with zipfile.ZipFile(out_zip, "r") as zf:
-              assert zf.testzip() is None, "Generated ZIP failed integrity test"
-              parsed = json.loads(zf.read(f"{prefix}/data/app-info.json").decode("utf-8-sig"))
+              names = set(zf.namelist())
+              for req in mandatory:
+                  assert f"{top_prefix}/{req}" in names, f"Missing mandatory file: {req}"
+              for bad_prefix in (
+                  "backend/tests/",
+                  "frontend/src/__tests__/",
+                  "frontend/e2e/",
+                  "AGENTS.md",
+                  "DESIGN.md",
+                  "docs/release/",
+              ):
+                  leaked = [n for n in names if n.startswith(f"{top_prefix}/{bad_prefix}")]
+                  assert not leaked, f"Excluded dev path leaked into archive: {leaked[:3]}"
+              parsed = json.loads(zf.read(f"{top_prefix}/data/app-info.json").decode("utf-8-sig"))
               assert parsed["version"] == version
 
-          digest = hashlib.sha256(out_zip.read_bytes()).hexdigest()
-          sha_file = pathlib.Path(f"{archive_name}.sha256")
-          sha_file.write_text(f"{digest}  {archive_name}\n", encoding="utf-8")
-          print(f"Built {archive_name} ({len(collected)} files, sha256={digest})")
+          print(f"Built {out_zip} ({file_count} files, root={info['root_prefix']}, sha256={digest})")
+          (root / "dist" / f"{archive_name}.sha256").write_text(
+              f"{digest}  {archive_name}\n", encoding="utf-8"
+          )
           PY
 
-      # EN: Create GitHub Release entry and attach release archive with SHA-256 digest.
-      # JA: GitHub Release を作成し、配布アーカイブおよび SHA-256 チェックサムを添付する。
+      # EN: Generate CycloneDX JSON SBOMs for Python runtime and Node.js dependencies plus SHA256SUMS.txt.
+      # JA: Python および Node.js 依存関係向けの CycloneDX JSON SBOM と SHA256SUMS.txt を生成する。
+      - name: Generate CycloneDX SBOMs & SHA256SUMS.txt / CycloneDX SBOM とチェックサム群の生成
+        env:
+          RELEASE_VERSION: ${{ steps.version_check.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.version_check.outputs.archive_name }}
+        run: |
+          PY_SBOM="SectorTail-v${RELEASE_VERSION}.python.sbom.cdx.json"
+          NODE_SBOM="SectorTail-v${RELEASE_VERSION}.node.sbom.cdx.json"
+
+          python -m venv /tmp/prod-sbom-venv
+          /tmp/prod-sbom-venv/bin/pip install --upgrade pip
+          /tmp/prod-sbom-venv/bin/pip install -r backend/requirements.txt
+          cyclonedx-py environment /tmp/prod-sbom-venv \
+            --pyproject pyproject.toml \
+            --of JSON --sv 1.6 --validate \
+            -o "dist/${PY_SBOM}"
+          rm -rf /tmp/prod-sbom-venv
+
+          (cd frontend && npx cyclonedx-npm --package-lock-only --ignore-npm-errors --output-format JSON --sv 1.6 -o "../dist/${NODE_SBOM}")
+
+          python - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          ver = os.environ["RELEASE_VERSION"]
+          for name in (f"SectorTail-v{ver}.python.sbom.cdx.json", f"SectorTail-v{ver}.node.sbom.cdx.json"):
+              p = pathlib.Path("dist") / name
+              data = json.loads(p.read_text(encoding="utf-8"))
+              assert data.get("bomFormat") == "CycloneDX", f"{name} missing bomFormat=CycloneDX"
+              assert len(data.get("components", [])) > 0, f"{name} has empty components list"
+              print(f"Verified SBOM {name}: components={len(data['components'])}")
+          PY
+
+          (cd dist && sha256sum "${ARCHIVE_NAME}" "${PY_SBOM}" "${NODE_SBOM}" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && sha256sum -c "${ARCHIVE_NAME}.sha256")
+
+      # EN: Create GitHub Release entry and attach archive, SHA-256 digests, and CycloneDX SBOM files.
+      # JA: GitHub Release を作成し、配布アーカイブ・チェックサム・CycloneDX SBOM 群を一括添付する。
       - name: Publish GitHub Release / GitHub Release への公開と添付
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            ${{ steps.version_check.outputs.archive_name }}
-            ${{ steps.version_check.outputs.archive_name }}.sha256
+            dist/${{ steps.version_check.outputs.archive_name }}
+            dist/${{ steps.version_check.outputs.archive_name }}.sha256
+            dist/SectorTail-v${{ steps.version_check.outputs.version }}.python.sbom.cdx.json
+            dist/SectorTail-v${{ steps.version_check.outputs.version }}.node.sbom.cdx.json
+            dist/SHA256SUMS.txt

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Frontend structured logger with 5-level filtering and asynchronous backend error reporting.
  * JA: 5段階のログレベル制御およびバックエンドへの非同期エラー集約送信を備えたフロントエンドロガー。

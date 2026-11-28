@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Cloud storage destination adapters (S3 compatible, Google Drive, OneDrive, Dropbox).
 JA: クラウド系ストレージ保存先アダプタ（S3互換、Google Drive、OneDrive、Dropbox）。

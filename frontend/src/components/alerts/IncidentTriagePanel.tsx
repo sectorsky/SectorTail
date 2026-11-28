@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Right-rail triage panel for alert incident detail handling approvals, status updates, assignee changes, comments, and actions.

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Grid item slot renderer for player inventory with retro pixelated icons, glint, durability bars, and selection state.

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Modal dialog managing scheduler profiles with beginner template gallery, progressive tabs, and draft dry-run testing.

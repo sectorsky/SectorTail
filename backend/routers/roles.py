@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Role management router for CRUD operations, permission mapping, and server scope assignments.
 JA: ロールのCRUD操作、権限マッピング、およびサーバースコープ設定を処理するロール管理ルーター。
@@ -25,6 +28,7 @@ from schemas import (
     RoleUpdate,
 )
 from services import audit_service, session_registry
+from services import delegation_service as deleg
 from services import permission_service as perms
 from services import security_notification_service as secnotify
 from sqlalchemy import select
@@ -161,6 +165,68 @@ async def get_role(
 # ────────────────────────────────────────────────────────────
 # EN: Support both with and without trailing slashes to avoid 307 redirects.
 # JA: 307リダイレクトを防止するため末尾スラッシュの有無両方に対応。
+async def _user_holds_role(db: AsyncSession, user_id: str, role_id: str) -> bool:
+    direct = (
+        await db.execute(
+            select(UserRole.role_id).where(UserRole.user_id == user_id, UserRole.role_id == role_id)
+        )
+    ).scalar_one_or_none()
+    if direct is not None:
+        return True
+    via_group = (
+        await db.execute(
+            select(GroupRole.role_id)
+            .join(GroupMember, GroupMember.group_id == GroupRole.group_id)
+            .where(GroupMember.user_id == user_id, GroupRole.role_id == role_id)
+        )
+    ).scalar_one_or_none()
+    return via_group is not None
+
+
+async def _ensure_non_admin_role_bounds(
+    db: AsyncSession,
+    current_user: User,
+    *,
+    role: Optional[Role] = None,
+    permission_keys: Optional[List[str]] = None,
+    server_scope_allow_all: Optional[bool] = None,
+    server_scope_ids: Optional[List[str]] = None,
+) -> None:
+    """
+    EN: Enforce that non-admin users cannot modify system roles, their own held roles, or grant unowned/out-of-scope permissions.
+    JA: 非管理者がシステムロールや自身の保持ロールを編集・削除できず、未保持・委任外権限や範囲外サーバーを付与できないよう検証する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return
+
+    if role is not None:
+        if role.is_system_role:
+            raise _err(403, "roles.error_cannot_modify_system")
+        if await _user_holds_role(db, current_user.id, role.id):
+            raise _err(403, "roles.error_cannot_modify_own_role")
+
+    limits = await deleg.effective_limits(db, current_user)
+    if permission_keys is not None:
+        for key in permission_keys:
+            if limits.active and key not in limits.allowed_permission_keys:
+                raise _err(403, "delegation.error_permission_not_allowed")
+            if not await perms.user_has_permission(db, current_user, key):
+                raise _err(403, "delegation.error_cannot_grant_unowned")
+
+    if server_scope_allow_all is not None or server_scope_ids is not None:
+        allowed_servers = await perms.allowed_server_ids(db, current_user)
+        if limits.active and not limits.all_server_scope:
+            if allowed_servers is None:
+                allowed_servers = set(limits.allowed_server_ids)
+            else:
+                allowed_servers = allowed_servers & limits.allowed_server_ids
+        if server_scope_allow_all and allowed_servers is not None:
+            raise _err(403, "delegation.error_server_not_allowed")
+        for sid in server_scope_ids or []:
+            if allowed_servers is not None and sid not in allowed_servers:
+                raise _err(403, "delegation.error_server_not_allowed")
+
+
 @router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)
 async def create_role(
@@ -193,6 +259,14 @@ async def create_role(
             existing_ids = {r[0] for r in rows}
             if any(i not in existing_ids for i in scope_ids):
                 raise _err(400, "roles.error_unknown_server")
+
+    await _ensure_non_admin_role_bounds(
+        db,
+        current_user,
+        permission_keys=payload.permission_keys,
+        server_scope_allow_all=(payload.server_scope.allow_all if payload.server_scope is not None else None),
+        server_scope_ids=scope_ids if payload.server_scope is not None else None,
+    )
 
     role = Role(
         name=payload.name,
@@ -239,6 +313,17 @@ async def update_role(
         raise _err(404, "roles.error_not_found")
 
     data = payload.model_dump(exclude_unset=True)
+    req_perms = data.get("permission_keys") if "permission_keys" in data else None
+    if req_perms is not None:
+        if key := await perms.validate_permission_keys(db, req_perms):
+            raise _err(400, key)
+
+    await _ensure_non_admin_role_bounds(
+        db,
+        current_user,
+        role=role,
+        permission_keys=req_perms,
+    )
 
     # 名称変更 (システムロールは禁止)
     new_name = data.get("name")
@@ -303,6 +388,8 @@ async def delete_role(
     if role.is_system_role:
         raise _err(400, "roles.error_cannot_delete_system")
 
+    await _ensure_non_admin_role_bounds(db, current_user, role=role)
+
     # EN: Revoke active sessions of role holders prior to removing the role.
     # JA: ロール削除前に影響ユーザーのセッションを失効させる。
     affected = await _revoke_role_holder_sessions(db, role)
@@ -364,6 +451,13 @@ async def set_role_server_scope(
         existing = {r[0] for r in rows}
         if any(i not in existing for i in ids):
             raise _err(400, "roles.error_unknown_server")
+    await _ensure_non_admin_role_bounds(
+        db,
+        current_user,
+        role=role,
+        server_scope_allow_all=payload.allow_all,
+        server_scope_ids=ids,
+    )
     # EN: Revoke sessions of holders when server scope rules change so effective access updates immediately.
     # JA: サーバースコープ変更時も実効権限を即時反映するため影響ユーザーのセッションを失効させる。
     affected = await _revoke_role_holder_sessions(db, role)

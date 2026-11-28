@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing server creation form state, presets, host info, Java sync, and submission.
  * JA: サーバー新規作成モーダルの入力状態、プリセット適用、ホスト情報取得、Java 自動追従、および送信処理を担うフック。

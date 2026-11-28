@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for statistical anomaly detection engine (z-score, spike, and burst missing).
 JA: 統計的異常検知エンジン（Zスコア、急変スパイク、バースト欠測）の単体テスト。

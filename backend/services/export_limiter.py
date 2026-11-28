@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Concurrency limiter service preventing resource exhaustion during large file and telemetry exports.
 JA: 大容量ファイルおよびテレメトリエクスポート時のリソース枯渇を防止する同時実行制御サービス。

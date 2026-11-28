@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression test suite verifying UX presets, streaming backup encryption, scoped permissions, i18n formatting, and input guards.
 JA: UX プリセット、ストリーミング暗号化バックアップ、スコープ権限分離、多言語整形、および入力バリデーションを検証する回帰テスト。

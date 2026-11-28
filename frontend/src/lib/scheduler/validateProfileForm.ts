@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side validation helper and shared scope metadata for scheduler profile forms.
  * JA: スケジューラプロファイル編集フォームの保存前バリデーションおよび共有スコープ定義ヘルパー。

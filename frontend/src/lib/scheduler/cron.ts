@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side cron expression validation, parsing, and GUI field builder utilities.
  * JA: フロントエンド側Cron式の妥当性検証、構文解析、およびGUIフィールドビルダー関数群。

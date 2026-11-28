@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: TypeScript type definitions for unified scheduler profiles, triggers, conditions, and targets.
  * JA: 統合スケジューラプロファイル、トリガー、条件、および対象セレクターに関する型定義。

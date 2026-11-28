@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Application settings helper reading configuration with DB-first, env-var fallback hierarchy.
 JA: DB優先、環境変数フォールバック階層で設定値を読み取るアプリケーション設定ヘルパー。

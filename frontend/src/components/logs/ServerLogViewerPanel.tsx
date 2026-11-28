@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Log content viewer panel displaying line numbers, light/dark severity coloring, regex match highlighting, truncation banner, and top-aligned scroll controls.

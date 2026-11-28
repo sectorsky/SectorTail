@@ -1,4 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: Start SectorTail API and Next.js UI in a single Termux terminal session.
 # JA: 単一の Termux ターミナルセッションで API と Next.js UI を起動するスクリプト。

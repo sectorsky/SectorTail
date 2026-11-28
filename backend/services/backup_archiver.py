@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup archiver collecting server files, filtering patterns, computing hashes, and building archives.
 JA: サーバーファイルの収集、パターン除外、ハッシュ計算、およびアーカイブ作成を行うバックアップアーカイバ。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Real-time server console viewer with Level x Category AND filtering, regex search, ANSI styling toggle, and copy actions.

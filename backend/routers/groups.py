@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User group management router for CRUD operations, member management, and group permission grants.
 JA: グループのCRUD操作、所属メンバー設定、およびグループ権限付与を処理するユーザーグループ管理ルーター。
@@ -233,6 +236,48 @@ async def _validate_role_ids(db: AsyncSession, role_ids: List[str]) -> None:
         raise _err(400, "groups.error_cannot_grant_system_admin")
 
 
+async def _ensure_non_admin_users_manageable(
+    db: AsyncSession,
+    current_user: User,
+    user_ids: List[str],
+) -> None:
+    """
+    EN: Ensure non-admin group operators cannot add or remove themselves, admins, or out-of-rank users.
+    JA: 非管理者が自分自身、管理者、または管理順位上位のユーザーをグループメンバー操作に含められないよう検証する。
+    """
+    if deleg.is_admin_user(current_user):
+        return
+    ids = list(dict.fromkeys(user_ids or []))
+    if not ids:
+        return
+    if current_user.id in ids:
+        raise _err(403, "groups.error_cannot_manage_self")
+    users = (await db.execute(select(User).where(User.id.in_(ids)))).scalars().all()
+    for target_user in users:
+        ok, key = await deleg.can_manage_user(db, current_user, target_user)
+        if not ok:
+            raise _err(403, key or "delegation.error_not_delegated")
+
+
+async def _ensure_non_admin_group_manageable(
+    db: AsyncSession,
+    current_user: User,
+    group: Usergroup,
+) -> None:
+    """
+    EN: Verify non-admin operator does not belong to target group and is permitted to manage all existing group members.
+    JA: 非管理者が操作対象グループ自身に所属しておらず、既存全メンバーを管理可能であることを検証する。
+    """
+    if deleg.is_admin_user(current_user):
+        return
+    member_rows = (
+        await db.execute(select(GroupMember.user_id).where(GroupMember.group_id == group.id))
+    ).scalars().all()
+    member_ids = [str(uid) for uid in member_rows]
+    if member_ids:
+        await _ensure_non_admin_users_manageable(db, current_user, member_ids)
+
+
 # ────────────────────────────────────────────────────────────
 # グループ一覧 / 詳細
 # ────────────────────────────────────────────────────────────
@@ -293,6 +338,10 @@ async def create_group(
     # メンバー / ロール検証
     await _validate_member_ids(db, payload.member_ids)
     await _validate_role_ids(db, payload.role_ids)
+    await _ensure_non_admin_users_manageable(db, current_user, payload.member_ids)
+    ok_roles, err_key = await deleg.validate_role_assignment(db, current_user, payload.role_ids)
+    if not ok_roles:
+        raise _err(403, err_key or "delegation.error_role_not_allowed")
 
     group = Usergroup(name=payload.name, description=payload.description or "")
     db.add(group)
@@ -323,6 +372,7 @@ async def update_group(
     current_user: Annotated[User, Depends(require_permission("group.update"))],
 ):
     group = await _get_group_or_404(db, group_id)
+    await _ensure_non_admin_group_manageable(db, current_user, group)
     data = payload.model_dump(exclude_unset=True)
 
     new_name = data.get("name")
@@ -351,6 +401,7 @@ async def delete_group(
     current_user: Annotated[User, Depends(require_permission("group.delete"))],
 ):
     group = await _get_group_or_404(db, group_id)
+    await _ensure_non_admin_group_manageable(db, current_user, group)
     # EN: Revoke members' sessions before deletion so dropped group permissions apply immediately.
     # JA: 削除時の権限喪失を即時反映するため対象メンバーのセッションを事前に失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
@@ -380,6 +431,8 @@ async def set_group_members(
     new_ids = set(dict.fromkeys(payload.user_ids or []))
     current = (await db.execute(select(GroupMember).where(GroupMember.group_id == group.id))).scalars().all()
     current_by_user = {m.user_id: m for m in current}
+    changed_ids = list(new_ids ^ set(current_by_user.keys()))
+    await _ensure_non_admin_users_manageable(db, current_user, changed_ids)
     for uid, link in current_by_user.items():
         if uid not in new_ids:
             await db.delete(link)
@@ -414,6 +467,7 @@ async def set_group_roles(
 ):
     group = await _get_group_or_404(db, group_id)
     await _validate_role_ids(db, payload.role_ids)
+    await _ensure_non_admin_group_manageable(db, current_user, group)
     # EN: Enforce delegation bounds so non-admin actors cannot assign roles or permissions they lack.
     # JA: 委任ルール制約として、自身が保持・委任許可されていないロールの付与を禁止する。
     ok, key = await deleg.validate_role_assignment(db, current_user, payload.role_ids)
@@ -468,6 +522,7 @@ async def upsert_group_permission_grant(
     JA: ユーザーグループに対して個別権限の付与または拒否設定を登録・更新する。
     """
     group = await _get_group_or_404(db, group_id)
+    await _ensure_non_admin_group_manageable(db, current_user, group)
     perm = (await db.execute(select(Permission).where(Permission.key == payload.permission_key))).scalar_one_or_none()
     if perm is None:
         raise _err(400, "groups.error_unknown_permission")
@@ -534,6 +589,15 @@ async def delete_group_permission_grant(
     ).scalar_one_or_none()
     if grant is None:
         raise _err(404, "groups.error_grant_not_found")
+    await _ensure_non_admin_group_manageable(db, current_user, group)
+    if not deleg.is_admin_user(current_user):
+        perm_obj = (await db.execute(select(Permission).where(Permission.id == grant.permission_id))).scalar_one_or_none()
+        if perm_obj is not None:
+            ok, err_key = await deleg.validate_permission_grant(
+                db, current_user, perm_obj.key, grant.server_id or None
+            )
+            if not ok:
+                raise _err(403, err_key or "delegation.error_permission_not_allowed")
     # EN: Revoke sessions of all group members when removing a permission grant.
     # JA: グループ個別権限の剥奪に伴い影響メンバー全員のセッションを失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])

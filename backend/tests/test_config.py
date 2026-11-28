@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for application settings configuration, environment parsing, and validation checks.
 JA: アプリケーション設定管理、環境変数パース、およびバリデーションの単体テスト。

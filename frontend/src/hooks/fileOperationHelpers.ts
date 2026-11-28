@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure helper types, protected-path guards, and browser download utilities for useFileOperations.
  * JA: useFileOperations 向けの型定義、保護対象パス判定、およびブラウザ Blob ダウンロードユーティリティ。

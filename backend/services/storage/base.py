@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Common base class and data structures for external and local storage adapters.
 JA: 外部およびローカル保存先ストレージアダプタの共通基底クラスと共通データ構造。

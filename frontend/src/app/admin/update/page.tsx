@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: System update administration page (/admin/update) providing online updates, offline ZIP uploads, and rollback recovery.
@@ -49,9 +51,10 @@ export default function SystemUpdatePage() {
 
   const currentVersion = info?.current_version || appInfo.version
   const runningServersCount = info?.running_servers_count ?? 0
-  // EN: Expand manual ZIP uploader automatically in offline environments while keeping online view clean.
-  // JA: オフライン環境では手動 ZIP 更新を自動展開し、オンライン時は折りたたんで段階開示する。
-  const isManualExpanded = manualToggleOverride ?? Boolean(info?.is_offline)
+  const isContainer = Boolean(info?.is_container)
+  // EN: Expand manual ZIP uploader automatically in offline non-container environments while keeping online view clean.
+  // JA: 非コンテナのオフライン環境では手動 ZIP 更新を自動展開し、それ以外は折りたたんで段階開示する。
+  const isManualExpanded = manualToggleOverride ?? (Boolean(info?.is_offline) && !isContainer)
 
   const handleManualCheck = async () => {
     try {
@@ -75,7 +78,7 @@ export default function SystemUpdatePage() {
   }
 
   const handleRequestOnlineUpdate = async () => {
-    if (!info || !info.has_update) return
+    if (!info || !info.has_update || isContainer) return
     await refreshRunningCountQuietly()
     openConfirmModal({
       kind: 'online',
@@ -85,6 +88,7 @@ export default function SystemUpdatePage() {
   }
 
   const handleRequestApplyZip = async (inspected: SystemUpdateZipInspectResponse) => {
+    if (isContainer) return
     await refreshRunningCountQuietly()
     openConfirmModal({
       kind: 'manual_zip',
@@ -96,7 +100,7 @@ export default function SystemUpdatePage() {
   }
 
   const handleRequestRollback = async () => {
-    if (!info?.can_rollback || !info.last_backup_version) return
+    if (!info?.can_rollback || !info.last_backup_version || isContainer) return
     await refreshRunningCountQuietly()
     openConfirmModal({
       kind: 'rollback',
@@ -149,6 +153,7 @@ export default function SystemUpdatePage() {
                 <ManualZipUpdateCard
                   currentVersion={currentVersion}
                   isBusy={isBusy}
+                  isContainer={isContainer}
                   onRequestApplyZip={inspected => void handleRequestApplyZip(inspected)}
                 />
               )}

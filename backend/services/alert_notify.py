@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Alert notification delivery service supporting Web, Discord, Email, and Webhook channels.
 JA: Web通知センター、Discord、メール、および汎用Webhookチャネルへのアラート配送サービス。

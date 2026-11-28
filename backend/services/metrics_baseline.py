@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Historical baseline comparison service comparing active telemetry against past time windows.
 JA: 現在のテレメトリ指標と過去の同一時間枠ベースラインを比較・評価するベースライン比較サービス。

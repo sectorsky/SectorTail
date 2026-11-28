@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Alert rules, incident lifecycle management, and notification capabilities router.
 JA: アラートルール、インシデントライフサイクル管理、および通知能力ルーター。

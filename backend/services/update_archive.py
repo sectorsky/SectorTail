@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: System update archive management service creating snapshots, verifying hashes, and applying updates.
 JA: スナップショット退避、ハッシュ検証、および更新適用を行うシステム更新アーカイブ管理サービス。
@@ -49,15 +52,25 @@ APP_CODE_FILES: tuple[str, ...] = (
     # Data 定数・デフォルト設定 (data/ 全体は絶対に対象外)
     "data/app-info.json",
     "data/config/executable_allowlist.default.json",
-    # ルート直下のスクリプト・設定・ドキュメント
+    # ルート直下のスクリプト・設定・ドキュメント・コンテナ定義
     "pyproject.toml",
-    "uv.lock",
     "README.md",
+    "README.ja.md",
     "LICENSE",
+    "NOTICE",
     "CONTRIBUTING.md",
-    "AGENTS.md",
-    "DESIGN.md",
+    "CONTRIBUTING.ja.md",
+    "SECURITY.md",
+    "SECURITY.ja.md",
+    "CODE_OF_CONDUCT.md",
+    "CODE_OF_CONDUCT.ja.md",
+    "CHANGELOG.md",
+    "CHANGELOG.ja.md",
     ".env.example",
+    "Dockerfile",
+    "docker-compose.yml",
+    ".dockerignore",
+    ".gitattributes",
     "setup-ubuntu.sh",
     "setup-termux.sh",
     "setup-windows.ps1",
@@ -133,7 +146,6 @@ CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "backend/core",
     "backend/routers",
     "backend/services",
-    "backend/tests",
     "data/lang",
     "data/license",
 )
@@ -167,6 +179,41 @@ REQUIRED_ARCHIVE_FILES: tuple[str, ...] = (
     "backend/main.py",
     "frontend/package.json",
     "data/app-info.json",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "data/license/node-licenses.json",
+    "data/license/python-licenses.json",
+)
+
+# EN: Built-in language packs updated with releases; all other data/lang/*.json packs are custom user assets.
+# JA: リリースと共に更新される標準言語パック一覧（これ以外の data/lang/*.json はユーザーカスタム資産として保護）。
+BUILTIN_LANG_FILES: frozenset[str] = frozenset(
+    {
+        "data/lang/en_US.json",
+        "data/lang/ja_JP.json",
+    }
+)
+
+# EN: Paths and prefixes excluded from production release archives and clean sync targets.
+# JA: 本番リリースアーカイブおよびクリーン同期対象から除外する開発・ガイドライン・生成物パス群。
+RELEASE_EXCLUDED_REL_PREFIXES: tuple[str, ...] = (
+    "backend/tests/",
+    "frontend/src/__tests__/",
+    "frontend/e2e/",
+    "docs/release/",
+    "docs/assets/screenshots/",
+)
+
+RELEASE_EXCLUDED_REL_PATHS: frozenset[str] = frozenset(
+    {
+        "AGENTS.md",
+        "AGENTS.ja.md",
+        "DESIGN.md",
+        "DESIGN.ja.md",
+        "frontend/public/sw.js",
+        "frontend/public/sw.js.map",
+    }
 )
 
 # 絶対保護対象プレフィックス (クリーン同期・上書き対象から除外する安全弁)
@@ -176,6 +223,7 @@ PROTECTED_REL_PATHS: frozenset[str] = frozenset(
         ".env.local",
         ".env.production",
         "data/config/executable_allowlist.json",
+        "data/initial_admin_password.txt",
         "data/sftp_host_key",
         "frontend/tsconfig.tsbuildinfo",
     }
@@ -208,19 +256,74 @@ class UpdateValidationError(ValueError):
     """
 
 
+def is_custom_lang_file(rel_posix: str) -> bool:
+    """
+    EN: Return True when the relative path is a user-installed custom language JSON file under data/lang/.
+    JA: 相対パスが data/lang/ 配下のユーザー追加カスタム言語 JSON ファイルである場合 True を返す。
+    """
+    cleaned = rel_posix.strip("/")
+    return cleaned.startswith("data/lang/") and cleaned.endswith(".json") and cleaned not in BUILTIN_LANG_FILES
+
+
+def is_generated_sw_artifact(rel_posix: str) -> bool:
+    """
+    EN: Return True when the relative path is a build-generated Service Worker script or sourcemap.
+    JA: 相対パスがフロントエンドビルドで自動生成された Service Worker スクリプト／ソースマップである場合 True を返す。
+    """
+    cleaned = rel_posix.strip("/")
+    if not cleaned.startswith("frontend/public/"):
+        return False
+    basename = cleaned.rsplit("/", 1)[-1]
+    return fnmatch.fnmatch(basename, "sw*.js*") or fnmatch.fnmatch(basename, "swe-worker-*.js*")
+
+
+def is_release_excluded_rel_path(rel_posix: str) -> bool:
+    """
+    EN: Return True when a relative POSIX path belongs to dev-only assets excluded from release packages.
+    JA: 相対パスがリリース配布物から除外すべき開発専用・自動生成アセットである場合 True を返す。
+    """
+    cleaned = rel_posix.strip("/")
+    if not cleaned:
+        return False
+    if cleaned in RELEASE_EXCLUDED_REL_PATHS:
+        return True
+    for prefix in RELEASE_EXCLUDED_REL_PREFIXES:
+        if cleaned == prefix.rstrip("/") or cleaned.startswith(prefix):
+            return True
+    basename = cleaned.rsplit("/", 1)[-1]
+    if fnmatch.fnmatch(basename, "AGENTS*.md") or fnmatch.fnmatch(basename, "DESIGN*.md"):
+        return True
+    return is_generated_sw_artifact(cleaned)
+
+
 def is_protected_rel_path(rel_posix: str) -> bool:
     """
     EN: Check whether relative POSIX path matches user data paths strictly protected from modification.
-    JA: 指定された相対パスがユーザーデータ等の絶対保護対象パスに合致するか判定する。
+    JA: 指定された相対パスがユーザーデータやカスタム言語ファイル等の絶対保護対象パスに合致するか判定する。
     """
     cleaned = rel_posix.strip("/")
     if cleaned in PROTECTED_REL_PATHS:
+        return True
+    if is_custom_lang_file(cleaned) or is_generated_sw_artifact(cleaned):
         return True
     for prefix in PROTECTED_REL_PREFIXES:
         if cleaned == prefix.rstrip("/") or cleaned.startswith(prefix):
             return True
     basename = cleaned.rsplit("/", 1)[-1]
-    if any(fnmatch.fnmatch(basename, pat) for pat in ("*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3")):
+    if any(
+        fnmatch.fnmatch(basename, pat)
+        for pat in (
+            "*.db",
+            "*.db-wal",
+            "*.db-shm",
+            "*.sqlite",
+            "*.sqlite-wal",
+            "*.sqlite-shm",
+            "*.sqlite3",
+            "*.sqlite3-wal",
+            "*.sqlite3-shm",
+        )
+    ):
         return True
     return False
 
@@ -229,7 +332,7 @@ def _is_excluded_file(filename: str) -> bool:
     return any(fnmatch.fnmatch(filename, pat) for pat in EXCLUDED_FILE_PATTERNS)
 
 
-def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
+def iter_whitelisted_files(base_root: Path, *, include_dev_files: bool = False) -> Iterator[tuple[str, Path]]:
     """
     EN: Enumerate whitelisted update files under root directory as (relative_posix_path, absolute_path).
     JA: 指定ルート配下のホワイトリスト対象ファイルを (相対POSIXパス, 絶対パス) タプルで列挙する。
@@ -240,6 +343,8 @@ def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
     for rel_file in APP_CODE_FILES:
         if is_protected_rel_path(rel_file):
             continue
+        if not include_dev_files and is_release_excluded_rel_path(rel_file):
+            continue
         abs_file = base_root / rel_file
         if abs_file.is_file() and not abs_file.is_symlink():
             if not _is_excluded_file(abs_file.name):
@@ -248,6 +353,8 @@ def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
 
     # 2. ホワイトリスト対象ディレクトリの走査
     for rel_dir in APP_CODE_DIRS:
+        if not include_dev_files and is_release_excluded_rel_path(rel_dir):
+            continue
         abs_dir = base_root / rel_dir
         if not abs_dir.is_dir() or abs_dir.is_symlink():
             continue
@@ -269,6 +376,8 @@ def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
                 child_rel = f"{rel_curr}/{d}"
                 if is_protected_rel_path(child_rel):
                     continue
+                if not include_dev_files and is_release_excluded_rel_path(child_rel):
+                    continue
                 filtered_dirs.append(d)
             dirnames[:] = filtered_dirs
 
@@ -281,8 +390,47 @@ def iter_whitelisted_files(base_root: Path) -> Iterator[tuple[str, Path]]:
                 rel_posix = f"{rel_curr}/{fname}"
                 if is_protected_rel_path(rel_posix) or rel_posix in seen:
                     continue
+                if not include_dev_files and is_release_excluded_rel_path(rel_posix):
+                    continue
                 seen.add(rel_posix)
                 yield rel_posix, file_abs
+
+
+def iter_release_archive_files(project_root: Path) -> Iterator[tuple[str, Path]]:
+    """
+    EN: Enumerate production-safe release archive files from project_root using the shared allowlist.
+    JA: 共通ホワイトリスト定義に従ってリリースアーカイブに含める安全なプログラム・ライセンスファイル群を列挙する。
+    """
+    yield from iter_whitelisted_files(project_root, include_dev_files=False)
+
+
+def build_release_archive(project_root: Path, output_zip: Path, version: str) -> tuple[int, str]:
+    """
+    EN: Build a redistributable SectorTail release ZIP archive and return (file_count, sha256_hex).
+    JA: 配布可能な SectorTail リリース ZIP アーカイブを生成し、(収録ファイル数, SHA-256 ダイジェスト) を返す。
+    """
+    clean_version = (version or "").strip().lstrip("vV")
+    if not clean_version:
+        raise UpdateValidationError("Release archive version must not be empty.")
+    top_prefix = f"SectorTail-v{clean_version}"
+
+    entries = sorted(iter_release_archive_files(project_root), key=lambda item: item[0])
+    present_rels = {rel for rel, _ in entries}
+    missing_req = [req for req in REQUIRED_ARCHIVE_FILES if req not in present_rels]
+    if missing_req:
+        raise UpdateValidationError(
+            f"Cannot build release archive; missing required files: {', '.join(missing_req)}"
+        )
+
+    output_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for rel_posix, abs_path in entries:
+            zf.write(abs_path, arcname=f"{top_prefix}/{rel_posix}")
+
+    digest = compute_file_sha256(output_zip)
+    if not digest:
+        raise UpdateValidationError("Failed to compute SHA-256 digest of generated release archive.")
+    return len(entries), digest
 
 
 def compute_file_sha256(path: Path) -> Optional[str]:

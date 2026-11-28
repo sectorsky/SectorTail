@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Server historical log archive (.log.gz / latest.log) and crash report inspection page (/servers/[id]/logs).

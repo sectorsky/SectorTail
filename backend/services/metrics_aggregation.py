@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry data aggregation service bucketizing samples into granular time windows with timezone alignment.
 JA: タイムゾーン境界に合わせて時系列サンプルを粒度バケットへ集計するテレメトリ集計サービス。

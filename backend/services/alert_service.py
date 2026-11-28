@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Alert evaluation engine daemon managing evaluation loops, incident lifecycles, and automated actions.
 JA: 評価ループ、インシデントライフサイクル、および自動アクションを統括するアラート常駐エンジンサービス。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Shared Minecraft item icon renderer displaying a Yumekawa three-dot placeholder while loading or generating.

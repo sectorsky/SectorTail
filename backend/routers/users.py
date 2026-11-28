@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User management router for listing, creating, updating, role-assigning, and MFA administration.
 JA: ユーザーの一覧取得、新規作成、プロファイル更新、ロール割り当て、およびMFA管理を担うユーザー管理ルーター。
@@ -114,6 +117,7 @@ async def _serialize_user(db: AsyncSession, user: User) -> dict:
         "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
             getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
         ),
+        "must_change_password": bool(getattr(user, "must_change_password", False)),
         "created_at": user.created_at,
         "updated_at": user.updated_at,
         "last_login": user.last_login,
@@ -749,6 +753,10 @@ async def set_user_mfa_policy(
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
     old = getattr(target, "mfa_policy", "") or "optional"
     if old != payload.policy:
         target.mfa_policy = payload.policy
@@ -784,11 +792,16 @@ async def force_reset_user_mfa(
         if us.is_superuser_admin(target):
             raise _err(403, "users.error_cannot_edit_superuser")
         raise _err(403, "users.error_cannot_edit_privileged")
+    if not us.is_admin(current_user):
+        ok, key = await deleg.can_manage_target(db, current_user, target)
+        if not ok:
+            raise _err(403, key)
     if not target.mfa_enabled and not target.mfa_secret:
         raise _err(400, "mfa.not_enabled")
     target.mfa_enabled = False
     target.mfa_secret = ""
     target.mfa_recovery_codes_json = "[]"
+    target.mfa_last_used_step = None
     # 強制解除はアカウント乗っ取り疑いの切断を兼ねるため全セッションを失効させる
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, audit_service.AuditAction.MFA_FORCE_RESET, target.username, request)

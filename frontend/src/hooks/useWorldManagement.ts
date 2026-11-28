@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook managing world metadata, ZIP export, reset backups list/restore, and ZIP import confirmation state.

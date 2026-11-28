@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup staging service creating temporary copies of server files to guarantee archive consistency.
 JA: アーカイブ整合性を保証するためにサーバーファイルの一時コピーを作成するバックアップステージングサービス。

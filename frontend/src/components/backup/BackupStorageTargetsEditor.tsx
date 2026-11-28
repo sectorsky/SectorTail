@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Editor component managing remote storage destinations and credentials for backup profiles.
@@ -323,11 +325,13 @@ export default function BackupStorageTargetsEditor({
     try {
       const parsedCreds = parseCredentials(target)
       const hasMaskedSecret = Object.values(parsedCreds).some((val) => val === SECRET_MASK)
+      const hasNewOAuthRef = Boolean(parsedCreds.oauth_token_ref)
       const sendCreds = stripMaskedSecrets(parsedCreds)
       let res: any
       if (
         serverId &&
         profileId &&
+        !hasNewOAuthRef &&
         (hasMaskedSecret || target.storage_type === 'local' || Object.keys(sendCreds).length === 0)
       ) {
         try {
@@ -451,18 +455,15 @@ export default function BackupStorageTargetsEditor({
         ...(profileId ? { profile_id: profileId, target_id: target.id } : {}),
       })
       const payload = token.data as {
-        access_token: string
-        refresh_token?: string
+        oauth_token_ref: string
+        has_refresh_token?: boolean
         expires_at?: number
       }
 
       const credsPatch: Record<string, any> = {
-        access_token: payload.access_token,
+        oauth_token_ref: payload.oauth_token_ref,
         expires_at: payload.expires_at,
         ...(creds.client_id ? {} : { client_id: effectiveClientId }),
-      }
-      if (payload.refresh_token) {
-        credsPatch.refresh_token = payload.refresh_token
       }
       applyTargetPatch(
         target.id,
@@ -471,10 +472,9 @@ export default function BackupStorageTargetsEditor({
           last_test_status: 'success',
           last_test_message: t('backup.destination.oauthAuthenticated'),
           last_test_at: new Date().toISOString(),
-          // OAuth 直後はフロント上で has_* も真に揃える (refresh_token 未取得は据え置き)。
           has_access_token: true,
           has_client_secret: true,
-          has_refresh_token: !!payload.refresh_token || target.has_refresh_token,
+          has_refresh_token: Boolean(payload.has_refresh_token) || target.has_refresh_token,
         },
         credsPatch,
       )
@@ -506,7 +506,11 @@ export default function BackupStorageTargetsEditor({
     const creds = parseCredentials(target)
     const vaultMatch = vaultClients.find((c) => c.provider === target.storage_type)
     const effectiveClientId = (creds.client_id || vaultMatch?.client_id || '').trim()
-    if (!creds.refresh_token || !effectiveClientId) {
+    const hasRefreshCapability =
+      Boolean(creds.oauth_token_ref) ||
+      Boolean(profileId && target.has_refresh_token) ||
+      Boolean(creds.refresh_token && creds.refresh_token !== SECRET_MASK)
+    if (!hasRefreshCapability || !effectiveClientId) {
       toast.error(t('backup.destination.oauthRefreshMissing'))
       return
     }
@@ -514,24 +518,33 @@ export default function BackupStorageTargetsEditor({
     try {
       const res = await backupDestApi.oauthRefresh({
         type: target.storage_type,
-        refresh_token: creds.refresh_token,
+        ...(creds.oauth_token_ref ? { oauth_token_ref: creds.oauth_token_ref } : {}),
+        ...(creds.refresh_token && creds.refresh_token !== SECRET_MASK
+          ? { refresh_token: creds.refresh_token }
+          : {}),
         client_id: effectiveClientId,
         ...(creds.client_secret && creds.client_secret !== SECRET_MASK
           ? { client_secret: creds.client_secret }
           : {}),
         ...(profileId ? { profile_id: profileId, target_id: target.id } : {}),
       })
-      const payload = res.data as { access_token: string; refresh_token?: string; expires_at?: number }
-      const refreshPatch: Record<string, any> = {
-        access_token: payload.access_token,
-        expires_at: payload.expires_at,
+      const payload = res.data as {
+        oauth_token_ref: string
+        has_refresh_token?: boolean
+        expires_at?: number
       }
-      if (payload.refresh_token) {
-        refreshPatch.refresh_token = payload.refresh_token
+      const refreshPatch: Record<string, any> = {
+        oauth_token_ref: payload.oauth_token_ref,
+        expires_at: payload.expires_at,
       }
       applyTargetPatch(
         target.id,
-        { auth_state: 'authenticated', last_test_message: t('backup.destination.tokenRefreshed') },
+        {
+          auth_state: 'authenticated',
+          has_access_token: true,
+          has_refresh_token: Boolean(payload.has_refresh_token) || target.has_refresh_token,
+          last_test_message: t('backup.destination.tokenRefreshed'),
+        },
         refreshPatch,
       )
       toast.success(t('backup.destination.tokenRefreshed'))

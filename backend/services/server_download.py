@@ -1,18 +1,21 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server distribution downloader fetching official, modded, and proxy server executables.
 JA: 公式、Mod、およびプロキシサーバー実行ファイルを配布元から取得するダウンロードサービス。
 """
 
 import asyncio
-import io
+import ipaddress
 import os
 import platform
 import re
 import stat
+import tempfile
 import xml.etree.ElementTree as ET
-import zipfile
 from typing import Any, Dict, Optional
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
 from core.config import settings
@@ -27,9 +30,9 @@ from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_v
 # NeoForge / Forge: ダウンロード・インストールの主要イベントを通知センター /
 # 通知タブへ反映させるため、既存バックアップと同じ NotificationService を再利用する。
 from services.notification_service import NotificationService
-from services.path_safety import resolve_within, validate_archive_members
+from services.path_safety import resolve_within, safe_extract_zip
 from services.task_manager import TaskManager
-from services.webhook_guard import _check_host_literal_or_none
+from services.webhook_guard import _check_host_literal_or_none, is_always_blocked_ip, validate_webhook_url
 
 logger = get_logger(__name__)
 
@@ -275,9 +278,15 @@ def _validate_safe_download_url(url: str) -> str:
         raise InvalidDownloadRequestError(f"Unsupported URL scheme: {parsed.scheme!r}")
     if parsed.username or parsed.password:
         raise InvalidDownloadRequestError("Credentials in URL are not allowed")
-    host = (parsed.hostname or "").strip().lower()
-    if not host or host in ("localhost", "localhost.localdomain"):
+    host = (parsed.hostname or "").strip().rstrip(".").lower()
+    if not host or host in ("localhost", "localhost.localdomain", "metadata.google.internal", "metadata.goog"):
         raise InvalidDownloadRequestError(f"Forbidden download host: {host!r}")
+    try:
+        ip_obj = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        ip_obj = None
+    if ip_obj is not None and is_always_blocked_ip(ip_obj):
+        raise InvalidDownloadRequestError(f"Forbidden IP address: {host!r}")
     literal_ok = _check_host_literal_or_none(host)
     if literal_ok is False:
         raise InvalidDownloadRequestError(f"Private or loopback IP address is forbidden: {host!r}")
@@ -292,10 +301,11 @@ async def _check_redirect_safety(response: httpx.Response) -> None:
     if response.is_redirect:
         location = response.headers.get("location")
         if location:
-            from urllib.parse import urljoin
-
             target = urljoin(str(response.url), location)
             _validate_safe_download_url(target)
+            ok, reason = await validate_webhook_url(target, resolve_dns=True)
+            if not ok:
+                raise InvalidDownloadRequestError(f"Unsafe redirect target: {reason}")
 
 
 def _create_api_client(timeout: float = 20.0) -> httpx.AsyncClient:
@@ -2085,7 +2095,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 #   初期セットアップ: 60〜100% (インストーラ出力に基づく進捗推定)
                 # にマッピングし、リアルタイムに更新する ()。
                 # ──────────────────────────────────────────────────────────────
-                forge_version = (server.jvm_args or "").strip()
+                forge_version = ""
                 m = re.search(r"(?:neo)?forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
                 if m:
                     forge_version = m.group(1)
@@ -2799,15 +2809,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     sub_label_key="tasks.phase_downloading",
                 )
                 reporter = _ProgressReporter(task.id, detail=dl_url)
-                if _manual_url:
-                    from urllib.parse import urljoin
-
-                    from services.webhook_guard import validate_webhook_url
-
+                max_dl_bytes = min(int(settings.IMPORT_MAX_ARCHIVE_BYTES), 2 * 1024 * 1024 * 1024)
+                tmp_zip_fd, tmp_zip_path = tempfile.mkstemp(prefix="sectortail-bedrock-", suffix=".zip")
+                os.close(tmp_zip_fd)
+                try:
                     current_url = dl_url
-                    chunks_list = []
                     downloaded = 0
-                    resp_headers = {}
+                    resp_headers: Any = {}
                     final_url = current_url
                     for _hop in range(6):
                         async with client.stream("GET", current_url, follow_redirects=False) as r:
@@ -2821,102 +2829,75 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 continue
                             r.raise_for_status()
                             total = int(r.headers.get("content-length", 0))
+                            if total > max_dl_bytes:
+                                raise InvalidDownloadRequestError("Bedrock archive exceeds maximum allowed download size")
                             resp_headers = r.headers
                             final_url = str(r.url)
-                            async for chunk in r.aiter_bytes(65536):
-                                chunks_list.append(chunk)
-                                downloaded += len(chunk)
-                                if total > 0:
-                                    ratio = downloaded / total
-                                    pct = max(5, int(5 + ratio * 75))
-                                    reporter.emit(pct)
-                                    await _notify_progress(
-                                        pct,
-                                        "servers.server_setup_downloading",
-                                        server=server.display_name or server.name or "",
-                                        type=server_type,
-                                        version=bedrock_version,
-                                        sub_progress=max(1, int(ratio * 100)),
-                                        sub_label_key="tasks.phase_downloading",
-                                    )
+                            with open(tmp_zip_path, "wb") as tmp_out:
+                                async for chunk in r.aiter_bytes(65536):
+                                    downloaded += len(chunk)
+                                    if downloaded > max_dl_bytes:
+                                        raise InvalidDownloadRequestError(
+                                            "Bedrock archive exceeds maximum allowed download size"
+                                        )
+                                    tmp_out.write(chunk)
+                                    if total > 0:
+                                        ratio = downloaded / total
+                                        # EN: Retain headroom above 80% for archive extraction phases.
+                                        # JA: アーカイブ展開処理が残るためダウンロード進捗は 5〜80% の範囲で報告する。
+                                        pct = max(5, int(5 + ratio * 75))
+                                        reporter.emit(pct)
+                                        await _notify_progress(
+                                            pct,
+                                            "servers.server_setup_downloading",
+                                            server=server.display_name or server.name or "",
+                                            type=server_type,
+                                            version=bedrock_version,
+                                            sub_progress=max(1, int(ratio * 100)),
+                                            sub_label_key="tasks.phase_downloading",
+                                        )
                             break
                     else:
-                        raise InvalidDownloadRequestError("Too many redirects for manual Bedrock URL")
-                    resp_content = b"".join(chunks_list)
+                        raise InvalidDownloadRequestError("Too many redirects for Bedrock download URL")
                     reporter.emit(80, force=True)
 
-                    class _ManualResp:
-                        content = resp_content
-                        headers = resp_headers
-                        url = final_url
+                    if not bedrock_version:
+                        for src in [final_url, resp_headers.get("content-disposition", "")]:
+                            m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
+                            if m:
+                                bedrock_version = m.group(1)
+                                break
 
-                    resp = _ManualResp()
-                else:
-                    async with client.stream("GET", dl_url) as r:
-                        r.raise_for_status()
-                        total = int(r.headers.get("content-length", 0))
-                        downloaded = 0
-                        chunks_list = []
-                        async for chunk in r.aiter_bytes(65536):
-                            chunks_list.append(chunk)
-                            downloaded += len(chunk)
-                            if total > 0:
-                                ratio = downloaded / total
-                                # EN: Retain headroom above 80% for archive extraction phases.
-                                # JA: アーカイブ展開処理が残るためダウンロード進捗は 5〜80% の範囲で報告する。
-                                pct = max(5, int(5 + ratio * 75))
-                                reporter.emit(pct)
-                                await _notify_progress(
-                                    pct,
-                                    "servers.server_setup_downloading",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=bedrock_version,
-                                    sub_progress=max(1, int(ratio * 100)),
-                                    sub_label_key="tasks.phase_downloading",
-                                )
-                    resp_content = b"".join(chunks_list)
-                    reporter.emit(80, force=True)
+                    TaskManager.update(task.id, 82, "i18n:tasks.phase_extracting")
+                    await _notify_progress(
+                        82,
+                        "servers.server_setup_extracting",
+                        server=server.display_name or server.name or "",
+                        type=server_type,
+                        version=bedrock_version,
+                        sub_progress=0,
+                        sub_label_key="tasks.phase_extracting",
+                    )
 
-                    class _FakeResp:
-                        content = resp_content
-                        headers = r.headers
-                        url = r.url
+                    def _extract_bedrock_zip(zip_file_path: str, dest_dir: str, tid: str) -> None:
+                        TaskManager.update(tid, 85, "i18n:tasks.phase_extracting")
+                        safe_extract_zip(
+                            zip_file_path,
+                            dest_dir,
+                            max_bytes=int(settings.IMPORT_MAX_EXTRACT_BYTES),
+                            max_entries=int(settings.IMPORT_MAX_ENTRIES),
+                            max_ratio=int(settings.IMPORT_MAX_COMPRESSION_RATIO),
+                            reject_symlinks=True,
+                        )
+                        TaskManager.update(tid, 98, "i18n:tasks.phase_extracting")
 
-                    resp = _FakeResp()
-
-                if not bedrock_version:
-                    for src in [str(resp.url), resp.headers.get("content-disposition", "")]:
-                        m = re.search(r"bedrock-server-([\d.]+)\.zip", src)
-                        if m:
-                            bedrock_version = m.group(1)
-                            break
-
-                TaskManager.update(task.id, 82, "i18n:tasks.phase_extracting")
-                await _notify_progress(
-                    82,
-                    "servers.server_setup_extracting",
-                    server=server.display_name or server.name or "",
-                    type=server_type,
-                    version=bedrock_version,
-                    sub_progress=0,
-                    sub_label_key="tasks.phase_extracting",
-                )
-
-                def _extract_bedrock_zip(content_bytes, dest_dir, task_id):
-                    with zipfile.ZipFile(io.BytesIO(content_bytes)) as zf:
-                        members = zf.infolist()
-                        validate_archive_members(dest_dir, [m.filename for m in members])
-                        total = len(members)
-                        current = 0
-                        for member in members:
-                            zf.extract(member, dest_dir)
-                            current += 1
-                            if current % max(1, total // 20) == 0:
-                                pct = 82 + int((current / total) * 16)
-                                TaskManager.update(task_id, pct, "i18n:tasks.phase_extracting")
-
-                await asyncio.to_thread(_extract_bedrock_zip, resp.content, server_dir, task.id)
+                    await asyncio.to_thread(_extract_bedrock_zip, tmp_zip_path, server_dir, task.id)
+                finally:
+                    if os.path.exists(tmp_zip_path):
+                        try:
+                            os.unlink(tmp_zip_path)
+                        except OSError:
+                            pass
 
                 # ZIP 展開で上書きされた管理値 (server-port / server-portv6 /
                 # server-name) を DB → properties の順方向同期で再適用する。

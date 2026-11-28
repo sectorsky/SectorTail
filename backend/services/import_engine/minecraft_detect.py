@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server type and version detector inspecting config files and jar manifest entries.
 JA: 設定ファイルおよびJARマニフェストエントリを走査してMinecraftサーバー種別とバージョンを推定する判定モジュール。

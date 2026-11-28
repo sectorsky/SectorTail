@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Self-contained bilingual Yumekawa HTML template renderer for the startup waiting server.
 JA: 起動待機サーバーが Next.js 起動前に単体配信する日英対応 Yumekawa 起動待機画面 HTML レンダラー。

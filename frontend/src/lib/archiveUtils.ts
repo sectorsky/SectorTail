@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Archive file format detection and batch extractability validation utilities.
  * JA: アーカイブファイル形式判定および一括解凍可否検証ユーティリティ。

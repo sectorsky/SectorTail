@@ -1,6 +1,9 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
-EN: SSRF protection helpers validating custom external storage endpoints while permitting self-hosted LAN addresses.
-JA: 外部ストレージのカスタムエンドポイント URL を検証し、LAN 内セルフホスト接続を許可しつつループバック・メタデータ等を遮断する SSRF 対策モジュール。
+EN: SSRF protection helpers validating storage endpoint URLs and hostnames fail-closed across protocols.
+JA: ストレージ接続先 URL およびホスト名をフェイルクローズで検証し SSRF を防止するガードモジュール。
 """
 
 from __future__ import annotations
@@ -9,62 +12,121 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
+from services.webhook_guard import is_always_blocked_ip, is_private_lan_ip
 
-def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """
-    EN: Return True when an IP belongs to loopback, link-local metadata, multicast, or unspecified ranges.
-    JA: ループバック・リンクローカル/メタデータ・マルチキャスト・未指定アドレスに該当する場合 True を返す。
-    """
-    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
-        ip_obj = ip_obj.ipv4_mapped
-    return bool(
-        ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_unspecified
-    )
+_BLOCKED_HOSTNAMES = frozenset(
+    {
+        "localhost",
+        "localhost.localdomain",
+        "metadata.google.internal",
+        "metadata.goog",
+    }
+)
 
 
-def validate_storage_url(url: str) -> str:
+def _is_blocked_ip(
+    ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address,
+    *,
+    allow_private_network: bool = False,
+) -> bool:
     """
-    EN: Validate external storage HTTP(S) endpoint URL against SSRF targets while allowing RFC1918 LAN endpoints.
-    JA: HTTP(S) 外部ストレージ URL を検証し、プライベート LAN（RFC1918）は許可しつつローカル・メタデータアドレスを拒否する。
+    EN: Return True if ip_obj targets always-forbidden infrastructure or disallowed private LAN ranges.
+    JA: 常時禁止アドレス範囲または設定上許可されていないプライベート LAN 範囲に該当する場合 True を返す。
     """
-    raw = str(url or "").strip()
-    if not raw:
+    if is_always_blocked_ip(ip_obj):
+        return True
+    if not allow_private_network and is_private_lan_ip(ip_obj):
+        return True
+    return False
+
+
+def validate_storage_host(
+    host: str,
+    *,
+    port: int | None = None,
+    allow_private_network: bool | None = None,
+) -> list[str]:
+    """
+    EN: Validate a remote storage hostname or IP literal against loopback, metadata, DNS failure, and private LAN policies.
+    JA: リモートストレージのホスト名・IP リテラルを検証し、ループバック・メタデータ・DNS解決失敗・非許可 LAN を拒否する。
+    """
+    from core.config import settings
+
+    if allow_private_network is None:
+        allow_private_network = bool(getattr(settings, "BACKUP_ALLOW_PRIVATE_NETWORK", False))
+
+    cleaned = str(host or "").strip()
+    if not cleaned or any(ord(c) < 32 for c in cleaned) or "@" in cleaned:
         raise ValueError("i18n:api.storage.unsafe_endpoint_url")
-    parsed = urlparse(raw)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-        raise ValueError("i18n:api.storage.unsafe_endpoint_url")
 
-    host = parsed.hostname.strip().lower()
-    if host in {"localhost", "localhost.localdomain", "metadata.google.internal"} or host.endswith(".localhost"):
+    normalized = cleaned.strip("[]").split("%", 1)[0].rstrip(".").lower()
+    if not normalized or normalized in _BLOCKED_HOSTNAMES or normalized.endswith(".localhost"):
         raise ValueError("i18n:api.storage.unsafe_endpoint_url")
 
     try:
-        literal_ip = ipaddress.ip_address(host)
+        literal_ip = ipaddress.ip_address(normalized)
     except ValueError:
         literal_ip = None
 
     if literal_ip is not None:
-        if _is_blocked_ip(literal_ip):
+        if _is_blocked_ip(literal_ip, allow_private_network=allow_private_network):
+            if is_private_lan_ip(literal_ip) and not is_always_blocked_ip(literal_ip):
+                raise ValueError("i18n:backup.error_private_network_blocked")
             raise ValueError("i18n:api.storage.unsafe_endpoint_url")
-        return raw
+        return [str(literal_ip)]
 
     try:
-        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme.lower() == "https" else 80), type=socket.SOCK_STREAM)
-    except socket.gaierror:
-        # EN: Skip offline DNS failures cleanly so format validation still works cleanly.
-        # JA: DNS 解決不能なテスト URL 等は接続時に処理し、形式・ローカル直打ち拒否のみここで適用する。
-        return raw
+        infos = socket.getaddrinfo(normalized, port or 0, type=socket.SOCK_STREAM)
+    except OSError:
+        # EN: Fail closed when DNS resolution fails so unresolvable or rebinding destinations are never connected.
+        # JA: DNS 解決に失敗した場合はフェイルクローズとし、未解決ホストへの接続を許容しない。
+        raise ValueError("i18n:backup.error_storage_host_unresolvable") from None
 
+    resolved_ips: list[str] = []
     for _fam, _type, _proto, _canon, sockaddr in infos:
-        resolved_raw = sockaddr[0].split("%", 1)[0]
+        resolved_raw = str(sockaddr[0]).split("%", 1)[0]
         try:
             ip_obj = ipaddress.ip_address(resolved_raw)
         except ValueError:
             continue
-        if _is_blocked_ip(ip_obj):
+        if _is_blocked_ip(ip_obj, allow_private_network=allow_private_network):
+            if is_private_lan_ip(ip_obj) and not is_always_blocked_ip(ip_obj):
+                raise ValueError("i18n:backup.error_private_network_blocked")
             raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+        if resolved_raw not in resolved_ips:
+            resolved_ips.append(resolved_raw)
 
+    if not resolved_ips:
+        raise ValueError("i18n:backup.error_storage_host_unresolvable")
+    return resolved_ips
+
+
+def validate_storage_url(
+    url: str,
+    *,
+    allow_private_network: bool | None = None,
+) -> str:
+    """
+    EN: Validate external storage HTTP(S) endpoint URL against SSRF targets and embedded credentials.
+    JA: HTTP(S) 外部ストレージ URL を検証し、資格情報埋め込み・メタデータ・ループバック・非許可 LAN を拒否する。
+    """
+    raw = str(url or "").strip()
+    if not raw or any(ord(c) < 32 for c in raw):
+        raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        raise ValueError("i18n:api.storage.unsafe_endpoint_url") from None
+
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+    if parsed.username or parsed.password:
+        raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+
+    port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+    validate_storage_host(
+        parsed.hostname,
+        port=port,
+        allow_private_network=allow_private_network,
+    )
     return raw

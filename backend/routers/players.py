@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft players management router (whitelist, ban, OP, and kick).
 JA: Minecraftプレイヤー管理ルーター（ホワイトリスト、BAN、OP、キック管理）。

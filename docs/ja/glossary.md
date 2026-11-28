@@ -1,0 +1,35 @@
+# 日英統制用語集・非翻訳識別子一覧 (`docs/ja/glossary.md`)
+
+> **Language / 言語**: [English](../en/glossary.md) | **日本語**
+
+本ページでは、日英ドキュメントおよび UI 文言における対訳の揺れを防ぐための統制用語集と、翻訳してはならない技術識別子（環境変数・識別子・トークン名等）を定義します。
+
+---
+
+## 1. 統制ドメイン用語集（英語 <-> 日本語）
+
+| 英語用語 | 日本語標準用語 | 意味・文脈 |
+|---|---|---|
+| **Server Instance** | サーバーインスタンス | `SERVERS_DIR` 配下で `minecraft_servers` に登録された個別の Minecraft 実行単位 |
+| **Orphan Server** | 孤立サーバー / 未管理サーバー | `SERVERS_DIR` 配下に実ディレクトリが存在するが DB 未登録のサーバー（`orphan` インポートで再取込可） |
+| **Single Source of Truth (SSOT)** | 単一情報源（正本 / SSOT） | 唯一の正規データソース（メタ情報は `data/app-info.json`、デザインは `globals.css` ＋ `DESIGN.{md,ja.md}`） |
+| **Health Gate** | ヘルスゲート | 監視スーパーバイザーによる `/api/system/health`（`status=ok` かつ `ready=true`）の到達検証機構（Docker 軽量確認用 `/api/health` とは別） |
+| **Step-Up Re-Authentication** | ステップアップ再認証（高危険操作再認証） | 重要操作時に `X-Reauth-Token` で要求される一時的な追加パスワード／MFA 確認 |
+| **Scoped RBAC** | サーバースコープ付 RBAC | `RoleServerScope` により特定サーバーのみへ権限範囲を限定したアクセス制御 |
+| **Delegation Rule** | 権限委任ルール | 委任可能な権限と有効期限上限を制約する管理ルール（`DelegationRule`） |
+| **Backup Profile** | バックアッププロファイル | 世代数・暗号化・保存先順序・優先度を定義したバックアップ設定単位（定期実行は `SchedulerProfile` と連携） |
+| **Dry-Run Simulator** | Dry-run シミュレータ | 副作用を起こさずに Cron 予定やスケジューラ／アラート挙動を事前予測する機構 |
+| **Clean Sync** | クリーン同期 | 保護対象ユーザーデータを除外したまま管理コード群のみを安全に同期更新する方式 |
+| **HTTP Polling Fallback** | HTTP ポーリングフォールバック | WebSocket Upgrade 不可環境で自動的に REST ログ取得へ切り替わるコンソール継続動作 |
+| **Custom Language Pack** | カスタム言語パック | 標準の `en_US.json` / `ja_JP.json` 以外にユーザーが `data/lang/` へ追加配置した翻訳 JSON |
+
+---
+
+## 2. 非翻訳技術識別子一覧（原文表記を厳守）
+
+以下の技術識別子は英語・日本語いずれの文書でもカタカナ化や意訳を行わず、正確な綴りをそのまま維持します:
+
+- **環境変数キー**: `APP_HOST`, `APP_PORT`, `FRONTEND_HOST`, `FRONTEND_PORT`, `APP_DEBUG`, `SECRET_KEY`, `PROXY_TRUSTED_HOSTS`, `COOKIE_SECURE_MODE`, `CORS_ORIGINS`, `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK`, `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT`, `SECTOR_TAIL_CONTAINER`, `LOG_LEVEL`, `NEXT_PUBLIC_LOG_LEVEL`。
+- **HTTP ヘッダー・Cookie・終了コード**: `st_access_token`, `st_csrf_token`, `X-CSRF-Token`, `X-Reauth-Token`, `i18n:` プレフィックス、終了コード `42`、HTTP `409`。
+- **CLI スクリプト・監査チェッカー**: `setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `rollback.sh`, `rollback.bat`, `scripts/check_docs_sync.py`, `scripts/check_comments.py`, `scripts/check_spdx.py`, `scripts/check_i18n.py`, `scripts/check_design.py`, `scripts/check_config.py`, `scripts/check_app_info_sync.py`。
+- **デザインシステムクラス・トークン**: `.card-puffy`, `.btn-puffy`, `.btn-puffy-pink`, `.btn-puffy-danger`, `.btn-puffy-green`, `.btn-puffy-violet`, `.btn-puffy-dark`, `.status-dot`, `.loading-dot`, `.custom-scrollbar`, `bg-gradient-dark`, `dream-neon-pink`, `dream-neon-blue`, `dream-neon-purple`, `dream-neon-green`, `dream-neon-yellow`。

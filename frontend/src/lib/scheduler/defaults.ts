@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Default factory functions for scheduler profiles, triggers, conditions, and tasks.
  * JA: スケジューラプロファイル、トリガー、条件、およびタスクの既定値生成ファクトリ。

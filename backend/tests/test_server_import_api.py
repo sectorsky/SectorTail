@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for import service filename normalization, legacy endpoint responses, and i18n keys.
 JA: インポートファイル名正規化、旧API応答、およびi18n言語キー整合性のテスト。

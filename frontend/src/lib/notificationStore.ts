@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Shared notification store managing polling, unread counts, and optimistic state updates.
  * JA: ポーリング制御、未読カウント、および楽観的更新を管理する通知センター共有ストア。

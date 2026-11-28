@@ -1,4 +1,6 @@
 'use strict';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Minimal i18n dictionary loader for OSS license tools (generate-licenses.js / validate-licenses.js).

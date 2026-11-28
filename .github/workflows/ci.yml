@@ -1,0 +1,195 @@
+# ==============================================================================
+# EN: GitHub Actions Workflow: Continuous Integration (Backend, Frontend, E2E, Security, Container)
+# JA: GitHub Actions ワークフロー: 継続的インテグレーション（バックエンド・フロントエンド・E2E・セキュリティ・コンテナ）
+# ==============================================================================
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  pull_request:
+    branches:
+      - main
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.11', '3.13']
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements*.txt'
+
+      - name: Install backend dependencies and test tools / 依存関係とテストツールの導入
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt pytest pytest-asyncio ruff
+
+      - name: Run Ruff static analysis / Ruff 静的解析の実行
+        run: ruff check backend scripts
+
+      - name: Run pytest suite / pytest バックエンドテストの実行
+        run: python -m pytest -W default backend/tests
+
+      - name: Run repository static compliance audits / 静的監査スクリプト群の実行
+        run: |
+          python scripts/check_app_info_sync.py
+          python scripts/check_config.py
+          python scripts/check_comments.py --strict
+          python scripts/check_spdx.py
+          python scripts/check_i18n.py
+          python scripts/check_docs_sync.py --strict --require-full-tree
+
+      - name: Verify bilingual doc diff parity on PR / PR のバイリンガル文書片側更新検査
+        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        shell: bash
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=50 || true
+          python scripts/check_docs_sync.py --check-git-diff "origin/${{ github.base_ref }}"
+
+  frontend:
+    name: Frontend (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: ['20.18', '22']
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js / Node.js のセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Set up Python for design lint / デザイン検査用 Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install frontend dependencies / フロントエンド依存関係のインストール
+        working-directory: frontend
+        run: npm ci
+
+      - name: Sync app-info and run TypeScript, ESLint, Vitest, Build, License Checks / 型・静的解析・単体テスト・ビルド・ライセンス検証
+        working-directory: frontend
+        run: |
+          npm run sync-app-info
+          npx tsc --noEmit
+          npm run lint
+          npm run test:unit
+          npm run build
+          node scripts/validate-licenses.js
+
+      - name: Run design token linter / デザインシステム整合性リンターの実行
+        run: python scripts/check_design.py
+
+  e2e:
+    name: Browser E2E Smoke (Playwright)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'backend/requirements*.txt'
+
+      - name: Set up Node.js / Node.js のセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Install backend and frontend dependencies / 依存関係と Playwright Chromium の導入
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build frontend and execute Playwright E2E smoke suite / 本番ビルドおよび E2E スモークテスト実行
+        working-directory: frontend
+        run: |
+          npm run build
+          npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure / 失敗時アーティファクトの保存
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
+  security-and-container:
+    name: Dependency Security & Docker Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js / Node.js のセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Run pip-audit on Python dependency manifests / Python 依存脆弱性スキャン
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" -r backend/requirements.txt --progress-spinner=off
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" -r backend/requirements-termux.txt --progress-spinner=off
+
+      - name: Run npm audit on frontend dependencies / Node.js 依存脆弱性スキャン
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=high
+
+      - name: Validate Docker Compose & build OCI image / Docker Compose 検証およびコンテナビルド検証
+        run: |
+          docker compose config --quiet
+          docker build -t sectortail:ci-test .

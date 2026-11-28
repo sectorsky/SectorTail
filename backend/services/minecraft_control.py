@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server lifecycle operations controller handling start, stop, restart, and force-kill.
 JA: 起動、停止、再起動、および強制停止を統括する Minecraft サーバーライフサイクル操作コントローラー。

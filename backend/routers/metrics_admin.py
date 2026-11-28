@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry metrics operations administration router.
 JA: テレメトリメトリクス運用管理ルーター。
@@ -138,12 +141,20 @@ async def get_retention_policy(
     now = datetime.now(timezone.utc)
     default_days = await get_app_setting_int("metrics_retention_days_default", 30)
 
+    is_admin = getattr(current_user, "role", "user") == "admin"
+    allowed = await perms.allowed_server_ids(db, current_user)
     servers = (await db.execute(select(MinecraftServer).order_by(*server_order_clauses()))).scalars().all()
     targets: List[metrics_retention_policy.RetentionTarget] = []
 
-    # EN: Raw metric retention configuration: server-specific override or system default.
-    # JA: 生データ (server_metrics): サーバー個別設定 → 全体既定。
+    # EN: Raw metric retention configuration scoped strictly to servers accessible to the user.
+    # JA: ユーザーに閲覧権限があるサーバーのみを対象に生データの保持設定を解決する。
     for s in servers:
+        if not perms.server_scope_allows(allowed, s.id):
+            continue
+        if not is_admin:
+            ok = await perms.user_has_server_permission(db, current_user, "server.metrics.read", s.id)
+            if not ok:
+                continue
         days = metrics_retention_policy.resolve_raw_retention_days(s.metrics_retention_days, default_days)
         targets.append(metrics_retention_policy.plan_raw_retention(s.id, s.name, days, now))
 

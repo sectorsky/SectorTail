@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Chart.js color palette definitions and alpha channel utilities conforming to design tokens.
  * JA: デザイントークンに準拠したChart.js向けカラーパレット定義およびアルファ値調整関数。

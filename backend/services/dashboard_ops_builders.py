@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Operational timeline and host/service status widget builders for the dashboard overview service.
 JA: ダッシュボード概要サービス向けのアクティビティ履歴および連携サービス・ホスト情報ビルダー。

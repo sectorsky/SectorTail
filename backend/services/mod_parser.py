@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft mod and plugin archive metadata parser extracting IDs, names, and loader specifications.
 JA: ID、Mod名、および対応ローダー仕様を抽出する Minecraft Mod / プラグインメタデータ解析パーサー。

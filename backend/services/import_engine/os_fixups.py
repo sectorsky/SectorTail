@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Platform-specific post-extraction fixups including Windows filename sanitization and Unix executable permissions.
 JA: Windowsファイル名サニタイズおよびUnix実行可能権限補正を含むプラットフォーム固有の展開後調整モジュール。
@@ -65,7 +68,8 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
     root = Path(root)
 
     # 深い階層から処理するため os.walk(topdown=False) を使う。
-    for dirpath, dirnames, filenames in os.walk(root, topdown=False):
+    for dirpath, dirnames, filenames in os.walk(root, topdown=False, followlinks=False):
+        dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
         current_dir = Path(dirpath)
         # ファイル → ディレクトリの順にリネーム (同一階層内)
         for name in list(filenames) + list(dirnames):
@@ -73,6 +77,8 @@ def _apply_windows_sanitize(root: Path) -> list[dict[str, str]]:
             if not changed:
                 continue
             src = current_dir / name
+            if src.is_symlink():
+                continue
             dst = current_dir / new_name
             # 衝突回避: " (n)" サフィックス〔〕
             counter = 2
@@ -108,13 +114,16 @@ def _apply_unix_permissions(root: Path, allowlist: set[str]) -> list[str]:
     """
     chmodded: list[str] = []
     root = Path(root)
-    for dirpath, _dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
         for name in filenames:
             is_shell = name.endswith(".sh")
             is_allowed = name in allowlist
             if not (is_shell or is_allowed):
                 continue
             path = Path(dirpath) / name
+            if path.is_symlink():
+                continue
             try:
                 os.chmod(path, 0o755)
                 chmodded.append(str(path.relative_to(root)))

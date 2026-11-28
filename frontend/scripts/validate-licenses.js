@@ -1,4 +1,6 @@
 'use strict';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: License text completeness validation script for SectorTail OSS dependencies.
@@ -29,7 +31,98 @@ const { createTranslator } = require('./license-i18n');
 
 const t = createTranslator();
 
-const LICENSE_DIR = path.resolve(__dirname, '..', '..', 'data', 'license');
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const LICENSE_DIR = path.join(REPO_ROOT, 'data', 'license');
+
+/**
+ * EN: Canonical SPDX IDs and Python trove/classifier strings known to be compatible with GPL-3.0-or-later.
+ * JA: GPL-3.0-or-later と互換性があることが確認済みの SPDX ID および Python ライセンス表記集合。
+ */
+const GPL3_COMPATIBLE_TOKENS = new Set([
+  '0bsd',
+  'agpl-3.0-only',
+  'agpl-3.0-or-later',
+  'apache license 2.0',
+  'apache software license',
+  'apache-2.0',
+  'artistic-2.0',
+  'blueoak-1.0.0',
+  'bsd',
+  'bsd license',
+  'bsd-2-clause',
+  'bsd-3-clause',
+  'bsl-1.0',
+  'cc-by-3.0',
+  'cc-by-4.0',
+  'cc0-1.0',
+  'gnu lesser general public license v2 or later (lgplv2+)',
+  'gnu lesser general public license v3 or later (lgplv3+)',
+  'gpl-2.0-or-later',
+  'gpl-3.0-only',
+  'gpl-3.0-or-later',
+  'historical permission notice and disclaimer (hpnd)',
+  'hpnd',
+  'isc',
+  'isc license (iscl)',
+  'lgpl-2.0-or-later',
+  'lgpl-2.1-or-later',
+  'lgpl-3.0-only',
+  'lgpl-3.0-or-later',
+  'mit',
+  'mit license',
+  'mit-0',
+  'mit-cmu',
+  'modified bsd license',
+  'mozilla public license 2.0 (mpl 2.0)',
+  'mpl-2.0',
+  'ofl-1.1',
+  'psf-2.0',
+  'public domain',
+  'python software foundation license',
+  'python-2.0',
+  'simplified bsd license',
+  'unlicense',
+  'wtfpl',
+  'zlib',
+]);
+
+/**
+ * EN: License identifiers known to be incompatible with GPL-3.0-or-later linking/redistribution.
+ * JA: GPL-3.0-or-later との結合・再配布が非互換であるライセンス識別子集合。
+ */
+const GPL3_INCOMPATIBLE_TOKENS = new Set([
+  'apache-1.0',
+  'apache-1.1',
+  'bsd-4-clause',
+  'bsl-1.1',
+  'cc-by-nc-3.0',
+  'cc-by-nc-4.0',
+  'cc-by-nd-3.0',
+  'cc-by-nd-4.0',
+  'cc-by-nc-nd-3.0',
+  'cc-by-nc-nd-4.0',
+  'cc-by-nc-sa-3.0',
+  'cc-by-nc-sa-4.0',
+  'cc-by-sa-3.0',
+  'cddl-1.0',
+  'cddl-1.1',
+  'commercial',
+  'commons-clause',
+  'cpl-1.0',
+  'cpol-1.02',
+  'elastic-2.0',
+  'epl-1.0',
+  'epl-2.0',
+  'eupl-1.1',
+  'eupl-1.2',
+  'gpl-2.0-only',
+  'lgpl-2.0-only',
+  'lgpl-2.1-only',
+  'mpl-1.0',
+  'mpl-1.1',
+  'proprietary',
+  'sspl-1.0',
+]);
 
 /**
  * EN: Minimum acceptable character length for a valid license text block.
@@ -210,6 +303,297 @@ function validateEntry(target) {
     issues.push({ severity: 'WARN', code: 'COPYRIGHT_HOLDER_MISSING', detail: 'copyright holder could not be resolved (copyrightMissing)' });
   }
 
+  // EN: Verify GPL-3.0-or-later distribution compatibility.
+  // JA: GPL-3.0-or-later 配布要件とのライセンス互換性を検証する。
+  const compat = evaluateGpl3Compatibility(nameLabel);
+  if (compat.status === 'incompatible') {
+    issues.push({
+      severity: 'ERROR',
+      code: 'GPL3_INCOMPATIBLE',
+      detail: `license "${nameLabel}" is incompatible with GPL-3.0-or-later (${compat.reasons.join(', ')})`,
+    });
+  } else if (compat.status === 'unverified') {
+    issues.push({
+      severity: 'WARN',
+      code: 'GPL3_COMPATIBILITY_UNVERIFIED',
+      detail: `GPL-3.0-or-later compatibility could not be verified automatically (${compat.reasons.join(', ')})`,
+    });
+  }
+
+  return issues;
+}
+
+/**
+ * EN: Strip balanced outer parentheses from a license boolean expression string.
+ * JA: ライセンス論理式の両端を囲む冗長な外側の括弧を除去する。
+ *
+ * @param {string} expr
+ * @returns {string}
+ */
+function stripOuterParens(expr) {
+  let s = String(expr || '').trim();
+  while (s.startsWith('(') && s.endsWith(')')) {
+    let depth = 0;
+    let wrapsEntire = true;
+    for (let i = 0; i < s.length; i += 1) {
+      if (s[i] === '(') depth += 1;
+      else if (s[i] === ')') depth -= 1;
+      if (depth === 0 && i < s.length - 1) {
+        wrapsEntire = false;
+        break;
+      }
+    }
+    if (!wrapsEntire) break;
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+/**
+ * EN: Split a license expression on a top-level boolean operator (`OR`, `AND`, or `;`).
+ * JA: 括弧の深さ 0 の位置でトップレベル演算子（OR / AND / ;）によりライセンス式を分割する。
+ *
+ * @param {string} expr
+ * @param {'OR'|'AND'|';'} op
+ * @returns {string[]|null}
+ */
+function splitTopLevelOperator(expr, op) {
+  const parts = [];
+  let depth = 0;
+  let last = 0;
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i];
+    if (ch === '(') {
+      depth += 1;
+      continue;
+    }
+    if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) continue;
+    if (op === ';') {
+      if (ch === ';') {
+        parts.push(expr.slice(last, i).trim());
+        last = i + 1;
+      }
+    } else {
+      const slice = expr.slice(i);
+      const opMatch = slice.match(new RegExp(`^\\s+${op}\\s+`));
+      if (opMatch && i > 0) {
+        parts.push(expr.slice(last, i).trim());
+        i += opMatch[0].length - 1;
+        last = i + 1;
+      }
+    }
+  }
+  if (parts.length === 0) return null;
+  parts.push(expr.slice(last).trim());
+  return parts.filter(Boolean);
+}
+
+/**
+ * EN: Classify a single normalized license token for GPL-3.0-or-later compatibility.
+ * JA: 単一ライセンス識別子が GPL-3.0-or-later と互換・非互換・未検証のいずれかを判定する。
+ *
+ * @param {string} token
+ * @returns {{ status: 'compatible'|'incompatible'|'unverified', reasons: string[] }}
+ */
+function classifySingleLicense(token) {
+  const normalized = String(token || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (!normalized || /^(unlicensed|unknown)$/.test(normalized)) {
+    return { status: 'incompatible', reasons: [token || '(empty)'] };
+  }
+  if (GPL3_COMPATIBLE_TOKENS.has(normalized)) {
+    return { status: 'compatible', reasons: [] };
+  }
+  if (
+    GPL3_INCOMPATIBLE_TOKENS.has(normalized) ||
+    /^cc-by-n[cd]/.test(normalized) ||
+    /^(gpl|lgpl)-?2(\.0)?-only/.test(normalized)
+  ) {
+    return { status: 'incompatible', reasons: [token] };
+  }
+  return { status: 'unverified', reasons: [token] };
+}
+
+/**
+ * EN: Evaluate boolean SPDX or trove license expressions (`OR`, `AND`, `;`) against GPL-3.0-or-later rules.
+ * JA: SPDX 複合論理式およびセミコロン区切り表現（OR / AND / ;）の GPL-3.0-or-later 互換性を再帰評価する。
+ *
+ * @param {string} licenseName
+ * @returns {{ status: 'compatible'|'incompatible'|'unverified', reasons: string[] }}
+ */
+function evaluateGpl3Compatibility(licenseName) {
+  const cleaned = stripOuterParens(String(licenseName || '').trim());
+  const direct = classifySingleLicense(cleaned);
+  if (direct.status !== 'unverified') {
+    return direct;
+  }
+
+  const orParts = splitTopLevelOperator(cleaned, 'OR');
+  if (orParts) {
+    const subResults = orParts.map(evaluateGpl3Compatibility);
+    if (subResults.some((r) => r.status === 'compatible')) {
+      return { status: 'compatible', reasons: [] };
+    }
+    const reasons = subResults.flatMap((r) => r.reasons);
+    if (subResults.some((r) => r.status === 'unverified')) {
+      return { status: 'unverified', reasons };
+    }
+    return { status: 'incompatible', reasons };
+  }
+
+  const semiParts = splitTopLevelOperator(cleaned, ';');
+  const andParts = semiParts || splitTopLevelOperator(cleaned, 'AND');
+  if (andParts) {
+    const subResults = andParts.map(evaluateGpl3Compatibility);
+    const incompatible = subResults.filter((r) => r.status === 'incompatible');
+    if (incompatible.length > 0) {
+      return { status: 'incompatible', reasons: incompatible.flatMap((r) => r.reasons) };
+    }
+    const unverified = subResults.filter((r) => r.status === 'unverified');
+    if (unverified.length > 0) {
+      return { status: 'unverified', reasons: unverified.flatMap((r) => r.reasons) };
+    }
+    return { status: 'compatible', reasons: [] };
+  }
+
+  return direct;
+}
+
+/**
+ * EN: Verify consistency between frontend/package-lock.json and data/license/node-licenses.json.
+ * JA: frontend/package-lock.json と data/license/node-licenses.json の収録パッケージ整合性を検証する。
+ *
+ * @param {Record<string, object>} nodeRaw Parsed node-licenses.json object.
+ * @param {string} [repoRoot=REPO_ROOT] Repository root directory.
+ * @returns {Array<{ severity: 'ERROR'|'WARN', package: string, code: string, detail: string }>}
+ */
+function validateNodeLockfileSync(nodeRaw, repoRoot = REPO_ROOT) {
+  const lockPath = path.join(repoRoot, 'frontend', 'package-lock.json');
+  const issues = [];
+  if (!fs.existsSync(lockPath)) {
+    issues.push({
+      severity: 'ERROR',
+      package: 'package-lock.json',
+      code: 'LOCKFILE_MISSING',
+      detail: 'frontend/package-lock.json not found',
+    });
+    return issues;
+  }
+
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf-8'));
+  const allLockIds = new Set();
+  const requiredLockIds = new Set();
+  for (const [pkgPath, info] of Object.entries(lock.packages || {})) {
+    if (!pkgPath || !info || info.link || info.extraneous) continue;
+    const inferredName = info.name || pkgPath.split('node_modules/').pop();
+    if (!inferredName || !info.version) continue;
+    const pkgId = `${inferredName}@${info.version}`;
+    allLockIds.add(pkgId);
+    if (!info.optional) {
+      requiredLockIds.add(pkgId);
+    }
+  }
+
+  const nodeIds = new Set(Object.keys(nodeRaw || {}));
+  for (const reqId of [...requiredLockIds].sort()) {
+    if (!nodeIds.has(reqId)) {
+      issues.push({
+        severity: 'ERROR',
+        package: reqId,
+        code: 'LOCKFILE_PACKAGE_MISSING',
+        detail: `${reqId} in frontend/package-lock.json is missing from node-licenses.json`,
+      });
+    }
+  }
+  for (const genId of [...nodeIds].sort()) {
+    if (!allLockIds.has(genId)) {
+      issues.push({
+        severity: 'ERROR',
+        package: genId,
+        code: 'LOCKFILE_STALE_ENTRY',
+        detail: `${genId} in node-licenses.json does not exist in frontend/package-lock.json`,
+      });
+    }
+  }
+  return issues;
+}
+
+/**
+ * EN: Normalize Python distribution names according to PEP 503 for reliable comparison.
+ * JA: PEP 503 規則に基づき Python パッケージ名を正規化する。
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+function normalizePep503Name(name) {
+  return String(name || '').trim().toLowerCase().replace(/[-_.]+/g, '-');
+}
+
+/**
+ * EN: Verify consistency between backend/requirements*.txt and data/license/python-licenses.json.
+ * JA: backend/requirements*.txt の依存定義と data/license/python-licenses.json の鮮度・バージョン整合性を検証する。
+ *
+ * @param {Array<object>} pythonRaw Parsed python-licenses.json array.
+ * @param {string} [repoRoot=REPO_ROOT] Repository root directory.
+ * @returns {Array<{ severity: 'ERROR'|'WARN', package: string, code: string, detail: string }>}
+ */
+function validatePythonRequirementsSync(pythonRaw, repoRoot = REPO_ROOT) {
+  const issues = [];
+  const installedByNormName = new Map();
+  for (const entry of pythonRaw || []) {
+    const norm = normalizePep503Name(entry && entry.Name);
+    if (norm) installedByNormName.set(norm, entry);
+  }
+
+  const reqFiles = [
+    path.join(repoRoot, 'backend', 'requirements.txt'),
+    path.join(repoRoot, 'backend', 'requirements-termux.txt'),
+  ];
+  for (const reqPath of reqFiles) {
+    if (!fs.existsSync(reqPath)) {
+      issues.push({
+        severity: 'ERROR',
+        package: path.basename(reqPath),
+        code: 'REQUIREMENTS_FILE_MISSING',
+        detail: `${path.relative(repoRoot, reqPath)} not found`,
+      });
+      continue;
+    }
+    const relReq = path.relative(repoRoot, reqPath).replace(/\\/g, '/');
+    const lines = fs.readFileSync(reqPath, 'utf-8').split(/\r?\n/);
+    for (const rawLine of lines) {
+      const stripped = rawLine.split('#', 1)[0].trim();
+      if (!stripped || stripped.startsWith('-')) continue;
+      const specOnly = stripped.split(';', 1)[0].trim();
+      const m = specOnly.match(/^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?(.*)$/);
+      if (!m) continue;
+      const pkgName = m[1];
+      const normName = normalizePep503Name(pkgName);
+      const tail = (m[2] || '').trim();
+      const rec = installedByNormName.get(normName);
+      if (!rec) {
+        issues.push({
+          severity: 'ERROR',
+          package: pkgName,
+          code: 'REQUIREMENTS_PACKAGE_MISSING',
+          detail: `${pkgName} declared in ${relReq} is missing from python-licenses.json`,
+        });
+        continue;
+      }
+      const eqMatch = tail.match(/^==\s*([^\s,;]+)$/);
+      if (eqMatch && String(rec.Version || '').trim() !== eqMatch[1].trim()) {
+        issues.push({
+          severity: 'ERROR',
+          package: pkgName,
+          code: 'REQUIREMENTS_VERSION_MISMATCH',
+          detail: `${pkgName} pinned as ==${eqMatch[1]} in ${relReq}, but python-licenses.json has ${rec.Version}`,
+        });
+      }
+    }
+  }
   return issues;
 }
 
@@ -221,8 +605,8 @@ function validateEntry(target) {
  * @param {'node'|'python'} ecosystem
  * @returns {{ error: object|null, targets: Array<object> }}
  */
-function loadTargets(fileName, ecosystem) {
-  const filePath = path.join(LICENSE_DIR, fileName);
+function loadTargets(fileName, ecosystem, licenseDir = LICENSE_DIR) {
+  const filePath = path.join(licenseDir, fileName);
   if (!fs.existsSync(filePath)) {
     return { error: { severity: 'ERROR', code: 'FILE_MISSING', package: fileName, detail: `${fileName} not found` }, targets: [] };
   }
@@ -253,59 +637,114 @@ function loadTargets(fileName, ecosystem) {
   return { error: null, targets };
 }
 
-// EN: Main inspection execution across Node.js and Python ecosystems.
-// JA: Node.js および Python エコシステムにわたるメイン監査処理の実行。
-const report = {
-  generatedAt: new Date().toISOString(),
-  summary: { packages: 0, errors: 0, warnings: 0 },
-  issues: [],
-};
+/**
+ * EN: Execute complete license, GPLv3 compatibility, and lockfile synchronization validation.
+ * JA: ライセンス本文完全性、GPLv3 互換性、およびロックファイル同期の統合監査を実行する。
+ *
+ * @param {{ licenseDir?: string, repoRoot?: string }} [options]
+ * @returns {object} Validation summary report.
+ */
+function runValidation(options = {}) {
+  const activeLicenseDir = options.licenseDir || LICENSE_DIR;
+  const activeRepoRoot = options.repoRoot || REPO_ROOT;
 
-let fileMissing = false;
+  const report = {
+    generatedAt: new Date().toISOString(),
+    summary: { packages: 0, errors: 0, warnings: 0 },
+    issues: [],
+  };
 
-for (const { fileName, ecosystem } of [
-  { fileName: 'node-licenses.json', ecosystem: 'node' },
-  { fileName: 'python-licenses.json', ecosystem: 'python' },
-]) {
-  const { error, targets } = loadTargets(fileName, ecosystem);
-  if (error) {
-    report.issues.push(error);
-    report.summary.errors += 1;
-    fileMissing = true;
-    continue;
+  let fileMissing = false;
+  let nodeRaw = null;
+  let pythonRaw = null;
+
+  for (const { fileName, ecosystem } of [
+    { fileName: 'node-licenses.json', ecosystem: 'node' },
+    { fileName: 'python-licenses.json', ecosystem: 'python' },
+  ]) {
+    const filePath = path.join(activeLicenseDir, fileName);
+    if (!fs.existsSync(filePath)) {
+      report.issues.push({ severity: 'ERROR', code: 'FILE_MISSING', package: fileName, detail: `${fileName} not found` });
+      report.summary.errors += 1;
+      fileMissing = true;
+      continue;
+    }
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    if (ecosystem === 'node') nodeRaw = parsed;
+    else pythonRaw = parsed;
+
+    const { error, targets } = loadTargets(fileName, ecosystem, activeLicenseDir);
+    if (error) {
+      report.issues.push(error);
+      report.summary.errors += 1;
+      fileMissing = true;
+      continue;
+    }
+    for (const target of targets) {
+      report.summary.packages += 1;
+      for (const issue of validateEntry(target)) {
+        report.issues.push({
+          ecosystem: target.ecosystem,
+          package: target.name,
+          ...issue,
+        });
+        if (issue.severity === 'ERROR') report.summary.errors += 1;
+        else report.summary.warnings += 1;
+      }
+    }
   }
-  for (const target of targets) {
-    report.summary.packages += 1;
-    for (const issue of validateEntry(target)) {
-      report.issues.push({
-        ecosystem: target.ecosystem,
-        package: target.name,
-        ...issue,
-      });
+
+  if (nodeRaw) {
+    for (const issue of validateNodeLockfileSync(nodeRaw, activeRepoRoot)) {
+      report.issues.push({ ecosystem: 'node', ...issue });
       if (issue.severity === 'ERROR') report.summary.errors += 1;
       else report.summary.warnings += 1;
     }
   }
+
+  if (pythonRaw) {
+    for (const issue of validatePythonRequirementsSync(pythonRaw, activeRepoRoot)) {
+      report.issues.push({ ecosystem: 'python', ...issue });
+      if (issue.severity === 'ERROR') report.summary.errors += 1;
+      else report.summary.warnings += 1;
+    }
+  }
+
+  report.fileMissing = fileMissing;
+  return report;
 }
 
-const reportPath = path.join(LICENSE_DIR, 'validation-report.json');
-fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf-8');
+if (require.main === module) {
+  const report = runValidation();
+  const reportPath = path.join(LICENSE_DIR, 'validation-report.json');
+  const fileMissing = Boolean(report.fileMissing);
+  delete report.fileMissing;
+  fs.writeFileSync(reportPath, JSON.stringify(report, null, 2), 'utf-8');
 
-for (const issue of report.issues) {
-  const label = issue.package || '(file)';
-  const line = `[${issue.severity}] ${label}: ${issue.code} - ${issue.detail}`;
-  if (issue.severity === 'ERROR') console.error(line);
-  else console.warn(line);
+  for (const issue of report.issues) {
+    const label = issue.package || '(file)';
+    const line = `[${issue.severity}] ${label}: ${issue.code} - ${issue.detail}`;
+    if (issue.severity === 'ERROR') console.error(line);
+    else console.warn(line);
+  }
+
+  console.log(
+    t('license_tool.validation_summary', {
+      errors: report.summary.errors,
+      warnings: report.summary.warnings,
+    })
+  );
+
+  if (report.summary.errors > 0 || fileMissing) {
+    process.exit(1);
+  }
+  process.exit(0);
 }
 
-console.log(
-  t('license_tool.validation_summary', {
-    errors: report.summary.errors,
-    warnings: report.summary.warnings,
-  })
-);
-
-if (report.summary.errors > 0 || fileMissing) {
-  process.exit(1);
-}
-process.exit(0);
+module.exports = {
+  validateEntry,
+  evaluateGpl3Compatibility,
+  validateNodeLockfileSync,
+  validatePythonRequirementsSync,
+  runValidation,
+};

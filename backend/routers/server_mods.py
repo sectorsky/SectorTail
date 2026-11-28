@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server mods and plugins file management router.
 JA: MinecraftサーバーのMod・プラグインファイル管理ルーター。
@@ -10,6 +13,7 @@ import logging
 import os
 import shutil
 import tempfile
+from pathlib import Path
 from typing import Annotated, Optional
 
 from core.dependencies import DbSession
@@ -25,11 +29,12 @@ from services.mod_destination import (
     resolve_artifact_dir,
 )
 from services.mod_parser import parse_mod_jar
-from services.path_safety import safe_join
+from services.path_safety import ensure_no_symlink_ancestors, safe_join
 from sqlalchemy import select
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_MAX_MOD_UPLOAD_BYTES = 512 * 1024 * 1024
 
 
 def _get_mods_dirs(server: MinecraftServer) -> list[str]:
@@ -299,7 +304,16 @@ async def upload_server_mod(
     EN: Manually upload a mod or plugin JAR file to the server, auto-routing Youer artifacts via JAR metadata or target_dir.
     JA: サーバーにModまたはプラグインのJARファイルを手動アップロードする。Youer では JAR メタデータまたは target_dir により配置先を解決する。
     """
-    if not file.filename or not file.filename.endswith(".jar"):
+    raw_name = str(file.filename or "")
+    clean_name = os.path.basename(raw_name.replace("\\", "/")).strip()
+    if (
+        not clean_name
+        or clean_name in (".", "..")
+        or "/" in raw_name
+        or "\\" in raw_name
+        or "\x00" in clean_name
+        or not clean_name.endswith(".jar")
+    ):
         raise HTTPException(400, detail="i18n:api.mods.invalid_filename")
 
     normalized_target = (target_dir or "").strip().lower() or None
@@ -315,8 +329,16 @@ async def upload_server_mod(
 
     with tempfile.TemporaryDirectory() as tmpdir:
         staged_path = os.path.join(tmpdir, "upload.jar")
+        total_written = 0
         with open(staged_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while True:
+                chunk = await file.read(65536)
+                if not chunk:
+                    break
+                total_written += len(chunk)
+                if total_written > _MAX_MOD_UPLOAD_BYTES:
+                    raise HTTPException(413, detail="i18n:api.files.file_too_large")
+                buffer.write(chunk)
 
         dest_dir = resolve_artifact_dir(
             server,
@@ -324,7 +346,10 @@ async def upload_server_mod(
             explicit_target=normalized_target,
         )
         os.makedirs(dest_dir, exist_ok=True)
-        target_path = safe_join(dest_dir, file.filename)
+        target_path = safe_join(dest_dir, clean_name)
+        ensure_no_symlink_ancestors(Path(server.directory).resolve(), Path(target_path).parent)
+        if Path(target_path).is_symlink():
+            raise HTTPException(400, detail="i18n:api.files.invalid_path")
         shutil.move(staged_path, target_path)
 
     try:

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: In-memory state tracker recording one-shot trigger events and continuous metrics persistence.
 JA: 単発トリガーイベントおよび継続メトリクス状態を管理・評価するインメモリステートトラッカー。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Administrator system logs console page supporting active logs, inline ZIP archive inspection, bulk export, and retention settings.

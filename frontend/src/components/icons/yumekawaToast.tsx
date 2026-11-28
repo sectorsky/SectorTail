@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Styled toast helpers displaying Yumekawa vector icons instead of OS-dependent warning or info emojis.

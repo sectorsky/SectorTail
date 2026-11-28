@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Notification management router providing filtered notification queries and localized CSV export.
 JA: フィルタリング対応の通知一覧取得および多言語CSVエクスポートを提供する通知管理ルーター。
@@ -32,13 +35,13 @@ async def _visible_notifications_stmt(db: DbSession, current_user: User):
     if getattr(current_user, "role", "user") == "admin":
         return stmt
     allowed = await perms.allowed_server_ids(db, current_user)
-    if allowed is None:
-        return stmt
     global_cond = and_(
         Notification.server_id.is_(None),
         Notification.type != "system_update",
         or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
     )
+    if allowed is None:
+        return stmt.where(or_(Notification.server_id.is_not(None), global_cond))
     allowed_list = sorted(allowed)
     if allowed_list:
         return stmt.where(or_(Notification.server_id.in_(allowed_list), global_cond))

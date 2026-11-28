@@ -11,6 +11,9 @@
     "start": "node scripts/run-next.js start",
     "prelint": "node scripts/sync-app-info.js",
     "lint": "eslint src",
+    "test:unit": "vitest run",
+    "test:e2e": "node e2e/run-smoke.js",
+    "sbom": "cyclonedx-npm --package-lock-only --ignore-npm-errors --output-format JSON --sv 1.6",
     "sync-app-info": "node scripts/sync-app-info.js",
     "generate-licenses": "node scripts/generate-licenses.js",
     "validate-licenses": "node scripts/validate-licenses.js",
@@ -19,8 +22,6 @@
   "dependencies": {
     "@monaco-editor/react": "4.7.0",
     "@serwist/next": "9.5.13",
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/xterm": "6.0.0",
     "axios": "1.21.1",
     "clsx": "2.1.1",
     "country-flag-icons": "1.6.20",
@@ -36,12 +37,13 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-hot-toast": "2.6.0",
-    "react-icons": "5.6.0",
     "recharts": "3.8.1",
     "tailwind-merge": "3.5.0",
     "uuid": "^11.1.1"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "^7.0.1",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "4.2.2",
     "@types/dompurify": "^3.0.5",
     "@types/js-cookie": "3.0.6",
@@ -53,11 +55,13 @@
     "dotenv-cli": "^7.4.1",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
+    "jsdom": "^31.0.1",
     "license-checker-rseidelsohn": "5.0.1",
     "postcss": "8.5.32",
     "serwist": "9.5.13",
     "tailwindcss": "4.2.2",
-    "typescript": "6.0.2"
+    "typescript": "6.0.2",
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "source-map": "0.7.6",

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for server-specific Java runtime resolution, fallback logic, recommended Java matrix, and runtime management.
 JA: サーバー個別Javaランタイム解決、フォールバックロジック、推奨Java判定マトリクス、および管理APIのテスト。

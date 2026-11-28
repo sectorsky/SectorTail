@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Live tail and ZIP archive preview panel with search, severity filtering, auto-refresh, and copy controls for system logs.

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Minecraft server instance list page (/servers) displaying cards, multi-axis filtering, bulk operations, cloning, and reordering.

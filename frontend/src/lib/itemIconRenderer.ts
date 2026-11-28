@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side device-adaptive item icon rendering, durability calculation, and Write-Back cache manager.
  * JA: 端末性能適応型アイテムアイコン描画、耐久値算出、および Write-Back キャッシュマネージャ。

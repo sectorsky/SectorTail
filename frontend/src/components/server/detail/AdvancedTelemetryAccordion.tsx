@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Progressive disclosure accordion wrapping advanced JVM heap, GC pause, and world chunk telemetry.

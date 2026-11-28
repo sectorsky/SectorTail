@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Cross-platform process spawning, termination, and build execution helpers for SectorTail supervisor.
 JA: SectorTail スーパーバイザー向けのクロスプラットフォーム子プロセス起動・停止・ビルド実行ヘルパー。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Aggregated dashboard overview service computing permission-scoped widget payloads on demand.
 JA: 権限と表示中ウィジェット指定に基づきダッシュボード概要データを一括構築する集約サービス。

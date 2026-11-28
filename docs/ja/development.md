@@ -1,0 +1,77 @@
+# 開発環境・コーディング規約・i18n ガイド (`docs/ja/development.md`)
+
+> **Language / 言語**: [English](../en/development.md) | **日本語**
+
+本ガイドでは、開発環境の構築、デバッグ手順、日英 2 言語ソースコメントおよび SPDX ヘッダー規約、国際化（i18n）ルール、ならびに UI 実装方針を解説します。
+
+---
+
+## 1. ローカル開発環境の構築
+
+SectorTail はリポジトリルート直下の **統一 `.venv`**（`backend/requirements.txt`、Android Termux 実験環境では `backend/requirements-termux.txt`）と `frontend/` 配下の Node.js `20.9+` を使用します。
+
+```bash
+# Ubuntu / Linux 向け開発環境セットアップと起動
+bash setup-ubuntu.sh
+.venv/bin/python -m pip install -r backend/requirements-dev.txt
+bash start-ubuntu-dev.sh
+```
+
+```bat
+REM Windows 向け開発環境セットアップと起動 (事前に setup-windows.ps1 を実行済みであること)
+.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+start-windows-dev.bat
+```
+
+- 起動スクリプトは既存の `.env` を保護しつつ未作成時のみ `scripts/init_env.py` で `.env` を初期化します。
+- `backend/.venv` のような重複仮想環境は作らず、テスト・リンター・起動コマンドはすべてルート直下の `.venv` で統一実行します。
+
+---
+
+## 2. デバッグとログ確認手順
+
+- **API リロードと Swagger UI**: 隔離された開発環境でのみ `.env` に `APP_DEBUG=true` を指定すると `/api/docs`（Swagger UI）、`/api/redoc`、`/openapi.json`、および `backend/main.py` 直接起動時の Uvicorn 自動リロードが有効になります（本番環境では必ず `APP_DEBUG=false`）。
+- **構造化ログの確認**: `LOG_LEVEL=DEBUG` 指定時は `logs/app/api_YYYY-MM-DD.log` に詳細ログが出力され、ブラウザ上の `@/lib/logger` エラーは `logs/client/frontend_YYYY-MM-DD.log` へ集約されます。
+- **ロギング禁止事項**: バックエンドでの生 `print()` およびフロントエンド（`@/lib/logger` 内部を除く）での生 `console.*` は禁止です。また Minecraft サーバー出力をシステムロガーへ混入させてはなりません。
+
+---
+
+## 3. ソースコードコメント規約と SPDX ヘッダー
+
+すべての追跡対象コードおよびスクリプトは以下の品質基準を満たす必要があります:
+
+- **著作権表記と SPDX ヘッダー**: 新規作成・変更ファイルの先頭 15 行以内に `Copyright (C) 2026 SectorSky` と `SPDX-License-Identifier: GPL-3.0-or-later` を記載します（`python3 scripts/check_spdx.py`）。
+- **日英 2 言語併記 (`EN:` / `JA:`)**:
+  - ファイル先頭モジュールコメント、クラス・主要関数・カスタムフックの Docstring / JSDoc、および重要インラインコメントは英語（`EN:`）と日本語（`JA:`）を併記します。
+  - 単なる構文の説明ではなく、「なぜその制約・ロック・OS 分岐が必要か」を現在形で明記します。
+- **禁止表現（CI・監査で検査）**:
+  - 開発途中の仮管理番号、過去の改修経緯との比較表現、およびコメントアウトされた不要コード（Dead Code）を残さないでください。
+- コミット前に必ず以下の厳格検査を実行します:
+
+```bash
+python3 scripts/check_comments.py --strict
+python3 scripts/check_spdx.py
+```
+
+---
+
+<a id="internationalization-i18n"></a>
+## 4. 国際化 (i18n) 更新ルール
+
+SectorTail は標準辞書 [en_US.json](../../data/lang/en_US.json) と [ja_JP.json](../../data/lang/ja_JP.json)、およびフォールバック辞書 [i18nFallbacks.ts](../../frontend/src/contexts/i18nFallbacks.ts) を持ちます:
+
+- **UI 文言ハードコード禁止**: 新しい表示文言は両言語 JSON へ同一キーで同時追加し、`t('section.key')` 経由で参照します。
+- **バックエンド翻訳可能エラー**: フロントエンド側でユーザーの言語設定（`language_preference`）に応じて表示できるよう、`i18n:` キー形式で返却します。
+- **カスタム言語パック保護**: 管理対象は `en_US.json` と `ja_JP.json`（`BUILTIN_LANG_FILES`）のみであり、`data/lang/` 配下のユーザー追加言語ファイルを破壊しない設計を維持します。
+- **自動対称性検証**: 作業後に必ず以下を実行してキー一致とプレースホルダー整合を確認します:
+
+```bash
+python3 scripts/check_i18n.py
+```
+
+---
+
+## 5. UI デザインとコンポーネント分割ルール
+
+- **参照正本**: UI 実装前に必ず [DESIGN.ja.md](../../DESIGN.ja.md)、[docs/design-tokens.json](../../docs/design-tokens.json)、および [globals.css](../../frontend/src/app/globals.css) を確認してください。
+- **設計原則**: HEX 直書きや `bg-[#...]` を禁止し（`python3 scripts/check_design.py`）、`dark:` バリアントを必須とし、`.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot` と `opacity` 減色 Disabled を徹底します。1 コンポーネントが 300 行を超える場合は `frontend/src/hooks/` 配下へフック分割し、`globals.css` 更新時は `DESIGN.{md,ja.md}` と `docs/design-tokens.json` も同時に更新します。

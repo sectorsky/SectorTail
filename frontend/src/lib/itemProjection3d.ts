@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Browser-side 3D isometric cuboid projection, element rotation math, and Canvas 2D affine texturing.
  * JA: ブラウザ側での 3D 等角投影計算、モデル要素回転変換、および Canvas 2D アフィンテクスチャ描画モジュール。

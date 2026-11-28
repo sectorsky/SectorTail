@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Global TypeScript interface and type definitions across models, metrics, auth, and system states.
  * JA: モデル、メトリクス、認証、およびシステム状態にわたるグローバルTypeScript型・インターフェース定義。
@@ -47,6 +50,11 @@ export interface User {
    * JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。
    */
   default_password_active?: boolean
+  /**
+   * EN: Indicates whether user must rotate password before accessing standard features.
+   * JA: 通常機能を利用する前にパスワード変更が必須であるかを示す強制変更フラグ。
+   */
+  must_change_password?: boolean
 }
 
 /**
@@ -953,6 +961,7 @@ export interface SystemUpdateCheckResponse {
   published_at: string | null
   html_url: string | null
   download_url?: string | null
+  is_container?: boolean
   can_rollback: boolean
   last_backup_version: string | null
   last_backup_at?: string | null

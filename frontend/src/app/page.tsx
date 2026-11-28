@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Root home page redirecting authenticated users to their destination and rendering login controls.
@@ -47,7 +49,7 @@ export default function LoginPage() {
 
   const [aboutOpen, setAboutOpen] = useState(false)
 
-  if (!mounted || isLoading) {
+  if (!mounted || isLoading || (Boolean(user) && !recoveryCodes)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-light dark:bg-gradient-dark relative overflow-hidden">
         <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
@@ -70,8 +72,6 @@ export default function LoginPage() {
       </div>
     )
   }
-
-  if (user) return null
 
   const isMfaSetupView = Boolean(mfaToken && (mfaSetup || mfaSetupLoading))
 

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Responsive wrapper frame around dashboard widgets providing drag-and-drop, move, resize, and hide controls in edit mode.

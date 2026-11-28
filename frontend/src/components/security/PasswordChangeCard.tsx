@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Personal password update card keeping the active session while revoking all other sessions.
@@ -10,11 +12,21 @@ import { Eye, EyeOff, Lock } from 'lucide-react'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 
+import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { userApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
-export default function PasswordChangeCard() {
+interface PasswordChangeCardProps {
+  /**
+   * EN: Optional callback invoked once password update and user profile refresh complete.
+   * JA: パスワード更新およびユーザー情報再同期が完了した直後に実行される任意コールバック。
+   */
+  onSuccess?: () => void
+}
+
+export default function PasswordChangeCard({ onSuccess }: PasswordChangeCardProps = {}) {
+  const { refreshUser } = useAuth()
   const { t } = useI18n()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -25,7 +37,7 @@ export default function PasswordChangeCard() {
   const [busy, setBusy] = useState(false)
 
   const pwMismatch = Boolean(next && confirm && next !== confirm)
-  const pwReady = Boolean(current && next.length >= 6 && confirm)
+  const pwReady = Boolean(current && next.length >= 12 && confirm)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,10 +45,12 @@ export default function PasswordChangeCard() {
     setBusy(true)
     try {
       await userApi.changeMyPassword({ current_password: current, new_password: next })
+      await refreshUser()
       toast.success(t('users.password_change_success'))
       setCurrent('')
       setNext('')
       setConfirm('')
+      onSuccess?.()
     } catch (err: any) {
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
@@ -91,6 +105,10 @@ export default function PasswordChangeCard() {
           {renderField(current, setCurrent, showCurrent, () => setShowCurrent((v) => !v), t('users.current_password'), 'current-password')}
           {renderField(next, setNext, showNext, () => setShowNext((v) => !v), t('users.new_password'), 'new-password')}
           {renderField(confirm, setConfirm, showConfirm, () => setShowConfirm((v) => !v), t('users.new_password_confirm'), 'new-password')}
+
+          <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+            {t('users.password_rules_hint')}
+          </p>
 
           {pwMismatch && (
             <p className="text-xs font-bold text-red-500">{t('users.password_mismatch')}</p>

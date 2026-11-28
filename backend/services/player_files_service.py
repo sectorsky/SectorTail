@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Player data file service managing whitelist, ops, banned players, and user cache JSON files.
 JA: ホワイトリスト、OP、BAN プレイヤー、およびユーザーキャッシュ JSON ファイルを管理するプレイヤーファイルサービス。

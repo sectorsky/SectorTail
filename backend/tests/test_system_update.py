@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for system online updates, offline zip packages, health check endpoints, and rollback actions.
 JA: システムオンライン更新、オフラインzip手動更新、ヘルスチェック、およびロールバックのテスト。
@@ -6,6 +9,7 @@ JA: システムオンライン更新、オフラインzip手動更新、ヘル�
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib.util
 import io
 import json
@@ -101,6 +105,11 @@ def _base_archive_files(
         "data/config/executable_allowlist.default.json": '{"defaults": []}\n',
         "data/lang/ja_JP.json": '{"app.title": "SectorTail"}\n',
         "data/lang/en_US.json": '{"app.title": "SectorTail"}\n',
+        "data/license/node-licenses.json": "[]\n",
+        "data/license/python-licenses.json": "[]\n",
+        "LICENSE": "GNU GENERAL PUBLIC LICENSE Version 3\n",
+        "NOTICE": "SectorTail Third-Party Notices\n",
+        "README.md": "# SectorTail\n",
         "rollback.sh": "#!/usr/bin/env bash\necho rollback\n",
         "rollback.bat": "@echo off\r\necho rollback\r\n",
     }
@@ -821,6 +830,8 @@ def test_online_update_apply_end_to_end(
 
     release_zip = _make_zip_bytes(_base_archive_files("0.2.0"), prefix="SectorTail-v0.2.0")
     dl_url = "https://github.com/sectorsky/SectorTail/releases/download/v0.2.0/SectorTail-v0.2.0.zip"
+    sha_url = dl_url + ".sha256"
+    sha_hex = hashlib.sha256(release_zip).hexdigest()
 
     def _online_handler(request: httpx.Request) -> httpx.Response:
         if str(request.url).endswith("/releases/latest"):
@@ -832,11 +843,16 @@ def test_online_update_apply_end_to_end(
                     "body": "Release notes",
                     "published_at": "2026-11-02T12:00:00Z",
                     "html_url": "https://github.com/sectorsky/SectorTail/releases/tag/v0.2.0",
-                    "assets": [{"name": "SectorTail-v0.2.0.zip", "browser_download_url": dl_url}],
+                    "assets": [
+                        {"name": "SectorTail-v0.2.0.zip", "browser_download_url": dl_url},
+                        {"name": "SectorTail-v0.2.0.zip.sha256", "browser_download_url": sha_url},
+                    ],
                 },
             )
         if str(request.url) == dl_url:
             return httpx.Response(200, content=release_zip)
+        if str(request.url) == sha_url:
+            return httpx.Response(200, text=f"{sha_hex}  SectorTail-v0.2.0.zip\n")
         return httpx.Response(404)
 
     real_async_client = httpx.AsyncClient

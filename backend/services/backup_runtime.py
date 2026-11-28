@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup execution runtime coordinating staging, verification, encryption, and storage delivery.
 JA: ステージング、検証、暗号化、およびストレージ配送を統括するバックアップ実行ランタイム。
@@ -8,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import struct
 import tempfile
 import time as _time
@@ -19,6 +23,7 @@ from typing import Any, Optional
 from core.config import settings
 from core.logging import get_logger
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.backup_archiver import (
     calculate_hashes,
@@ -47,6 +52,11 @@ from services.backup_state import (
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
 from services.notification_service import NotificationService
+from services.path_safety import (
+    UnsafePathError,
+    resolve_within,
+    validate_local_backup_path,
+)
 
 # EN: Unified timezone resolver falling back across zoneinfo, pytz (for Android/Termux without tzdata), and UTC.
 # JA: 共通タイムゾーン解決ヘルパー。Termux 等システム tzdata が無い環境でも動作するよう zoneinfo → pytz → UTC で解決する。
@@ -59,6 +69,22 @@ logger = get_logger("tasks.backup.runtime")
 # EN: Default fallback timezone identifier when AppSetting omits explicit configuration.
 # JA: AppSetting にタイムゾーン設定が無い場合の既定タイムゾーン識別子。
 _DEFAULT_TIMEZONE = "Asia/Tokyo"
+
+
+async def _update_notification_isolated(db: Any, notif_id: str, **kwargs: Any) -> None:
+    """
+    EN: Emit background notification progress using an isolated AsyncSession so concurrent tasks never corrupt the caller's session.
+    JA: バックグラウンドの進捗通知を独立した AsyncSession で実行し、呼び出し元の共有セッション競合を防ぐ。
+    """
+    if isinstance(db, AsyncSession):
+        bind = getattr(db, "bind", None)
+        if bind is not None:
+            async with AsyncSession(bind=bind, expire_on_commit=False) as isolated_db:
+                await NotificationService.update(isolated_db, notif_id, **kwargs)
+            return
+        await NotificationService.update(None, notif_id, **kwargs)
+        return
+    await NotificationService.update(db, notif_id, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -101,28 +127,40 @@ class _SubReporter:
         self._task_total = task_total
         self._min_interval = float(self.DEFAULT_MIN_INTERVAL if min_interval is None else min_interval)
         self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._lock: Optional[asyncio.Lock] = None
+        self._pending: set[asyncio.Task[Any]] = set()
         self._last_emit = 0.0
         self._started_at = 0.0
         self._last_done = 0
         self._last_total = 1
         self._last_sub_pct = -1
 
+    def _schedule_emit(self, sub_pct: int, ratio: float, eta: Optional[int]) -> None:
+        """
+        EN: Schedule a tracked notification update task onto the active event loop.
+        JA: 完了待機対象として追跡される進捗通知タスクをイベントループ上に登録する。
+        """
+        if self._loop is None or self._loop.is_closed():
+            return
+        task = self._loop.create_task(self._send_async(sub_pct, ratio, eta=eta))
+        self._pending.add(task)
+        task.add_done_callback(self._pending.discard)
+
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
+        self._lock = asyncio.Lock()
+        self._pending.clear()
         self._started_at = _time.monotonic()
         self._last_done = 0
         self._last_total = 1
         self._last_sub_pct = -1
-        asyncio.create_task(self._send_async(0, 0, eta=None))
+        self._schedule_emit(0, 0.0, None)
 
     def emit(self, done: int, total: int) -> None:
         """
-        worker thread から呼ばれる thread-safe な進捗通知。
-
-        不具合②: cb 内でキャンセル要求を検知したら ``BackupCancelled`` を投げる。
-        不具合⑤: min_interval / pct delta による軽量スロットリング。
+        EN: Thread-safe throttled progress callback checking cancellation state from worker threads.
+        JA: ワーカースレッドから呼び出されるキャンセルチェック付きスロットリング進捗通知。
         """
-        # ===== キャンセル協調 (worker thread から例外 raise) =====
         if is_cancelled(self._notif_id):
             raise BackupCancelled("backup job cancelled by user")
 
@@ -137,10 +175,8 @@ class _SubReporter:
 
         now = _time.monotonic()
         if not (is_terminal or is_first):
-            # 時間スロットル
             if (now - self._last_emit) < self._min_interval:
                 return
-            # % が変わってないなら emit しない (= 高頻度 zip.write 連投の抑制)
             if sub_pct - self._last_sub_pct < self.MIN_PCT_DELTA:
                 return
 
@@ -159,30 +195,43 @@ class _SubReporter:
         self._last_total = max(1, total)
 
         try:
-            asyncio.run_coroutine_threadsafe(
-                self._send_async(sub_pct, ratio, eta=eta),
-                self._loop,
-            )
+            self._loop.call_soon_threadsafe(self._schedule_emit, sub_pct, ratio, eta)
         except RuntimeError:
             pass
 
     async def finish(self) -> None:
+        if self._pending:
+            await asyncio.gather(*list(self._pending), return_exceptions=True)
         await self._send_async(100, 1.0, eta=0)
 
     async def _send_async(self, sub_pct: int, ratio: float, eta: Optional[int]) -> None:
         overall = self._base + int(self._span * max(0.0, min(1.0, ratio)))
         try:
-            await NotificationService.update(
-                self._db,
-                self._notif_id,
-                progress=overall,
-                sub_progress=sub_pct,
-                sub_label_key=self._label_key,
-                sub_label_params=self._label_params,
-                sub_eta_seconds=eta if eta is not None else 0 if sub_pct >= 100 else 0,
-                task_index=self._task_index,
-                task_total=self._task_total,
-            )
+            if self._lock is not None:
+                async with self._lock:
+                    await _update_notification_isolated(
+                        self._db,
+                        self._notif_id,
+                        progress=overall,
+                        sub_progress=sub_pct,
+                        sub_label_key=self._label_key,
+                        sub_label_params=self._label_params,
+                        sub_eta_seconds=eta if eta is not None else 0 if sub_pct >= 100 else 0,
+                        task_index=self._task_index,
+                        task_total=self._task_total,
+                    )
+            else:
+                await _update_notification_isolated(
+                    self._db,
+                    self._notif_id,
+                    progress=overall,
+                    sub_progress=sub_pct,
+                    sub_label_key=self._label_key,
+                    sub_label_params=self._label_params,
+                    sub_eta_seconds=eta if eta is not None else 0 if sub_pct >= 100 else 0,
+                    task_index=self._task_index,
+                    task_total=self._task_total,
+                )
         except Exception as exc:  # noqa: BLE001
             logger.debug("sub-progress emit failed: %s", exc)
 
@@ -560,7 +609,13 @@ def encrypt_file_with_progress(
 
 
 def resolve_backup_dir(profile: Any, server_id: str) -> Path:
-    base = Path(getattr(profile, "storage_path", "") or Path(settings.BACKUP_DIR) / server_id)
+    raw_custom = str(getattr(profile, "storage_path", "") or "").strip()
+    if raw_custom:
+        base = validate_local_backup_path(raw_custom)
+    else:
+        base = resolve_within(Path(settings.BACKUP_DIR).resolve(), str(server_id))
+    if base.is_symlink():
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -657,8 +712,10 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             tz_name = await _get_app_timezone(db)
             stamp = _stamp_in_tz(tz_name)
             fmt = profile.format if profile.format in {"zip", "tar.gz", "7z"} else "zip"
-            archive_name = f"{profile.name}_{stamp}"
-            archive_path = str(resolve_backup_dir(profile, server.id) / f"{archive_name}.{archive_ext(fmt)}")
+            safe_profile_name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(getattr(profile, "name", "") or "backup")).strip("._") or "backup"
+            archive_name = f"{safe_profile_name}_{stamp}"
+            backup_dir = resolve_backup_dir(profile, server.id)
+            archive_path = str(resolve_within(backup_dir, f"{archive_name}.{archive_ext(fmt)}"))
             level = resolve_level(profile.compression_mode, profile.compression_preset, profile.compression_level)
 
             # ------------------ 3: stage (with freeze) ------------------
@@ -1127,12 +1184,13 @@ async def _upload_with_progress_notifications(
                 while not cancel_event.is_set():  # noqa: B023
                     elapsed = _time.monotonic() - started
                     pseudo = int(min(90.0, 90.0 * (1.0 - math.exp(-elapsed / k))))
-                    # 不具合⑤: % が変わったときだけ DB へ書く (= 過剰更新の防止)。
+                    # EN: Persist upload progress only when the computed percentage changes to avoid DB churn.
+                    # JA: 算出した進捗率が変化した場合のみ DB へ書き込み、過剰更新を抑制する。
                     if pseudo != last_pseudo:
                         last_pseudo = pseudo
                         overall = overall_start + int((overall_end - overall_start) * (pseudo / 100.0))  # noqa: B023
                         try:
-                            await NotificationService.update(
+                            await _update_notification_isolated(
                                 db,
                                 notif_id,
                                 progress=overall,
@@ -1150,7 +1208,6 @@ async def _upload_with_progress_notifications(
                         except Exception:  # noqa: BLE001
                             pass
                     try:
-                        # 不具合⑤: 1.5s → 0.6s に短縮 (止まって見えにくくする)。
                         await asyncio.wait_for(cancel_event.wait(), timeout=0.6)  # noqa: B023
                     except asyncio.TimeoutError:
                         continue
@@ -1316,11 +1373,48 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
         await asyncio.sleep(0.2)
 
 
+_SCRUB_ENV_EXACT = frozenset({"SECRET_KEY", "DATABASE_URL", "CURSEFORGE_API_KEY"})
+_SCRUB_ENV_SUBSTRINGS = ("TOKEN", "PASSWORD", "SECRET", "KEY", "COOKIE", "AUTH")
+
+
+def _scrubbed_hook_env() -> dict[str, str]:
+    """
+    EN: Build a process environment excluding application secrets and credentials for hook subprocesses.
+    JA: フックサブプロセス向けにアプリケーション秘密情報・認証情報を除外した環境変数辞書を構築する。
+    """
+    clean: dict[str, str] = {}
+    for k, v in os.environ.items():
+        upper = k.upper()
+        if upper in _SCRUB_ENV_EXACT or any(sub in upper for sub in _SCRUB_ENV_SUBSTRINGS):
+            continue
+        clean[k] = v
+    return clean
+
+
 async def run_shell_command(command: str) -> None:
+    """
+    EN: Execute a backup hook command with scrubbed environment variables and bounded timeout.
+    JA: 機密環境変数を除外し実行タイムアウト制限を適用してバックアップフックコマンドを実行する。
+    """
+    timeout_sec = max(1, int(getattr(settings, "BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS", 300) or 300))
     process = await asyncio.create_subprocess_shell(
-        command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=_scrubbed_hook_env(),
     )
-    _, stderr = await process.communicate()
+    try:
+        _, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout_sec)
+    except asyncio.TimeoutError:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        try:
+            await process.wait()
+        except Exception:  # noqa: BLE001
+            pass
+        raise RuntimeError("i18n:backup.error_command_hook_timeout") from None
     if process.returncode != 0:
         raise RuntimeError(stderr.decode("utf-8", errors="ignore") or f"Command failed: {command}")
 
@@ -1517,8 +1611,13 @@ async def cleanup_old_backups(db, server_id: str, profile) -> None:
                                 target.get("name"),
                                 rem_exc,
                             )
-            if os.path.exists(backup.path):
-                os.remove(backup.path)
+            if backup.path and not Path(backup.path).is_symlink():
+                try:
+                    resolved_old = validate_local_backup_path(backup.path)
+                except UnsafePathError:
+                    resolved_old = None
+                if resolved_old is not None and resolved_old.exists():
+                    os.remove(resolved_old)
             await db.delete(backup)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to delete old backup %s: %s", backup.path, exc)

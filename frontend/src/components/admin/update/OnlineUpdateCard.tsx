@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Online update card providing version check against GitHub releases and one-click update initiation.
@@ -9,6 +11,7 @@ import {
   ArrowUpCircle,
   CheckCircle2,
   CloudOff,
+  Container,
   ExternalLink,
   RefreshCw,
   Server,
@@ -43,6 +46,7 @@ export default function OnlineUpdateCard({
   const latestVersion = info?.latest_version || currentVersion
   const hasUpdate = Boolean(info?.has_update)
   const isOffline = Boolean(info?.is_offline)
+  const isContainer = Boolean(info?.is_container)
   const releasePublished = Boolean(info?.release_published)
   const runningCount = info?.running_servers_count ?? 0
 
@@ -50,11 +54,17 @@ export default function OnlineUpdateCard({
     <section className="card-puffy p-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ArrowUpCircle size={22} className="text-blue-500 dark:text-dream-neon-blue flex-shrink-0" />
             <h2 className="text-lg font-black text-gray-800 dark:text-white">
               {t('update.online.title')}
             </h2>
+            {isContainer && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/70 dark:border-dream-neon-blue/50 bg-pastel-blue/30 dark:bg-dream-neon-blue/20 px-2.5 py-0.5 text-[11px] font-black text-blue-700 dark:text-dream-neon-blue">
+                <Container size={12} />
+                {t('update.container.badge')}
+              </span>
+            )}
           </div>
           <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
             {t('update.online.desc')}
@@ -126,6 +136,34 @@ export default function OnlineUpdateCard({
         )}
       </div>
 
+      {isContainer && (
+        /* EN: Container-managed update notice directing operators to recreate container image instead of self-modifying ZIP apply.
+           JA: コンテナ実行時に自己書き換え更新を抑止し、イメージ再作成手順を案内するコンテナ専用パネル。 */
+        <div className="rounded-2xl border border-pastel-blue/60 dark:border-dream-neon-blue/40 bg-pastel-blue/15 dark:bg-dream-neon-blue/10 p-4 space-y-2.5 shadow-sm">
+          <div className="flex items-start gap-3">
+            <Container size={20} className="text-blue-600 dark:text-dream-neon-blue flex-shrink-0 mt-0.5" />
+            <div className="space-y-1 min-w-0">
+              <p className="text-sm font-black text-gray-800 dark:text-white">
+                {t('update.container.notice_title')}
+              </p>
+              <p className="text-xs font-semibold leading-relaxed text-gray-600 dark:text-gray-300">
+                {t('update.container.notice_desc')}
+              </p>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <p className="text-[11px] font-black text-gray-500 dark:text-gray-400">
+              {t('update.container.command_label')}
+            </p>
+            <div className="rounded-xl bg-gray-900 dark:bg-dream-bg px-3 py-2">
+              <code className="font-mono text-xs font-bold text-green-300 select-all">
+                docker compose pull &amp;&amp; docker compose up -d
+              </code>
+            </div>
+          </div>
+        </div>
+      )}
+
       {checking && !info ? (
         <LoadingSpinner size="md" message={t('update.online.checking_btn')} />
       ) : isOffline ? (
@@ -182,17 +220,19 @@ export default function OnlineUpdateCard({
             />
           </div>
 
-          <div className="pt-1 flex justify-end">
-            <button
-              type="button"
-              onClick={onRequestOnlineUpdate}
-              disabled={isBusy}
-              className="btn-puffy btn-puffy-green inline-flex items-center gap-2 px-6 py-3 text-sm font-black text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Sparkles size={16} />
-              <span>{t('update.online.apply_btn')}</span>
-            </button>
-          </div>
+          {!isContainer && (
+            <div className="pt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={onRequestOnlineUpdate}
+                disabled={isBusy}
+                className="btn-puffy btn-puffy-green inline-flex items-center gap-2 px-6 py-3 text-sm font-black text-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Sparkles size={16} />
+                <span>{t('update.online.apply_btn')}</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         /* EN: Up-to-date or unreleased state notification. JA: 最新状態またはリリース未公開状態の通知。 */

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Integration and regression tests covering hybrid mod/plugin routing, Bedrock OP/ban files,
     3D item projection and asset packs, metrics resampling/reporting, alert proposal approval,

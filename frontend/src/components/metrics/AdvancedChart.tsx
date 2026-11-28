@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Advanced time-series metrics chart featuring zoom brushes, server-driven Bollinger bands, and anomaly markers.

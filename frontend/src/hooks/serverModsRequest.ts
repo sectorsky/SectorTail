@@ -1,22 +1,23 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
- * EN: Authenticated fetch and axios helpers for server mod API endpoints.
- * JA: サーバー Mod API エンドポイント向けの認証付き fetch / axios ヘルパー群。
+ * EN: Authenticated fetch and axios helpers for server mod API endpoints using HttpOnly cookies and CSRF headers.
+ * JA: HttpOnly Cookie と CSRF ヘッダーを用いたサーバー Mod API エンドポイント向けの認証付き fetch / axios ヘルパー群。
  */
-import Cookies from 'js-cookie'
 import axios from 'axios'
-import { getApiBase } from '@/lib/api'
+import { buildCsrfHeaders, getApiBase } from '@/lib/api'
 import { extractErrorMessage, extractFetchError } from '@/lib/utils'
 
 /**
- * EN: Build Authorization headers from session cookie for fetch or upload requests.
- * JA: セッション Cookie から認証ヘッダーを生成するヘルパー。
+ * EN: Build request headers attaching X-CSRF-Token when performing unsafe state-changing requests.
+ * JA: 状態変更リクエスト向けに X-CSRF-Token ヘッダーを付与したヘッダー辞書を生成するヘルパー。
  */
-export function buildModAuthHeaders(extra?: Record<string, string>): Record<string, string> {
-  const token = Cookies.get('token')
-  return {
-    ...(extra || {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  }
+export function buildModAuthHeaders(
+  extra?: Record<string, string>,
+  method: string = 'POST',
+): Record<string, string> {
+  return buildCsrfHeaders(method, extra)
 }
 
 /**
@@ -33,7 +34,8 @@ export async function requestServerModJson(
 ) {
   const res = await fetch(`${getApiBase()}/api/servers/${encodeURIComponent(serverId)}${path}`, {
     method,
-    headers: buildModAuthHeaders(method === 'POST' ? { 'Content-Type': 'application/json' } : undefined),
+    credentials: 'include',
+    headers: buildCsrfHeaders(method, method === 'POST' ? { 'Content-Type': 'application/json' } : undefined),
     body: method === 'POST' ? JSON.stringify(body) : undefined,
   })
   if (!res.ok) throw await extractFetchError(res, fallbackError, t)
@@ -68,7 +70,8 @@ export async function uploadServerModFiles(
         `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/upload${targetQuery}`,
         formData,
         {
-          headers: buildModAuthHeaders(),
+          withCredentials: true,
+          headers: buildCsrfHeaders('POST'),
           onUploadProgress: (p) => p.total && onFileProgress(label, Math.round((p.loaded * 100) / p.total)),
         },
       )

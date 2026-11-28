@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Application-wide logging configuration with category separation, sensitive data masking, and automatic zip archiving.
 JA: 責務別ディレクトリ分割、機密情報自動マスク、および自動zip圧縮アーカイブを備えた共通ロギング設定。

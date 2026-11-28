@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Frontend anomaly detection visualizer mapping Bollinger Band deviations to chart markers.
  * JA: ボリンジャーバンド帯域外れ点をグラフイベントマーカーへ変換する異常検知可視化モジュール。

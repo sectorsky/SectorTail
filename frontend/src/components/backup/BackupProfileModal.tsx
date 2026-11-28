@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Modal dialog for creating and editing backup profiles, compression settings, and destinations.
@@ -165,11 +167,47 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
 
   const profileId = profile?.id || null
 
-  // EN: Persist form fields to sessionStorage before and immediately after OAuth redirection.
-  // JA: OAuth ログイン開始前および完了直後にフォーム入力内容を sessionStorage へ退避する。
+  // EN: Persist form fields (excluding raw secrets) to sessionStorage before and immediately after OAuth redirection.
+  // JA: 生のシークレット情報を除外した上で、OAuth 遷移前後にフォーム入力内容を sessionStorage へ退避する。
   const persistDraft = useCallback(() => {
     if (typeof window === 'undefined') return
     try {
+      const SECRET_KEYS = new Set([
+        'password',
+        'passphrase',
+        'secret_access_key',
+        'access_token',
+        'refresh_token',
+        'client_secret',
+        'private_key',
+        'host_key',
+        'app_secret',
+        'app_password',
+        'token',
+      ])
+      const sanitizedTargets = (storageTargets || []).map((tgt) => {
+        let creds: Record<string, any> = {}
+        if (tgt.credentials && typeof tgt.credentials === 'object') {
+          creds = { ...tgt.credentials }
+        } else if (typeof tgt.credentials_json === 'string' && tgt.credentials_json) {
+          try {
+            creds = JSON.parse(tgt.credentials_json)
+          } catch {
+            creds = {}
+          }
+        }
+        const cleanCreds: Record<string, any> = {}
+        for (const [k, v] of Object.entries(creds)) {
+          if (!SECRET_KEYS.has(k)) {
+            cleanCreds[k] = v
+          }
+        }
+        return {
+          ...tgt,
+          credentials: cleanCreds,
+          credentials_json: JSON.stringify(cleanCreds),
+        }
+      })
       const draft = {
         ts: Date.now(),
         sessionId: profileId ? null : getCreateSessionId(),
@@ -190,9 +228,8 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
         preTasks,
         postTasks,
         storagePath,
-        storageTargets,
+        storageTargets: sanitizedTargets,
         retryLimit,
-        encryptionPassword,
         remoteRetentionEnabled,
       }
       window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
@@ -203,7 +240,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
     serverId, profileId, getCreateSessionId, tab, name, includePaths, excludePaths, targetMode,
     maxKeepCount, maxKeepBytes, maxKeepDays, format,
     compressionMode, compressionPreset, compressionLevel,
-    preTasks, postTasks, storagePath, storageTargets, retryLimit, encryptionPassword, remoteRetentionEnabled,
+    preTasks, postTasks, storagePath, storageTargets, retryLimit, remoteRetentionEnabled,
   ])
 
   // ---------------------------------------------------------------------

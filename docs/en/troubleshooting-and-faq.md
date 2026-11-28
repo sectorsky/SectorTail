@@ -1,0 +1,55 @@
+# Troubleshooting & Frequently Asked Questions (`docs/en/troubleshooting-and-faq.md`)
+
+> **Language / 言語**: **English** | [日本語](../ja/troubleshooting-and-faq.md)
+
+Use this reference to diagnose common startup, reverse-proxy, Java, storage, Windows, and Android Termux operational issues.
+
+---
+
+## 1. Startup & Health Gate Issues
+
+### Production Startup Rejects `SECRET_KEY`
+- **Symptom**: Backend refuses to start with `CRITICAL SECURITY ERROR: Weak or default SECRET_KEY detected in production mode!`.
+- **Resolution**: Set `SECRET_KEY` in `.env` to a cryptographically random string with at least 32 characters and 8+ distinct characters (or run `python3 scripts/init_env.py` on a fresh installation without `.env`), and ensure `CORS_ORIGINS` contains explicit origins without `*`.
+
+### Initial Admin Password Cannot Be Found
+- **Symptom**: First login asks for password for `admin`.
+- **Resolution**: Read `data/initial_admin_password.txt` (relative to `DATA_DIR`) created with `0600` permissions on initial DB bootstrap, or check container startup logs (`docker compose logs sectortail`). After signing in and updating the password at `/security`, the bootstrap file is automatically deleted.
+
+---
+
+## 2. Reverse Proxy, WebSocket & Cookie Issues
+
+### Console Switches to "HTTP Polling Mode"
+- **Cause**: The browser cannot upgrade `WS /api/console/{server_id}/ws?ticket=...`—commonly because an external reverse proxy forwards only plain HTTP without WebSocket `Upgrade`/`Connection` headers, or because explicit `NEXT_PUBLIC_WS_URL`/`NEXT_PUBLIC_API_URL` points to port `11443` while firewall rules block it. (Without overrides, browsers connect same-origin via Next.js `/api/*` rewrites.)
+- **Resolution**: Configure WebSocket `Upgrade` / `Connection` forwarding for `/api/console/[^/]+/ws` using the Nginx or Caddy templates in [Deployment](deployment.md), or open TCP port `11443` if you explicitly opt into direct backend WebSocket routing.
+
+### Login Loop Behind HTTPS Reverse Proxy (CSRF or Cookie Rejection)
+- **Cause**: `COOKIE_SECURE_MODE=true` is enabled on plain HTTP `localhost`, or the reverse proxy strips `X-Forwarded-Proto` while `PROXY_TRUSTED_HOSTS` does not list the proxy IP.
+- **Resolution**: Set `PROXY_TRUSTED_HOSTS` in `.env` to your proxy IP (e.g., `127.0.0.1,::1`), forward `X-Forwarded-Proto` and `X-Forwarded-For`, keep `COOKIE_SECURE_MODE=auto` (or `false` strictly for local non-TLS LAN testing), and verify `CORS_ORIGINS` matches your browser origin scheme, host, and port cleanly.
+
+---
+
+## 3. Java Runtimes, Backups & Platform Quirks
+
+### Local Backup Directory Rejected
+- **Symptom**: Configuring a `local` backup target path fails validation.
+- **Resolution**: For path traversal protection, local targets only allow paths under `BACKUP_DIR` or explicit roots listed in `BACKUP_ALLOWED_LOCAL_ROOTS` in `.env`. Add the external drive/mount path to `BACKUP_ALLOWED_LOCAL_ROOTS` and restart SectorTail.
+
+### Remote Backup Target Blocked (`private network` Error)
+- **Resolution**: Loopback (`127.0.0.0/8`, `::1`, `localhost`), link-local/cloud metadata (`169.254.0.0/16`), and CGNAT ranges are **always blocked** against SSRF. By default `BACKUP_ALLOW_PRIVATE_NETWORK=false` also blocks RFC1918/ULA private LAN targets; enable `BACKUP_ALLOW_PRIVATE_NETWORK=true` only when connecting intentionally to a trusted local NAS or self-hosted S3/MinIO server.
+
+### Windows Port or File-Lock Symptoms
+- Check Windows Firewall TCP rules (`3000`, and `11443` if exposing direct backend API/WS) and avoid editing open daily `.log` files directly with programs that lock writes exclusively. Use `/api/admin/logs/tail` (Admin Log Viewer UI) or `PowerShell Get-Content -Wait`.
+
+### Android Termux Constraints (`Experimental`)
+- Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg install openjdk-21` provides Java). Per-PID CPU telemetry may show restricted values depending on Android kernel/SELinux restrictions, and webpack uses memory caching automatically via `IS_TERMUX`.
+
+---
+
+## 4. Frequently Asked Questions (FAQ)
+
+- **Why is Swagger UI (`/api/docs`) returning `404`?** Production mode (`APP_DEBUG=false`) intentionally disables `/api/docs`, `/api/redoc`, and `/openapi.json`. Set `APP_DEBUG=true` only in isolated development environments.
+- **Why do update actions fail with HTTP `409` in Docker?** `SECTOR_TAIL_CONTAINER=1` blocks in-place ZIP patching inside immutable containers; update local-build Compose deployments with `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` when using a custom registry image).
+- **How do I recover if a manual update breaks startup?** Run `bash rollback.sh` (Ubuntu/Termux) or `rollback.bat` (Windows) from the repository root (`--list` shows saved backup snapshots under `data/update_backups/`).
+- **Will updating overwrite my custom language JSON?** No. Only `en_US.json` and `ja_JP.json` are managed built-ins (`BUILTIN_LANG_FILES`); all other custom `data/lang/*.json` packs are preserved automatically.

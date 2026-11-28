@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Mod and plugin update checking, safe atomic updating, and modpack installation router.
 JA: Mod・プラグインの更新確認、安全なアトミック更新、およびModパック導入ルーター。
@@ -10,6 +13,7 @@ import hashlib
 import logging
 import os
 import re
+from pathlib import Path
 from typing import Annotated, Dict
 
 import httpx
@@ -24,7 +28,8 @@ from services.mod_destination import (
     get_artifact_search_dirs,
     resolve_artifact_dir,
 )
-from services.path_safety import safe_join
+from services.mod_download_guard import stream_mod_download, validate_mod_download_url
+from services.path_safety import ensure_no_symlink_ancestors, safe_join
 from sqlalchemy import select
 
 router = APIRouter()
@@ -219,6 +224,22 @@ async def update_server_mod(
     if not old_filename or not file_url or not new_filename:
         raise HTTPException(400, detail="i18n:api.mods.missing_parameters")
 
+    try:
+        file_url = await validate_mod_download_url(str(file_url), resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc) or "i18n:api.mods.invalid_download_url") from None
+
+    clean_new = os.path.basename(str(new_filename).replace("\\", "/")).strip()
+    if (
+        not clean_new
+        or clean_new in (".", "..")
+        or "/" in str(new_filename)
+        or "\\" in str(new_filename)
+        or "\x00" in clean_new
+    ):
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+    new_filename = clean_new
+
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -232,6 +253,9 @@ async def update_server_mod(
     if not new_filename.endswith(".jar"):
         new_filename += ".jar"
     new_path = safe_join(target_dir, new_filename)
+    ensure_no_symlink_ancestors(Path(server.directory).resolve(), Path(new_path).parent)
+    if Path(new_path).is_symlink():
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
 
     # 1. Rename old to .old
     old_backup_path = str(old_path) + ".old"
@@ -242,12 +266,12 @@ async def update_server_mod(
     # 2. Download new to .part
     part_path = str(new_path) + ".part"
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            async with client.stream("GET", file_url) as resp:
-                resp.raise_for_status()
-                with open(part_path, "wb") as f:
-                    async for chunk in resp.aiter_bytes():
-                        f.write(chunk)
+        await stream_mod_download(
+            file_url,
+            Path(part_path),
+            timeout=30.0,
+            client_factory=httpx.AsyncClient,
+        )
         # 3. Rename .part to .jar
         os.rename(part_path, new_path)
 
@@ -302,6 +326,12 @@ async def install_server_modpack(
 
     if not file_url or not provider:
         raise HTTPException(400, detail="i18n:api.mods.missing_parameters")
+    if provider not in ("modrinth", "curseforge"):
+        raise HTTPException(400, detail="i18n:api.mods.unknown_provider")
+    try:
+        file_url = await validate_mod_download_url(str(file_url), resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc) or "i18n:api.mods.invalid_download_url") from None
 
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
@@ -315,7 +345,15 @@ async def install_server_modpack(
     task_label = f"i18n:api.mods.task_modpack_label?provider={_i18n_param(provider)}"
     task = TaskManager.create(label=task_label, task_type="install", server_id=server_id)
 
-    background_tasks.add_task(run_modpack_install, task.id, server_id, file_url, provider, current_user.username)
+    background_tasks.add_task(
+        run_modpack_install,
+        task.id,
+        server_id,
+        file_url,
+        provider,
+        current_user.username,
+        is_admin=(getattr(current_user, "role", "user") == "admin"),
+    )
 
     return {"message": "i18n:api.mods.modpack_started", "task_id": task.id}
 

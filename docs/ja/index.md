@@ -1,0 +1,101 @@
+# SectorTail ドキュメント総合案内 (`docs/ja/index.md`)
+
+> **Language / 言語**: [English](../en/index.md) | **日本語**
+
+**SectorTail v0.0.1** 公式ドキュメントライブラリへようこそ。すべての正式ガイドは英語版（[`docs/en/`](../en/index.md)）と日本語版（[`docs/ja/`](../ja/index.md)）の 1:1 構造対称性を維持しています。
+
+---
+
+## 1. 役割別クイックナビゲーション
+
+| 対象読者 | 推奨ガイド一覧 |
+|---|---|
+| **利用者 (End Users)** | [導入・初回セットアップ](getting-started.md) · [ユーザーガイド](user-guide.md) · [インポートとバックアップ](import-and-backup.md) · [自動化と監視](automation-and-monitoring.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
+| **構築・初期設定担当者** | [導入・初回セットアップ](getting-started.md) · [環境変数と設定リファレンス](configuration.md) · [デプロイガイド](deployment.md) |
+| **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
+| **開発者 (Developers)** | [システムアーキテクチャ](architecture.md) · [開発ガイド](development.md) · [API・WebSocket 仕様](api-and-websocket.md) · [データベース設計](database.md) · [環境変数と設定リファレンス](configuration.md) · [テストとライセンス](testing-and-licensing.md) |
+| **貢献者・AI エージェント** | [AGENTS.ja.md](../../AGENTS.ja.md) · [backend/AGENTS.ja.md](../../backend/AGENTS.ja.md) · [frontend/AGENTS.ja.md](../../frontend/AGENTS.ja.md) · [DESIGN.ja.md](../../DESIGN.ja.md) · [CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) · [用語集](glossary.md) |
+| **リリース・監査担当者** | [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト](../release/v0.0.1/RELEASE_CHECKLIST.ja.md) |
+
+---
+
+## 2. 常設ガイド全 17 トピック (`docs/en/` & `docs/ja/`)
+
+| # | ファイル名 | 概要 | 主な読者 |
+|---|---|---|---|
+| 1 | [index.md](index.md) | ドキュメント総合案内および日英対訳マトリクス | 全読者 |
+| 2 | [getting-started.md](getting-started.md) | システム要件、OS/Docker 導入手順、初回管理者パスワード更新 | 利用者・構築担当者 |
+| 3 | [user-guide.md](user-guide.md) | 16 サーバー種別、生コンソール、ファイル、プレイヤー、Mod、ワールド、PWA | 一般利用者 |
+| 4 | [import-and-backup.md](import-and-backup.md) | 4 種のサーバーインポート、バックアッププロファイル、10 保存先、復元 | 利用者・運用担当者 |
+| 5 | [automation-and-monitoring.md](automation-and-monitoring.md) | Cron スケジューラ、Dry-run 予測、メトリクス、アラート、Discord/SMTP | 利用者・運用担当者 |
+| 6 | [deployment.md](deployment.md) | Ubuntu systemd、Windows、Docker、Termux 実験的対応、Nginx/Caddy 設定 | 運用・構築担当者 |
+| 7 | [operations.md](operations.md) | 日常運用、ログ API 8 種、7 ディレクトリ、SFTP、DB保守、鍵更新 | 運用担当者 |
+| 8 | [updating-and-rollback.md](updating-and-rollback.md) | `app-info.json` SSOT、`.sha256`/SBOM、オンライン・ZIP 更新、CLI ロールバック | 運用・リリース担当者 |
+| 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | ヘルスゲート、ポート競合、WS ポーリング、Java、Windows/Termux FAQ | 利用者・運用担当者 |
+| 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、42 ルーター / 35 画面 | 開発者・AI エージェント |
+| 11 | [development.md](development.md) | 開発環境、デバッグ、EN/JA コメント規約、i18n ルール、デザイン連携 | 開発者・貢献者 |
+| 12 | [api-and-websocket.md](api-and-websocket.md) | 42 ルーター（44 マウント）、Cookie/CSRF/再認証、WS チケット手順 | 開発者 |
+| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`、全 38 ORM モデル一覧、起動時マイグレーション | 開発者 |
+| 14 | [configuration.md](configuration.md) | `.env` / `Settings` 全項目、評価優先順位、`check_config.py` | 構築・運用・開発者 |
+| 15 | [security-model.md](security-model.md) | 脅威モデル、RBAC/スコープ/委任、MFA、SSRF/ZipSlip/JVM/SFTP 防御 | 運用・監査・開発者 |
+| 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest、Vitest、Playwright、静的監査 7 種、SPDX、`NOTICE`、SBOM | 開発者・QA 担当者 |
+| 17 | [glossary.md](glossary.md) | 日英統制用語集および非翻訳技術識別子一覧 | 翻訳・AI・開発者 |
+
+---
+
+## 3. 日英バイリンガル文書対応表
+
+| 英語版ファイル | 日本語版ファイル | 対象読者 | 更新責任・更新契機 | 同期状態 | 最終確認日 |
+|---|---|---|---|---|---|
+| [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | 全訪問者 | メンテナ / リリース・機能更新時 | 同期済み | 2026-11-28 |
+| [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI エージェント・開発者 | メンテナ / ルール・構成変更時 | 同期済み | 2026-11-28 |
+| [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | バックエンド担当者 | メンテナ / BE 規約変更時 | 同期済み | 2026-11-28 |
+| [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | フロントエンド担当者 | メンテナ / FE 規約変更時 | 同期済み | 2026-11-28 |
+| [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI 担当者・開発者 | UI 担当者 / `globals.css` 変更時 | 同期済み | 2026-11-28 |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | [`CONTRIBUTING.ja.md`](../../CONTRIBUTING.ja.md) | 外部貢献者 | メンテナ / 貢献ポリシー変更時 | 同期済み | 2026-11-28 |
+| [`SECURITY.md`](../../SECURITY.md) | [`SECURITY.ja.md`](../../SECURITY.ja.md) | セキュリティ報告者 | メンテナ / 開示方針変更時 | 同期済み | 2026-11-28 |
+| [`CODE_OF_CONDUCT.md`](../../CODE_OF_CONDUCT.md) | [`CODE_OF_CONDUCT.ja.md`](../../CODE_OF_CONDUCT.ja.md) | コミュニティ全般 | メンテナ / 行動規範改訂時 | 同期済み | 2026-11-28 |
+| [`CHANGELOG.md`](../../CHANGELOG.md) | [`CHANGELOG.ja.md`](../../CHANGELOG.ja.md) | 利用者・運用者 | リリース担当者 / 各リリース時 | 同期済み | 2026-11-28 |
+| [`docs/en/index.md`](../en/index.md) | [`docs/ja/index.md`](index.md) | 全読者 | 文書管理者 / 構成追加・変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/getting-started.md`](../en/getting-started.md) | [`docs/ja/getting-started.md`](getting-started.md) | 利用者・構築担当者 | 構築担当者 / 導入手順変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/user-guide.md`](../en/user-guide.md) | [`docs/ja/user-guide.md`](user-guide.md) | 一般利用者 | 機能担当者 / 機能・UI 変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/import-and-backup.md`](../en/import-and-backup.md) | [`docs/ja/import-and-backup.md`](import-and-backup.md) | 利用者・運用担当者 | 保存先担当者 / バックアップ変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/automation-and-monitoring.md`](../en/automation-and-monitoring.md) | [`docs/ja/automation-and-monitoring.md`](automation-and-monitoring.md) | 利用者・運用担当者 | 自動化担当者 / 監視機能変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/deployment.md`](../en/deployment.md) | [`docs/ja/deployment.md`](deployment.md) | 運用・構築担当者 | インフラ担当者 / 構成変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/operations.md`](../en/operations.md) | [`docs/ja/operations.md`](operations.md) | 運用担当者 | 運用担当者 / ログ・SFTP 変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/updating-and-rollback.md`](../en/updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](updating-and-rollback.md) | 運用・リリース担当者 | 更新担当者 / SSOT・ZIP 変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/troubleshooting-and-faq.md`](../en/troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](troubleshooting-and-faq.md) | 利用者・運用担当者 | サポート担当者 / FAQ 追加時 | 同期済み | 2026-11-28 |
+| [`docs/en/architecture.md`](../en/architecture.md) | [`docs/ja/architecture.md`](architecture.md) | 開発者・AI | アーキテクト / 構造変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/development.md`](../en/development.md) | [`docs/ja/development.md`](development.md) | 開発者・AI | 開発担当者 / ツール・i18n 変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/api-and-websocket.md`](../en/api-and-websocket.md) | [`docs/ja/api-and-websocket.md`](api-and-websocket.md) | 開発者 | API 担当者 / ルーター変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/database.md`](../en/database.md) | [`docs/ja/database.md`](database.md) | 開発者 | DB 担当者 / モデル追加・移行時 | 同期済み | 2026-11-28 |
+| [`docs/en/configuration.md`](../en/configuration.md) | [`docs/ja/configuration.md`](configuration.md) | 構築・運用・開発者 | 設定担当者 / `.env` 項目追加時 | 同期済み | 2026-11-28 |
+| [`docs/en/security-model.md`](../en/security-model.md) | [`docs/ja/security-model.md`](security-model.md) | 運用・監査担当者 | セキュリティ担当者 / 防御変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/testing-and-licensing.md`](../en/testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](testing-and-licensing.md) | 開発者・QA | QA・法務担当者 / テスト・ライセンス時 | 同期済み | 2026-11-28 |
+| [`docs/en/glossary.md`](../en/glossary.md) | [`docs/ja/glossary.md`](glossary.md) | 翻訳・AI・開発者 | 文書管理者 / 用語追加時 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | リリース担当者 | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/TEST_PLAN.md`](../release/v0.0.1/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.1/TEST_PLAN.ja.md) | QA 担当者 | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/DOCUMENTATION_PLAN.md`](../release/v0.0.1/DOCUMENTATION_PLAN.md) | [`DOCUMENTATION_PLAN.ja.md`](../release/v0.0.1/DOCUMENTATION_PLAN.ja.md) | テクニカルライター | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/README_IMPROVEMENT_PLAN.md`](../release/v0.0.1/README_IMPROVEMENT_PLAN.md) | [`README_IMPROVEMENT_PLAN.ja.md`](../release/v0.0.1/README_IMPROVEMENT_PLAN.ja.md) | メンテナ | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/RELEASE_CHECKLIST.md`](../release/v0.0.1/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.1/RELEASE_CHECKLIST.ja.md) | リリース担当者 | リリース最終判定 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/RISK_REGISTER.md`](../release/v0.0.1/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.1/RISK_REGISTER.ja.md) | メンテナ・セキュリティ | リスク管理記録 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/AUDIT_EVIDENCE.md`](../release/v0.0.1/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.1/AUDIT_EVIDENCE.ja.md) | 監査担当者 | ベースライン監査記録 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md) | [`DOCUMENTATION_FINAL_AUDIT.ja.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.ja.md) | メンテナ・監査担当 | 最終コード照合監査報告 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/README_IMPROVEMENT_REPORT.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.md) | [`README_IMPROVEMENT_REPORT.ja.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.ja.md) | メンテナ | README 改善完了報告 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) | [`FINAL_DOCUMENTATION_INDEX.ja.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) | 全読者・AI | 全 38 ペア総合文書索引 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.md) | [`FINAL_CLEANUP_REPORT.ja.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) | メンテナ・監査担当 | 最終作業ファイル整理報告 | 同期済み | 2026-11-28 |
+
+---
+
+## 4. バイリンガル同期ルールと自動検査
+
+対訳管理下の文書を編集する場合は、日英双方の構造と内容を同一変更内で一致させる必要があります（`scripts/check_docs_sync.py`）:
+- 本文先頭 25 行以内に対訳側ファイルへの直接リンクを備えること。
+- 1 ファイルあたりの `H1`（`# `）数を 1 つとし、`H2`（`## `）見出し数とコードブロック数（```` ``` ````）を日英で一致させること。
+- すべての正式ドキュメントで、インラインコードやコードブロック外に存在しない相対リンクを含めないこと。
+- PR CI では `--check-git-diff` により片側言語のみの更新を自動検出してブロックします。
+
+```bash
+python3 scripts/check_docs_sync.py --strict --require-full-tree
+```

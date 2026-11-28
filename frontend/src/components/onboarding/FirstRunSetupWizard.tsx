@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: 3-step administrator first-run onboarding wizard for password hardening, locale setup, and server launchpad.

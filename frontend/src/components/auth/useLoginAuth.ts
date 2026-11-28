@@ -1,15 +1,18 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom authentication hook managing password sign-in, MFA setup bootstrap, and TOTP verification flow.
  * JA: パスワード認証、初回 MFA セットアップ取得、TOTP 確認およびスキップ処理を担うログイン画面用カスタムフック。
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { useAuth } from '@/contexts/AuthContext'
+import { useAuth, type AuthUser } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import { authApi, setAuthCookie } from '@/lib/api'
+import { authApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
 /**
@@ -28,8 +31,9 @@ export function getSafeNextUrl(): string {
  * JA: ログイン入力状態、2 要素認証チャレンジ、および認証後の安全なリダイレクト遷移を管理する。
  */
 export function useLoginAuth() {
-  const { login, loginWithMfa, user, isLoading } = useAuth()
+  const { login, loginWithMfa, skipMfa, user, isLoading, setUser } = useAuth()
   const { t, lang, applyLang, availableLanguages } = useI18n()
+  const router = useRouter()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -43,6 +47,26 @@ export function useLoginAuth() {
   const [mfaSuggested, setMfaSuggested] = useState(false)
   const [mfaDismiss, setMfaDismiss] = useState(false)
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
+  const [postLoginTarget, setPostLoginTarget] = useState<string | null>(null)
+  const pendingAuthUserRef = useRef<AuthUser | null>(null)
+  const navigatingRef = useRef(false)
+
+  const resolvePostLoginUrl = useCallback(
+    (targetUser?: AuthUser | null) =>
+      targetUser?.must_change_password ? '/security' : getSafeNextUrl(),
+    [],
+  )
+
+  // EN: Guard against duplicate post-login transitions across handlers and auth-state effects.
+  // JA: ハンドラ側と認証状態監視側の双方から同じ遷移先へのリダイレクトが多重実行されるのを防ぐ。
+  const navigateToDestination = useCallback(
+    (dest: string) => {
+      if (navigatingRef.current) return
+      navigatingRef.current = true
+      router.replace(dest)
+    },
+    [router],
+  )
 
   useEffect(() => {
     if (user?.language_preference && availableLanguages.some((item) => item.code === user.language_preference)) {
@@ -56,11 +80,9 @@ export function useLoginAuth() {
   }, [])
 
   useEffect(() => {
-    if (!mounted) return
-    if (!isLoading && user) {
-      window.location.replace(getSafeNextUrl())
-    }
-  }, [mounted, user, isLoading])
+    if (!mounted || isLoading || !user || recoveryCodes) return
+    navigateToDestination(user.must_change_password ? '/security' : getSafeNextUrl())
+  }, [mounted, user, isLoading, recoveryCodes, navigateToDestination])
 
   const resetMfaFlow = () => {
     setMfaToken(null)
@@ -74,9 +96,9 @@ export function useLoginAuth() {
     e.preventDefault()
     setSubmitting(true)
     try {
-      await login(username, password)
+      const signedInUser = await login(username, password)
       toast.success(t('login.success'))
-      window.location.replace(getSafeNextUrl())
+      navigateToDestination(resolvePostLoginUrl(signedInUser))
     } catch (err: any) {
       if (err?.code === 'MFA_REQUIRED' || err?.code === 'MFA_SETUP_REQUIRED' || err?.code === 'MFA_SUGGESTED') {
         setMfaToken(err.mfaToken)
@@ -118,11 +140,14 @@ export function useLoginAuth() {
       }
       const res = await loginWithMfa(mfaToken, mfaCode, { deferSetUser: true })
       toast.success(t('login.success'))
+      const targetUrl = resolvePostLoginUrl(res.user)
       if (Array.isArray(res?.recovery_codes) && res.recovery_codes.length > 0) {
+        pendingAuthUserRef.current = res.user ?? null
+        setPostLoginTarget(targetUrl)
         setRecoveryCodes(res.recovery_codes)
         return
       }
-      window.location.replace(getSafeNextUrl())
+      navigateToDestination(targetUrl)
     } catch (err: unknown) {
       toast.error(extractErrorMessage(err, t('mfa.invalid_code'), t))
     } finally {
@@ -134,13 +159,9 @@ export function useLoginAuth() {
     if (!mfaToken || submitting) return
     setSubmitting(true)
     try {
-      if (mfaDismiss) {
-        try { await authApi.mfaDismiss(mfaToken) } catch {}
-      }
-      const res = await authApi.mfaSkip(mfaToken)
-      setAuthCookie(res.data.access_token)
+      const signedInUser = await skipMfa(mfaToken, mfaDismiss)
       toast.success(t('login.success'))
-      window.location.replace(getSafeNextUrl())
+      navigateToDestination(resolvePostLoginUrl(signedInUser))
     } catch (err: unknown) {
       toast.error(extractErrorMessage(err, t('login.error'), t))
       setSubmitting(false)
@@ -148,8 +169,15 @@ export function useLoginAuth() {
   }
 
   const completeRecoveryView = () => {
+    const dest = postLoginTarget || getSafeNextUrl()
+    const deferredUser = pendingAuthUserRef.current
+    pendingAuthUserRef.current = null
     setRecoveryCodes(null)
-    window.location.replace(getSafeNextUrl())
+    setPostLoginTarget(null)
+    if (deferredUser) {
+      setUser(deferredUser)
+    }
+    navigateToDestination(dest)
   }
 
   return {

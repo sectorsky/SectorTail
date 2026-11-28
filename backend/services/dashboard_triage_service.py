@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Triage widget builder aggregating active incidents, pending approvals, crashed servers, and update notices.
 JA: 未解決インシデント、承認待ちスケジュール、異常停止サーバー、更新通知を集約するトリアージビルダー。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for server software metadata resolution, version parsing, and download URL builders.
 JA: サーバーソフトウェアメタデータ解決、バージョン解析、およびダウンロードURL生成のテスト。

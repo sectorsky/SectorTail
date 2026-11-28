@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Design token constants for puffy borders, pastel colors, and dark mode theme surfaces.
  * JA: パフィー境界線、パステルカラー、およびダークモード用デザイントークン定数定義。

@@ -1,0 +1,55 @@
+# トラブルシューティング・よくある質問 (`docs/ja/troubleshooting-and-faq.md`)
+
+> **Language / 言語**: [English](../en/troubleshooting-and-faq.md) | **日本語**
+
+本ページでは、起動エラー、リバースプロキシ、WebSocket 接続、認証 Cookie、Java ランタイム、バックアップ制限、および Windows / Termux 固有の代表的な疑問と解決策をまとめています。
+
+---
+
+## 1. 起動とヘルスゲートに関する問題
+
+### 本番起動時に `SECRET_KEY` エラーで停止する
+- **症状**: `CRITICAL SECURITY ERROR: Weak or default SECRET_KEY detected in production mode!` が出力されバックエンドが起動しない。
+- **対処**: `.env` の `SECRET_KEY` を 32 文字以上かつ 8 種類以上の文字を含む強力なランダム文字列へ変更し（初回構築時であれば `python3 scripts/init_env.py` を利用可能）、`CORS_ORIGINS` にワイルドカード `*` が含まれていないことを確認してください。
+
+### 初回管理者アカウントのパスワードが分からない
+- **症状**: 初回ログイン画面で `admin` のパスワードが分からない。
+- **対処**: 初回 DB 作成時に `DATA_DIR` 配下（既定: `data/initial_admin_password.txt`）へパーミッション `0600` で自動保存されたファイル、またはコンテナ起動ログ（`docker compose logs sectortail`）を確認してください。ログイン後 `/security` で新しいパスワードに変更すると同ファイルは自動削除されます。
+
+---
+
+## 2. リバースプロキシ・WebSocket・Cookie の問題
+
+### コンソールが「HTTP ポーリングモード」に切り替わる
+- **原因**: `WS /api/console/{server_id}/ws?ticket=...` への WebSocket Upgrade がプロキシやファイアウォールで通っていない場合、または `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` による直結指定先（`11443` 等）が遮断されている場合に発生します（未指定時は Next.js `/api/*` プロキシ経由の同一オリジン接続を既定とします）。
+- **対処**: [デプロイガイド](deployment.md) の Nginx / Caddy 設定例に沿って `/api/console/[^/]+/ws` へ `Upgrade` / `Connection` ヘッダー付き転送を構成するか、直結構成を使う場合のみ信頼済み LAN 内で `11443/tcp` を許可してください。
+
+### HTTPS リバースプロキシ配下でログインが維持されない / CSRF エラーが出る
+- **原因**: 平文 HTTP の `localhost` で `COOKIE_SECURE_MODE=true` が設定されているか、プロキシ側が `X-Forwarded-Proto` を送っていない、または `.env` の `PROXY_TRUSTED_HOSTS` にプロキシ IP が含まれていません。
+- **対処**: `.env` の `PROXY_TRUSTED_HOSTS` にプロキシ IP（例: `127.0.0.1,::1`）を指定し、`X-Forwarded-Proto` / `X-Forwarded-For` ヘッダー転送を有効化し、`COOKIE_SECURE_MODE=auto`（HTTPS なしローカル検証のみ `false`）および正確な `CORS_ORIGINS`（スキーム・ホスト・ポート一致）を設定してください。
+
+---
+
+## 3. Java ランタイム・バックアップ・OS 固有の挙動
+
+### ローカルバックアップ先のディレクトリが拒否される
+- **症状 / 原因**: パストラバーサル防止のため、`BACKUP_DIR` 以外のローカルディレクトリへの出力は既定で禁止されています。
+- **対処**: 外部ストレージや追加マウント先を使う場合は `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に許可ディレクトリを追加して再起動してください。
+
+### LAN 内 NAS 等へのリモートバックアップ接続が拒否される (`private network`)
+- **対処**: ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域は SSRF 防止のため**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 帯も遮断されるため、信頼済み LAN 内 NAS や自前 S3/MinIO へ接続する場合のみ `BACKUP_ALLOW_PRIVATE_NETWORK=true` を明示設定してください。
+
+### Windows 環境でのポート・ファイルロック注意
+- Windows ファイアウォールで `3000/tcp`（直結バックエンド利用時は `11443/tcp`）を許可し、書込中ログファイルを排他ロックするテキストエディタで開かないでください。閲覧には `/api/admin/logs/tail`（管理画面ログビューア）または PowerShell `Get-Content -Wait` を推奨します。
+
+### Android Termux 環境の制約 (`Experimental`)
+- Mojang Bedrock Dedicated Server と Adoptium からの Java 自動取得は Termux 非対応です（`pkg install openjdk-21` 等で導入）。Android カーネルおよび SELinux 制約により一部プロセス CPU 統計が取得制限される場合があり、webpack は `IS_TERMUX` 判定により自動的にメモリキャッシュで動作します。
+
+---
+
+## 4. よくある質問 (FAQ)
+
+- **Swagger UI (`/api/docs`) が `404` になるのはなぜですか?** 本番モード（`APP_DEBUG=false`）では攻撃面縮小のため `/api/docs`, `/api/redoc`, `/openapi.json` を無効化しています。開発確認時のみ検証環境で `APP_DEBUG=true` を使用してください。
+- **Docker 環境でシステム更新を実行すると HTTP `409` が返るのはなぜですか?** 不変コンテナ内でのファイル自己書き換えによる破損を防ぐため `SECTOR_TAIL_CONTAINER=1` が有効な環境ではアプリ内 ZIP 更新を抑止しています。同梱のローカルビルド構成（`docker-compose.yml`）は `git pull && docker compose up -d --build`（自前レジストリ利用時は `docker compose pull && docker compose up -d`）で更新してください。
+- **手動更新後に起動できなくなった場合の復旧方法は?** リポジトリルートで `bash rollback.sh`（Ubuntu / Termux）または `rollback.bat`（Windows）を実行してください（`--list` で `data/update_backups/` 内の退避世代一覧を確認可能）。
+- **追加したカスタム言語ファイルは更新で上書きされますか?** いいえ。更新時に上書きされるのは標準の `en_US.json` / `ja_JP.json`（`BUILTIN_LANG_FILES`）のみで、ユーザーが配置したカスタム言語 `data/lang/*.json` は保護されます。

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing server.properties state, dirty key computation, range validation, and saves.
  * JA: server.properties の状態管理、変更差分抽出、数値範囲検証、および保存処理を担うカスタムフック。

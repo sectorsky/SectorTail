@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing debounced auto-saving for editor file content.
  * JA: エディタファイル内容のデバウンス自動保存を管理するカスタムフック。

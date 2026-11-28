@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Alert rule summary row card with active silence indicator, quick silence presets, dry-run, and edit actions.

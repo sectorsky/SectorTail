@@ -667,6 +667,7 @@
     "server_stopped_notice": "The server is stopped. The console will connect automatically when it starts",
     "ws_fallback_http": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed)",
     "ws_connecting": "Connecting to WebSocket…",
+    "ws_ticket_failed": "Failed to authenticate console WebSocket connection.",
     "open_log_archives": "View Log Archives & Crash Reports",
     "clear_view": "Clear View",
     "clear_shared": "Clear Shared Buffer",
@@ -1732,7 +1733,13 @@
     "unmatched_paths_desc": "Contains deleted files or wildcard patterns. Remove unused entries or expand matching patterns into existing folders.",
     "unmatched_remove_all": "Remove all missing",
     "unmatched_expand_pattern": "Expand",
-    "unmatched_remove_item": "Remove path"
+    "unmatched_remove_item": "Remove path",
+    "error_command_hook_timeout": "Backup pre/post shell command timed out",
+    "error_invalid_download_ticket": "Backup download ticket is invalid, expired, or already used",
+    "error_local_path_not_allowed": "Local backup path is outside the allowed backup directories",
+    "error_password_query_forbidden": "Passing decryption password in URL query parameters is not allowed; request a download ticket instead",
+    "error_private_network_blocked": "Connecting to private network storage hosts is disabled by server configuration",
+    "error_storage_host_unresolvable": "Could not resolve storage hostname"
   },
   "users": {
     "title": "User Management",
@@ -1790,7 +1797,7 @@
     "change_my_password": "Change Password",
     "current_password": "Current password",
     "new_password_confirm": "Confirm New Password",
-    "password_rules_hint": "At least 6 characters, including both letters and digits",
+    "password_rules_hint": "At least 12 characters, including both letters and digits",
     "password_mismatch": "Passwords do not match",
     "password_change_success": "Password changed. Please sign in again",
     "password_change_error": "Failed to change password",
@@ -1798,7 +1805,7 @@
     "error_username_taken": "Username is already in use",
     "error_invalid_role": "Invalid account type",
     "error_invalid_permission": "Permission level must be an integer between 1 and 100",
-    "error_password_too_short": "Password must be at least 6 characters",
+    "error_password_too_short": "Password must be at least 12 characters",
     "error_password_too_long": "Password must be at most 128 characters",
     "error_password_common": "This password is too common and cannot be used",
     "error_password_weak": "Password must contain both letters and digits",
@@ -3822,7 +3829,7 @@
     "install_btn": "Install",
     "type_modpack": "Modpack"
   },
-  "footer": "© 2026 Shimarisu All Rights Reserved.",
+  "footer": "© 2026 SectorSky",
   "tasks": {
     "title": "Background Tasks",
     "button": "Tasks",
@@ -4533,7 +4540,8 @@
       "rootPlaceholder": "/home/user/backups"
     },
     "not_initialised": "SFTP service is not initialised",
-    "auth_callback_not_configured": "SFTP authentication callback is not configured"
+    "auth_callback_not_configured": "SFTP authentication callback is not configured",
+    "disabled": "Embedded SFTP server is disabled by server configuration"
   },
   "smb": {
     "form": {
@@ -4684,7 +4692,8 @@
       "empty_file": "Uploaded file is empty",
       "name_required": "Server name is required",
       "server_dir_missing": "Source server directory was not found",
-      "server_name_exists": "A server with this name already exists"
+      "server_name_exists": "A server with this name already exists",
+      "invalid_download_url": "Download URL is invalid or not allowed"
     },
     "console": {
       "process_not_found": "Server process not found",
@@ -4704,7 +4713,9 @@
       "chmod_updated": "File permissions updated",
       "chmod_windows_unsupported": "Changing POSIX permissions via chmod is not supported on Windows",
       "file_too_large": "File size exceeds the text editor limit",
-      "invalid_mode": "Invalid permission mode (expected 3 or 4 octal digits, e.g., 755)"
+      "invalid_mode": "Invalid permission mode (expected 3 or 4 octal digits, e.g., 755)",
+      "global_read_forbidden": "Browsing or reading files in global root requires administrator privileges",
+      "launch_script_admin_only": "Modifying, uploading, or deleting server launch scripts and JVM argument files requires administrator privileges"
     },
     "scheduler": {
       "profile_not_found": "Scheduler profile not found",
@@ -4870,7 +4881,10 @@
       "filter_loader_curseforge": "Filter by Loader (CurseForge)",
       "version_changelog": "Changelog",
       "upload_complete": "Uploaded {count} file(s)",
-      "bulk_upload_failed": "Failed to upload {count} file(s)"
+      "bulk_upload_failed": "Failed to upload {count} file(s)",
+      "download_too_large": "Download file exceeds the maximum allowed size",
+      "invalid_identifier": "Invalid mod or project identifier",
+      "too_many_redirects": "Too many redirects while downloading file"
     },
     "settings": {
       "unknown_key": "Unknown setting key: {key}",
@@ -4885,7 +4899,10 @@
       "client_id_required": "Client ID is required",
       "client_saved": "OAuth client settings saved",
       "client_deleted": "OAuth client settings deleted",
-      "client_secret_not_configured": "No OAuth client (Client ID / Client Secret) is registered. Please register it in Admin Settings > OAuth Client Settings"
+      "client_secret_not_configured": "No OAuth client (Client ID / Client Secret) is registered. Please register it in Admin Settings > OAuth Client Settings",
+      "invalid_redirect_uri": "Invalid or disallowed OAuth redirect URI",
+      "refresh_failed": "Failed to refresh OAuth access token",
+      "token_exchange_failed": "Failed to exchange OAuth authorization code for tokens"
     },
     "discord": {
       "token_not_configured": "Discord Bot Token is not configured",
@@ -4946,6 +4963,10 @@
     "session_expired": "Your session has expired or authentication was cleared. Please sign in again.",
     "default_password_warning": "The default administrator account password has not been changed. Please update it immediately for security.",
     "change_password": "Change Password",
+    "password_change_required": "You must change your initial password before accessing this feature.",
+    "password_change_required_title": "Password Change Required",
+    "password_change_required_desc": "For security reasons, you must replace the initial bootstrap or reset password before using SectorTail. Enter the one-time password written during setup and choose a strong password (at least 12 characters with letters and digits).",
+    "csrf_invalid": "Security verification failed (CSRF token missing or invalid). Please reload the page and try again.",
     "forbidden": "You do not have permission to perform this action"
   },
   "roles": {
@@ -5951,7 +5972,10 @@
     "license_text_heading": "License Text",
     "show_more": "Show more ({count} remaining)",
     "showing_count": "Showing {shown} of {total} packages",
-    "open_system_update": "System Update & Manual Update"
+    "open_system_update": "System Update & Manual Update",
+    "disclaimer_heading": "Disclaimer & Trademark Notice",
+    "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
+    "trademark_notice": "Minecraft is a trademark of Mojang Synergies AB. All other product names, server software names, and trademarks belong to their respective owners."
   },
   "api.import.archive_unsupported": "Unsupported archive format",
   "api.import.too_large": "The archive exceeds the maximum extracted size or compression ratio",
@@ -6154,6 +6178,18 @@
     },
     "manual": {
       "collapsible_title": "Offline / Manual ZIP Update (Advanced & Recovery)"
+    },
+    "checksum_missing": "This release does not provide a SHA-256 checksum file (.sha256). Online update was aborted for security.",
+    "checksum_invalid": "The release SHA-256 checksum file could not be verified or has an invalid format.",
+    "checksum_mismatch": "Downloaded release archive failed SHA-256 integrity verification. Update was aborted without modifying application files.",
+    "container": {
+      "badge": "Docker / Container Mode",
+      "notice_title": "Updates are managed via Docker image",
+      "notice_desc": "In-place ZIP updates and rollback are disabled inside containers to protect ephemeral layers. Pull the latest image and recreate the container while keeping your mounted volumes intact.",
+      "command_label": "Recommended Docker Compose upgrade command",
+      "manual_disabled_desc": "Manual ZIP upload is unavailable in container mode. Update SectorTail by pulling a newer Docker image instead.",
+      "rollback_disabled_desc": "In-place rollback is disabled in container mode. To roll back, pin the previous image tag in docker-compose.yml and run docker compose up -d.",
+      "blocked_error": "In-place updates and rollback are disabled inside Docker containers. Update using docker compose pull && docker compose up -d."
     }
   },
   "server_logs": {

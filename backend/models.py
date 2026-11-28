@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SQLAlchemy declarative ORM data models for SectorTail.
     Defines database schema for users, roles, permissions, servers, backups,
@@ -68,6 +71,12 @@ class User(Base):
     # EN: Per-user serialized dashboard widget layout preferences (order, visibility, width).
     # JA: ユーザーごとのダッシュボードウィジェット配置設定（順序・表示有無・幅）を保持する JSON。
     dashboard_layout_json: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # EN: Forces password replacement across REST, WebSocket, and SFTP until cleared.
+    # JA: パスワード変更が完了するまで REST / WebSocket / SFTP の利用を制限する強制変更フラグ。
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # EN: Last consumed 30-second TOTP time step to prevent OTP replay within the acceptance window.
+    # JA: 許容時間枠内でのワンタイムパスワード再使用を防ぐ直近使用済み 30 秒 TOTP ステップ番号。
+    mfa_last_used_step: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     audit_logs = relationship("AuditLog", back_populates="user", lazy="select")
     # EN: Many-to-many relationship links between user and assigned roles.
     # JA: ユーザーと割り当てられたロールとの多対多リレーションシップ。
@@ -890,6 +899,23 @@ class UserSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User")
+
+
+class LoginLockout(Base):
+    """
+    EN: Persistent per-(username, ip_address) login failure counter and temporary lockout deadline.
+    JA: ユーザー名とクライアントIP単位でログイン失敗回数およびロック解除時刻を永続管理するモデル。
+    """
+
+    __tablename__ = "login_lockouts"
+    __table_args__ = (UniqueConstraint("username", "ip_address", name="uq_login_lockouts_user_ip"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), index=True)
+    ip_address: Mapped[str] = mapped_column(String(64), index=True)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    first_failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, index=True)
 
 
 class AlertRule(Base):

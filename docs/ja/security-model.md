@@ -1,0 +1,48 @@
+# セキュリティ設計モデル・本番強化チェックリスト (`docs/ja/security-model.md`)
+
+> **Language / 言語**: [English](../en/security-model.md) | **日本語**
+
+SectorTail はホスト上の Minecraft サーバープロセス、アーカイブファイル、外部連携資格情報、およびネットワークポートを扱うため、多層防御と最小権限の原則に基づいた安全設計を採用しています。
+
+---
+
+## 1. 信頼境界モデル (Trust Boundaries)
+
+- **外部リバースプロキシ -> Next.js (`3000`) / FastAPI (`11443`)**: パブリック公開時は Nginx / Caddy で TLS を終端し、`PROXY_TRUSTED_HOSTS` に一致するプロキシの `X-Forwarded-Proto` / `X-Forwarded-For` と `CORSMiddleware` / `is_allowed_origin` でオリジンを検証します。
+- **ブラウザ -> バックエンド認証セッション**: `localStorage` に JWT を置かず、`HttpOnly` 認証 Cookie（`st_access_token`）と `X-CSRF-Token` Double-Submit 検証を組み合わせて XSS によるトークン窃取と CSRF を同時に防御します。
+- **コントロールプレーン -> Minecraft プロセス**: 各サーバーは `SERVERS_DIR` 配下に隔離され、JVM 引数検証と独立した出力ログ（`logs/instances/<server_id>.log`）で実行されます。
+- **コントロールプレーン -> 外部バックアップ・Mod API**: 外部接続時は SSRF IP 遮断および HMAC バインド済み OAuth state 検証を通過させます。
+
+---
+
+## 2. 認証・セッション管理・認可制御
+
+- **パスワードハッシュと署名暗号**: パスワードは **Argon2id**（`argon2-cffi`）、JWT は **`joserfc`**（`HS256`/`HS384`/`HS512`）を使用します。本番モード（`APP_DEBUG=false`）では脆弱または既定プレースホルダーの `SECRET_KEY` での起動を拒否します（`validate_runtime_security`）。
+- **初回管理者ランダムパスワード**: DB 初回作成時は `admin` に高エントロピーなランダムパスワードを発行して `data/initial_admin_password.txt`（権限 `0600`）へ保存し、`/security` で変更するまで（`must_change_password=true`）一般管理 API および SFTP ログインをロックします。
+- **MFA とリカバリーコード**: `/api/security/mfa/setup` から TOTP 認証アプリ連携を設定可能で、同一タイムステップ再利用防止（`mfa_last_used_step`）、`mfa_pending` JWT の単回利用検証（`_CONSUMED_MFA_PENDING`）、および使い切りリカバリーコードを備えます。管理者によるユーザー単位の MFA ポリシー設定（`User.mfa_policy`: `required` / `optional` / `disabled`、`PUT /api/users/{user_id}/mfa/policy`）も利用可能です。
+- **DB 永続ロックアウト (`LoginLockout`)**: HTTP `/api/auth/login`・SFTP パスワード・SFTP MFA の試行失敗を `(username, ip_address)` 単位で DB に永続記録し、再起動を跨いだブルートフォース耐性を確保します（HTTP `/api/auth/mfa/verify` は `10/minute` レート制限と監査・通知ログで保護されます）。
+- **セッション追跡と再認証 (`X-Reauth-Token`)**: `UserSession` で発行セッションを管理し個別／一括失効（`/api/security/sessions`）を行えるほか、高危険操作では短命再認証トークン（`X-Reauth-Token`）を要求します。
+- **スコープ付き RBAC と権限委任**: 詳細権限 `Permission`、`Role`、`Usergroup`、`RoleServerScope`、期限付き権限（`UserPermissionGrant` / `GroupPermissionGrant`）、および上限付き委任ルール（`DelegationRule`）により操作対象を限定し、重要操作は `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録します。
+
+---
+
+## 3. ファイル・アーカイブ・SSRF・JVM・SFTP 防御対策
+
+| 攻撃対象面 | 実装されている防御策 |
+|---|---|
+| **パストラバーサル・Symlink** | ファイル操作・バックアップ・インポート・ログ取得すべてで `resolve_within`（`Path.resolve()` ＋ `relative_to()`）による境界検証を実施し、`ensure_no_symlink_ancestors` およびアーカイブ展開処理で Symlink を拒否。ローカルバックアップ先は `BACKUP_DIR` と `BACKUP_ALLOWED_LOCAL_ROOTS` に限定 |
+| **アーカイブ攻撃 (ZipSlip / Bomb)** | 展開前に `..`・ドライブ指定・Symlink・ハードリンクを検出し、エントリ数（`200000`）、圧縮率（`100倍`）、展開サイズ（`IMPORT_MAX_EXTRACT_BYTES` / 更新時 `2 GiB`）を強制制限 |
+| **SSRF (外部ストレージ / Modpack / OAuth)** | 外部ストレージ・Webhook 通信では名前解決結果の RFC1918 プライベート IP 接続を既定で拒否し（`BACKUP_ALLOW_PRIVATE_NETWORK=false`）、ループバック（`127.0.0.0/8`, `::1`）・メタデータ（`169.254.0.0/16`）・CGNAT（`100.64.0.0/10`）は設定を問わず常時遮断。Mod/Modpack 取得（`mod_download_guard.py`）は設定に関係なく HTTPS・信頼済み CDN 許可リスト・フェイルクローズ DNS/IP 検査を強制。OAuth 連携 state は HKDF 導出 HMAC 署名（`_sign_oauth_state`）で改ざん防止 |
+| **コマンド・JVM インジェクション** | カスタム JVM 引数に対する禁止フラグ検査（`FORBIDDEN_JVM_ARG_PREFIXES` および `@argfile` 拒否）と管理者限定の保護起動ファイル制御を実施し、インポート時の Unix `0755` 実行権限付与は `data/config/executable_allowlist.default.json` に従い管理（ユーザー入力のシェル展開なし） |
+| **内蔵 SFTP (`SFTP_ENABLED=false`)** | 既定では無効化かつ `127.0.0.1` バインドで自動生成の `0600` `ssh-ed25519` ホスト鍵（`data/sftp_host_key`）を使用。`must_change_password` 遮断、DB ロックアウト、TOTP MFA、サーバー単位ファイルスコープ（`build_sftp_server_scopes`）を強制 |
+| **Web セキュリティヘッダー・ログ保護** | セキュリティヘッダー（Next.js 側 `nosniff`・`X-Frame-Options: DENY`・CSP・`Cache-Control: no-store, must-revalidate`、FastAPI 側 条件付き `HSTS`・`Permissions-Policy`）、ワンタイムチケット（DL 60 秒／WS 30 秒）、正規表現マスク（`***MASKED***`）を標準適用 |
+
+---
+
+## 4. 本番環境セキュリティ強化チェックリスト
+
+1. `.env` の `SECRET_KEY` に 32 文字以上の強固な乱数を設定し、`APP_DEBUG=false` で稼働させること。
+2. 初回ログイン直後に `/security` で管理者パスワードを変更し、TOTP MFA を有効化すること。
+3. Nginx / Caddy 等の HTTPS（WebSocket Upgrade 対応）リバースプロキシ背後に配置し、`PROXY_TRUSTED_HOSTS`・`COOKIE_SECURE_MODE=auto`（または `true`）・正確な `CORS_ORIGINS`（`*` 禁止）を設定すること。
+4. 不要時は `SFTP_ENABLED=false` と `BACKUP_ALLOW_PRIVATE_NETWORK=false` を維持し、`BACKUP_ALLOWED_LOCAL_ROOTS` は必要最小限に留めること。
+5. 定期的に SQLite `.backup` 検証を行い、脆弱性発見時の連絡窓口は [SECURITY.ja.md](../../SECURITY.ja.md) に従うこと。

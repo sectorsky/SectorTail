@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task registry defining supported task types, categories, and parameter schemas.
 JA: スケジューラで利用可能なタスク種別、分類カテゴリ、およびパラメータスキーマの定義レジストリ。

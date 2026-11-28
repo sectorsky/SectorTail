@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft item asset indexer, multi-language localization engine, and texture resolution service.
 JA: Minecraft アイテムアセット目次、多言語ローカライズエンジン、およびテクスチャ解決サービス。
@@ -6,7 +9,6 @@ JA: Minecraft アイテムアセット目次、多言語ローカライズエン
 from __future__ import annotations
 
 import base64
-import hashlib
 import io
 import json
 import os
@@ -17,6 +19,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from core.config import settings
 from core.logging import get_logger
 from PIL import Image
 
@@ -27,7 +30,18 @@ from services.player_files_service import format_item_display_name, normalize_it
 
 logger = get_logger(__name__)
 
-_CACHE_BASE_DIR = os.path.join("data", "cache", "item_assets")
+_DEFAULT_CACHE_BASE_DIR = os.path.join("data", "cache", "item_assets")
+_CACHE_BASE_DIR = _DEFAULT_CACHE_BASE_DIR
+
+
+def _get_cache_base_dir() -> str:
+    """
+    EN: Resolve item asset cache directory from settings.DATA_DIR unless overridden in tests.
+    JA: テスト用の上書きがない限り settings.DATA_DIR からアイテムアセットキャッシュ先を動的解決する。
+    """
+    if _CACHE_BASE_DIR != _DEFAULT_CACHE_BASE_DIR:
+        return _CACHE_BASE_DIR
+    return os.path.join(settings.DATA_DIR, "cache", "item_assets")
 _ARCHIVE_CACHE_MAX = 16
 _ARCHIVE_CACHE_LOCK = threading.Lock()
 # EN: Cache entries store [read_lock, ZipFile, in_flight_count, pending_close].
@@ -120,7 +134,7 @@ class ItemAssetService:
             or "\x00" in clean_sid
         ):
             raise UnsafePathError(f"Unsafe server_id for asset index: {server_id!r}")
-        cache_dir = str(resolve_within(_CACHE_BASE_DIR, clean_sid))
+        cache_dir = str(resolve_within(_get_cache_base_dir(), clean_sid))
         os.makedirs(cache_dir, exist_ok=True)
         return str(resolve_within(cache_dir, "index.db"))
 
@@ -299,10 +313,16 @@ class ItemAssetService:
             detect_server_version,
             discover_bedrock_assets,
             ensure_vanilla_client_jar,
+            ensure_vanilla_lang_json,
         )
 
         mc_ver = detect_server_version(server_dir, server_id=server_id)
         if mc_ver:
+            ja_lang_json = ensure_vanilla_lang_json(mc_ver, "ja_jp")
+            if ja_lang_json and ja_lang_json not in discovered and os.path.isfile(ja_lang_json):
+                # EN: Prepend base Mojang localization JSON so server mods and resource packs override vanilla translations.
+                # JA: サーバーの MOD やリソースパックが公式訳を上書きできるよう、ベースバニラ言語 JSON を先頭に配置する。
+                discovered.insert(0, ja_lang_json)
             client_jar = ensure_vanilla_client_jar(mc_ver)
             if client_jar and client_jar not in discovered and os.path.isfile(client_jar):
                 discovered.append(client_jar)
@@ -945,19 +965,18 @@ class ItemAssetService:
                 base_ench_name = t_ench if t_ench else format_item_display_name(eid)
                 ench["display_name"] = f"{base_ench_name} {lvl_str}"
 
-        # Compute deterministic render hash
+        # EN: Use canonical item render hash shared with the icon cache router and include normalized tint query.
+        # JA: アイコン配信ルーターと同一の標準描画ハッシュを使用し、染色指定がある場合は正規化済みの tint を URL に含める。
+        from services.item_icon_queue import ItemIconQueue
+        from services.item_rendering.renderer import canonical_icon_render_hash, parse_tint_color
+
         tint = item.get("tint_color")
-        sub_type = item.get("sub_type_key")
-        raw_hash_src = f"v2|{ns}:{name}:{tint or ''}:{sub_type or ''}"
-        render_hash = hashlib.sha256(raw_hash_src.encode("utf-8")).hexdigest()[:16]
+        render_hash = canonical_icon_render_hash(ns, name, tint)
         item["render_hash"] = render_hash
 
-        # Rich synthesized icon endpoint URL
-        item["icon_url"] = f"/api/servers/{server_id}/players/item-icon/{ns}/{name}?hash={render_hash}"
-
-        # EN: Report whether synthesized icon PNG already exists on disk and enqueue background synthesis only when missing.
-        # JA: 合成済みアイコン PNG がディスクキャッシュに存在するかを設定し、未キャッシュ時のみバックグラウンド描画を登録する。
-        from services.item_icon_queue import ItemIconQueue
+        rgb = parse_tint_color(tint)
+        tint_q = f"&tint={rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}" if rgb else ""
+        item["icon_url"] = f"/api/servers/{server_id}/players/item-icon/{ns}/{name}?hash={render_hash}{tint_q}"
 
         is_cached = ItemIconQueue.is_cached(server_id, render_hash)
         item["icon_cached"] = is_cached

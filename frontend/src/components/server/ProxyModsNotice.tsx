@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Informative guidance card displayed when mods management is requested on unsupported proxies, Vanilla, or Bedrock servers.

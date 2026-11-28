@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Storage destination management service handling encryption, redaction, and target normalization.
 JA: 暗号化、機密値マスク、および保存先正規化を処理するストレージ保存先管理サービス。

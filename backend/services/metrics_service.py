@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Core metrics collection daemon polling server telemetry, writing database records, and triggering alerts.
 JA: サーバーテレメトリを定期計測し、DB レコード保存およびアラート評価を統括するメトリクス基盤サービス。

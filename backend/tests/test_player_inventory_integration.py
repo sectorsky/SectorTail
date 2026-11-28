@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Integration tests for player inventory localization, custom name priority, and icon cache Write-Back.
 JA: プレイヤーインベントリの多言語化、カスタム名優先度、およびアイコンキャッシュ Write-Back の統合テスト。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: In-memory backup state and cooperative cancellation coordinator for running backup jobs.
 JA: 実行中バックアップジョブのインメモリ状態管理および協調的キャンセルコーディネーター。

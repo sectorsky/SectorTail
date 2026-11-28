@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Preset Discord notification message templates and automatic parameter populator.
  * JA: Discord通知アクション向けのプリセットメッセージテンプレートおよびパラメータ自動補完。

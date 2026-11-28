@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task handler executing Discord webhook notifications and bot message dispatches.
 JA: Discord Webhook通知およびBotメッセージ送信タスクを実行するスケジューラハンドラ。

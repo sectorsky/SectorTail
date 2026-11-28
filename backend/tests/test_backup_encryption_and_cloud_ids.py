@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Integration and unit tests covering backup Fernet encryption/decryption, profile password
     at-rest protection, cloud UploadResult.file_id tracking and existence/delete handling,
@@ -30,6 +33,7 @@ from services import (
     backup_runtime,
     session_registry,
 )
+from services.path_safety import UnsafePathError
 from services.storage.base import UploadResult
 from services.storage.cloud import DriveStorageAdapter, DropboxStorageAdapter, OneDriveStorageAdapter
 from services.storage.local import LocalStorageAdapter
@@ -340,14 +344,58 @@ async def test_encrypted_preview_download_restore_and_port_resync(tmp_path: Path
             assert r_dl_raw.status_code == 200
             assert r_dl_raw.content.startswith(b"STENC1\x00\x01")
 
-            # Download decrypted with wrong password fails cleanly
+            # Passing ?password= in query string must be rejected
             r_dl_bad = await client.get(
                 "/api/backup/srv-wave3/download",
                 headers=headers,
                 params={"path": str(enc_path), "decrypt": "true", "password": "wrong"},
             )
             assert r_dl_bad.status_code == 400
-            assert r_dl_bad.json()["detail"] == "i18n:backup.notif.decryption_failed"
+            assert r_dl_bad.json()["detail"] == "i18n:backup.error_password_query_forbidden"
+
+            # Download decrypted with wrong password via ticket fails cleanly
+            r_t_bad = await client.post(
+                "/api/backup/srv-wave3/download-ticket",
+                headers=headers,
+                json={"path": str(enc_path), "decrypt": True, "password": "wrong"},
+            )
+            assert r_t_bad.status_code == 200
+            r_dl_t_bad = await client.get(
+                "/api/backup/srv-wave3/download",
+                headers=headers,
+                params={"ticket": r_t_bad.json()["ticket"]},
+            )
+            assert r_dl_t_bad.status_code == 400
+            assert r_dl_t_bad.json()["detail"] == "i18n:backup.notif.decryption_failed"
+
+            # Download decrypted via single-use ticket with correct password succeeds once
+            r_t_ok = await client.post(
+                "/api/backup/srv-wave3/download-ticket",
+                headers=headers,
+                json={"path": str(enc_path), "decrypt": True, "password": "vault-pass-99"},
+            )
+            assert r_t_ok.status_code == 200
+            ticket_val = r_t_ok.json()["ticket"]
+            r_dl_unauth = await client.get(
+                "/api/backup/srv-wave3/download",
+                params={"ticket": ticket_val},
+            )
+            assert r_dl_unauth.status_code == 401
+            r_dl_t_ok = await client.get(
+                "/api/backup/srv-wave3/download",
+                headers=headers,
+                params={"ticket": ticket_val},
+            )
+            assert r_dl_t_ok.status_code == 200
+            with zipfile.ZipFile(io.BytesIO(r_dl_t_ok.content), "r") as zf:
+                assert zf.read("notes.txt") == b"hello world"
+            r_dl_replay = await client.get(
+                "/api/backup/srv-wave3/download",
+                headers=headers,
+                params={"ticket": ticket_val},
+            )
+            assert r_dl_replay.status_code == 403
+            assert r_dl_replay.json()["detail"] == "i18n:backup.error_invalid_download_ticket"
 
             # Download decrypted using profile DB password succeeds and yields plaintext ZIP
             r_dl_ok = await client.get(
@@ -458,7 +506,17 @@ async def test_cloud_file_ids_delete_remote_and_retention_cleanup(tmp_path: Path
     assert ("POST", "https://api.dropboxapi.com/2/files/delete_v2") in _DummyAsyncClient.requests_made
 
     # 2. Verify LocalStorageAdapter upload_file + delete_file confinement
+    outside_root = tmp_path / "outside_dest"
+    loc_outside = LocalStorageAdapter({
+        "storage_type": "local",
+        "credentials": {},
+        "remote_path": str(outside_root),
+    })
+    with pytest.raises(UnsafePathError):
+        await loc_outside.upload_file(str(sample), "m", "s")
+
     local_root = tmp_path / "local_dest"
+    monkeypatch.setattr(settings, "BACKUP_ALLOWED_LOCAL_ROOTS", str(local_root))
     loc = LocalStorageAdapter({
         "storage_type": "local",
         "credentials": {},
@@ -469,6 +527,7 @@ async def test_cloud_file_ids_delete_remote_and_retention_cleanup(tmp_path: Path
     assert Path(up_loc.file_id).exists()
     assert await loc.delete_file(up_loc.file_id) is True
     assert not Path(up_loc.file_id).exists()
+    monkeypatch.setattr(settings, "BACKUP_ALLOWED_LOCAL_ROOTS", "")
 
     # 3. Verify remote_artifacts_json -> list_backups -> check_source_existence -> delete_remote & retention
     engine, session_factory = await _make_isolated_db(tmp_path, "artifacts.db")
@@ -671,3 +730,65 @@ async def test_upload_result_preserves_backward_compatibility():
     res = UploadResult(True, "/tmp/a.zip", True, "ok")
     assert res.file_id == ""
     assert res.success is True
+
+
+@pytest.mark.asyncio
+async def test_sub_reporter_isolates_async_session_during_concurrent_updates(tmp_path: Path):
+    """
+    EN: Verify _SubReporter progress emissions never corrupt the caller AsyncSession during concurrent DB updates.
+    JA: _SubReporter の進捗通知が並列実行中でも呼び出し元の AsyncSession を破損させないことを検証する。
+    """
+    import asyncio
+
+    from models import Notification
+    from services.notification_service import NotificationService
+
+    engine, session_factory = await _make_isolated_db(tmp_path, "sub_reporter_concurrent.db")
+    try:
+        async with session_factory() as db:
+            notif = await NotificationService.create(db, type="backup", title="Concurrency Check", progress=0)
+            reporter = backup_runtime._SubReporter(
+                db,
+                notif.id,
+                base=10,
+                span=30,
+                label_key="backup.sub.staging",
+                task_index=3,
+                task_total=8,
+                min_interval=0.0,
+            )
+            reporter.start()
+
+            # EN: Emit progress from a worker thread while concurrently mutating the notification on the main session.
+            # JA: メインセッション上で更新を行うのと同時にワーカースレッドから複数回の進捗通知を発行する。
+            def _worker_emits():
+                for step in range(1, 11):
+                    reporter.emit(step, 10)
+
+            await asyncio.gather(
+                asyncio.to_thread(_worker_emits),
+                NotificationService.update(
+                    db,
+                    notif.id,
+                    sub_label_key="backup.sub.staging",
+                    sub_progress=0,
+                    task_index=3,
+                    task_total=8,
+                ),
+            )
+            await reporter.finish()
+
+            notif_id = notif.id
+            # EN: Main session must stay usable for subsequent updates after worker emissions finish.
+            # JA: 進捗通知完了後も呼び出し元 AsyncSession が正常に後続トランザクションを実行できること。
+            await NotificationService.update(db, notif_id, progress=40, message="done")
+            stored_detail, stored_progress = (
+                await db.execute(
+                    select(Notification.detail, Notification.progress).where(Notification.id == notif_id)
+                )
+            ).one()
+            detail = json.loads(stored_detail)
+            assert detail.get("sub_progress") == 100
+            assert stored_progress == 40
+    finally:
+        await engine.dispose()

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Background daemon service monitoring expiring and expired user permission grants.
 JA: ユーザーの期限付き個別権限の失効前通知および失効処理を監視するバックグラウンド常駐サービス。

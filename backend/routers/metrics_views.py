@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Saved metrics views router for customized analysis dashboards.
 JA: カスタマイズされた分析ダッシュボード用の保存済みビューAPIルーター。

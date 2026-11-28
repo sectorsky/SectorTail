@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Runtime state resolver collecting server process status, player counts, host loads, and target scopes.
 JA: サーバープロセス状態、プレイヤー数、ホスト負荷、および対象スコープを収集するランタイム状態解決モジュール。

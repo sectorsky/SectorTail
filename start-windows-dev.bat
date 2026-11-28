@@ -1,4 +1,6 @@
 @echo off
+REM Copyright (C) 2026 SectorSky
+REM SPDX-License-Identifier: GPL-3.0-or-later
 REM ==============================================================================
 REM EN: SectorTail development startup launcher for Windows command prompt.
 REM JA: Windowsコマンドプロンプト向けSectorTail開発サーバー起動スクリプト。

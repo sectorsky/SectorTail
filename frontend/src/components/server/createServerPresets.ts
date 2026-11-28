@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Purpose presets, memory tier definitions, EULA helpers, and JVM memory string parsers for server creation.
  * JA: サーバー作成用の用途別プリセット、メモリティア定義、EULA 判定、および JVM メモリ表記パーサー。

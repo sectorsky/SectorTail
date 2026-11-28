@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Global settings context providing application-wide configuration, timezone formatting, and brand settings.
@@ -8,6 +10,7 @@ import React, {
   createContext, useContext, useState,
   useEffect, useCallback, ReactNode,
 } from 'react'
+import { useAuth } from '@/contexts/AuthContext'
 import { settingsApi } from '@/lib/api'
 import { getDefaultTimezone, langToBcp47 } from '@/lib/utils'
 
@@ -37,46 +40,35 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 const SettingsContext = createContext<SettingsContextType | null>(null)
 
-/**
- * EN: Safely read cookie value in browser environment only.
- * JA: ブラウザ環境のみでCookies.getを安全に実行する。
- */
-function getToken(): string {
-  if (typeof document === 'undefined') return ''
-  try {
-    // js-cookie の Cookies.get を使わず直接 document.cookie をパース
-    // これにより SSR 時の import 副作用を回避
-    const match = document.cookie.match(/(?:^|;\s*)token=([^;]*)/)
-    return match ? decodeURIComponent(match[1]) : ''
-  } catch {
-    return ''
-  }
-}
-
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [browserTz, setBrowserTz] = useState<string>('UTC')
   const [mounted,  setMounted]  = useState(false)
 
   const reload = useCallback(async () => {
-    const token = getToken()
-    if (!token) return
+    if (!user || user.must_change_password) return
     try {
-      // EN: Fetch via the axios client (`settingsApi`) so URL normalization and 401 interceptors apply consistently.
-      // JA: スラッシュ正規化と 401 インターセプタを統一適用するため `settingsApi` 経由で取得する。
+      // EN: Fetch via the axios client (`settingsApi`) so URL normalization, cookies, and 401 interceptors apply consistently.
+      // JA: HttpOnly Cookie 認証・スラッシュ正規化・401 インターセプタを統一適用するため `settingsApi` 経由で取得する。
       const res = await settingsApi.get()
       setSettings(prev => ({ ...prev, ...res.data }))
     } catch {}
-  }, [])
+  }, [user])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setBrowserTz(getDefaultTimezone())
       setMounted(true)
     }, 0)
-    void reload()
     return () => window.clearTimeout(timer)
-  }, [reload])
+  }, [])
+
+  useEffect(() => {
+    if (user && !user.must_change_password) {
+      void reload()
+    }
+  }, [user, reload])
 
   const patchSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...patch }))

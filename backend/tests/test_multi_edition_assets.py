@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests for multi-edition Minecraft version detection, procedural textures, and asset fallback.
 JA: 全エディション対応の Minecraft バージョン判定、プロシージャルテクスチャ、およびアセットフォールバックの単体・統合テスト。

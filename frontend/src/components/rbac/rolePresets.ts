@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Beginner-friendly role permission presets mapped strictly to canonical backend permission keys.
  * JA: 初心者でも直感的にロールを構築できるよう、正規のバックエンド権限キーのみで構成されたテンプレート定義。

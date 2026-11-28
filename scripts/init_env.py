@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SectorTail environment file (.env) first-time initialization script.
 JA: SectorTail 環境設定ファイル (.env) 初回生成スクリプト。

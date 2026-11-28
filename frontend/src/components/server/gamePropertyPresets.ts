@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Game property presets, common basic-view key whitelist, and enum localization helpers for server.properties.
  * JA: server.properties 用のプリセット定義、簡易表示モード対象キー一覧、および選択肢多言語化ヘルパー。

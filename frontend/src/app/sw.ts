@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Serwist service worker managing offline precaching, gateway-error fallback, and live API routing.
  * JA: オフライン事前キャッシュ、502 等ゲートウェイ異常時の専用画面フォールバック、および API 直通制御を担うサービスワーカー。
@@ -144,12 +147,12 @@ const serwist = new Serwist({
     ],
   },
   runtimeCaching: [
-    // EN: Never serve stale cached responses for health checks, authentication, licenses, or live APIs.
-    // JA: ヘルスチェック・認証・ライセンス・API 全般がキャッシュの偽陽性を返さないよう常にネットワーク直通にする。
+    // EN: Never serve stale cached responses for health checks, authentication, licenses, or live APIs, and avoid artificial timeouts on slow downloads or exports.
+    // JA: ヘルスチェック・認証・ライセンス・API 全般でキャッシュの偽陽性を防ぎ、時間のかかるダウンロードやエクスポートが 10 秒で中断されないようタイムアウトなしでネットワーク直通にする。
     {
       matcher: ({ sameOrigin, url: { pathname } }) => sameOrigin && pathname.startsWith('/api/'),
       method: 'GET',
-      handler: new NetworkOnly({ networkTimeoutSeconds: 10 }),
+      handler: new NetworkOnly(),
     },
     // EN: Intercept top-level page navigations so HTTP 502/503/504 or refused connections show /~offline.
     // JA: ブラウザ/PWA ナビゲーション時の 502/503/504 や接続拒否を捕捉し専用オフライン画面を配信する。
@@ -158,6 +161,17 @@ const serwist = new Serwist({
         sameOrigin && request.mode === 'navigate' && !pathname.startsWith('/api/'),
       method: 'GET',
       handler: new NavigationOfflineStrategy(),
+    },
+    // EN: Keep unhashed Next.js static JS chunks off CacheFirst storage so development bundles stay fresh.
+    // JA: コンテンツハッシュを持たない /_next/static/ 配下の JS チャンクを CacheFirst 対象外としネットワーク直通にする。
+    {
+      matcher: ({ sameOrigin, url: { pathname } }) =>
+        sameOrigin &&
+        pathname.startsWith('/_next/static/') &&
+        pathname.endsWith('.js') &&
+        !/-[0-9a-f]{8,}\.js$/i.test(pathname),
+      method: 'GET',
+      handler: new NetworkOnly(),
     },
     ...defaultCache,
   ],

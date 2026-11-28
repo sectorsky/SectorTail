@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook orchestrating server settings state, URL tab routing, per-tab dirty tracking, and saves.
  * JA: サーバー個別設定の状態管理、URLタブ同期、タブ別未保存検知、および個別保存を統括するカスタムフック。

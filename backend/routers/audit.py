@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Administrative audit log querying router.
 JA: 管理者向け監査ログ照会ルーター。

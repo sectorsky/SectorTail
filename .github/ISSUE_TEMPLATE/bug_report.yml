@@ -1,0 +1,74 @@
+# ==============================================================================
+# EN: GitHub Issue Form Template: Bug Report (Bilingual EN/JA)
+# JA: GitHub Issue フォームテンプレート: バグ報告 (日英バイリンガル)
+# ==============================================================================
+name: "Bug Report / バグ報告"
+description: "Report reproducible unexpected behavior, crashes, or UI issues / 不具合・クラッシュ・表示崩れの報告"
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!IMPORTANT]
+        > **Security vulnerabilities must NOT be reported here.** Use **Security -> Advisories -> Report a vulnerability** per [`SECURITY.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.md) ([`SECURITY.ja.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.ja.md)).
+        > **セキュリティ脆弱性は公開 Issue に投稿しないでください。** [`SECURITY.ja.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.ja.md) に従い非公開報告をご利用ください。
+  - type: textarea
+    id: summary
+    attributes:
+      label: "Bug Description / 不具合の概要"
+      description: "Describe what went wrong concisely. / 発生した問題を簡潔に記載してください。"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to Reproduce / 再現手順"
+      placeholder: |
+        1. Go to / 画面を開く: ...
+        2. Click or run / 操作またはコマンドを実行: ...
+        3. Observe error / 発生したエラー: ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: "Expected vs Actual Behavior / 期待される動作と実際の動作"
+      placeholder: |
+        Expected / 期待値:
+        Actual / 実測値:
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Platform / 実行環境"
+      options:
+        - "Ubuntu / Linux"
+        - "Windows 10 / 11"
+        - "Docker / Docker Compose"
+        - "Android Termux (Experimental)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "SectorTail Version & Server Type / バージョンとサーバー種別"
+      placeholder: "e.g., v0.0.1 / Paper 1.21.4 (or Vanilla, Forge, Bedrock, etc.)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Redacted Logs / マスク済みログ抜粋 (Optional)"
+      description: "Scrub passwords, tokens, API keys, SECRET_KEY, cookies, and public IPs before pasting. / パスワード・トークン・秘密鍵・Cookie 等を必ず削除してから貼り付けてください。"
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: "Pre-submission Checklist / 投稿前チェック"
+      options:
+        - label: "I searched existing open/closed issues and read troubleshooting docs / 既存 Issue とトラブルシューティング文書を確認しました"
+          required: true
+        - label: "I removed all secrets, credentials, and tokens from any pasted logs / ログから認証情報や秘密鍵をすべて除去しました"
+          required: true

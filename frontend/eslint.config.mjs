@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: ESLint flat configuration for SectorTail Next.js frontend application.
  * JA: SectorTail Next.js フロントエンドアプリケーション向け ESLint 設定。
@@ -26,7 +29,7 @@ const stripReactRules = (config) => {
 
 export default [
   {
-    ignores: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/sw.js', 'eslint.config.mjs', 'next.config.js'],
+    ignores: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/sw.js', 'playwright-report/**', 'test-results/**', 'eslint.config.mjs', 'next.config.js'],
   },
   ...nextVitals.map(stripReactRules),
   ...nextTypescript.map(stripReactRules),

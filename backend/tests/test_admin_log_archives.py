@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and API integration tests for inspecting compressed historical system log ZIP archives.
 JA: 管理者向け過去ログ ZIP アーカイブのエントリ一覧、インライン末尾表示、および単体ダウンロードの検証テスト群。

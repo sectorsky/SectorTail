@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server-to-server file transfer router.
 JA: サーバー間ファイル転送ルーター。
@@ -24,6 +27,7 @@ from services import permission_service as perms
 from services.audit_service import AuditAction
 from services.audit_service import record as audit_record
 from services.notification_service import NotificationService
+from services.path_safety import UnsafePathError, is_protected_launch_file
 from services.server_order_service import server_order_clauses
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -134,11 +138,14 @@ async def check_conflicts(
     for key in DEST_REQUIRED_PERMISSIONS:
         await _assert_transfer_permission(db, current_user, payload.destination_server_id, key)
     dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dst_not_found")
-    conflicts = await transfer_service.detect_conflicts(
-        dst_base=dst_server.directory,
-        dst_dir=payload.destination_dir,
-        names=payload.names,
-    )
+    try:
+        conflicts = await transfer_service.detect_conflicts(
+            dst_base=dst_server.directory,
+            dst_dir=payload.destination_dir,
+            names=payload.names,
+        )
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.transfer.invalid_path") from None
     return {"conflicts": conflicts}
 
 
@@ -175,7 +182,10 @@ async def transfer_files(
     src_server = await _get_server_or_404(db, payload.source_server_id, "i18n:api.transfer.src_not_found")
     dst_server = await _get_server_or_404(db, payload.destination_server_id, "i18n:api.transfer.dst_not_found")
 
+    is_admin = getattr(current_user, "role", "user") == "admin"
     for p in payload.paths:
+        if not is_admin and is_protected_launch_file(p):
+            raise HTTPException(403, detail="i18n:api.files.launch_script_admin_only")
         try:
             src_abs = file_service.safe_path(src_server.directory, p)
         except ValueError:
@@ -238,6 +248,7 @@ async def transfer_files(
                     dst_dir=payload.destination_dir,
                     operation=payload.operation,
                     conflict_strategy=payload.conflict_strategy,
+                    reject_launch_files=not is_admin,
                 )
                 actor = await session.get(User, actor_id)
                 if result.failed and result.succeeded:

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Axios-based API client with interceptors, error handling, auth headers, and endpoint modules.
  * JA: インターセプター、エラーハンドリング、認証ヘッダー、およびエンドポイント群を提供するAxiosクライアント。
@@ -150,33 +153,50 @@ export function isBackgroundNetworkError(err: unknown): boolean {
 
 const API_BASE = getApiBase()
 
-function cookieOptions(): Cookies.CookieAttributes {
-  const isHttps =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-  return {
-    expires: 1,
-    sameSite: 'lax',
-    secure: isHttps,
-    path: '/',
+export const CSRF_COOKIE_NAME = 'st_csrf_token'
+export const CSRF_HEADER_NAME = 'X-CSRF-Token'
+const UNSAFE_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/**
+ * EN: Read non-HttpOnly double-submit CSRF cookie issued by the backend upon authentication.
+ * JA: 認証時にバックエンドから発行された Double-Submit 用 CSRF Cookie 値を取得する。
+ */
+export function getCsrfToken(): string {
+  if (typeof document === 'undefined') return ''
+  return Cookies.get(CSRF_COOKIE_NAME) || ''
+}
+
+/**
+ * EN: Build request headers attaching X-CSRF-Token automatically for state-changing HTTP methods.
+ * JA: 状態変更 HTTP メソッドに対して X-CSRF-Token ヘッダーを自動付与したヘッダー辞書を構築する。
+ */
+export function buildCsrfHeaders(
+  method: string,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) }
+  if (UNSAFE_HTTP_METHODS.has(method.toUpperCase())) {
+    const csrf = getCsrfToken()
+    if (csrf) headers[CSRF_HEADER_NAME] = csrf
   }
+  return headers
 }
 
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   timeout: 30000,
+  withCredentials: true,
 })
 
 api.interceptors.request.use((config) => {
   ;(config as any)._startedWhileHidden = isDocumentHidden()
-  //  二重防御: 相対 API パスのトレーリングスラッシュを自動除去する。
-  // FastAPI の redirect_slashes (307) → オリジン横断リダイレクト時の
-  // Authorization ヘッダー剥奪チェーンを構造的に防ぐ
-  // (将来の新規呼び出しがスラッシュ付きでも安全)。
+  // EN: Strip trailing slash cleanly to preserve relative API routing parity.
+  // JA: 相対 API パスのトレーリングスラッシュを除去して 307 リダイレクトを防止する。
   if (config.url && config.url.length > 1 && config.url.endsWith('/') && !config.url.includes('?')) {
     config.url = config.url.replace(/\/+$/, '')
   }
-  // 内部制御ヘッダー X-Skip-Error-Log が指定されている場合はフラグへ変換し、
-  // バックエンドの厳格 CORS ヘッダー制限に触れないようネットワーク送信前に除去する。
+  // EN: Convert internal X-Skip-Error-Log header into request config before network transmission.
+  // JA: 内部制御ヘッダー X-Skip-Error-Log をフラグへ変換しネットワーク送信前に除去する。
   const skipHeader = config.headers?.['X-Skip-Error-Log'] ?? config.headers?.['x-skip-error-log']
   if (skipHeader !== undefined) {
     if (String(skipHeader).toLowerCase() !== 'false' && String(skipHeader) !== '0') {
@@ -185,10 +205,13 @@ api.interceptors.request.use((config) => {
     delete config.headers['X-Skip-Error-Log']
     delete config.headers['x-skip-error-log']
   }
-  const token = Cookies.get('token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  //  再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
-  // (getReauthToken は取り出し時に消費される = トークンの使い回しを防止)
+  const method = String(config.method || 'GET').toUpperCase()
+  if (UNSAFE_HTTP_METHODS.has(method)) {
+    const csrfToken = getCsrfToken()
+    if (csrfToken) config.headers[CSRF_HEADER_NAME] = csrfToken
+  }
+  // EN: Attach one-time step-up reauthentication token consumed cleanly per retry attempt.
+  // JA: 再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。
   const reauthToken = getReauthToken()
   if (reauthToken) config.headers['X-Reauth-Token'] = reauthToken
   return config
@@ -225,7 +248,7 @@ api.interceptors.response.use(
     //   ・トーストは i18n キー auth.session_expired を内蔵辞書で解決して表示。
     const status = err.response?.status
     const url: string = err.config?.url || ''
-    const hadAuth = Boolean(err.config?.headers?.Authorization || Cookies.get('token'))
+    const hadAuth = Boolean(err.config?.headers?.Authorization || getCsrfToken())
     const isAuthPath = url.includes('/auth/')
     const detail = err.response?.data?.detail
     const isCanceled =
@@ -280,6 +303,15 @@ api.interceptors.response.use(
       toast.error(resolveBuiltinMessage('auth.session_expired'))
       window.location.replace('/')
     }
+    if (
+      status === 403 &&
+      detail === 'i18n:auth.password_change_required' &&
+      typeof window !== 'undefined' &&
+      window.location.pathname !== '/security' &&
+      window.location.pathname !== '/'
+    ) {
+      window.location.replace('/security')
+    }
 
     // EN: Notify the global StartupHealthGate whenever backend/gateway errors (502/503/504/proxy 500) occur.
     // JA: 502/503/504 やプロキシ接続拒否 (非JSON 500)・通信遮断を検知した際に待機ゲート画面へ通知する。
@@ -319,7 +351,7 @@ export const authApi = {
     form.append('password', password)
     return api.post('/auth/login', form, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
   },
-  me: () => api.get('/auth/me'),
+  me: () => api.get('/auth/me', { suppressErrorStatuses: [401], skipErrorLog: true }),
   logout: () => api.post('/auth/logout'),
   // EN: Complete step-2 MFA sign-in using mfa_token plus TOTP or recovery code.
   // JA: 中間 mfa_token と TOTP またはリカバリーコードでログイン第 2 段階を完了する。
@@ -333,12 +365,9 @@ export const authApi = {
   mfaDismiss: (token: string) => api.post('/auth/mfa/dismiss', { token }),
 }
 
-export function setAuthCookie(token: string) {
-  Cookies.set('token', token, cookieOptions())
-}
-
 export function clearAuthCookie() {
   Cookies.remove('token', { path: '/' })
+  Cookies.remove(CSRF_COOKIE_NAME, { path: '/' })
 }
 
 export const serverApi = {
@@ -478,6 +507,8 @@ export const consoleApi = {
   sendCommand: (id: string, command: string) => api.post(`/console/${id}/command`, { command }),
   getLogs: (id: string, lines = 200) => api.get(`/console/${id}/logs`, { params: { lines } }),
   clearLogs: (id: string) => api.delete(`/console/${id}/logs`),
+  issueWsTicket: (id: string) =>
+    api.post<{ ticket: string; expires_in: number; expires_at: string }>(`/console/${id}/ws-ticket`),
 }
 
 /**
@@ -567,8 +598,10 @@ export const backupApi = {
   listOAuthClients: (serverId: string) => api.get(`/backup/${serverId}/oauth-clients`),
   recommendedTargets: (serverId: string) => api.get(`/backup/${serverId}/recommended-targets`),
   listProfiles: (serverId: string) => api.get(`/backup/${serverId}/profiles`),
-  createProfile: (serverId: string, data: any) => api.post(`/backup/${serverId}/profiles`, data),
-  updateProfile: (serverId: string, profileId: string, data: any) => api.patch(`/backup/${serverId}/profiles/${profileId}`, data),
+  createProfile: (serverId: string, data: any) =>
+    withReauth(() => api.post(`/backup/${serverId}/profiles`, data)),
+  updateProfile: (serverId: string, profileId: string, data: any) =>
+    withReauth(() => api.patch(`/backup/${serverId}/profiles/${profileId}`, data)),
   deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
@@ -615,19 +648,21 @@ export const backupApi = {
     form.append('file', file)
     return api.post(`/backup/${serverId}/upload`, form)
   },
-  downloadStream: (
+  downloadStream: async (
     serverId: string,
     path: string,
     options: { decrypt?: boolean; password?: string } = {},
-  ) =>
-    api.get(`/backup/${serverId}/download`, {
-      params: {
-        path,
-        ...(options.decrypt ? { decrypt: true } : {}),
-        ...(options.password ? { password: options.password } : {}),
-      },
+  ) => {
+    const ticketRes = await api.post(`/backup/${serverId}/download-ticket`, {
+      path,
+      decrypt: Boolean(options.decrypt),
+      ...(options.password ? { password: options.password } : {}),
+    })
+    return api.get(`/backup/${serverId}/download`, {
+      params: { ticket: ticketRes.data.ticket },
       responseType: 'blob',
-    }),
+    })
+  },
 }
 
 export const backupDestApi = {

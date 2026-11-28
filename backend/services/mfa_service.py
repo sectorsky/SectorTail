@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Multi-Factor Authentication (TOTP) and privileged action reauthentication token service.
 JA: 多要素認証（TOTP）および特権操作再認証トークンを管理する MFA サービス。
@@ -5,7 +8,9 @@ JA: 多要素認証（TOTP）および特権操作再認証トークンを管理
 
 from __future__ import annotations
 
+import hmac
 import logging
+import time
 from datetime import timedelta
 
 import pyotp
@@ -42,24 +47,50 @@ def provisioning_uri(plain_secret: str, username: str) -> str:
     )
 
 
+_TOTP_PERIOD_SECONDS = 30
+_TOTP_DRIFT_STEPS = 1
+
+
+def verify_totp_with_step(
+    encrypted_secret: str,
+    code: str,
+    last_used_step: int | None = None,
+) -> tuple[bool, int | None]:
+    """
+    EN: Verify a 6-digit TOTP code across the drift window and reject replayed time steps.
+    JA: ドリフト許容幅内で 6 桁の TOTP コードを検証し、既に使用済みのステップ番号の再利用を拒否する。
+    """
+    if not encrypted_secret or not code:
+        return False, None
+    plain = decrypt_str(encrypted_secret)
+    if not plain:
+        return False, None
+    normalized = str(code).replace(" ", "").strip()
+    if not normalized.isdigit():
+        return False, None
+    try:
+        totp = pyotp.TOTP(plain)
+        current_step = int(time.time()) // _TOTP_PERIOD_SECONDS
+        for offset in range(-_TOTP_DRIFT_STEPS, _TOTP_DRIFT_STEPS + 1):
+            candidate_step = current_step + offset
+            expected = totp.at(candidate_step * _TOTP_PERIOD_SECONDS)
+            if hmac.compare_digest(expected, normalized):
+                if last_used_step is not None and candidate_step <= last_used_step:
+                    return False, None
+                return True, candidate_step
+        return False, None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("TOTP verification failed: %s", exc)
+        return False, None
+
+
 def verify_totp(encrypted_secret: str, code: str) -> bool:
     """
     EN: Verify user submitted 6-digit TOTP code against encrypted secret with drift window.
     JA: ドリフト許容幅を持たせて、暗号化済みシークレットに対して入力された6桁コードを検証する。
     """
-    if not encrypted_secret or not code:
-        return False
-    plain = decrypt_str(encrypted_secret)
-    if not plain:
-        return False
-    normalized = str(code).replace(" ", "").strip()
-    if not normalized.isdigit():
-        return False
-    try:
-        return bool(pyotp.TOTP(plain).verify(normalized, valid_window=1))
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("TOTP verification failed: %s", exc)
-        return False
+    ok, _ = verify_totp_with_step(encrypted_secret, code)
+    return ok
 
 
 def create_mfa_pending_token(username: str) -> str:

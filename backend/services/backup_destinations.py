@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup storage destination service handling OAuth authorization, credentials, and token refresh.
 JA: OAuth 認可、資格情報、およびトークン更新を処理するバックアップ保存先サービス。
@@ -5,15 +8,24 @@ JA: OAuth 認可、資格情報、およびトークン更新を処理するバ�
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import secrets
 import time
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import httpx
+from core.config import settings
+from core.crypto import decrypt_str, encrypt_str
+from core.logging import get_logger
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from services.storage import SUPPORTED_TYPES
+
+logger = get_logger("tasks.backup")
 
 # 保存先種別ごとのヒューマンリーダブルなメタ情報。
 DESTINATION_TYPES: list[dict[str, Any]] = [
@@ -31,14 +43,56 @@ DESTINATION_TYPES: list[dict[str, Any]] = [
 
 SUPPORTED_TYPE_SET = set(SUPPORTED_TYPES)
 
-# 実行中の OAuth フローの state 管理 (メモリ上、多インスタンス運用時は要置換)
+# 実行中の OAuth フローの state 管理および短命トークン金庫 (メモリ上、件数上限制御付き)
 _OAUTH_STATES: dict[str, dict[str, Any]] = {}
 _OAUTH_TTL = 600  # 10 分
+_OAUTH_STATE_MAX = 500
+
+_OAUTH_TOKEN_VAULT: dict[str, dict[str, Any]] = {}
+_OAUTH_TOKEN_VAULT_TTL = 900  # 15 分
+_OAUTH_TOKEN_VAULT_MAX = 200
 
 
-# ---------------------------------------------------------------------------
-# OAuth helpers
-# ---------------------------------------------------------------------------
+def _oauth_hmac_key() -> bytes:
+    """
+    EN: Derive a domain-separated HMAC key from SECRET_KEY for binding OAuth state parameters.
+    JA: OAuth state パラメータ署名バインディング用のドメイン分離済み HMAC 鍵を SECRET_KEY から導出する。
+    """
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=b"sectortail-oauth-state-v1",
+        info=b"sectortail:backup-oauth-state-hmac",
+    ).derive(settings.SECRET_KEY.encode("utf-8"))
+
+
+def _sign_oauth_state(
+    state: str,
+    storage_type: str,
+    redirect_uri: str,
+    user_id: str | None,
+    created_at: float,
+) -> str:
+    msg = f"{state}|{storage_type}|{redirect_uri}|{user_id or ''}|{int(created_at)}".encode("utf-8")
+    return hmac.new(_oauth_hmac_key(), msg, hashlib.sha256).hexdigest()
+
+
+def _validate_redirect_uri(redirect_uri: str) -> str:
+    """
+    EN: Enforce http/https scheme, host presence, and no credentials on OAuth redirect URIs.
+    JA: OAuth リダイレクト URI に対し http/https スキーム、ホスト指定、資格情報非混入を強制する。
+    """
+    cleaned = str(redirect_uri or "").strip()
+    if not cleaned or any(ch in cleaned for ch in ("\r", "\n", "\x00")):
+        raise ValueError("invalid redirect_uri")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("invalid redirect_uri")
+    if parsed.username or parsed.password:
+        raise ValueError("invalid redirect_uri")
+    return cleaned
+
+
 def _purge_states() -> None:
     now = time.time()
     expired = [k for k, v in _OAUTH_STATES.items() if now - v["created_at"] > _OAUTH_TTL]
@@ -46,7 +100,77 @@ def _purge_states() -> None:
         _OAUTH_STATES.pop(key, None)
 
 
-def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
+def _purge_token_vault() -> None:
+    now = time.time()
+    expired = [k for k, v in _OAUTH_TOKEN_VAULT.items() if now - v["created_at"] > _OAUTH_TOKEN_VAULT_TTL]
+    for key in expired:
+        _OAUTH_TOKEN_VAULT.pop(key, None)
+
+
+def store_oauth_tokens_ref(user_id: str, storage_type: str, tokens: dict[str, Any]) -> str:
+    """
+    EN: Encrypt and store OAuth tokens in memory behind an opaque reference scoped to user_id.
+    JA: ユーザー単位にスコープされた不透明参照トークン配下へ OAuth トークンを暗号化保管する。
+    """
+    _purge_token_vault()
+    while len(_OAUTH_TOKEN_VAULT) >= _OAUTH_TOKEN_VAULT_MAX:
+        oldest_key = min(_OAUTH_TOKEN_VAULT, key=lambda k: _OAUTH_TOKEN_VAULT[k]["created_at"])
+        _OAUTH_TOKEN_VAULT.pop(oldest_key, None)
+
+    ref = f"oauth_ref_{secrets.token_urlsafe(24)}"
+    secret_payload = json.dumps(
+        {
+            "access_token": tokens.get("access_token") or "",
+            "refresh_token": tokens.get("refresh_token") or "",
+            "token_type": tokens.get("token_type") or "Bearer",
+            "expires_at": tokens.get("expires_at"),
+            "scope": tokens.get("scope"),
+            "client_id": tokens.get("client_id"),
+        }
+    )
+    _OAUTH_TOKEN_VAULT[ref] = {
+        "user_id": str(user_id),
+        "storage_type": str(storage_type),
+        "created_at": time.time(),
+        "cipher": encrypt_str(secret_payload),
+    }
+    return ref
+
+
+def _read_oauth_tokens_ref(token_ref: str, user_id: str, *, pop: bool) -> dict[str, Any] | None:
+    _purge_token_vault()
+    entry = _OAUTH_TOKEN_VAULT.get(token_ref)
+    if not entry:
+        return None
+    if str(entry.get("user_id")) != str(user_id):
+        return None
+    if pop:
+        _OAUTH_TOKEN_VAULT.pop(token_ref, None)
+    try:
+        raw = decrypt_str(entry["cipher"])
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def peek_oauth_tokens_ref(token_ref: str, user_id: str) -> dict[str, Any] | None:
+    """
+    EN: Decrypt cached OAuth credentials referenced by token_ref if owned by user_id.
+    JA: 指定された参照キーの OAuth 資格情報を所有者検証付きで復号取得する（保持継続）。
+    """
+    return _read_oauth_tokens_ref(token_ref, user_id, pop=False)
+
+
+def pop_oauth_tokens_ref(token_ref: str, user_id: str) -> dict[str, Any] | None:
+    """
+    EN: Consume and decrypt cached OAuth credentials referenced by token_ref if owned by user_id.
+    JA: 指定された参照キーの OAuth 資格情報を所有者検証付きで取得・破棄する。
+    """
+    return _read_oauth_tokens_ref(token_ref, user_id, pop=True)
+
+
+def build_oauth_start(request: dict[str, Any], *, user_id: str | None = None) -> dict[str, Any]:
     """
     EN: Generate OAuth authorization request URL with cryptographic state parameter.
     JA: 暗号論的な state パラメータを付加して OAuth 認可リクエスト URL を生成する。
@@ -58,11 +182,23 @@ def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
     scope = request.get("scope") or ""
     if not (storage_type and client_id and redirect_uri):
         raise ValueError("type, client_id, redirect_uri are required")
+    redirect_uri = _validate_redirect_uri(redirect_uri)
     if storage_type not in {"google_drive", "onedrive", "dropbox"}:
         raise ValueError(f"OAuth not supported for type: {storage_type}")
 
+    while len(_OAUTH_STATES) >= _OAUTH_STATE_MAX:
+        oldest_key = min(_OAUTH_STATES, key=lambda k: _OAUTH_STATES[k]["created_at"])
+        _OAUTH_STATES.pop(oldest_key, None)
+
+    created_at = time.time()
     state = secrets.token_urlsafe(24)
-    _OAUTH_STATES[state] = {"type": storage_type, "created_at": time.time(), "redirect_uri": redirect_uri}
+    _OAUTH_STATES[state] = {
+        "type": storage_type,
+        "created_at": created_at,
+        "redirect_uri": redirect_uri,
+        "user_id": user_id,
+        "sig": _sign_oauth_state(state, storage_type, redirect_uri, user_id, created_at),
+    }
     params: dict[str, str]
     if storage_type == "google_drive":
         params = {
@@ -106,6 +242,8 @@ def build_oauth_start(request: dict[str, Any]) -> dict[str, Any]:
 async def exchange_oauth_callback(
     request: dict[str, Any],
     db=None,
+    *,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """
     EN: Exchange authorization code for access and refresh tokens using backend client secret vault.
@@ -119,6 +257,7 @@ async def exchange_oauth_callback(
     redirect_uri = request.get("redirect_uri")
     if not (storage_type and code and client_id and redirect_uri):
         raise ValueError("type, code, client_id, redirect_uri are required")
+    redirect_uri = _validate_redirect_uri(redirect_uri)
     # EN: Prefer explicit per-target client_secret when supplied; otherwise resolve from backend vault.
     # JA: ターゲット固有の client_secret が指定された場合はそれを優先し、未指定時はバックエンド金庫から参照する。
     from services import oauth_client_store
@@ -139,6 +278,19 @@ async def exchange_oauth_callback(
         raise ValueError("state/type mismatch")
     if record.get("redirect_uri") != redirect_uri:
         raise ValueError("redirect_uri mismatch")
+    bound_user = record.get("user_id")
+    if bound_user is not None and bound_user != user_id:
+        raise ValueError("state/user mismatch")
+    if user_id is not None or "sig" in record:
+        expected_sig = _sign_oauth_state(
+            state,
+            str(storage_type),
+            str(redirect_uri),
+            bound_user,
+            float(record["created_at"]),
+        )
+        if not hmac.compare_digest(str(record.get("sig") or ""), expected_sig):
+            raise ValueError("invalid state signature")
 
     token_url: str
     data: dict[str, str]
@@ -175,7 +327,8 @@ async def exchange_oauth_callback(
     async with httpx.AsyncClient(timeout=30) as client:
         r = await client.post(token_url, data=data)
     if not r.is_success:
-        raise ValueError(f"token exchange failed: {r.text}")
+        logger.warning("OAuth token exchange failed for %s: status=%s", storage_type, r.status_code)
+        raise ValueError("i18n:api.oauth.token_exchange_failed")
     payload = r.json()
     expires_at = int(time.time()) + int(payload.get("expires_in", 3600))
     # 修正: client_secret はレスポンスに入れない (UI が扱い方を誤らないように)。
@@ -231,7 +384,8 @@ async def refresh_oauth(
     async with httpx.AsyncClient(timeout=30) as client:
         r = await client.post(token_url, data=data)
     if not r.is_success:
-        raise ValueError(f"refresh failed: {r.text}")
+        logger.warning("OAuth token refresh failed for %s: status=%s", storage_type, r.status_code)
+        raise ValueError("i18n:api.oauth.refresh_failed")
     payload = r.json()
     expires_at = int(time.time()) + int(payload.get("expires_in", 3600))
     return {
@@ -289,6 +443,9 @@ __all__ = [
     "build_oauth_start",
     "exchange_oauth_callback",
     "refresh_oauth",
+    "store_oauth_tokens_ref",
+    "peek_oauth_tokens_ref",
+    "pop_oauth_tokens_ref",
     "parse_targets_raw",
     "find_target",
     "reorder_targets",

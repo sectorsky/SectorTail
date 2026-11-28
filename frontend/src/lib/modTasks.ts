@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Helpers for dispatching mod installation task events and reconciling fast or completed download tasks.
  * JA: Mod・プラグイン導入タスクイベントの発行および高速完了を含むタスク状態統合ヘルパー。

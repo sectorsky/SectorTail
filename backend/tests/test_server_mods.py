@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Integration and unit tests for server mods and plugins lifecycle management.
 JA: サーバーModおよびプラグインのライフサイクル管理の統合・単体テスト。

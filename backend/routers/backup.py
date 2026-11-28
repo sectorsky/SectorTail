@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup and restore management router.
 JA: バックアップおよびリストア管理ルーター。
@@ -16,16 +19,19 @@ import os
 import shutil
 import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Annotated, Any, Optional
+from urllib.parse import urlparse
 
 from core.config import settings
+from core.csrf import is_allowed_origin
 from core.dependencies import DbSession
-from core.security import require_permission, require_server_permission
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, UploadFile
+from core.security import require_permission, require_reauth, require_server_permission
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from models import Backup, BackupProfile, MinecraftServer, Notification, User
 from schemas import BackupProfileCreate
-from services import audit_service, backup_service
+from services import audit_service, backup_service, download_ticket_service
 from services.audit_service import AuditAction
 from services.backup_archiver import calculate_hashes, resolve_recommended_backup_targets
 from services.backup_destinations import (
@@ -35,8 +41,11 @@ from services.backup_destinations import (
     exchange_oauth_callback,
     find_target,
     parse_targets_raw,
+    peek_oauth_tokens_ref,
+    pop_oauth_tokens_ref,
     refresh_oauth,
     reorder_targets,
+    store_oauth_tokens_ref,
 )
 from services.backup_runtime import (
     decrypt_file_to,
@@ -51,6 +60,7 @@ from services.backup_state import (
     request_cancel,
 )
 from services.notification_service import NotificationService
+from services.path_safety import UnsafePathError, validate_local_backup_path
 from services.storage_service import StorageService
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -151,9 +161,40 @@ def _build_ui_targets_json(
     return json.dumps(ui_view, ensure_ascii=False)
 
 
+def _resolve_oauth_ref_in_creds(
+    creds: dict[str, Any],
+    user_id: str | None,
+    *,
+    consume: bool = False,
+) -> dict[str, Any]:
+    """
+    EN: Resolve opaque oauth_token_ref handles into decrypted OAuth credentials server-side.
+    JA: 不透明な oauth_token_ref ハンドルをサーバー側のメモリ金庫から復号済み OAuth 資格情報へ解決する。
+    """
+    resolved_creds = dict(creds)
+    if "oauth_token_ref" not in resolved_creds:
+        return resolved_creds
+    token_ref = str(resolved_creds.pop("oauth_token_ref") or "").strip()
+    if not token_ref:
+        return resolved_creds
+    if not user_id:
+        raise HTTPException(400, detail="i18n:backup.destination.browserTokenExpired")
+    tokens = pop_oauth_tokens_ref(token_ref, user_id) if consume else peek_oauth_tokens_ref(token_ref, user_id)
+    if not tokens:
+        raise HTTPException(400, detail="i18n:backup.destination.browserTokenExpired")
+    for field in ("access_token", "refresh_token", "token_type", "expires_at", "scope", "client_id"):
+        val = tokens.get(field)
+        if val not in (None, ""):
+            resolved_creds[field] = val
+    return resolved_creds
+
+
 def _restore_masked_secrets(
     incoming_targets_raw: str | None,
     existing_targets_raw: str | None,
+    *,
+    user_id: str | None = None,
+    consume_oauth_ref: bool = True,
 ) -> list[dict[str, Any]]:
     incoming_items = parse_targets_raw(incoming_targets_raw) if incoming_targets_raw else []
     existing_items = StorageService.normalize_targets(existing_targets_raw)
@@ -174,6 +215,8 @@ def _restore_masked_secrets(
             inc_creds = dict(inc_creds_raw)
         else:
             inc_creds = {}
+
+        inc_creds = _resolve_oauth_ref_in_creds(inc_creds, user_id, consume=consume_oauth_ref)
 
         prev = existing_by_id.get(tid) or {}
         prev_creds = dict(prev.get("credentials") or {})
@@ -202,7 +245,12 @@ def _restore_masked_secrets(
     return merged
 
 
-def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> str:
+def _rewrite_targets_for_save(
+    incoming_raw: Any,
+    existing_raw: str | None,
+    *,
+    user_id: str | None = None,
+) -> str:
     if incoming_raw is None:
         return "[]"
     if isinstance(incoming_raw, str):
@@ -214,7 +262,7 @@ def _rewrite_targets_for_save(incoming_raw: Any, existing_raw: str | None) -> st
             incoming_str = json.dumps(incoming_raw, ensure_ascii=False)
         except (TypeError, ValueError):
             return "[]"
-    merged = _restore_masked_secrets(incoming_str, existing_raw)
+    merged = _restore_masked_secrets(incoming_str, existing_raw, user_id=user_id, consume_oauth_ref=True)
     if not merged:
         return "[]"
     normalized = StorageService.normalize_targets(merged)
@@ -330,19 +378,33 @@ async def list_profiles(
     return [_profile_to_ui_dict(p, vault_providers=vault_providers) for p in profiles]
 
 
-def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> None:
+def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> bool:
     """
-    EN: Restrict shell command backup hooks to administrators to prevent host command injection.
-    JA: ホスト上での任意コマンド実行を防止するため、シェルコマンド型フックの設定を管理者のみに制限する。
+    EN: Restrict shell command backup hooks to administrators and report whether any command hooks are configured.
+    JA: シェルコマンド型バックアップフックを管理者に限定し、コマンドフックの有無を返す。
     """
-    if getattr(current_user, "role", "user") == "admin":
-        return
     from services.backup_runtime import parse_tasks
 
+    has_command = False
     for field in ("pre_tasks", "post_tasks"):
         for task in parse_tasks(data.get(field)):
             if task.get("type") == "command":
-                raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
+                has_command = True
+                if getattr(current_user, "role", "user") != "admin":
+                    raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
+    return has_command
+
+
+def _validate_profile_storage_path(data: dict[str, Any]) -> None:
+    raw_sp = str(data.get("storage_path") or "").strip()
+    if not raw_sp:
+        data["storage_path"] = ""
+        return
+    try:
+        resolved = validate_local_backup_path(raw_sp)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    data["storage_path"] = str(resolved)
 
 
 def _safe_upload_filename(raw_name: Optional[str]) -> str:
@@ -370,15 +432,18 @@ async def create_profile(
     payload: BackupProfileCreate,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+    x_reauth_token: Annotated[Optional[str], Header(alias="X-Reauth-Token")] = None,
 ):
     data = payload.model_dump()
-    _enforce_admin_command_tasks(current_user, data)
+    if _enforce_admin_command_tasks(current_user, data):
+        await require_reauth(current_user=current_user, x_reauth_token=x_reauth_token)
+    _validate_profile_storage_path(data)
     raw_pw = data.get("encryption_password") or ""
     if raw_pw == _MASK_PLACEHOLDER or not raw_pw:
         data["encryption_password"] = ""
     else:
         data["encryption_password"] = encrypt_profile_password(raw_pw)
-    data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None)
+    data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None, user_id=current_user.id)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
     await db.flush()
@@ -403,10 +468,13 @@ async def update_profile(
     payload: BackupProfileCreate,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+    x_reauth_token: Annotated[Optional[str], Header(alias="X-Reauth-Token")] = None,
 ):
     profile = await _get_profile(db, server_id, profile_id)
     data = payload.model_dump()
-    _enforce_admin_command_tasks(current_user, data)
+    if _enforce_admin_command_tasks(current_user, data):
+        await require_reauth(current_user=current_user, x_reauth_token=x_reauth_token)
+    _validate_profile_storage_path(data)
     raw_pw = data.get("encryption_password")
     if raw_pw == _MASK_PLACEHOLDER:
         data["encryption_password"] = getattr(profile, "encryption_password", "") or ""
@@ -417,6 +485,7 @@ async def update_profile(
     data["storage_targets"] = _rewrite_targets_for_save(
         data.get("storage_targets"),
         profile.storage_targets,
+        user_id=current_user.id,
     )
     for key, value in data.items():
         setattr(profile, key, value)
@@ -475,6 +544,54 @@ async def list_backups(
     return {"backups": items}
 
 
+async def _validate_server_backup_access(
+    db: AsyncSession,
+    server_id: str,
+    backup_path: str,
+    source: dict[str, Any] | None = None,
+) -> tuple[Backup | None, Path | None]:
+    """
+    EN: Verify backup path ownership and local directory containment for preview, restore, check, and download.
+    JA: プレビュー・復元・存在確認・ダウンロード対象バックアップのサーバー所有権およびローカル許可ディレクトリ境界を検証する。
+    """
+    record: Backup | None = None
+    if backup_path:
+        bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
+        record = bak_row.scalar_one_or_none()
+
+    kind = (source or {}).get("kind") or "local"
+    if kind == "local":
+        if not backup_path:
+            return record, None
+        raw_p = Path(backup_path)
+        if raw_p.is_symlink():
+            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+        resolved = validate_local_backup_path(backup_path)
+        if record is None:
+            server_root = (Path(settings.BACKUP_DIR) / server_id).resolve()
+            if not resolved.is_relative_to(server_root):
+                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+        return record, resolved
+
+    if kind == "destination":
+        dest = (source or {}).get("destination") or {}
+        if dest.get("storage_type") == "local":
+            root_raw = str(dest.get("remote_path") or "").strip()
+            remote_raw = str((source or {}).get("remote_path") or "").strip()
+            resolved_root: Path | None = None
+            if root_raw:
+                if Path(root_raw).is_symlink():
+                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+                resolved_root = validate_local_backup_path(root_raw)
+            if remote_raw:
+                if Path(remote_raw).is_symlink():
+                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+                resolved_remote = validate_local_backup_path(remote_raw)
+                if resolved_root is not None and resolved_root.is_dir() and not resolved_remote.is_relative_to(resolved_root):
+                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    return record, None
+
+
 @router.post("/{server_id}/check-source")
 async def check_backup_source(
     *,
@@ -490,9 +607,33 @@ async def check_backup_source(
     source = body.get("source") or {}
     profile_id = body.get("profile_id")
     profile_targets_raw: str | None = None
+    profile: BackupProfile | None = None
     if profile_id:
         profile = await _get_profile(db, server_id, str(profile_id))
         profile_targets_raw = profile.storage_targets
+
+    src_kind = (source or {}).get("kind") or "local"
+    local_check_path = str((source or {}).get("remote_path") or body.get("path") or "").strip()
+    try:
+        if src_kind == "local" and local_check_path:
+            await _validate_server_backup_access(db, server_id, local_check_path, {"kind": "local"})
+        elif src_kind == "destination" and profile is not None:
+            tid = (source or {}).get("destination_id") or (source or {}).get("target_id")
+            if tid:
+                tgt = find_target(profile.storage_targets, str(tid))
+                if tgt and tgt.get("storage_type") == "local":
+                    await _validate_server_backup_access(
+                        db,
+                        server_id,
+                        str(body.get("path") or ""),
+                        {
+                            "kind": "destination",
+                            "destination": tgt,
+                            "remote_path": (source or {}).get("remote_path") or "",
+                        },
+                    )
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
 
     result = await backup_service.refresh_source_existence(
         profile_targets_raw,
@@ -574,7 +715,13 @@ async def cancel_backup_job(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
-    notif_row = await db.execute(select(Notification).where(Notification.id == notif_id))
+    notif_row = await db.execute(
+        select(Notification).where(
+            Notification.id == notif_id,
+            Notification.server_id == server_id,
+            Notification.type == "backup",
+        )
+    )
     notif = notif_row.scalar_one_or_none()
     if notif is None:
         raise HTTPException(
@@ -719,6 +866,10 @@ async def preview_backup(
         )
         profile = prof_row.scalar_one_or_none()
     source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    try:
+        await _validate_server_backup_access(db, server_id, backup_path, source)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
         await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
     password = body.get("password") or body.get("decryption_password")
@@ -729,6 +880,8 @@ async def preview_backup(
             decryption_password=password,
             profile=profile,
         )
+    except UnsafePathError as exc:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from exc
     except FileNotFoundError as exc:
         raise HTTPException(
             404,
@@ -785,6 +938,10 @@ async def restore_backup(
         )
         profile = prof_row.scalar_one_or_none()
     source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    try:
+        await _validate_server_backup_access(db, server_id, backup_path, source)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
         await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
     if not options.get("decryption_password") and body.get("password"):
@@ -884,11 +1041,15 @@ async def delete_backup_endpoint(
 ):
     effective_delete_remote = bool(delete_remote) if delete_remote is not None else bool(body.get("delete_remote", False))
     target_path = body.get("path", "")
-    ok = await backup_service.delete_backup(
-        db,
-        target_path,
-        delete_remote=effective_delete_remote,
-    )
+    try:
+        ok = await backup_service.delete_backup(
+            db,
+            target_path,
+            server_id=server_id,
+            delete_remote=effective_delete_remote,
+        )
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if ok:
         audit_service.record(
             db,
@@ -1098,41 +1259,99 @@ async def upload_backup(
 # ---------------------------------------------------------------------------
 # Download a backup file
 # ---------------------------------------------------------------------------
+@router.post("/{server_id}/download-ticket")
+async def create_backup_download_ticket(
+    *,
+    server_id: str,
+    body: Annotated[dict, Body()] = ...,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
+):
+    """
+    EN: Issue a single-use download ticket binding server, user, target path, and optional decryption secret.
+    JA: サーバー・ユーザー・対象パスおよび任意復号パスワードを紐付けたワンタイムダウンロードチケットを発行する。
+    """
+    path = str(body.get("path") or "").strip()
+    if not path:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed")
+    try:
+        _, resolved = await _validate_server_backup_access(db, server_id, path, {"kind": "local"})
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    if resolved is None or not resolved.exists() or not resolved.is_file():
+        raise HTTPException(404, detail="Backup file does not exist on disk")
+
+    decrypt = bool(body.get("decrypt", False))
+    raw_pw = str(body.get("password") or "").strip()
+    enc_pw = encrypt_profile_password(raw_pw) if raw_pw else ""
+    ticket = await download_ticket_service.create_ticket(
+        current_user.id,
+        server_id,
+        str(resolved),
+        extra={"decrypt": decrypt, "encrypted_password": enc_pw},
+    )
+    return {"ticket": ticket["token"], "expires_at": ticket["expires_at"]}
+
+
 @router.get("/{server_id}/download")
 async def download_backup(
     *,
     server_id: str,
-    path: Annotated[str, Query(description="Backup file path (server-side absolute path)")] = ...,
+    path: Annotated[Optional[str], Query(description="Backup file path (server-side absolute path)")] = None,
+    ticket: Annotated[Optional[str], Query(description="Single-use download ticket from POST /download-ticket")] = None,
     decrypt: Annotated[bool, Query(description="暗号化済みアーカイブを復号してからダウンロードする")] = False,
-    password: Annotated[Optional[str], Query(description="復号用パスワード（未指定時はプロファイル設定を使用）")] = None,
+    password: Annotated[Optional[str], Query(description="Deprecated query password rejected for security")] = None,
     background_tasks: BackgroundTasks,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
-    res = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == path))
-    record = res.scalar_one_or_none()
-    if record is None:
-        backup_root = os.path.realpath(os.path.join(settings.BACKUP_DIR, server_id))
-        target_real = os.path.realpath(path)
-        if not target_real.startswith(backup_root + os.sep):
-            raise HTTPException(404, detail="Backup not found")
-    if not os.path.exists(path) or not os.path.isfile(path):
+    if password is not None and password != "":
+        raise HTTPException(400, detail="i18n:backup.error_password_query_forbidden")
+
+    effective_decrypt = bool(decrypt)
+    ticket_pw = ""
+    if ticket:
+        rec = await download_ticket_service.consume_ticket(ticket)
+        if not rec or rec.get("server_id") != server_id or rec.get("user_id") != current_user.id:
+            raise HTTPException(403, detail="i18n:backup.error_invalid_download_ticket")
+        target_path = str(rec.get("path") or "")
+        extra = rec.get("extra") or {}
+        effective_decrypt = bool(extra.get("decrypt", False))
+        enc_pw = str(extra.get("encrypted_password") or "")
+        ticket_pw = decrypt_profile_password(enc_pw) if enc_pw else ""
+    else:
+        if not path:
+            raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed")
+        target_path = path
+
+    try:
+        record, resolved = await _validate_server_backup_access(db, server_id, target_path, {"kind": "local"})
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+
+    if resolved is None or not resolved.exists() or not resolved.is_file():
         raise HTTPException(404, detail="Backup file does not exist on disk")
 
-    if decrypt and is_encrypted_backup_file(path):
-        resolved_pw = (password or "").strip()
+    target_str = str(resolved)
+    if effective_decrypt and is_encrypted_backup_file(target_str):
+        resolved_pw = ticket_pw.strip()
         if not resolved_pw and record and record.profile_id:
-            prof_row = await db.execute(select(BackupProfile).where(BackupProfile.id == record.profile_id))
+            prof_row = await db.execute(
+                select(BackupProfile).where(
+                    BackupProfile.id == record.profile_id,
+                    BackupProfile.server_id == server_id,
+                )
+            )
             prof = prof_row.scalar_one_or_none()
             if prof:
                 resolved_pw = decrypt_profile_password(getattr(prof, "encryption_password", "") or "")
         if not resolved_pw:
             raise HTTPException(400, detail="i18n:backup.notif.decryption_password_required")
         dl_tmpdir = tempfile.mkdtemp(prefix="sectortail-dl-")
-        dl_filename = _strip_enc_suffix(os.path.basename(path)) or "archive.zip"
+        dl_filename = _strip_enc_suffix(resolved.name) or "archive.zip"
         dec_path = os.path.join(dl_tmpdir, dl_filename)
         try:
-            await asyncio.to_thread(decrypt_file_to, path, dec_path, resolved_pw)
+            await asyncio.to_thread(decrypt_file_to, target_str, dec_path, resolved_pw)
         except ValueError as exc:
             shutil.rmtree(dl_tmpdir, ignore_errors=True)
             raise HTTPException(400, detail=str(exc)) from exc
@@ -1142,7 +1361,7 @@ async def download_backup(
         background_tasks.add_task(shutil.rmtree, dl_tmpdir, True)
         return FileResponse(dec_path, filename=dl_filename)
 
-    return FileResponse(path, filename=os.path.basename(path))
+    return FileResponse(target_str, filename=resolved.name)
 
 
 # ---------------------------------------------------------------------------
@@ -1160,7 +1379,7 @@ async def adhoc_test_connection(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    target = _target_from_body(body)
+    target = _target_from_body(body, user_id=current_user.id)
     result = await StorageService.test_connection(target, db=db)
     return result.to_dict()
 
@@ -1172,7 +1391,7 @@ async def adhoc_browse(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],
 ):  # noqa: F821
-    target = _target_from_body(body)
+    target = _target_from_body(body, user_id=current_user.id)
     path = body.get("path")
     search = body.get("search")
     try:
@@ -1194,16 +1413,28 @@ async def _enrich_oauth_secret_from_target(
     body: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    EN: Resolve encrypted per-target client_secret from a saved backup profile when masked or omitted.
-    JA: リクエストの client_secret が省略またはマスクされている場合、保存済みターゲットの暗号化シークレットを復号して補完する。
+    EN: Resolve encrypted per-target client_secret and cached OAuth refresh tokens when masked or omitted.
+    JA: リクエストの client_secret または refresh_token が省略・マスク・参照指定された場合、保存済みターゲットやメモリ金庫から補完する。
     """
     payload = dict(body or {})
+    token_ref = str(payload.pop("oauth_token_ref", "") or "").strip()
+    if token_ref:
+        cached = peek_oauth_tokens_ref(token_ref, current_user.id)
+        if not cached:
+            raise HTTPException(400, detail="i18n:backup.destination.browserTokenExpired")
+        if not payload.get("refresh_token") and cached.get("refresh_token"):
+            payload["refresh_token"] = cached["refresh_token"]
+        if not payload.get("client_id") and cached.get("client_id"):
+            payload["client_id"] = cached["client_id"]
+
     inline = str(payload.get("client_secret") or "").strip()
-    if inline and inline != _MASK_PLACEHOLDER:
-        return payload
+    needs_secret = not (inline and inline != _MASK_PLACEHOLDER)
+    raw_refresh = str(payload.get("refresh_token") or "").strip()
+    needs_refresh = not (raw_refresh and raw_refresh != _MASK_PLACEHOLDER)
+
     profile_id = str(payload.get("profile_id") or "").strip()
     target_id = str(payload.get("target_id") or "").strip()
-    if not (profile_id and target_id):
+    if not (profile_id and target_id) or not (needs_secret or needs_refresh):
         return payload
     profile = (await db.execute(select(BackupProfile).where(BackupProfile.id == profile_id))).scalar_one_or_none()
     if profile is None:
@@ -1218,21 +1449,40 @@ async def _enrich_oauth_secret_from_target(
     for t in targets:
         if isinstance(t, dict) and str(t.get("id") or "") == target_id:
             creds = t.get("credentials") or {}
-            saved_secret = str(creds.get("client_secret") or "").strip()
-            if saved_secret:
-                payload["client_secret"] = saved_secret
+            if needs_secret:
+                saved_secret = str(creds.get("client_secret") or "").strip()
+                if saved_secret:
+                    payload["client_secret"] = saved_secret
+            if needs_refresh:
+                saved_refresh = str(creds.get("refresh_token") or "").strip()
+                if saved_refresh:
+                    payload["refresh_token"] = saved_refresh
             break
     return payload
+
+
+def _validate_oauth_redirect_origin(request: Request, redirect_uri: str | None) -> None:
+    cleaned = str(redirect_uri or "").strip()
+    if not cleaned:
+        raise HTTPException(400, detail="i18n:api.oauth.invalid_redirect_uri")
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc or parsed.username or parsed.password:
+        raise HTTPException(400, detail="i18n:api.oauth.invalid_redirect_uri")
+    origin = f"{parsed.scheme.lower()}://{parsed.netloc}"
+    if not is_allowed_origin(origin, request):
+        raise HTTPException(400, detail="i18n:api.oauth.invalid_redirect_uri")
 
 
 @router.post("/destinations/oauth/start")
 async def oauth_start(
     *,
+    request: Request,
     body: Annotated[dict, Body()] = ...,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],
 ):  # noqa: F821
+    _validate_oauth_redirect_origin(request, body.get("redirect_uri"))
     try:
-        return build_oauth_start(body)
+        return build_oauth_start(body, user_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -1240,15 +1490,29 @@ async def oauth_start(
 @router.post("/destinations/oauth/callback")
 async def oauth_callback(
     *,
+    request: Request,
     body: Annotated[dict, Body()] = ...,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # EN: Resolve OAuth client_secret from explicit target input, encrypted profile target, or backend vault.
-    # JA: ターゲット入力値、暗号化保存済みプロファイル設定、またはバックエンド金庫の順で client_secret を解決する。
+    # EN: Validate redirect origin, bind state to current user, and store tokens in encrypted server memory vault.
+    # JA: リダイレクト先オリジンと操作ユーザーの state 紐付けを検証し、トークン本体をサーバー側暗号化金庫へ保管して参照キーのみ返す。
+    _validate_oauth_redirect_origin(request, body.get("redirect_uri"))
     try:
         enriched = await _enrich_oauth_secret_from_target(db, current_user, body)
-        return await exchange_oauth_callback(enriched, db)
+        res = await exchange_oauth_callback(enriched, db, user_id=current_user.id)
+        storage_type = str(enriched.get("type") or "")
+        token_ref = store_oauth_tokens_ref(current_user.id, storage_type, res)
+        return {
+            "oauth_token_ref": token_ref,
+            "connected": True,
+            "has_access_token": bool(res.get("access_token")),
+            "has_refresh_token": bool(res.get("refresh_token")),
+            "token_type": res.get("token_type", "Bearer"),
+            "expires_at": res.get("expires_at"),
+            "scope": res.get("scope"),
+            "client_id": res.get("client_id"),
+        }
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -1260,11 +1524,21 @@ async def oauth_refresh(
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
-    # EN: Resolve OAuth client_secret from explicit target input, encrypted profile target, or backend vault.
-    # JA: ターゲット入力値、暗号化保存済みプロファイル設定、またはバックエンド金庫の順で client_secret を解決する。
+    # EN: Refresh OAuth access token server-side and return an opaque reference token without leaking credentials.
+    # JA: OAuth アクセストークンをサーバー側で更新し、平文シークレットを含まない参照トークンのみを返却する。
     try:
         enriched = await _enrich_oauth_secret_from_target(db, current_user, body)
-        return await refresh_oauth(enriched, db)
+        res = await refresh_oauth(enriched, db)
+        storage_type = str(enriched.get("type") or "")
+        token_ref = store_oauth_tokens_ref(current_user.id, storage_type, res)
+        return {
+            "oauth_token_ref": token_ref,
+            "connected": True,
+            "has_access_token": bool(res.get("access_token")),
+            "has_refresh_token": bool(res.get("refresh_token")),
+            "expires_at": res.get("expires_at"),
+            "scope": res.get("scope"),
+        }
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -1340,7 +1614,7 @@ async def browse_destination(
 
     target: dict[str, Any] | None
     if override is not None:
-        target = _build_browse_target_from_override(profile, target_id, override)
+        target = _build_browse_target_from_override(profile, target_id, override, user_id=current_user.id)
     else:
         target = _resolve_destination_or_none(profile, target_id)
         if target is None:
@@ -1479,6 +1753,8 @@ def _build_browse_target_from_override(
     profile: BackupProfile,
     target_id: str,
     override: dict[str, Any],
+    *,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(override, dict):
         raise HTTPException(400, detail="override_target must be an object")
@@ -1509,6 +1785,8 @@ def _build_browse_target_from_override(
                     raw_creds = parsed
             except json.JSONDecodeError:
                 pass
+
+    raw_creds = _resolve_oauth_ref_in_creds(raw_creds, user_id, consume=False)
 
     # マスク / 空欄を DB の真値で埋め直す
     merged: dict[str, Any] = {}
@@ -1543,7 +1821,7 @@ def _build_browse_target_from_override(
     }
 
 
-def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
+def _target_from_body(body: dict[str, Any], *, user_id: str | None = None) -> dict[str, Any]:
     storage_type = body.get("type") or body.get("storage_type")
     if not storage_type or storage_type not in SUPPORTED_TYPE_SET:
         raise HTTPException(400, detail=f"unsupported storage type: {storage_type}")
@@ -1555,6 +1833,7 @@ def _target_from_body(body: dict[str, Any]) -> dict[str, Any]:
             raise HTTPException(400, detail=f"invalid credentials JSON: {exc}") from exc
     if isinstance(credentials, dict):
         credentials = {k: v for k, v in credentials.items() if not (isinstance(v, str) and v == _MASK_PLACEHOLDER)}
+        credentials = _resolve_oauth_ref_in_creds(credentials, user_id, consume=False)
     remote_path = body.get("remote_path") or body.get("root_path_or_id") or ""
     return {
         "storage_type": storage_type,

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server notification dispatch service publishing Minecraft server lifecycle notifications.
 JA: Minecraft サーバーのライフサイクル通知を発行するサーバー通知配信サービス。

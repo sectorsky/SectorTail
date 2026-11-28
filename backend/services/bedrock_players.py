@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Bedrock Dedicated Server player history, XUID metadata, and LevelDB detail resolution.
 JA: Bedrock Dedicated Server 向けプレイヤー参加履歴、XUID メタデータ、および LevelDB 詳細データ解決サービス。

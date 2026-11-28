@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Storage destination adapter registry and resolver mapping supported storage types.
 JA: 保存先アダプタレジストリおよびサポートされるストレージ種別の解決モジュール。

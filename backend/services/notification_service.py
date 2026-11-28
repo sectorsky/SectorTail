@@ -1,25 +1,19 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
-通知サービス。
+EN: Notification persistence service managing overall task progress and structured sub-stage JSON state.
+JA: 全体のタスク進捗および `Notification.detail` JSON 内のサブステージ進捗を管理する通知永続化サービス。
 
-不具合②対応:
-  通知 1 件の進捗を「全体タスク進捗 (progress)」と
-  「現在タスクの内部進捗 (sub_progress / sub_label / sub_eta)」の
-  両方で表現できるようにする。
-  既存スキーマ (Notification.detail: Text) を活用し、JSON で sub_progress 等を
-  詰める。これによりマイグレーション無しで導入できる。
-
-  detail JSON 構造例 (実行中のみ):
-      {
-        "sub_progress": 47,                  # 0..100 (現在タスク内部進捗 %)
-        "sub_label_key": "backup.sub.archiving",   # 任意の i18n key
-        "sub_label_params": {"size": 1234567, "total": 9876543},
-        "sub_eta_seconds": 12,               # 残り時間秒 (任意)
-        "task_index": 2,                     # 1-based 現在タスク
-        "task_total": 5                      # 全体タスク数
-      }
-
-  EN: Retain overall `progress` alongside structured sub-stage fields inside `detail` JSON.
-  JA: 全体の `progress` フィールドを維持しつつ、`detail` JSON 内に詳細なサブステージ進捗を格納する。
+Detail JSON example while running / 実行中 detail JSON 構造例:
+    {
+      "sub_progress": 47,
+      "sub_label_key": "backup.sub.archiving",
+      "sub_label_params": {"size": 1234567, "total": 9876543},
+      "sub_eta_seconds": 12,
+      "task_index": 2,
+      "task_total": 5
+    }
 """
 
 import json
@@ -71,12 +65,12 @@ class NotificationService:
 
     @staticmethod
     async def update(
-        db: AsyncSession,
+        db: Optional[AsyncSession],
         id: str,
-        progress: int = None,
-        status: str = None,
-        message: str = None,
-        detail: str = None,
+        progress: Optional[int] = None,
+        status: Optional[str] = None,
+        message: Optional[str] = None,
+        detail: Optional[str] = None,
         # EN: Optional structured sub-stage progress fields merged into existing detail JSON.
         # JA: 既存 detail JSON に部分マージされる任意のサブステージ進捗フィールド群。
         sub_progress: Optional[int] = None,
@@ -87,6 +81,29 @@ class NotificationService:
         task_total: Optional[int] = None,
         clear_sub: bool = False,
     ):
+        """
+        EN: Update a notification record and optionally merge structured sub-stage progress into its detail JSON.
+        JA: 通知レコードを更新し、任意で構造化されたサブステージ進捗を detail JSON にマージ保存する。
+        """
+        if db is None:
+            async with AsyncSessionLocal() as session:
+                await NotificationService.update(
+                    session,
+                    id,
+                    progress=progress,
+                    status=status,
+                    message=message,
+                    detail=detail,
+                    sub_progress=sub_progress,
+                    sub_label_key=sub_label_key,
+                    sub_label_params=sub_label_params,
+                    sub_eta_seconds=sub_eta_seconds,
+                    task_index=task_index,
+                    task_total=task_total,
+                    clear_sub=clear_sub,
+                )
+            return
+
         values: dict[str, Any] = {}
         if progress is not None:
             values["progress"] = progress
@@ -112,11 +129,8 @@ class NotificationService:
             values["detail"] = detail
         elif sub_fields_specified:
             try:
-                if db is not None:
-                    res = await db.execute(select(Notification.detail).where(Notification.id == id))
-                    current_raw = res.scalar_one_or_none() or "{}"
-                else:
-                    current_raw = "{}"
+                res = await db.execute(select(Notification.detail).where(Notification.id == id))
+                current_raw = res.scalar_one_or_none() or "{}"
                 try:
                     current = json.loads(current_raw) if current_raw else {}
                     if not isinstance(current, dict):
@@ -138,8 +152,8 @@ class NotificationService:
                 if sub_label_params is not None:
                     current["sub_label_params"] = sub_label_params
                 if sub_eta_seconds is not None:
-                    # 0 は「ほぼ完了」、None は「未推定」として区別したいので
-                    # 明示的に None でない時だけ設定する。
+                    # EN: Distinguish explicit 0 ("almost done") from None ("unknown").
+                    # JA: 0（ほぼ完了）と None（未推定）を区別するため明示値のみ設定する。
                     current["sub_eta_seconds"] = max(0, int(sub_eta_seconds))
                 if task_index is not None:
                     current["task_index"] = max(0, int(task_index))
@@ -151,11 +165,6 @@ class NotificationService:
 
         if values:
             try:
-                if db is None:
-                    async with AsyncSessionLocal() as session:
-                        await session.execute(update(Notification).where(Notification.id == id).values(**values))
-                        await session.commit()
-                    return
                 await db.execute(update(Notification).where(Notification.id == id).values(**values))
                 await db.commit()
             except (OSError, ValueError) as exc:

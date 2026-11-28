@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Trend forecasting service predicting resource exhaustion deadlines using linear regression.
 JA: 線形回帰を用いてリソース枯渇までの到達日数を予測するトレンド予測サービス。

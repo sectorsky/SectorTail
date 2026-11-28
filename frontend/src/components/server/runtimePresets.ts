@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: JVM garbage collector presets and heap/RSS cross-validation helpers for runtime settings.
  * JA: ランタイム設定用の JVM ガベージコレクタプリセットおよびヒープ / RSS 整合性検証ヘルパー。

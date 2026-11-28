@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: In-place server version and server core upgrade service supporting family-aware compatibility.
 JA: サーバー種別ファミリの互換性を考慮した既存データ保持インプレース・バージョン/コア更新サービス。
@@ -107,6 +110,14 @@ async def upgrade_server_version(
     target_file_path = os.path.join(server_dir, jar_filename) if jar_filename else ""
 
     prev_version = getattr(server, "mc_version", "") or ""
+    prev_type = getattr(server, "server_type", "vanilla")
+    prev_jar_file = getattr(server, "jar_file", "")
+    prev_launch_file = getattr(server, "launch_file", None)
+    prev_fabric_loader = getattr(server, "fabric_loader_version", None) if hasattr(server, "fabric_loader_version") else None
+    prev_fabric_installer = (
+        getattr(server, "fabric_installer_version", None) if hasattr(server, "fabric_installer_version") else None
+    )
+
     server.mc_version = target_version
     server.server_type = new_type
     server.jar_file = jar_filename
@@ -122,12 +133,37 @@ async def upgrade_server_version(
 
     if download_now:
         try:
-            await _download_jar_for_server(server)
+            ok = await _download_jar_for_server(server)
+            if not ok:
+                raise RuntimeError(f"Download failed for target version {target_version}")
         except Exception as exc:
-            # EN: Restore backup JAR if download failed.
-            # JA: ダウンロード失敗時はバックアップから元の JAR を復元。
-            if backup_jar_path and target_file_path and os.path.isfile(backup_jar_path) and not os.path.isfile(target_file_path):
-                shutil.copy2(backup_jar_path, target_file_path)
+            # EN: Roll back mutated server metadata and restore original server binary from backup.
+            # JA: ダウンロード失敗時はサーバーメタデータ変更を巻き戻し、元のバイナリをバックアップから復元する。
+            server.mc_version = prev_version
+            server.server_type = prev_type
+            server.jar_file = prev_jar_file
+            if not is_bedrock and prev_launch_file is not None:
+                server.launch_file = prev_launch_file
+            if hasattr(server, "fabric_loader_version"):
+                server.fabric_loader_version = prev_fabric_loader
+            if hasattr(server, "fabric_installer_version"):
+                server.fabric_installer_version = prev_fabric_installer
+
+            if backup_jar_path and current_jar_path and os.path.isfile(backup_jar_path):
+                try:
+                    shutil.copy2(backup_jar_path, current_jar_path)
+                except OSError as restore_exc:
+                    logger.warning("Failed to restore backup JAR to %s: %s", current_jar_path, restore_exc)
+            if (
+                target_file_path
+                and current_jar_path
+                and os.path.abspath(target_file_path) != os.path.abspath(current_jar_path)
+                and os.path.isfile(target_file_path)
+            ):
+                try:
+                    os.remove(target_file_path)
+                except OSError:
+                    pass
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 

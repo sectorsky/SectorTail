@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook registering custom languages, tokens, and puffy dark/light themes in Monaco Editor.
  * JA: Monaco Editor向けにカスタム言語定義、トークン、およびパフィーテーマを登録するカスタムフック。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests verifying partial per-tab server updates, null-field clearing, and metrics_retention_days round-tripping.
 JA: タブ単位の部分サーバー更新、明示的 None 指定によるクリア処理、および metrics_retention_days 往復永続化の単体テスト。

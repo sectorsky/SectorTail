@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: API tests for import session creation, status inspection, pagination, and deletion.
 JA: インポートセッションの作成、状態取得、ページング、および削除APIのテスト。
@@ -22,6 +25,7 @@ from routers import import_sessions  # noqa: E402
 from routers.import_sessions import _REQUIRE_CREATE  # noqa: E402
 from services import import_session_service as svc  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.pool import NullPool  # noqa: E402
 
 
 def _make_user(user_id: str, role: str = "user") -> User:
@@ -35,7 +39,7 @@ def app_ctx(tmp_path, monkeypatch):
     JA: 一時DBおよびFastAPIテストアプリケーションを構成するフィクスチャ。
     """
     db_path = tmp_path / "test_import_sessions.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _create():
@@ -78,7 +82,10 @@ def app_ctx(tmp_path, monkeypatch):
     # ルータが使う依存関数オブジェクト (_REQUIRE_CREATE) と同一キーで上書きする。
     app.dependency_overrides[_REQUIRE_CREATE] = lambda: owner
 
-    return {"app": app, "sf": session_factory, "engine": engine, "owner": owner, "other": other, "admin": admin}
+    try:
+        yield {"app": app, "sf": session_factory, "engine": engine, "owner": owner, "other": other, "admin": admin}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def _client(app):

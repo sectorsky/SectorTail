@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Multi-server comparison panel overlaying metrics (TPS, CPU, RAM, players) across servers.

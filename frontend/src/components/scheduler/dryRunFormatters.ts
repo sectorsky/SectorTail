@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Human-readable i18n formatters and beginner scenario presets for scheduler dry-run traces.
  * JA: スケジューラー・ドライラン診断トレースの i18n 整形ヘルパーおよび初心者向けシナリオプリセット。

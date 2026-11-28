@@ -1,0 +1,62 @@
+# サーバーインポート・マルチストレージバックアップガイド (`docs/ja/import-and-backup.md`)
+
+> **Language / 言語**: [English](../en/import-and-backup.md) | **日本語**
+
+SectorTail は、既存 Minecraft サーバーを安全に取り込むレジューム対応インポート基盤と、ローカルからクラウドまで 10 種類の保存先を扱えるバックアッププロファイル機能を備えています。
+
+---
+
+## 1. サーバーインポートと再登録（4 方式）
+
+インポートパイプライン（`/api/v1/import/sessions`, `PUT .../chunks`, `POST .../commit`, `/api/v1/import/local`, `GET /api/v1/import/local/directories`）を通じて既存環境を SectorTail 管理下へ取り込みます:
+
+| インポート方式 | 処理方式 | 主な安全境界・機能 |
+|---|---|---|
+| **`archive`** | アーカイブのチャンク分割アップロード (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.7z`) | チャンク再開（`next_chunk_index`、既定 `8 MiB` `IMPORT_CHUNK_SIZE_BYTES`）、ZipSlip・Symlink 遮断、展開容量上限（`200 GB` `IMPORT_MAX_EXTRACT_BYTES`）・エントリ上限（`200000` `IMPORT_MAX_ENTRIES`）・圧縮率上限（`100倍` `IMPORT_MAX_COMPRESSION_RATIO`） |
+| **`folder`** | 複数ファイルの並列アップロード | セッションごとの `received_files` 追跡、既定並列度 `IMPORT_FOLDER_PARALLEL=6` |
+| **`directory`** | ホスト上の既存ディレクトリ登録（**管理者専用**） | `role == "admin"` 必須。サーバー構成とバイナリを検査し、既存フォルダをそのまま登録 |
+| **`orphan`** | `SERVERS_DIR` 配下の未管理ディレクトリ再登録 | `SERVERS_DIR` 内で DB 未登録のフォルダ（孤立サーバー／未管理サーバー）を検出し、ファイル複製なしで再紐付け |
+
+### インポートセッションの流れ
+1. セッション作成（`POST /api/v1/import/sessions`）により、空き容量検証・サーバー名候補生成・非競合ポート予約（`IMPORT_PORT_SCAN_LIMIT=200`）・上限返却を行います。
+2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、`v0.0.1` 実行時の強制上限・帯域制御は未適用です。）
+3. 確定（`POST .../commit`）後にバックグラウンドワーカー（`import_execution_worker.py` / `ImportTask`）がエディション自動判定・必要 Java 解決・`server.properties` 同期・登録完了処理を行い、`gc_loop` が無通信セッション（`IMPORT_INTERRUPT_MINUTES=30`）および完了履歴（`IMPORT_COMPLETED_RETENTION_DAYS=7`）を自動整理します。
+
+---
+
+## 2. バックアッププロファイルと実行パイプライン
+
+`/servers/[id]/backup` 画面で、サーバー単位に複数の **バックアッププロファイル** を定義できます:
+
+- **プロファイルと保持世代・形式・暗号化**: 対象ファイル構成、保存形式（`zip`, `tar.gz`, `7z`）、世代上限（既定 `BACKUP_MAX_COUNT=10`）、ストリーミング `AES-256-GCM` ＋ `Argon2id` による任意暗号化（`.enc` / `STENC1`、旧 Fernet 復号互換付き）、および保存先の優先順序（`/destinations/reorder`）を管理します。（※定例実行スケジュール自体はスケジューラ側の `SchedulerProfile` / `backup_run_profile` で設定します。）
+- **事前検証と接続テスト**: ソース検証（`/check-source`）、実行中ジョブの中止、保存先ごとの接続テスト（`/test-connection`）およびリモート階層ブラウズ（`/browse`, `/select-root`）に対応します。
+- **コマンドフック上限時間**: 管理者によるバックアップフックのタイムアウトは `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS=300`（`1〜3600` 秒）で保護されます。
+
+---
+
+## 3. 対応 10 ストレージ保存先一覧
+
+| 識別子 | ストレージ種別 | 認証方式 | 主な設定ポイント |
+|---|---|---|---|
+| `local` | Local Disk | `none` | `BACKUP_DIR` (`./backups`) および `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` で許可されたパスのみ書込可能 |
+| `google_drive` | Google Drive | `oauth` | 暗号化保存された `OAuthClientSecret` と HMAC バインド state による OAuth 2.0 連携 |
+| `onedrive` | OneDrive / Microsoft 365 | `oauth` | OAuth 2.0 認可および自動トークンリフレッシュに対応 |
+| `dropbox` | Dropbox | `oauth` | OAuth 2.0 リフレッシュトークンによる自動更新に対応 |
+| `s3` | Amazon S3 (S3 互換) | `access_key` | AWS S3、MinIO、Cloudflare R2 等に対応（エンドポイント、バケット、リージョン、キー設定） |
+| `ftp` | FTP | `basic` | ユーザー名・パスワードによる標準リモート接続 |
+| `ftps` | FTPS | `basic` | 明示的 TLS 暗号化 FTP 接続 |
+| `sftp` | SFTP | `ssh` | SSH パスワード／秘密鍵認証によるリモート SFTP 転送 |
+| `smb` | SMB / CIFS | `basic` | Windows 共有フォルダおよび Samba ネットワーク共有 |
+| `webdav` | WebDAV | `basic` | Nextcloud、ownCloud、Apache 等の HTTP/HTTPS WebDAV 保存先 |
+
+> [!CAUTION]
+> **SSRF 防御とローカルパス制限境界**
+> ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域への接続は設定にかかわらず**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 宛ても遮断されるため、信頼済み LAN 内の NAS や MinIO へ保存する場合のみ `BACKUP_ALLOW_PRIVATE_NETWORK=true` を有効化してください。また `./backups` 以外のローカルパスを利用する場合は、必ず `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示登録してください（詳細は [環境変数と設定リファレンス](configuration.md)）。
+
+---
+
+## 4. プレビュー・ダウンロード・安全なリストア手順
+
+1. **アーカイブ内容プレビュー (`/api/backup/{server_id}/preview`)**: 上書き前にアーカイブ内ファイル一覧を事前確認できます。
+2. **POST ワンタイムチケットによる安全・復号ダウンロード**: 復号パスワードを URL クエリへ露出させないため、`POST /api/backup/{server_id}/download-ticket`（ボディ `{ path, decrypt, password }`）で一時チケットを取得し、`GET /api/backup/{server_id}/download?ticket=...` からダウンロードします（要 `server.backup.read` 権限および発行ユーザー一致。クエリに `password` を付けると HTTP `400` で拒否されます）。
+3. **停止時安全リストア (`/api/backup/{server_id}/restore`)**: ワールド破損を防ぐため、復元時は対象サーバー状態が検証されます。リストア後は初回起動ログでワールド整合性を確認してください。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook polling background mod/plugin installation tasks, tracking fast completions and errors.
@@ -6,7 +8,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Cookies from 'js-cookie'
 import { getApiBase } from '@/lib/api'
 import {
   areModInstallTasksEqual,
@@ -101,9 +102,8 @@ export function useServerModTasks(serverId: string, options?: UseServerModTasksO
     const requestServerId = serverId
 
     try {
-      const token = Cookies.get('token')
       const res = await fetch(`${getApiBase()}/api/tasks/`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
       })
       if (!res.ok || disposedRef.current || serverIdRef.current !== requestServerId) return
 

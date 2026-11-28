@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Discord service managing unified per-server bot lifecycle, slash commands, bidirectional chat relay, and lifecycle notifications.
 JA: サーバー単位の Discord Bot ライフサイクル、スラッシュコマンド、双方向チャット中継、および稼働通知を統合管理するサービス。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests for server start/restart port conflict verification, socket release waiting, and multi-edition coverage.
 JA: サーバー起動・再起動時のポート競合検査、ソケット解放待機、および全エディション対応の回帰テスト。

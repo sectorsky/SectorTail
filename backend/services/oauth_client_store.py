@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: OAuth client secrets vault storing encrypted client IDs and secrets for external cloud providers.
 JA: 外部クラウドプロバイダー用の暗号化クライアント ID およびシークレットを保管する OAuth 金庫。

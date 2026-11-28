@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Public read-only third-party licenses router delivering summary, metadata, and detail endpoints.
 JA: サマリー、更新検知用メタデータ、および詳細情報を提供する公開読み取り専用のサードパーティライセンスルーター。

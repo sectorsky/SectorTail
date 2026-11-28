@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Dynamic 3D cuboid mesh generator for Minecraft builtin/entity item models without fixed static presets.
 JA: 固定プリセットを用いず builtin/entity 対象アイテムの 3D 直方体メッシュを動的構築するジェネレーター。

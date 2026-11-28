@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Script to synchronize metadata from Single Source of Truth (data/app-info.json)
  *     to frontend generated module, package manifests, and pyproject.toml.

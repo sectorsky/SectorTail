@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Customizable operational dashboard router providing per-user layout persistence and aggregated overviews.
 JA: ユーザー別ウィジェット配置の永続化および権限に応じた集約概要データを提供するダッシュボードルーター。

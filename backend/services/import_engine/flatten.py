@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Archive root directory flattening utility removing redundant single top-level folders.
 JA: 冗長な単一トップレベルディレクトリを検出し解除するアーカイブ平坦化ユーティリティ。
@@ -46,11 +49,14 @@ def maybe_flatten(root: Path) -> bool:
         logger.warning("flatten: ルートの走査に失敗しました: %s", root, exc_info=True)
         return False
 
-    # 直下が「ディレクトリ 1 個のみ」の場合のみ候補
-    if len(entries) != 1 or not entries[0].is_dir():
+    # 直下が「ディレクトリ 1 個のみ」かつシンボリックリンクでない場合のみ候補
+    if len(entries) != 1 or entries[0].is_symlink() or not entries[0].is_dir():
         return False
 
     single = entries[0]
+    root_resolved = root.resolve()
+    if not single.resolve().is_relative_to(root_resolved):
+        return False
     if not _has_server_marker(single):
         return False
 
@@ -59,6 +65,8 @@ def maybe_flatten(root: Path) -> bool:
     moved = 0
     try:
         for child in single.iterdir():
+            if child.is_symlink():
+                continue
             shutil.move(str(child), str(root / child.name))
             moved += 1
         single.rmdir()

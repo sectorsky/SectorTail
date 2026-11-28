@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing Discord credential sets CRUD, inheritance, toggle, and deletion confirmation state.
  * JA: Discord 資格情報セットの一覧取得、作成・編集、継承、有効切替、および削除確認状態を管理するカスタムフック。

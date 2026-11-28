@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry PDF report rendering service drawing multi-page A4 PDF documents with charts.
 JA: チャートおよびサマリーを含むマルチページ A4 PDF ドキュメントを描画出力するレポート描画サービス。

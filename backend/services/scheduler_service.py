@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduled task coordination service bridging scheduled job definitions with the execution engine.
 JA: 定期スケジュールタスク定義と実行エンジンを連携調整するスケジューラー連携サービス。

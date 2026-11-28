@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Scheduler UI helper utilities for trigger types, intervals, and cron expression helpers.
  * JA: トリガー種別、実行間隔、およびCron式補助を提供するスケジューラUIヘルパー。

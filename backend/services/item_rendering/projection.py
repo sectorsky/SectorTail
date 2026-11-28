@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: 3D orthographic projection mathematics, GUI camera transformations, and face sorting.
 JA: 3D 平行投影計算、GUI カメラ変換、および面の深度ソートモジュール。

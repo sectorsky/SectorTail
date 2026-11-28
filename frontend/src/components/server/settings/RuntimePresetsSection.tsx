@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Memory quick-pick tiers and JVM GC preset buttons shared inside ServerRuntimeSettingsTab.

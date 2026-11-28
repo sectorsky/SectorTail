@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Server creation request payload normalizer and form data validator.
  * JA: サーバー新規作成リクエストのペイロード正規化およびフォーム入力検証モジュール。

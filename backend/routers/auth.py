@@ -1,11 +1,16 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Authentication router for login, multi-factor authentication (MFA/TOTP), session issuance, and logout.
 JA: ログイン、多要素認証 (MFA/TOTP)、セッション発行、およびログアウトを処理する認証ルーター。
 """
 
+import time
 from datetime import datetime, timezone
 from typing import Optional
 
+from core.csrf import clear_auth_cookies, set_auth_cookies
 from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
 
 # EN: Rate limiting for authentication endpoints using shared Limiter instance.
@@ -14,9 +19,10 @@ from core.rate_limiter import limiter
 from core.security import (
     create_access_token,
     decode_access_token,
+    hash_password,
     verify_password,
 )
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from models import User
 from schemas import (
@@ -26,71 +32,63 @@ from schemas import (
     RoleBrief,
     TokenResponse,
 )
-from services import audit_service, mfa_service, session_registry
+from services import audit_service, mfa_service, session_registry, session_service
 from services import permission_service as perms
 from services import security_notification_service as secnotify
+from services.login_lockout_service import (
+    LOGIN_FAIL_THRESHOLD as _LOGIN_FAIL_THRESHOLD,
+)
+from services.login_lockout_service import (
+    clear_login_failures_db as _clear_login_failures_db,
+)
+from services.login_lockout_service import (
+    is_login_locked as _is_login_locked,
+)
+from services.login_lockout_service import (
+    record_login_failure_db as _record_login_failure_db,
+)
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
-# ログイン失敗ロック: 同一ユーザー名でこの回数連続失敗したら一時ロック
-_LOGIN_FAIL_THRESHOLD = 5
-# EN: Memory-bounded tracking of login failures to prevent unbounded map growth (TTL and entry limits).
-# JA: 無制限なメモリ肥大化を防ぐためのログイン失敗履歴追跡設定 (TTLおよび最大エントリ数)。
-_LOGIN_FAIL_TTL_SECONDS = 1800  # 30 minutes TTL
-_LOGIN_FAIL_MAX_ENTRIES = 1000  # Max tracked usernames
-# EN: Failure counter mapping: username -> (failure_count, first_failure_timestamp).
-# JA: 失敗カウンタマップ: username -> (連続失敗回数, 初回失敗タイムスタンプ)。
-_login_failures: dict[str, tuple[int, float]] = {}
+# EN: Precomputed Argon2id dummy hash ensuring constant-time verification for nonexistent/disabled accounts.
+# JA: 存在しない/無効アカウントに対しても一定時間のパスワード照合を実行するためのダミー Argon2id ハッシュ。
+_DUMMY_PASSWORD_HASH = hash_password("sectortail-dummy-timing-guard-v1")
+
+# EN: Bounded in-memory cache of consumed mfa_pending token JTIs preventing replay until token expiry.
+# JA: mfa_pending トークンの再使用（リプレイ）を失効時刻まで防止する上限付き消費済み JTI キャッシュ。
+_CONSUMED_MFA_PENDING: dict[str, float] = {}
+_CONSUMED_MFA_MAX_ENTRIES = 5000
 
 
-def _prune_login_failures() -> None:
+def _prune_consumed_mfa_pending(now_ts: float | None = None) -> None:
     """
-    EN: Evict expired login failure entries and enforce maximum entry capacity using oldest-first eviction.
-    JA: 期限切れのログイン失敗エントリを除去し、最古エントリから削除して上限件数を強制する。
+    EN: Evict expired consumed MFA pending JTIs and cap cache cardinality.
+    JA: 有効期限切れの消費済み MFA ペンディング JTI を削除しキャッシュ件数を上限内に保つ。
     """
-    now = datetime.now(timezone.utc).timestamp()
-    expired = [k for k, (_, ts) in _login_failures.items() if now - ts > _LOGIN_FAIL_TTL_SECONDS]
+    ts = now_ts if now_ts is not None else time.time()
+    expired = [k for k, exp in _CONSUMED_MFA_PENDING.items() if exp <= ts]
     for k in expired:
-        _login_failures.pop(k, None)
-    overflow = len(_login_failures) - _LOGIN_FAIL_MAX_ENTRIES
+        _CONSUMED_MFA_PENDING.pop(k, None)
+    overflow = len(_CONSUMED_MFA_PENDING) - _CONSUMED_MFA_MAX_ENTRIES
     if overflow > 0:
-        oldest = sorted(_login_failures.items(), key=lambda kv: kv[1][1])[:overflow]
-        for k, _ in oldest:
-            _login_failures.pop(k, None)
+        for k in sorted(_CONSUMED_MFA_PENDING, key=lambda item: _CONSUMED_MFA_PENDING[item])[:overflow]:
+            _CONSUMED_MFA_PENDING.pop(k, None)
 
 
-def _login_fail_count(username: str) -> int:
+def _mark_mfa_pending_consumed(claims: dict) -> None:
     """
-    EN: Return consecutive login failure count within active TTL window for a username.
-    JA: 指定ユーザー名の有効TTLウィンドウ内における連続ログイン失敗回数を返す。
+    EN: Record a consumed mfa_pending JTI until its JWT expiration timestamp.
+    JA: 使用済みとなった mfa_pending トークンの JTI を有効期限まで記録する。
     """
-    entry = _login_failures.get(username)
-    if not entry:
-        return 0
-    count, ts = entry
-    if datetime.now(timezone.utc).timestamp() - ts > _LOGIN_FAIL_TTL_SECONDS:
-        _login_failures.pop(username, None)
-        return 0
-    return count
-
-
-def _record_login_failure(username: str) -> int:
-    """
-    EN: Record a failed login attempt and return updated failure count within the TTL window.
-    JA: ログイン失敗を記録し、有効TTL内における最新の連続失敗回数を返す。
-    """
-    _prune_login_failures()
-    now = datetime.now(timezone.utc).timestamp()
-    entry = _login_failures.get(username)
-    if entry and now - entry[1] <= _LOGIN_FAIL_TTL_SECONDS:
-        count = entry[0] + 1
-        _login_failures[username] = (count, entry[1])
-    else:
-        count = 1
-        _login_failures[username] = (1, now)
-    return count
+    jti = str(claims.get("jti") or "")
+    if not jti:
+        return
+    now_ts = time.time()
+    _prune_consumed_mfa_pending(now_ts)
+    exp = float(claims.get("exp") or (now_ts + 300))
+    _CONSUMED_MFA_PENDING[jti] = exp
 
 
 def _client_ip(request: Request) -> str:
@@ -108,11 +106,12 @@ async def _issue_session(
     db: AsyncSession,
     user: User,
     request: Request,
+    response: Response,
     recovery_codes: Optional[list[str]] = None,
 ) -> TokenResponse:
     """
-    EN: Common post-authentication workflow: issue JWT, register session, and write audit log.
-    JA: 認証完了後の共通処理: JWT発行、セッション登録、および監査ログ記録。
+    EN: Common post-authentication workflow: issue JWT, set HttpOnly cookies, register session, and audit.
+    JA: 認証完了後の共通処理: JWT 発行、HttpOnly/CSRF Cookie 設定、セッション登録、および監査ログ記録。
     """
     token = create_access_token({"sub": user.username})
     try:
@@ -137,13 +136,14 @@ async def _issue_session(
         request=request,
     )
     await db.commit()
+    set_auth_cookies(response, request, token)
     return TokenResponse(access_token=token, recovery_codes=recovery_codes)
 
 
-def _resolve_mfa_pending_user(token: str) -> str:
+async def _resolve_mfa_pending_user(db: AsyncSession, token: str) -> tuple[User, dict]:
     """
-    EN: Validate a scope=mfa_pending token and return username, raising 401 if invalid.
-    JA: scope=mfa_pending トークンを検証してユーザー名を返す。無効な場合は401例外を発生させる。
+    EN: Validate a scope=mfa_pending token, check session revocation and JTI replay, and load the active user.
+    JA: scope=mfa_pending トークンを検証し、失効状態・JTI 再利用・有効ユーザーを確認して (User, claims) を返す。
     """
     try:
         claims = decode_access_token(token)
@@ -152,12 +152,28 @@ def _resolve_mfa_pending_user(token: str) -> str:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_credentials",
         ) from None
-    if claims.get("scope") != mfa_service.MFA_PENDING_SCOPE or not claims.get("sub"):
+    username = claims.get("sub")
+    if claims.get("scope") != mfa_service.MFA_PENDING_SCOPE or not username:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_credentials",
         ) from None
-    return claims["sub"]
+
+    _prune_consumed_mfa_pending()
+    jti = str(claims.get("jti") or "")
+    if jti and jti in _CONSUMED_MFA_PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="i18n:auth.invalid_credentials",
+        ) from None
+
+    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+    if user is None or not user.is_active or session_service.is_token_revoked(claims, user):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="i18n:auth.invalid_credentials",
+        ) from None
+    return user, claims
 
 
 @router.post("/login")
@@ -165,6 +181,7 @@ def _resolve_mfa_pending_user(token: str) -> str:
 async def login(
     *,
     request: Request,
+    response: Response,
     form: OAuth2PasswordRequestForm = Depends(),  # noqa: B008
     db: DbSession,
 ):
@@ -173,17 +190,11 @@ async def login(
     JA: ユーザー認証情報を検証し、必要に応じてMFAチャレンジを返し、またはアクセストークンを発行する。
     """
     username = form.username
-    result = await db.execute(select(User).where(User.username == username))
-    user = result.scalar_one_or_none()
+    client_ip = _client_ip(request)
 
-    if user and not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="i18n:auth.account_disabled",
-        )
-
-    # EN: Temporary account lock on repeated failures / JA: 連続失敗による一時ロック
-    if _login_fail_count(username) >= _LOGIN_FAIL_THRESHOLD:
+    # EN: Per-(username, ip) DB lockout check runs before credential verification.
+    # JA: パスワード照合前に (username, ip_address) 単位の永続ロック状態を確認する。
+    if await _is_login_locked(db, username, client_ip):
         audit_service.record(
             db,
             "auth.login.locked",
@@ -197,7 +208,15 @@ async def login(
             detail="i18n:auth.login_locked",
         )
 
-    if not user or not verify_password(form.password, user.hashed_password):
+    result = await db.execute(select(User).where(User.username == username))
+    user = result.scalar_one_or_none()
+
+    # EN: Always execute Argon2 verification and return uniform 401 so missing/disabled accounts are indistinguishable.
+    # JA: 不在・無効アカウントの推測を防ぐため常に Argon2 照合を実行し一律 401 を返却する。
+    target_hash = user.hashed_password if user is not None else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(form.password, target_hash)
+
+    if user is None or not password_ok or not user.is_active:
         audit_service.record(
             db,
             audit_service.AuditAction.LOGIN_FAILED,
@@ -205,8 +224,8 @@ async def login(
             target=username,
             request=request,
         )
-        await db.commit()
-        if _record_login_failure(username) >= _LOGIN_FAIL_THRESHOLD:
+        fail_count = await _record_login_failure_db(db, username, client_ip)
+        if fail_count >= _LOGIN_FAIL_THRESHOLD:
             # EN: Notify administrators of repeated failures as high-risk security event
             # JA: 連続失敗を高危険セキュリティイベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
@@ -218,11 +237,12 @@ async def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_login",
         )
-    _login_failures.pop(username, None)
+    await _clear_login_failures_db(db, username, client_ip)
 
     # EN: MFA challenge evaluation follows per-user policy (mfa_policy: required / optional / disabled).
     # JA: MFA判定はユーザー単位の運用ポリシー (mfa_policy: 必須 / 任意 / 不要) に従って評価される。
     if user.mfa_enabled:
+        await db.commit()
         return {
             "mfa_required": True,
             "mfa_token": mfa_service.create_mfa_pending_token(user.username),
@@ -232,6 +252,7 @@ async def login(
     # JA: MFA設定案内を次回から表示しない設定にしている場合は、そのままログインを完了する (セキュリティ設定から再度設定可能)。
     dismissed = bool(getattr(user, "mfa_setup_dismissed", False))
     if mfa_policy == "required":
+        await db.commit()
         return {
             "mfa_setup_required": True,
             "mfa_token": mfa_service.create_mfa_pending_token(user.username),
@@ -239,8 +260,11 @@ async def login(
             "mfa_setup_dismissed": dismissed,
         }
     if mfa_policy == "optional":
-        if dismissed:
-            return await _issue_session(db, user, request)
+        # EN: Defer optional MFA enrollment prompt when mandatory password rotation is pending so the user reaches /security first.
+        # JA: パスワード強制変更待ちのユーザーは初回パスワード変更（/security）を優先するため、任意のMFA案内をスキップしてセッションを発行する。
+        if dismissed or bool(getattr(user, "must_change_password", False)):
+            return await _issue_session(db, user, request, response)
+        await db.commit()
         return {
             "mfa_setup_suggested": True,
             "mfa_token": mfa_service.create_mfa_pending_token(user.username),
@@ -248,23 +272,22 @@ async def login(
             "mfa_setup_dismissed": dismissed,
         }
 
-    return await _issue_session(db, user, request)
+    return await _issue_session(db, user, request, response)
 
 
 @router.post("/mfa/bootstrap")
+@limiter.limit("10/minute")
 async def mfa_bootstrap(
     *,
     payload: MfaBootstrapRequest,
+    request: Request,
     db: DbSession,
 ):
     """
     EN: Initiate first-time MFA enrollment during login, generating a new TOTP secret and provisioning URI.
     JA: ログイン途中にMFA初回セットアップを開始し、新規TOTPシークレットとプロビジョニングURIを発行する。
     """
-    username = _resolve_mfa_pending_user(payload.token)
-    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
+    user, _claims = await _resolve_mfa_pending_user(db, payload.token)
     if getattr(user, "mfa_enabled", False):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="i18n:mfa.already_enabled")
 
@@ -278,40 +301,43 @@ async def mfa_bootstrap(
 
 
 @router.post("/mfa/skip", response_model=TokenResponse)
+@limiter.limit("10/minute")
 async def mfa_skip(
     *,
     payload: MfaBootstrapRequest,
     request: Request,
+    response: Response,
     db: DbSession,
 ):
     """
     EN: Allow users with optional MFA policy to skip setup and complete login.
     JA: 運用区分が任意のユーザーがMFA初回セットアップをスキップしてログインを完了する。
     """
-    username = _resolve_mfa_pending_user(payload.token)
-    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
+    user, claims = await _resolve_mfa_pending_user(db, payload.token)
     policy = getattr(user, "mfa_policy", "") or "optional"
     if user.mfa_enabled or policy != "optional":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="i18n:mfa.skip_not_allowed")
-    return await _issue_session(db, user, request)
+    # EN: Clear any unconfirmed TOTP secret provisioned during login bootstrap when enrollment is skipped.
+    # JA: MFA 設定をスキップする際、ブートストラップ時に仮生成された未確定の TOTP シークレットをクリアする。
+    if not user.mfa_enabled:
+        user.mfa_secret = ""
+    _mark_mfa_pending_consumed(claims)
+    return await _issue_session(db, user, request, response)
 
 
 @router.post("/mfa/dismiss")
+@limiter.limit("10/minute")
 async def mfa_dismiss(
     *,
     payload: MfaDismissRequest,
+    request: Request,
     db: DbSession,
 ):
     """
     EN: Mark the login MFA setup prompt as dismissed for the authenticated user.
     JA: 認証中ユーザーに対してログイン時のMFA設定案内を非表示に設定する。
     """
-    username = _resolve_mfa_pending_user(payload.token)
-    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
+    user, _claims = await _resolve_mfa_pending_user(db, payload.token)
     policy = getattr(user, "mfa_policy", "") or "optional"
     if getattr(user, "mfa_enabled", False) or policy != "optional":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="i18n:mfa.skip_not_allowed")
@@ -326,19 +352,27 @@ async def mfa_verify(
     *,
     payload: MfaVerifyRequest,
     request: Request,
+    response: Response,
     db: DbSession,
 ):
     """
     EN: Validate second-stage TOTP authentication code and issue final access session token.
     JA: 第2段階のTOTP認証コードを検証し、最終的なアクセストークンを発行する。
     """
-    username = _resolve_mfa_pending_user(payload.token)
-    user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if user is None or not user.is_active or not user.mfa_secret:
+    user, claims = await _resolve_mfa_pending_user(db, payload.token)
+    if not user.mfa_secret:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:auth.invalid_credentials")
 
     used_recovery_remaining: Optional[int] = None
-    if not mfa_service.verify_totp(user.mfa_secret, payload.code):
+    ok_totp, matched_step = mfa_service.verify_totp_with_step(
+        user.mfa_secret,
+        payload.code,
+        getattr(user, "mfa_last_used_step", None),
+    )
+    if ok_totp:
+        if matched_step is not None:
+            user.mfa_last_used_step = matched_step
+    else:
         # EN: When MFA is already active, fall back to verifying and consuming a one-time recovery code.
         # JA: MFA が既に有効なユーザーに対しては使い捨てリカバリコードによる代替検証と消費を試行する。
         consumed = False
@@ -350,16 +384,16 @@ async def mfa_verify(
                 db,
                 audit_service.AuditAction.LOGIN_MFA_FAILED,
                 actor=None,
-                target=username,
+                target=user.username,
                 request=request,
             )
             await db.commit()
             # EN: Notify administrators of repeated MFA failures as high-risk event
             # JA: MFA検証失敗を高危険イベントとして管理者へ通知
             await secnotify.notify_high_risk_operation(
-                actor=username,
+                actor=user.username,
                 action="auth.login.mfa_failed",
-                target=username,
+                target=user.username,
             )
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="i18n:mfa.invalid_code")
         user.mfa_recovery_codes_json = new_json
@@ -385,7 +419,8 @@ async def mfa_verify(
             target=user.username,
             request=request,
         )
-    token_res = await _issue_session(db, user, request, recovery_codes=bootstrap_codes)
+    _mark_mfa_pending_consumed(claims)
+    token_res = await _issue_session(db, user, request, response, recovery_codes=bootstrap_codes)
     if used_recovery_remaining is not None:
         await secnotify.notify_mfa_recovery_used(user.id, remaining=used_recovery_remaining, channel="web")
     return token_res
@@ -410,12 +445,11 @@ async def me(
     grant_list = await perms.list_active_grants(db, current_user)
     # グループ由来の個別権限も同梱する (ユーザー個別より優先度は低い)。
     group_grant_list = await perms.list_active_group_grants(db, current_user)
-    # EN: Detect whether default admin password is still active to advise immediate rotation.
-    # JA: 初期管理者パスワードがそのまま使用されているかを判定し、早期変更警告の対象とする。
-    default_password_active = False
-    if current_user.username == "admin":
-        from core.security import verify_password
-
+    # EN: Detect mandatory password rotation flag or legacy default admin credentials.
+    # JA: パスワード強制変更フラグまたは従来の既定パスワード残存を判定する。
+    must_change_password = bool(getattr(current_user, "must_change_password", False))
+    default_password_active = must_change_password
+    if not default_password_active and current_user.username == "admin":
         default_password_active = verify_password("admin", current_user.hashed_password)
 
     return {
@@ -427,6 +461,7 @@ async def me(
         "status": "active" if current_user.is_active else "disabled",
         "permission_level": current_user.permission_level,
         "language_preference": current_user.language_preference or "",
+        "must_change_password": must_change_password,
         "default_password_active": default_password_active,
         # EN: User MFA status and requirement flag / JA: ユーザーのMFA状態および必須フラグ
         "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
@@ -475,13 +510,14 @@ async def me(
 async def logout(
     *,
     request: Request,
+    response: Response,
     token: OptionalOauthToken,
     current_user: CurrentUser,
     db: DbSession,
 ):
     """
-    EN: Invalidate active user session and record logout event in audit logs.
-    JA: 現在のユーザーセッションを無効化し、監査ログにログアウトイベントを記録する。
+    EN: Invalidate active user session, clear auth cookies, and record logout event in audit logs.
+    JA: 現在のユーザーセッションを無効化し、認証 Cookie を削除して監査ログに記録する。
     """
     if token:
         try:
@@ -501,5 +537,6 @@ async def logout(
         request=request,
     )
     await db.commit()
+    clear_auth_cookies(response, request)
     # EN: Return localized logout success message / JA: 国際化キーによるログアウト成功メッセージを返却
     return {"message": "i18n:auth.logged_out"}

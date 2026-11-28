@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests for boot auto-start, crash watchdog, server icon management, and server cloning.
 JA: 起動時自動起動、クラッシュ監視、サーバーアイコン管理、およびサーバー複製機能の単体・統合テスト。

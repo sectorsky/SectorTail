@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Detailed mod information panel rendering sanitized markdown descriptions, rich version badges, and changelogs.

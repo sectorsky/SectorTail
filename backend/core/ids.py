@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Monotonically increasing time-ordered UUID version 7 generator (RFC 9562).
 JA: RFC 9562 に準拠した単調増加・時刻順序付け UUID version 7 ジェネレータ。

@@ -1,4 +1,6 @@
 @echo off
+REM Copyright (C) 2026 SectorSky
+REM SPDX-License-Identifier: GPL-3.0-or-later
 REM ==============================================================================
 REM EN: SectorTail production startup launcher and supervisor loop for Windows.
 REM JA: Windows向けSectorTail本番起動ランチャーおよびプロセス監視ループ。

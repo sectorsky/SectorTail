@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Event recording service correlating server lifecycle and operational events with metric graphs.
 JA: サーバーライフサイクルおよび運用イベントを記録し、メトリクス時系列グラフと相関付けるイベント記録サービス。

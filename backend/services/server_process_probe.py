@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Low-level host process inspection, port-holder diagnostics, runtime PID persistence, and tree termination helpers.
 JA: ホスト OS プロセス検証、ポート占有元診断、稼働 PID 永続化、およびプロセスツリー停止ヘルパー。

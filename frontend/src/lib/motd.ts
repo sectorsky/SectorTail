@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Minecraft MOTD color code parser, formatting symbols, and interactive preview renderer.
  * JA: Minecraft MOTDカラーコード、装飾記号の構文解析、およびプレビューレンダラー。

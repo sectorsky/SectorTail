@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for edition-specific server control commands, EULA handling, and lifecycle operations.
 JA: エディション固有のサーバー制御コマンド、EULA処理、およびライフサイクルのテスト。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook managing server log archive selection, decompression fetch, level filtering, regex search, top-aligned context jumping, and IP masking.

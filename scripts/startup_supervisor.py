@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Cross-platform production startup supervisor performing health checks and staged auto-recovery.
 JA: 起動時・稼働中のヘルスチェックおよび段階的自動復旧を実行するクロスプラットフォーム本番監視スーパーバイザー。
@@ -84,9 +87,18 @@ def run_supervisor(
     JA: ヘルスチェック・自動再起動・フロントエンド再ビルド・緊急ロールバック・安全停止を統括監視します。
     """
     env = load_env_file(project_root)
-    backend_host, backend_port = env.get("HOST") or "0.0.0.0", int(env.get("PORT") or 11443)
+    backend_host = env.get("HOST") or env.get("APP_HOST") or "0.0.0.0"
+    backend_port = int(env.get("PORT") or env.get("APP_PORT") or 11443)
     fe_host, fe_port = env.get("FRONTEND_HOST") or "0.0.0.0", int(env.get("FRONTEND_PORT") or 3000)
     log_dir = env.get("LOG_DIR") or "logs"
+    raw_container = (env.get("SECTOR_TAIL_CONTAINER") or "").strip().lower()
+    if raw_container in {"1", "true", "yes", "on"}:
+        container_mode = True
+    elif raw_container in {"0", "false", "no", "off"}:
+        container_mode = False
+    else:
+        container_mode = Path("/.dockerenv").exists()
+    be_stop_timeout = 60.0 if container_mode else 25.0
     next_log = Path(env.get("SECTOR_TAIL_NEXT_LOG_FILE") or (project_root / log_dir / "server" / "nextjs.log"))
     gate = StartupGateServer(host=fe_host, port=fe_port, version=resolve_app_version(project_root))
     stop_flag = {"requested": False}
@@ -94,7 +106,7 @@ def run_supervisor(
 
     def _on_signal(_signum: int, _frame: Any) -> None:
         stop_flag["requested"] = True
-        stop_process_tree(active["be"])
+        stop_process_tree(active["be"], timeout=be_stop_timeout)
         stop_process_tree(active["fe"])
 
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -143,7 +155,7 @@ def run_supervisor(
                 time.sleep(health_interval)
 
         be_code = be_proc.poll()
-        stop_process_tree(be_proc)
+        stop_process_tree(be_proc, timeout=be_stop_timeout)
         stop_process_tree(fe_proc)
         active["be"], active["fe"] = None, None
         cleanup_pid_files(project_root)
@@ -162,8 +174,8 @@ def run_supervisor(
             max_retries=max_retries,
             frontend_ok=fe_ok or probe_frontend_health(fe_port, fe_host, timeout=1.0),
             build_valid=is_frontend_build_valid(project_root),
-            rebuild_attempted=rebuild_attempted,
-            rollback_available=has_rollback_snapshot(project_root),
+            rebuild_attempted=True if container_mode else rebuild_attempted,
+            rollback_available=False if container_mode else has_rollback_snapshot(project_root),
             rollback_attempted=rollback_attempted,
         )
         if action == "rebuild_frontend":

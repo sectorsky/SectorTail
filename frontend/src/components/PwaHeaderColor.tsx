@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: PWA theme-color meta synchronizer keeping window frame colors aligned with active theme tokens.

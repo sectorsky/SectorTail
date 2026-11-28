@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Bridge detecting Minecraft server status transitions, recording events, and aggregating server tags.
 JA: Minecraftサーバーの状態遷移検出、イベント記録、およびサーバータグ集約を行うスケジューラブリッジ。

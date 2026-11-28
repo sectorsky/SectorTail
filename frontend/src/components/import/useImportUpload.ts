@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing archive/folder upload import session lifecycle and isolated upload form state.
  * JA: アーカイブおよびフォルダのアップロードインポートセッションと独立したフォーム状態を管理するカスタムフック。

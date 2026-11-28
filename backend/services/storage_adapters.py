@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Storage adapters mapping storage configurations to local, remote, and cloud storage providers.
 JA: ストレージ設定をローカル、リモート、およびクラウドストレージプロバイダーへマッピングするアダプター群。

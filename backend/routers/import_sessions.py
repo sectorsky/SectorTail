@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Common import session management router handling session creation, chunk uploads, status queries, and commits.
 JA: セッション作成、チャンク受信、ステータス取得、および確定処理を統括する共通インポートセッション管理ルーター。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Pure-Python read-only Bedrock Dedicated Server LevelDB and Little-Endian NBT reader.
 JA: Bedrock Dedicated Server 向けピュア Python 読み取り専用 LevelDB およびリトルエンディアン NBT リーダー。

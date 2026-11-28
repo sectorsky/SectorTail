@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft process management service handling process lifecycle, output encoding, and status polling.
 JA: プロセスライフサイクル、出力エンコーディング、および状態監視を管理する Minecraft プロセス管理サービス。
@@ -131,6 +134,69 @@ async def _resolve_server_label(db, server_id: str) -> str:
     return server_id
 
 
+_SUBPROCESS_STREAM_LIMIT = 1024 * 1024
+_OVERSIZED_LINE_PREVIEW_BYTES = 4096
+
+
+async def _read_stdout_line(stream, pending: bytearray, *, server_id: str) -> Optional[bytes]:
+    """
+    EN: Read a single line from subprocess stdout while safely truncating oversized lines instead of stopping the reader.
+    JA: サブプロセス標準出力から 1 行を読み取り、上限超過行でもリーダーを停止せず安全に切り詰めて継続する。
+    """
+    if pending:
+        nl_idx = pending.find(b"\n")
+        if nl_idx != -1:
+            line = bytes(pending[: nl_idx + 1])
+            del pending[: nl_idx + 1]
+            return line
+        prefix_pending = bytes(pending)
+        pending.clear()
+    else:
+        prefix_pending = b""
+
+    if isinstance(stream, asyncio.StreamReader):
+        try:
+            raw = await asyncio.wait_for(stream.readuntil(b"\n"), timeout=1.0)
+            return prefix_pending + raw
+        except asyncio.TimeoutError:
+            if prefix_pending:
+                pending[:0] = prefix_pending
+            raise
+        except asyncio.IncompleteReadError as exc:
+            return prefix_pending + exc.partial
+        except asyncio.LimitOverrunError:
+            logger.warning("Oversized console line truncated [%s]", server_id)
+            preview = bytearray(prefix_pending[:_OVERSIZED_LINE_PREVIEW_BYTES])
+            while True:
+                try:
+                    chunk = await asyncio.wait_for(stream.read(65536), timeout=1.0)
+                except asyncio.TimeoutError:
+                    return bytes(preview) + (b" ... [truncated]\n" if preview else b"")
+                if not chunk:
+                    return bytes(preview) + (b" ... [truncated]\n" if preview else b"")
+                nl_idx = chunk.find(b"\n")
+                if nl_idx != -1:
+                    rem = _OVERSIZED_LINE_PREVIEW_BYTES - len(preview)
+                    if rem > 0:
+                        preview.extend(chunk[: min(nl_idx, rem)])
+                    pending.extend(chunk[nl_idx + 1 :])
+                    return bytes(preview) + b" ... [truncated]\n"
+                rem = _OVERSIZED_LINE_PREVIEW_BYTES - len(preview)
+                if rem > 0:
+                    preview.extend(chunk[:rem])
+
+    try:
+        raw = await asyncio.wait_for(stream.readline(), timeout=1.0)
+        return (prefix_pending + raw) if (prefix_pending or raw) else b""
+    except asyncio.TimeoutError:
+        if prefix_pending:
+            pending[:0] = prefix_pending
+        raise
+    except ValueError:
+        logger.warning("Oversized console line skipped [%s]", server_id)
+        return None
+
+
 class MinecraftProcess:
     """Java版サーバーのプロセス管理"""
 
@@ -169,6 +235,8 @@ class MinecraftProcess:
         self.log_subscribers: Set[asyncio.Queue] = set()
         self.started_at: Optional[datetime] = None
         self._reading = False
+        self._stop_requested = False
+        self._crash_detected_by_log = False
         self.status = "stopped"
         self.last_exit_code: Optional[int] = None
         self.restart_count = 0
@@ -179,6 +247,15 @@ class MinecraftProcess:
         self._online_names_lock = asyncio.Lock()
         self._cached_online_names: Optional[List[str]] = None
         self._cached_online_names_time: float = 0.0
+
+    def _reset_lifecycle_flags(self) -> None:
+        """
+        EN: Reset intentional stop and log-crash flags and cancel stale background tasks before starting.
+        JA: サーバー起動前に意図的停止フラグとログ検知クラッシュフラグを初期化し、残存バックグラウンドタスクを停止する。
+        """
+        self._stop_requested = False
+        self._crash_detected_by_log = False
+        self._cancel_lifecycle_tasks()
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -284,12 +361,14 @@ class MinecraftProcess:
             "Failed to start the minecraft server",
             "Could not load provided class",
             "Segmentation fault",
-            "Failed to open",
         ]
+        pending_stdout = bytearray()
         try:
             while self._reading and self.process and self.process.stdout:
                 try:
-                    raw = await asyncio.wait_for(self.process.stdout.readline(), timeout=1.0)
+                    raw = await _read_stdout_line(self.process.stdout, pending_stdout, server_id=self.server_id)
+                    if raw is None:
+                        continue
                     if not raw:
                         break
                     decoded = _decode_line(raw).rstrip()
@@ -301,7 +380,11 @@ class MinecraftProcess:
                                 pass
                         await self._broadcast(decoded)
 
-                        if self.status == "running":
+                        if (
+                            self.status == "running"
+                            and not getattr(self, "_stop_requested", False)
+                            and not getattr(self, "_crash_detected_by_log", False)
+                        ):
                             try:
                                 from services.discord_service import extract_mc_chat_message, get_discord_service
 
@@ -321,6 +404,7 @@ class MinecraftProcess:
                             for kw in crash_keywords:
                                 if kw in decoded:
                                     logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
+                                    self._crash_detected_by_log = True
                                     self.status = "crashed"
                                     await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
                                     try:
@@ -406,7 +490,7 @@ class MinecraftProcess:
                 val = tracked.cpu_percent(interval=None)
                 if isinstance(val, (int, float)):
                     total_cpu += max(0.0, float(val))
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
+            except (psutil.NoSuchProcess, psutil.AccessDenied, PermissionError, OSError):
                 cached_procs.pop(pid_key, None)
 
         for stale_key in [k for k in cached_procs if k not in active_pids]:
@@ -516,7 +600,7 @@ class MinecraftProcess:
             try:
                 p_init = psutil.Process(monitored_pid)
                 self._sample_process_tree_cpu(p_init, cached_procs)
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
+            except (psutil.NoSuchProcess, psutil.AccessDenied, PermissionError, OSError):
                 pass
 
         try:
@@ -563,7 +647,7 @@ class MinecraftProcess:
                             if last_cpu_alert_ts is None or (now_ts - last_cpu_alert_ts) >= cooldown_seconds:
                                 last_cpu_alert_ts = now_ts
                                 await self._emit_cpu_quota_exceeded_alert(total_cpu_pct, over_quota_seconds)
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                except (psutil.NoSuchProcess, psutil.AccessDenied, PermissionError, OSError):
                     break
         except asyncio.CancelledError:
             pass
@@ -574,7 +658,7 @@ class MinecraftProcess:
         if self.process and self.process.returncode is None:
             return False
 
-        self._cancel_lifecycle_tasks()
+        self._reset_lifecycle_flags()
 
         # 起動コマンドは単一ソース (build_launch_argv) から生成する。
         # 設定画面のプレビューと実起動で同じコマンドが使われることを保証する。
@@ -601,6 +685,7 @@ class MinecraftProcess:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
+                limit=_SUBPROCESS_STREAM_LIMIT,
             )
             self.pid = self.process.pid
             await self._record_runtime_pid()
@@ -637,8 +722,15 @@ class MinecraftProcess:
         except Exception:  # noqa: BLE001
             pass
 
-        if self.status in ("stopped", "stopping"):
+        if getattr(self, "_stop_requested", False) or self.status in ("stopped", "stopping"):
             self.status = "stopped"
+            return
+
+        if getattr(self, "_crash_detected_by_log", False):
+            self._crash_detected_by_log = False
+            self.status = "crashed"
+            self._cancel_lifecycle_tasks()
+            self._auto_restart_task = asyncio.create_task(self._auto_restart_after_crash(returncode))
             return
 
         if self.status == "crashed":
@@ -718,8 +810,10 @@ class MinecraftProcess:
         JA: 予期せぬクラッシュ発生後に遅延を設けて自動再起動を実行するバックグラウンドワーカー。
         """
         try:
+            if getattr(self, "_stop_requested", False):
+                return
             enabled, max_restarts, delay_sec = await self._get_crash_restart_policy()
-            if not enabled:
+            if not enabled or getattr(self, "_stop_requested", False):
                 return
 
             self.consecutive_crashes += 1
@@ -782,7 +876,7 @@ class MinecraftProcess:
             )
             await self._broadcast(_i18n_msg("console.auto_restarting", seconds=delay_sec))
             await asyncio.sleep(delay_sec)
-            if self.status != "crashed":
+            if getattr(self, "_stop_requested", False) or self.status != "crashed":
                 return
             self.status = "starting"
             ok = await self.start()
@@ -941,6 +1035,7 @@ class MinecraftProcess:
             return None
 
     async def stop(self, timeout: Optional[float] = None) -> bool:
+        self._stop_requested = True
         self._cancel_lifecycle_tasks()
         old_pid = self.pid
         self.status = "stopping"
@@ -991,6 +1086,7 @@ class MinecraftProcess:
         EN: Forcefully terminate the process and await child process exit so held sockets are released promptly.
         JA: プロセスを強制終了し、保持しているソケットが確実に解放されるよう子プロセスの終了を待機する。
         """
+        self._stop_requested = True
         self._cancel_lifecycle_tasks()
         try:
             from services.scheduler_engine.state_tracker import SchedulerStateTracker
@@ -1027,8 +1123,13 @@ class MinecraftProcess:
         if not self.pid:
             return {"cpu": 0.0, "memory_mb": 0.0}
 
-        # 生存確認
-        if not psutil.pid_exists(self.pid):
+        # EN: Verify process liveness while treating OS permission denials on restricted platforms safely.
+        # JA: プロセス生存確認を行い、OS 権限制限（Termux 等）で /proc 参照が拒否された場合は生存状態を維持する。
+        try:
+            alive = psutil.pid_exists(self.pid)
+        except (PermissionError, OSError):
+            alive = self.process is not None and self.process.returncode is None
+        if not alive:
             if self.status in ("running", "starting", "stopping"):
                 logger.warning(f"Process {self.pid} for server {self.server_id} is dead. Resetting status to stopped.")
                 self.status = "stopped"
@@ -1039,12 +1140,14 @@ class MinecraftProcess:
         try:
             proc = psutil.Process(self.pid)
             mem_mb = proc.memory_info().rss / 1024 / 1024
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
+        except psutil.NoSuchProcess:
             if self.status in ("running", "starting", "stopping"):
                 self.status = "stopped"
                 self.pid = None
                 self.process = None
             return {"cpu": 0.0, "memory_mb": 0.0}
+        except (psutil.AccessDenied, PermissionError, OSError):
+            mem_mb = 0.0
 
         # CPU% はプラットフォーム共通ヘルパで取得 (0-100 に正規化+クランプ)。
         # - Windows / Ubuntu : psutil 経由 + コア数正規化
@@ -1107,7 +1210,7 @@ class BedrockProcess(MinecraftProcess):
         if self.process and self.process.returncode is None:
             return False
 
-        self._cancel_lifecycle_tasks()
+        self._reset_lifecycle_flags()
         #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
         #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
         #   そのまま spawn すると不可解な Exec format error 等になるため、
@@ -1147,6 +1250,7 @@ class BedrockProcess(MinecraftProcess):
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
                 env=env,
+                limit=_SUBPROCESS_STREAM_LIMIT,
             )
             self.pid = self.process.pid
             await self._record_runtime_pid()
@@ -1183,6 +1287,7 @@ class BedrockProcess(MinecraftProcess):
             return False
 
     async def stop(self, timeout: Optional[float] = None) -> bool:
+        self._stop_requested = True
         self._cancel_lifecycle_tasks()
         old_pid = self.pid
         self.status = "stopping"
@@ -1234,29 +1339,14 @@ class FabricProcess(MinecraftProcess):
     Fabric サーバー専用プロセス管理。
     """
 
-    # メタ情報プレフィックス (これらは JVM に渡さない)
-    _META_PREFIXES = ("fabric_loader=", "fabric_installer=")
-
-    def _clean_jvm_args(self) -> list[str]:
-        """
-        EN: Return list of clean JVM options stripped of internal Fabric meta-tokens.
-        JA: 内部 Fabric メタトークンを除外したクリーンな JVM オプション引数リストを返す。
-        """
-        result = []
-        for token in (self.jvm_args or "").split():
-            if not any(token.startswith(p) for p in self._META_PREFIXES):
-                result.append(token)
-        return result
-
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
             return False
 
-        self._cancel_lifecycle_tasks()
+        self._reset_lifecycle_flags()
 
-        # 起動コマンドは単一ソース (build_launch_argv) から生成する。
-        # fabric_loader= / fabric_installer= 等のメタ情報プレフィックスは
-        # build_launch_argv 側で除外される (FabricProcess._clean_jvm_args と同一規則)。
+        # EN: Delegate launch argv construction (filtering internal meta-tokens) to build_launch_argv.
+        # JA: 起動コマンドは単一ソース (build_launch_argv) から生成し、メタ情報プレフィックスも同側で除外する。
         cmd = build_launch_argv(
             "fabric",
             self.launch_file,
@@ -1278,6 +1368,7 @@ class FabricProcess(MinecraftProcess):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
+                limit=_SUBPROCESS_STREAM_LIMIT,
             )
             self.pid = self.process.pid
             await self._record_runtime_pid()
@@ -1336,32 +1427,11 @@ class ForgeProcess(MinecraftProcess):
         # 完全に一致する (ランタイム識別子優先 → glob フォールバックは同一)。
         return find_modded_argfile("forge", self.server_dir, self.jar_file)
 
-    def _build_direct_launch_cmd(self, argfile_path: str) -> list[str]:
-        """
-        EN: Build direct Java invocation arguments using modern Forge and NeoForge launch specifications.
-        JA: モダン Forge および NeoForge 仕様に従って直接 Java 起動コマンド引数を構築する。
-        """
-        cmd = [
-            self.java_path,
-            f"-Xms{self.min_mem}",
-            f"-Xmx{self.max_mem}",
-        ]
-        if self.jvm_args:
-            cmd.extend(self.jvm_args.split())
-
-        user_jvm_args = os.path.join(self.server_dir, "user_jvm_args.txt")
-        if os.path.isfile(user_jvm_args):
-            cmd.append(f"@{self._to_rel_argfile(user_jvm_args)}")
-
-        cmd.append(f"@{self._to_rel_argfile(argfile_path)}")
-        cmd.append("nogui")
-        return cmd
-
     async def start(self) -> bool:
         if self.process and self.process.returncode is None:
             return False
 
-        self._cancel_lifecycle_tasks()
+        self._reset_lifecycle_flags()
 
         mc_version = self._detect_mc_version()
         if mc_version.startswith("26."):
@@ -1415,6 +1485,7 @@ class ForgeProcess(MinecraftProcess):
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
                 env=env,
+                limit=_SUBPROCESS_STREAM_LIMIT,
             )
             self.pid = self.process.pid
             await self._record_runtime_pid()
@@ -1493,7 +1564,7 @@ class NeoForgeProcess(ForgeProcess):
         if self.process and self.process.returncode is None:
             return False
 
-        self._cancel_lifecycle_tasks()
+        self._reset_lifecycle_flags()
 
         # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求だが、Forge 1.21+ と仕様が近いため
         # Java 25 取得ロジックを ForgeProcess.start と揃えておく。
@@ -1548,6 +1619,7 @@ class NeoForgeProcess(ForgeProcess):
                 stderr=asyncio.subprocess.STDOUT,
                 cwd=self.server_dir,
                 env=env,
+                limit=_SUBPROCESS_STREAM_LIMIT,
             )
             self.pid = self.process.pid
             await self._record_runtime_pid()

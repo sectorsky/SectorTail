@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Shared upload import form state defaults and error parser helpers.
  * JA: アップロードインポートの既定フォーム状態およびエラー解析ヘルパー群。

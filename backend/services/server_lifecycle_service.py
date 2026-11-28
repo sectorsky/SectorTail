@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server lifecycle coordination service handling boot-time auto-start and port availability checks.
 JA: 起動時自動起動およびネットワークポート空き状態の検証を統括するサーバーライフサイクル管理サービス。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Common pytest configuration, path setups, and shared test fixtures.
 JA: バックエンドテストスイート共通のpytest設定、インポートパス、および共有フィクスチャ。
@@ -25,6 +28,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
+@pytest.fixture(autouse=True)
+def isolate_test_storage_dirs(tmp_path, monkeypatch):
+    """
+    EN: Redirect reset backup and item asset cache directories into tmp_path so tests never pollute the workspace.
+    JA: 初期化バックアップおよびアイテムアセットキャッシュの出力先を tmp_path へ隔離し、テスト実行によるワークスペース汚染を防止する。
+    """
+    from core.config import settings
+    from services import item_asset_service, item_icon_queue, world_manager
+
+    monkeypatch.setattr(world_manager, "_RESET_BACKUP_DIR", str(tmp_path / "backups" / "dimension_resets"))
+    monkeypatch.setattr(item_asset_service, "_CACHE_BASE_DIR", str(tmp_path / "data" / "cache" / "item_assets"))
+    monkeypatch.setattr(item_icon_queue, "_CACHE_BASE_DIR", str(tmp_path / "data" / "cache" / "item_assets"))
+    monkeypatch.setattr(settings, "BACKUP_DIR", str(tmp_path / "backups"))
+
+
 @pytest_asyncio.fixture
 async def db_session(tmp_path):
     """
@@ -33,11 +51,14 @@ async def db_session(tmp_path):
     """
     test_db = tmp_path / "test_suite.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{test_db}")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    async with session_factory() as session:
-        yield session
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with session_factory() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture

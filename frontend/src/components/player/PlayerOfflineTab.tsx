@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Responsive offline player list tab displaying wrapped UUIDs, last-seen date on all viewports, and compact inspect triggers.

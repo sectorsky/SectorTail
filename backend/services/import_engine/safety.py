@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Archive member safety classification and Windows reserved filename sanitization.
 JA: アーカイブエントリの安全性分類およびWindows予約ファイル名サニタイズを提供するモジュール。
@@ -79,10 +82,10 @@ def classify_member(
     if resolved == ".." or resolved.startswith("../"):
         return "skip"
 
-    # リンク (symlink / hardlink) はターゲットがルート内に解決できる場合のみ許可
+    # EN: Unconditionally reject symlinks and hardlinks from untrusted import archives.
+    # JA: 信頼境界外のインポートアーカイブに含まれるシンボリックリンクおよびハードリンクは無条件にスキップする。
     if is_link:
-        if not is_safe_link_target(link_target, normalized):
-            return "skip"
+        return "skip"
 
     return "ok"
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Privacy-preserving player activity and retention analysis service using hashed identities.
 JA: ハッシュ化識別子を用いてアクティビティおよびリテンションを算出するプライバシー保護型分析サービス。

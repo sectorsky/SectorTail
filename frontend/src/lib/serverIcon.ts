@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Minecraft server edition icon SVG resolvers and fallback brand graphic utilities.

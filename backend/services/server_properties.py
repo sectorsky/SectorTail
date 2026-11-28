@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: server.properties file parser, encoder, and database synchronization helper service.
 JA: server.properties ファイルの解析、エンコード変換、および DB 同期を行うヘルパーサービス。

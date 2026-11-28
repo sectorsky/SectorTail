@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Router for Minecraft item texture streaming, model retrieval, and localization dictionaries.
 JA: Minecraft アイテムテクスチャ配信、モデルデータ取得、および多言語辞書取得ルーター。
@@ -93,10 +96,11 @@ async def get_item_texture(
     namespace: str,
     item_id: str,
     db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ) -> Response:
     """
-    EN: Stream raw PNG texture bytes from local archives, falling back to generated missing texture.
-    JA: ローカルアーカイブから生の PNG テクスチャバイナリを配信し、存在しない場合は欠落テクスチャを返す。
+    EN: Stream raw PNG texture bytes from local archives to authorized users, falling back to generated missing texture.
+    JA: 認可済みユーザーに対しローカルアーカイブから生の PNG テクスチャバイナリを配信し、未存在時は欠落テクスチャを返す。
     """
     server = await _get_server(server_id, db)
     clean_id = item_id[:-4] if item_id.endswith(".png") else item_id
@@ -109,13 +113,13 @@ async def get_item_texture(
         return Response(
             content=texture_bytes,
             media_type="image/png",
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": "private, max-age=86400"},
         )
 
     return Response(
         content=_FALLBACK_PNG,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={"Cache-Control": "private, max-age=3600"},
     )
 
 

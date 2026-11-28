@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Primary authenticated application layout providing persistent sidebar, header, and permission gates.
@@ -19,6 +21,7 @@ import ReauthModal from '@/components/ReauthModal'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import UserSettingsModal from '@/components/users/UserSettingsModal'
 import FirstRunSetupWizard from '@/components/onboarding/FirstRunSetupWizard'
+import PasswordChangeCard from '@/components/security/PasswordChangeCard'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
@@ -66,7 +69,7 @@ export default function AppLayout({
   adminOnly = false,
   maxWidth = 'standard',
 }: AppLayoutProps) {
-  const { user, isLoading } = useAuth()
+  const { user, isLoading, logout } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
   const pathname = usePathname()
@@ -109,7 +112,13 @@ export default function AppLayout({
   }, [user])
 
   useEffect(() => {
-    if (!user || user.role !== 'admin' || !user.default_password_active || setupWizardAutoShownRef.current) return
+    if (!isLoading && user?.must_change_password && pathnameRef.current !== '/security') {
+      routerRef.current.replace('/security')
+    }
+  }, [user, isLoading])
+
+  useEffect(() => {
+    if (!user || user.role !== 'admin' || !user.default_password_active || user.must_change_password || setupWizardAutoShownRef.current) return
     let dismissed = false
     try {
       dismissed = sessionStorage.getItem('sectortail_setup_wizard_dismissed') === '1'
@@ -127,6 +136,52 @@ export default function AppLayout({
   }
 
   if (!user) return null
+
+  if (user.must_change_password) {
+    if (pathname !== '/security') {
+      return <LoadingSpinner fullPage />
+    }
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex flex-col justify-between p-4 lg:p-8">
+        <main className="mx-auto my-auto w-full max-w-lg space-y-4">
+          <div className="card-puffy p-6 space-y-4">
+            <div className="rounded-2xl border border-amber-300/80 bg-pastel-yellow/40 p-4 dark:border-dream-neon-yellow/40 dark:bg-dream-neon-yellow/10">
+              <div className="flex items-start gap-3">
+                <YumekawaIcon name="warning" tone="yellow" size={20} className="mt-0.5 shrink-0" />
+                <div className="space-y-1">
+                  <h1 className="text-sm font-black text-amber-900 dark:text-dream-neon-yellow">
+                    {t('auth.password_change_required_title')}
+                  </h1>
+                  <p className="text-xs leading-relaxed font-semibold text-amber-800 dark:text-gray-200">
+                    {t('auth.password_change_required_desc')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <PasswordChangeCard onSuccess={() => routerRef.current.replace('/dashboard')} />
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => { void logout() }}
+                className="btn-puffy text-xs font-bold text-gray-600 dark:text-gray-200"
+              >
+                {t('nav.logout')}
+              </button>
+            </div>
+          </div>
+        </main>
+        <footer className="py-3.5 px-4 text-xs text-gray-400 dark:text-gray-500 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>{t('footer')}</span>
+          <span aria-hidden="true" className="text-gray-300 dark:text-dream-border">
+            •
+          </span>
+          <AppVersionBadge variant="footer" />
+        </footer>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-dream-bg flex">

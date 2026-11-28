@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Server instance overview page (/servers/[id]) orchestrating status, controls, quick links, backups, and metrics.

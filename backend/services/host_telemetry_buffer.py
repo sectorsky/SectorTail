@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Thread-safe in-memory ring buffer retaining recent host CPU, memory, and disk telemetry snapshots.
 JA: ホストの CPU・メモリ・ディスク使用率の直近推移を保持するスレッドセーフなインメモリリングバッファ。

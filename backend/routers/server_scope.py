@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server scope helper router — auxiliary API for server-level access control.
 JA: サーバースコープ補助ルーター — サーバー単位アクセス制御の補助API。

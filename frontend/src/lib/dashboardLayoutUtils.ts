@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure layout transformation helpers for reordering, toggling, resizing, and presetting dashboard widgets.
  * JA: ダッシュボードウィジェットの並べ替え・表示切替・幅切替・プリセット生成を行う純粋ヘルパー関数群。

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SectorTail code comment quality and bilingual (EN/JA) compliance audit linter.
 JA: SectorTail ソースコード・コメント品質および日英2言語（EN/JA）併記監査リンター。
@@ -373,9 +376,12 @@ def main() -> int:
         for path, count in missing_bilingual_files:
             print(f"  - {path} ({count} docstring(s))", file=sys.stderr)
 
-    is_failed = bool(total_violations) or (args.strict and bool(missing_header_files))
+    is_failed = bool(total_violations) or (args.strict and (bool(missing_header_files) or bool(missing_bilingual_files)))
     if is_failed:
-        print("\nPlease fix the above violations in accordance with docs/commenting.md.", file=sys.stderr)
+        print(
+            "\nPlease fix the above violations in accordance with docs/en/development.md (or docs/ja/development.md).",
+            file=sys.stderr,
+        )
         return 1
 
     print("✅ OK: No prohibited comment patterns found. All comments adhere to initial release standards.")

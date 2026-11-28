@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook encapsulating Monaco noise filtering, file opening, encoding reload/conversion, and first-save backup prompts.
  * JA: Monaco 由来のキャンセル雑音抑制、ファイル開閉、文字コード再読込・変換、および初回保存バックアップ確認を統合するフック。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry reporting service assembling standalone HTML reports, summary cards, and inline SVG charts.
 JA: 自己完結型 HTML レポート、サマリーカード、およびインライン SVG グラフを生成するレポートサービス。

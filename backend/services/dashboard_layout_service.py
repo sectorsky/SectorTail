@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Service managing dashboard widget catalog definitions, presets, validation, and per-user DB persistence.
 JA: ダッシュボードウィジェット一覧、プリセット定義、レイアウト検証、およびユーザー別 DB 保存を管理するサービス。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Multi-edition Minecraft version resolver and official vanilla asset caching engine.
 JA: 全エディション対応の Minecraft バージョン判定および公式バニラアセットキャッシュエンジン。
@@ -13,13 +16,29 @@ import urllib.request
 from pathlib import Path
 from typing import List, Optional
 
+from core.config import settings
 from core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_CACHE_DIR = os.path.join("data", "cache", "vanilla_assets")
+_DEFAULT_CACHE_DIR = os.path.join("data", "cache", "vanilla_assets")
+_CACHE_DIR = os.path.join(settings.DATA_DIR, "cache", "vanilla_assets")
 _MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+_ASSET_RESOURCE_BASE_URL = "https://resources.download.minecraft.net"
 _VERSION_REGEX = re.compile(r"^\d+(\.\d+)+$")
+_LOCALE_REGEX = re.compile(r"^[a-z]{2,3}_[a-z]{2,4}$")
+_SHA1_HEX_REGEX = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _get_cache_dir() -> str:
+    """
+    EN: Resolve vanilla asset cache directory from configuration while allowing test overrides.
+    JA: 設定に基づきバニラアセットキャッシュディレクトリを解決する（テスト用オーバーライドも尊重）。
+    """
+    configured = os.path.join(settings.DATA_DIR, "cache", "vanilla_assets")
+    if _CACHE_DIR != configured and _CACHE_DIR != _DEFAULT_CACHE_DIR:
+        return _CACHE_DIR
+    return configured
 _PROXY_TYPES = {
     "velocity",
     "bungeecord",
@@ -192,16 +211,19 @@ def _download_mojang_client(mc_version: str, target_jar: str) -> Optional[str]:
         v_data = json.loads(v_resp.read().decode("utf-8"))
 
     client_url = v_data.get("downloads", {}).get("client", {}).get("url")
-    if not client_url:
+    if not isinstance(client_url, str) or not client_url.startswith("https://"):
         return None
 
     tmp_jar = f"{target_jar}.tmp.{os.getpid()}"
     d_req = urllib.request.Request(client_url, headers={"User-Agent": "SectorTail-ItemAsset/1.0"})
-    with urllib.request.urlopen(d_req, timeout=30.0) as d_resp, open(tmp_jar, "wb") as out_f:
-        while chunk := d_resp.read(65536):
-            out_f.write(chunk)
-
-    os.replace(tmp_jar, target_jar)
+    try:
+        with urllib.request.urlopen(d_req, timeout=30.0) as d_resp, open(tmp_jar, "wb") as out_f:
+            while chunk := d_resp.read(65536):
+                out_f.write(chunk)
+        os.replace(tmp_jar, target_jar)
+    finally:
+        if os.path.exists(tmp_jar):
+            os.remove(tmp_jar)
     return target_jar
 
 
@@ -211,7 +233,7 @@ def ensure_vanilla_client_jar(mc_version: str) -> Optional[str]:
     JA: ローカルキャッシュまたはホスト環境パスからバニラ client.jar を確保する。
     """
     clean_ver = mc_version.strip()
-    target_dir = os.path.join(_CACHE_DIR, clean_ver)
+    target_dir = os.path.join(_get_cache_dir(), clean_ver)
     target_jar = os.path.join(target_dir, "client.jar")
 
     # 1) Existing local cache
@@ -229,6 +251,135 @@ def ensure_vanilla_client_jar(mc_version: str) -> Optional[str]:
         return _download_mojang_client(clean_ver, target_jar)
     except Exception as exc:  # noqa: BLE001
         logger.debug("Client jar acquisition skipped for %s: %s", clean_ver, exc)
+        return None
+
+
+def _check_host_asset_lang(mc_version: str, clean_locale: str) -> Optional[str]:
+    """
+    EN: Locate localization JSON inside host Minecraft launcher assets index and object store.
+    JA: ホストマシン上の Minecraft アセットインデックスおよびオブジェクトストアから言語 JSON を探索する。
+    """
+    home = Path(os.path.expanduser("~"))
+    indexes_dir = home / ".minecraft" / "assets" / "indexes"
+    objects_dir = home / ".minecraft" / "assets" / "objects"
+    if not indexes_dir.is_dir() or not objects_dir.is_dir():
+        return None
+
+    parts = mc_version.split(".")
+    candidate_names: list[str] = [f"{mc_version}.json"]
+    if len(parts) >= 2:
+        candidate_names.append(f"{parts[0]}.{parts[1]}.json")
+
+    candidates = [indexes_dir / name for name in candidate_names if (indexes_dir / name).is_file()]
+    if not candidates:
+        candidates = sorted(
+            (p for p in indexes_dir.glob("*.json") if p.is_file()),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )[:3]
+
+    asset_key = f"minecraft/lang/{clean_locale}.json"
+    for index_path in candidates:
+        try:
+            index_data = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        obj_meta = index_data.get("objects", {}).get(asset_key)
+        if not isinstance(obj_meta, dict):
+            continue
+        obj_hash = str(obj_meta.get("hash") or "").strip().lower()
+        if not _SHA1_HEX_REGEX.match(obj_hash):
+            continue
+        obj_file = objects_dir / obj_hash[:2] / obj_hash
+        if obj_file.is_file() and obj_file.stat().st_size > 100:
+            return str(obj_file)
+    return None
+
+
+def _download_mojang_lang_json(mc_version: str, clean_locale: str, target_path: str) -> Optional[str]:
+    """
+    EN: Resolve Mojang assetIndex for mc_version and download minecraft/lang/<locale>.json to runtime cache.
+    JA: Mojang assetIndex を照会し minecraft/lang/<locale>.json を実行時キャッシュへ取得する。
+    """
+    req = urllib.request.Request(_MANIFEST_URL, headers={"User-Agent": "SectorTail-ItemAsset/1.0"})
+    with urllib.request.urlopen(req, timeout=5.0) as resp:
+        manifest = json.loads(resp.read().decode("utf-8"))
+
+    version_entry = next((v for v in manifest.get("versions", []) if v.get("id") == mc_version), None)
+    version_url = version_entry.get("url") if isinstance(version_entry, dict) else None
+    if not isinstance(version_url, str) or not version_url.startswith("https://"):
+        logger.debug("Version %s not indexed in Mojang manifest for lang %s", mc_version, clean_locale)
+        return None
+
+    v_req = urllib.request.Request(version_url, headers={"User-Agent": "SectorTail-ItemAsset/1.0"})
+    with urllib.request.urlopen(v_req, timeout=5.0) as v_resp:
+        v_data = json.loads(v_resp.read().decode("utf-8"))
+
+    asset_index_url = v_data.get("assetIndex", {}).get("url")
+    if not isinstance(asset_index_url, str) or not asset_index_url.startswith("https://"):
+        return None
+
+    idx_req = urllib.request.Request(asset_index_url, headers={"User-Agent": "SectorTail-ItemAsset/1.0"})
+    with urllib.request.urlopen(idx_req, timeout=10.0) as idx_resp:
+        index_data = json.loads(idx_resp.read().decode("utf-8"))
+
+    asset_key = f"minecraft/lang/{clean_locale}.json"
+    obj_meta = index_data.get("objects", {}).get(asset_key)
+    if not isinstance(obj_meta, dict):
+        return None
+    obj_hash = str(obj_meta.get("hash") or "").strip().lower()
+    if not _SHA1_HEX_REGEX.match(obj_hash):
+        return None
+
+    lang_url = f"{_ASSET_RESOURCE_BASE_URL}/{obj_hash[:2]}/{obj_hash}"
+    tmp_path = f"{target_path}.tmp.{os.getpid()}"
+    d_req = urllib.request.Request(lang_url, headers={"User-Agent": "SectorTail-ItemAsset/1.0"})
+    try:
+        with urllib.request.urlopen(d_req, timeout=15.0) as d_resp:
+            raw_bytes = d_resp.read(16 * 1024 * 1024)
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+        if not isinstance(parsed, dict):
+            return None
+        with open(tmp_path, "wb") as out_f:
+            out_f.write(raw_bytes)
+        os.replace(tmp_path, target_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+    return target_path
+
+
+def ensure_vanilla_lang_json(mc_version: str, locale: str = "ja_jp") -> Optional[str]:
+    """
+    EN: Guarantee runtime availability of Mojang vanilla localization JSON in local cache or host store.
+    JA: 公式バニラ言語 JSON をローカルキャッシュまたはホスト資産から実行時確保する（失敗時は None）。
+    """
+    clean_ver = (mc_version or "").strip()
+    clean_locale = (locale or "").strip().lower().replace("-", "_")
+    if not _VERSION_REGEX.match(clean_ver) or not _LOCALE_REGEX.match(clean_locale):
+        return None
+
+    target_dir = os.path.join(_get_cache_dir(), clean_ver, "lang")
+    target_path = os.path.join(target_dir, f"{clean_locale}.json")
+
+    if os.path.isfile(target_path) and os.path.getsize(target_path) > 100:
+        return target_path
+
+    host_lang = _check_host_asset_lang(clean_ver, clean_locale)
+    if host_lang:
+        try:
+            os.makedirs(target_dir, exist_ok=True)
+            with open(host_lang, "rb") as src, open(target_path, "wb") as dst:
+                dst.write(src.read())
+            return target_path
+        except OSError:
+            return host_lang
+
+    os.makedirs(target_dir, exist_ok=True)
+    try:
+        return _download_mojang_lang_json(clean_ver, clean_locale, target_path)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Language JSON acquisition skipped for %s (%s): %s", clean_ver, clean_locale, exc)
         return None
 
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests for localized mod management errors, task progress labels/details, and language key symmetry.
 JA: Mod管理のローカライズ済みエラー、タスク進捗ラベル/詳細、および言語キー対称性を検証する回帰テスト。
@@ -172,13 +175,14 @@ async def test_mod_search_and_details_localized_errors(async_client, db_session,
 
 
 @pytest.mark.asyncio
-async def test_install_mod_creates_localized_task_and_progress(async_client, db_session, tmp_path):
+async def test_install_mod_creates_localized_task_and_progress(async_client, db_session, tmp_path, monkeypatch):
     """
     EN: Verify install_mod returns encoded download_started key and _download_and_install_mod emits i18n progress/error keys.
     JA: install_mod がエンコード済みの開始メッセージを返し、ダウンロード処理が i18n 進捗・エラーキーを記録することを検証する。
     """
     from routers.server_mods_search import _download_and_install_mod
 
+    monkeypatch.setattr("services.webhook_guard.resolve_host_ips", lambda _h: ["104.21.0.1"])
     server, server_dir = await _create_test_server(db_session, tmp_path, server_id="mod-install-i18n")
     TaskManager._tasks.clear()
 
@@ -310,11 +314,12 @@ async def test_install_mod_creates_localized_task_and_progress(async_client, db_
 
 
 @pytest.mark.asyncio
-async def test_mod_updates_rollback_bulk_and_modpack_i18n(async_client, db_session, tmp_path):
+async def test_mod_updates_rollback_bulk_and_modpack_i18n(async_client, db_session, tmp_path, monkeypatch):
     """
     EN: Verify localized errors and task labels across update_install, rollback, bulk_action, and install_modpack.
     JA: update_install、rollback、bulk_action、および install_modpack がすべてローカライズ済みキーを返すことを検証する。
     """
+    monkeypatch.setattr("services.webhook_guard.resolve_host_ips", lambda _h: ["104.21.0.1"])
     server, server_dir = await _create_test_server(db_session, tmp_path, server_id="mod-updates-i18n")
     TaskManager._tasks.clear()
 
@@ -371,7 +376,7 @@ async def test_mod_updates_rollback_bulk_and_modpack_i18n(async_client, db_sessi
     with patch("services.modpack_worker.run_modpack_install", new=AsyncMock()) as mocked_pack:
         res_pack = await async_client.post(
             f"/api/servers/{server.id}/mods/install_modpack",
-            json={"file_url": "https://example.com/packs/sky.mrpack", "provider": "modrinth"},
+            json={"file_url": "https://cdn.modrinth.com/data/test/sky.mrpack", "provider": "modrinth"},
         )
     assert res_pack.status_code == 200
     assert res_pack.json()["message"] == "i18n:api.mods.modpack_started"
@@ -381,11 +386,12 @@ async def test_mod_updates_rollback_bulk_and_modpack_i18n(async_client, db_sessi
 
 
 @pytest.mark.asyncio
-async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp_path):
+async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp_path, monkeypatch):
     """
     EN: Verify modpack_worker handles missing mrpack index and zero-file indexes with i18n statuses and no division by zero.
     JA: modpack_worker がインデックス欠落やファイル数0のモッドパックをゼロ除算せず i18n ステータスで処理することを検証する。
     """
+    monkeypatch.setattr("services.webhook_guard.resolve_host_ips", lambda _h: ["104.21.0.1"])
     TaskManager._tasks.clear()
     server, _ = await _create_test_server(db_session, tmp_path, server_id="pack-worker-i18n")
     test_session_maker = async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False)
@@ -398,10 +404,12 @@ async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp
         return buf.getvalue()
 
     def _mock_client_for_bytes(payload: bytes):
-        async def _aiter_bytes():
+        async def _aiter_bytes(_chunk_size=None):
             yield payload
 
         resp = MagicMock()
+        resp.status_code = 200
+        resp.headers = {}
         resp.raise_for_status = MagicMock()
         resp.aiter_bytes = _aiter_bytes
         stream_cm = MagicMock()
@@ -430,7 +438,13 @@ async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp
         patch("services.modpack_worker.AsyncSessionLocal", test_session_maker),
         patch("services.modpack_worker.httpx.AsyncClient", return_value=fail_cm),
     ):
-        await run_modpack_install(t_fail.id, server.id, "https://example.com/fail.mrpack", "modrinth", "admin")
+        await run_modpack_install(
+            t_fail.id,
+            server.id,
+            "https://cdn.modrinth.com/data/test/fail.mrpack",
+            "modrinth",
+            "admin",
+        )
     assert t_fail.status == "error"
     assert t_fail.detail == "i18n:api.mods.modpack_failed?reason=archive%20error"
 
@@ -445,7 +459,13 @@ async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp
         patch("services.modpack_worker.AsyncSessionLocal", test_session_maker),
         patch("services.modpack_worker.httpx.AsyncClient", return_value=_mock_client_for_bytes(_build_zip_bytes({}))),
     ):
-        await run_modpack_install(t_missing.id, server.id, "https://example.com/bad.mrpack", "modrinth", "admin")
+        await run_modpack_install(
+            t_missing.id,
+            server.id,
+            "https://cdn.modrinth.com/data/test/bad.mrpack",
+            "modrinth",
+            "admin",
+        )
     assert t_missing.status == "error"
     assert t_missing.detail == "i18n:api.mods.modpack_missing_index"
 
@@ -465,6 +485,12 @@ async def test_modpack_worker_empty_index_and_missing_index_i18n(db_session, tmp
         ),
         patch("services.alert_events.emit_event", new=AsyncMock()),
     ):
-        await run_modpack_install(t_empty.id, server.id, "https://example.com/empty.mrpack", "modrinth", "admin")
+        await run_modpack_install(
+            t_empty.id,
+            server.id,
+            "https://cdn.modrinth.com/data/test/empty.mrpack",
+            "modrinth",
+            "admin",
+        )
     assert t_empty.status == "done"
     assert t_empty.detail == "i18n:api.mods.modpack_complete"

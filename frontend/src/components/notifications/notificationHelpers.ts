@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Shared notification item types, detail JSON parsers, ETA formatting, and i18n message token resolution helpers.
  * JA: 通知アイテム型定義、detail JSON 解析、ETA 整形、および i18n トークン解決のための共通ヘルパー。

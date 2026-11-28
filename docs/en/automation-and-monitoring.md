@@ -1,0 +1,46 @@
+# Automation, Telemetry, Alerts & Notifications (`docs/en/automation-and-monitoring.md`)
+
+> **Language / 言語**: **English** | [日本語](../ja/automation-and-monitoring.md)
+
+SectorTail automates repetitive server maintenance, captures real-time and historical performance telemetry, evaluates anomaly alert rules, and dispatches notifications via in-app channels, Discord, and SMTP email.
+
+---
+
+## 1. Multi-Action Scheduler, Dry-Run & Confirmation Gates
+
+Manage global schedules (`/admin/scheduler`) and per-server schedules (`/servers/[id]/scheduler`) backed by `APScheduler` (`SchedulerService`):
+
+- **Chained Workflows (`SchedulerProfile`)**: Combine Cron expressions (`cron`), intervals (`interval`), one-shot timers (`once`), manual runs (`manual`), or external webhook/event triggers (`POST /api/scheduler/events`) with multi-step built-in task types (`server_{start,stop,restart,force_stop,force_restart}`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `schedule_{enable,disable}` — running in-game announcements or saves via `command`).
+- **Cron & Execution Dry-Run Simulator (`/admin/scheduler/test`, `/servers/[id]/scheduler/test`)**: Preview upcoming cron trigger times (`POST /api/scheduler/cron/preview`, `POST /api/scheduler/preview`) and simulate saved or draft profiles (`POST /api/scheduler/profiles/{profile_id}/dry-run`, `POST /api/scheduler/dry-run/draft`) without executing side effects.
+- **Confirmation Gates (`SchedulerConfirmation`)**: High-impact scheduled jobs can require explicit operator approval (`approve` / `reject` under `/api/scheduler/confirmations`) before proceeding.
+- **Portability & Audit**: Duplicate, JSON-export/import schedules, and inspect per-run records in `SchedulerExecutionLog`.
+
+---
+
+## 2. Resource Metrics, Rollups, Player Telemetry & Reports
+
+Background workers collect and aggregate operational metrics continuously:
+
+- **Live Sampling (`METRICS_INTERVAL_SECONDS=10`)**: Collects host and server process CPU, RAM, disk footprint, and player counts into `ServerMetric` (with Android Termux handling SELinux per-PID CPU limits gracefully).
+- **Rollups, Retention & Exports**: `metrics_downsample.rollup_loop` aggregates samples into `MetricRollup` buckets (`5m`, `1h`, `1d`) and prunes aged rollups, while **`metrics_retention.retention_cleanup_loop`** enforces daily raw `ServerMetric` and `PlayerSessionHash` cleanup (`AppSetting["metrics_retention_days_default"]` default `30`, customizable globally or per server; note `METRICS_RETENTION_DAYS` in `.env` is not automatically synced to `metrics_retention_days_default` in `v0.0.1`). Export time-series metrics cleanly via `GET /api/metrics/{server_id}/export` (CSV, JSON, XLSX) alongside `aggregate`, `baseline`, `forecast`, `anomalies`, and `heatmap` endpoints.
+- **Event Markers & Saved Views**: Annotate performance charts with `ServerMetricEvent` lifecycle events and persist custom dashboard layouts in `SavedView`.
+- **Privacy-Safe Player Telemetry**: Player activity statistics aggregate hashed player identifiers (`PlayerSessionHash`) to avoid exposing raw PII unnecessarily.
+- **HTML & PDF Reports (`/api/metrics/{server_id}/report`, `/api/metrics/{server_id}/report/pdf`, `/api/reports/{daily,weekly}/pdf`)**: Export HTML/printable server reports or scheduled PDF daily/weekly summaries.
+
+---
+
+## 3. Anomaly Alert Rules & Incident Lifecycle
+
+Under `/alerts` and `/alerts/incidents`:
+
+- **Configurable Rules (`AlertRule`)**: Define threshold conditions and automated remediation proposals with optional rule silence windows (`/rules/{id}/silence`) and dry-run simulation (`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`).
+- **Incident Tracking (`AlertIncident` & `AlertIncidentEntry`)**: Triggered rules open tracked incidents capturing timeline entries, alert acknowledgements, and resolution status updates.
+- **Guarded Remediation Execution**: Proposed automated or one-click incident responses support explicit operator approval (`/incidents/{id}/approve`) and execution (`/incidents/{id}/execute`), both enforcing `X-Reauth-Token` and audit logging before running actions.
+
+---
+
+## 4. Notifications, Discord Integration & SMTP
+
+- **In-App Notifications**: Real-time unread/read tracking (`Notification`, `NotificationRead`) across backup completions, expiring permission grants (`GRANT_EXPIRY_NOTIFY_MINUTES=60`), security alerts (MFA recovery usage), and incidents (`/notifications`).
+- **Discord Bot & Webhooks (`/api/discord/...`, `/api/servers/{server_id}/discord/credentials`)**: Manage multiple Discord bots or webhook credential sets (`DiscordCredentialSet`, secrets encrypted with `SECRET_KEY`), toggle bots per server (`start` / `stop`), run bidirectional chat relay and interactive slash commands (`/status`, `/players`, `/server`), and send test payloads (`/webhook-test`). Unlike Web UI components, Discord message templates permit Unicode emojis for native Discord readability.
+- **SMTP Email & Alert Channel Testing (`/api/alerts/channels/test`, `/alerts`)**: Configure SMTP delivery settings inside the `/alerts` channel settings panel (persisted via `PATCH /api/settings`) and verify outbound delivery cleanly.

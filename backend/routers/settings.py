@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Application settings router providing global preferences, environment variables, OAuth clients, and timezones.
 JA: グローバル設定、環境変数実効値、OAuthクライアント、およびタイムゾーン一覧を提供するアプリケーション設定ルーター。

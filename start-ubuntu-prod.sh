@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail production startup launcher and supervisor for Ubuntu / Linux.
 # JA: Ubuntu / Linux 向けSectorTail本番起動ランチャーおよびプロセス監視スクリプト。

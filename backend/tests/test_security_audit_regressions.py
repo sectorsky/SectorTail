@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Security regression tests covering path safety, SSRF guards, archive extraction,
     RBAC/delegation checks, session revocation, OAuth state validation, and deploy script hardening.

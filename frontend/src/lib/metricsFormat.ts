@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Formatting utilities for metrics values, uptime durations, rate limits, and chart labels.
  * JA: メトリクス数値、稼働継続時間、レート制限値、および軸ラベルの共通フォーマッタ。

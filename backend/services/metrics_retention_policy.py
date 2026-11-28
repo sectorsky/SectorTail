@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Data retention policy planner resolving raw and rollup retention windows across servers.
 JA: サーバーごとの生データおよび集計データ保持期間ウィンドウを解決・計画する保持ポリシー計画サービス。

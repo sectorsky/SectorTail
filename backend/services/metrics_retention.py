@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry data retention cleaner purging expired raw samples and rollups based on policy limits.
 JA: 保持ポリシー制限に基づいて期限切れの生サンプルおよび集計データを削除するクリーンアップサービス。

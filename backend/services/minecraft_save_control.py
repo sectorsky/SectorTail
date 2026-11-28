@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft server world save control coordinator pausing and resuming disk flush during backups.
 JA: バックアップ中にディスク書き込みの一時停止および再開を制御するワールドセーブコントローラー。

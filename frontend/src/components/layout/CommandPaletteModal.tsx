@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Keyboard-driven Cmd+K / Ctrl+K command palette for jumping across application pages and server routes.

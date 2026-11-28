@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Installed Java runtimes table rendering paths, architecture metadata, clickable server links, and delete controls.

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Bytecode Constant Pool scanner for extracting asset paths from compiled Java classes without decompilation.
 JA: 逆コンパイルを行わずにコンパイル済み Java クラスの Constant Pool からアセットパスを抽出するバイナリスキャナ。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Maintenance & Operations tab for server type/app switching, metrics retention, core upgrades, cloning, and deletion.

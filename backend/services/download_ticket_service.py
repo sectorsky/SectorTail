@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: One-time short-lived file download ticket service preventing credential leakage in download URLs.
 JA: ダウンロード URL での認証情報漏洩を防ぐ短命・ワンタイムファイルダウンロードチケット発行サービス。
@@ -19,6 +22,7 @@ _LOCK = asyncio.Lock()
 
 DEFAULT_TTL_SECONDS = 60
 _CLEANUP_INTERVAL_SECONDS = 30
+_MAX_ACTIVE_TICKETS = 1000
 
 
 async def create_ticket(
@@ -26,19 +30,31 @@ async def create_ticket(
     server_id: str,
     path: str,
     ttl_seconds: int = DEFAULT_TTL_SECONDS,
+    extra: Optional[dict] = None,
 ) -> dict:
     """
-    EN: Issue single-use download ticket token with designated expiration timestamp.
-    JA: 指定された有効期限を持つ1回限りのダウンロードチケットトークンを発行する。
+    EN: Issue single-use download ticket token with designated expiration timestamp and optional metadata.
+    JA: 指定された有効期限と任意のメタデータを持つ1回限りのダウンロードチケットトークンを発行する。
     """
     token = secrets.token_urlsafe(32)
-    expires = time.time() + ttl_seconds
+    now = time.time()
+    expires = now + ttl_seconds
     async with _LOCK:
+        # EN: Purge expired tickets and cap cardinality to avoid unbounded memory growth.
+        # JA: メモリ枯渇を防ぐため期限切れチケットを除去し保持上限を適用する。
+        expired = [k for k, v in _TICKETS.items() if v["expires_at"] < now]
+        for k in expired:
+            _TICKETS.pop(k, None)
+        overflow = len(_TICKETS) - (_MAX_ACTIVE_TICKETS - 1)
+        if overflow > 0:
+            for k in sorted(_TICKETS, key=lambda item: _TICKETS[item]["expires_at"])[:overflow]:
+                _TICKETS.pop(k, None)
         _TICKETS[token] = {
             "user_id": user_id,
             "server_id": server_id,
             "path": path,
             "expires_at": expires,
+            "extra": dict(extra) if extra else {},
         }
     return {
         "token": token,

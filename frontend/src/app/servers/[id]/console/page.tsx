@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Live server console terminal page (/servers/[id]/console) with streaming logs, quick commands, and lifecycle actions.

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Server card component displaying status, tags, selection, lifecycle actions, clone, and quick EULA acceptance.

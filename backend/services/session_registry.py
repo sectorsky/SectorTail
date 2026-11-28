@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User session registry tracking active sessions, revocation states, and device fingerprints.
 JA: アクティブセッション、失効状態、および端末情報を追跡・管理するセッションレジストリ。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Java runtime discovery and download management service supporting Termux, Linux, and Windows.
 JA: Termux、Linux、および Windows をサポートする Java ランタイム検出および自動ダウンロード管理サービス。
@@ -418,35 +421,32 @@ async def download_java(java_ver: int, target_dir: str, task_id: Optional[str] =
         if task_id:
             TaskManager.update(task_id, 5, "i18n:tasks.phase_downloading")
         async with httpx.AsyncClient(timeout=300, follow_redirects=True) as client:
-            try:
-                resp = await client.get(url_ga)
-                resp.raise_for_status()
-                url_to_use = url_ga
-            except httpx.HTTPStatusError as e:
-                if e.response.status_code == 404:
-                    logger.info(f"Java {java_ver} GA not found, trying EA...")
-                    resp = await client.get(url_ea)
-                    resp.raise_for_status()
-                    url_to_use = url_ea
-                else:
-                    raise
-
-            async with client.stream("GET", url_to_use) as stream_resp:
-                stream_resp.raise_for_status()
-                total_bytes = int(stream_resp.headers.get("content-length") or 0)
-                downloaded = 0
-                last_pct = 10
-                if task_id:
-                    TaskManager.update(task_id, 10, "i18n:tasks.phase_downloading")
-                with open(archive_path, "wb") as f:
-                    async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if task_id and total_bytes > 0:
-                            pct = min(75, 10 + int((downloaded * 65) / total_bytes))
-                            if pct >= last_pct + 4:
-                                last_pct = pct
-                                TaskManager.update(task_id, pct, "i18n:tasks.phase_downloading")
+            downloaded_ok = False
+            for idx, candidate_url in enumerate((url_ga, url_ea)):
+                async with client.stream("GET", candidate_url) as stream_resp:
+                    if stream_resp.status_code == 404 and idx == 0:
+                        logger.info(f"Java {java_ver} GA not found, trying EA...")
+                        continue
+                    stream_resp.raise_for_status()
+                    raw_cl = str(stream_resp.headers.get("content-length") or "").strip()
+                    total_bytes = int(raw_cl) if raw_cl.isdigit() else 0
+                    downloaded = 0
+                    last_pct = 10
+                    if task_id:
+                        TaskManager.update(task_id, 10, "i18n:tasks.phase_downloading")
+                    with open(archive_path, "wb") as f:
+                        async for chunk in stream_resp.aiter_bytes(chunk_size=65536):
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            if task_id and total_bytes > 0:
+                                pct = min(75, 10 + int((downloaded * 65) / total_bytes))
+                                if pct >= last_pct + 4:
+                                    last_pct = pct
+                                    TaskManager.update(task_id, pct, "i18n:tasks.phase_downloading")
+                    downloaded_ok = True
+                    break
+            if not downloaded_ok:
+                raise RuntimeError(f"Failed to download Java {java_ver} from Adoptium")
 
         if task_id:
             TaskManager.update(task_id, 80, "i18n:tasks.phase_extracting")
@@ -457,8 +457,13 @@ async def download_java(java_ver: int, target_dir: str, task_id: Optional[str] =
 
         logger.info(f"Java {java_ver} installed at {target_dir}")
         return True
-    except (httpx.HTTPError, OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
+    except (httpx.HTTPError, OSError, tarfile.TarError, zipfile.BadZipFile, RuntimeError) as exc:
         logger.exception("Failed to download Java %s: %s", java_ver, exc)
+        if os.path.exists(archive_path):
+            try:
+                os.remove(archive_path)
+            except OSError:
+                pass
         if task_id:
             TaskManager.error(task_id, "i18n:java.error.download_failed")
         return False
@@ -527,13 +532,21 @@ def resolve_java_path_for_version(java_version: Optional[str | int]) -> Optional
 
     candidates_dirs: list[Path] = []
     if base.exists():
-        d_direct = base / ver_str
-        if d_direct.is_dir():
-            candidates_dirs.append(d_direct)
+        base_resolved = base.resolve()
+        if "\x00" not in ver_str and ".." not in ver_str and "/" not in ver_str and "\\" not in ver_str and ver_str != ".":
+            d_direct = base / ver_str
+            try:
+                if d_direct.is_dir() and not d_direct.is_symlink() and d_direct.resolve().is_relative_to(base_resolved):
+                    candidates_dirs.append(d_direct)
+            except (OSError, ValueError):
+                pass
         if major is not None:
             d_major = base / f"jdk-{major}"
-            if d_major.is_dir() and d_major not in candidates_dirs:
-                candidates_dirs.append(d_major)
+            try:
+                if d_major.is_dir() and not d_major.is_symlink() and d_major.resolve().is_relative_to(base_resolved) and d_major not in candidates_dirs:
+                    candidates_dirs.append(d_major)
+            except (OSError, ValueError):
+                pass
         for d in sorted(base.iterdir()):
             if d.is_dir() and d not in candidates_dirs:
                 d_major_num = get_java_major_from_identifier(d.name)
@@ -730,16 +743,24 @@ def delete_java(version: str) -> bool:
     if not version or not str(version).strip():
         return False
     v_clean = str(version).strip()
-    if ".." in v_clean or "/" in v_clean or "\\" in v_clean:
+    if v_clean in {".", ".."} or ".." in v_clean or "/" in v_clean or "\\" in v_clean or "\x00" in v_clean:
         raise ValueError("Invalid Java version identifier")
 
     base = Path(settings.JAVA_DIR).resolve()
-    target = (base / v_clean).resolve()
-    if not str(target).startswith(str(base)):
+    raw_target = base / v_clean
+    if raw_target.is_symlink():
+        raise ValueError("Path traversal detected")
+    target = raw_target.resolve()
+    if not target.is_relative_to(base) or target == base:
         raise ValueError("Path traversal detected")
 
     if not target.exists() and v_clean.isdigit():
-        target = (base / f"jdk-{v_clean}").resolve()
+        raw_fallback = base / f"jdk-{v_clean}"
+        if raw_fallback.is_symlink():
+            raise ValueError("Path traversal detected")
+        target = raw_fallback.resolve()
+        if not target.is_relative_to(base) or target == base:
+            raise ValueError("Path traversal detected")
 
     if target.exists() and target.is_dir():
         shutil.rmtree(target)

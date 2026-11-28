@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SectorTail offline emergency rollback CLI script (`scripts/rollback_update.py`).
 JA: SectorTail 緊急復旧ロールバック CLI (`scripts/rollback_update.py`)。
@@ -41,7 +44,6 @@ CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "backend/core",
     "backend/routers",
     "backend/services",
-    "backend/tests",
     "data/lang",
     "data/license",
 )
@@ -80,7 +82,16 @@ PROTECTED_REL_PATHS: frozenset[str] = frozenset(
         ".env.local",
         ".env.production",
         "data/config/executable_allowlist.json",
+        "data/initial_admin_password.txt",
         "data/sftp_host_key",
+        "frontend/tsconfig.tsbuildinfo",
+    }
+)
+
+BUILTIN_LANG_FILES: frozenset[str] = frozenset(
+    {
+        "data/lang/en_US.json",
+        "data/lang/ja_JP.json",
     }
 )
 
@@ -113,13 +124,34 @@ def _is_protected(rel_posix: str) -> bool:
     cleaned = rel_posix.strip("/")
     if cleaned in PROTECTED_REL_PATHS:
         return True
+    # EN: Preserve custom user language packs under data/lang/ and generated Service Worker outputs.
+    # JA: ユーザー追加のカスタム言語パックやビルド生成 Service Worker 成果物を削除・上書きから保護する。
+    if cleaned.startswith("data/lang/") and cleaned.endswith(".json") and cleaned not in BUILTIN_LANG_FILES:
+        return True
+    basename = cleaned.rsplit("/", 1)[-1]
+    if cleaned.startswith("frontend/public/") and (
+        fnmatch.fnmatch(basename, "sw*.js*") or fnmatch.fnmatch(basename, "swe-worker-*.js*")
+    ):
+        return True
     for prefix in PROTECTED_REL_PREFIXES:
         if cleaned == prefix.rstrip("/") or cleaned.startswith(prefix):
             return True
-    basename = cleaned.rsplit("/", 1)[-1]
     # EN: Protect any live database files from accidental cleanup during code extraction.
     # JA: コード展開中にアクティブなデータベースファイルが誤削除されるのを防止する。
-    if any(fnmatch.fnmatch(basename, pat) for pat in ("*.db", "*.db-wal", "*.db-shm", "*.sqlite", "*.sqlite3")):
+    if any(
+        fnmatch.fnmatch(basename, pat)
+        for pat in (
+            "*.db",
+            "*.db-wal",
+            "*.db-shm",
+            "*.sqlite",
+            "*.sqlite-wal",
+            "*.sqlite-shm",
+            "*.sqlite3",
+            "*.sqlite3-wal",
+            "*.sqlite3-shm",
+        )
+    ):
         return True
     return False
 

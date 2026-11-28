@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Migration normalizer converting legacy trigger configurations to unified scheduler models.
  * JA: 旧形式のトリガー設定構造を新統合スケジューラモデルへ読み替えるマイグレーション関数。

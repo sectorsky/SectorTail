@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup restoration service performing safe archive extraction, port resync, and rollback safety.
 JA: 安全なアーカイブ展開、ポート再同期、およびロールバック保護を行うバックアップ復元サービス。
@@ -11,13 +14,30 @@ import logging
 import os
 import shutil
 import tempfile
+from pathlib import Path
 from typing import Any, Optional
+
+from core.config import settings
 
 from services import sevenzip
 from services.backup_state import get_lock
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
-from services.path_safety import validate_archive_members
+from services.path_safety import (
+    UnsafePathError,
+    ensure_no_symlink_ancestors,
+    resolve_within,
+    safe_extract_tar,
+    safe_extract_zip,
+    validate_local_backup_path,
+)
+from services.storage.remote import (
+    FtpsStorageAdapter,
+    FtpStorageAdapter,
+    SftpStorageAdapter,
+    SmbStorageAdapter,
+    _ensure_safe_ftp_arg,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +77,9 @@ async def _ensure_local_archive(
     """
     kind = (source or {}).get("kind", "local")
     if kind == "local":
-        return backup_path, None
+        if not backup_path or Path(backup_path).is_symlink():
+            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+        return str(validate_local_backup_path(backup_path)), None
 
     if kind != "destination":
         raise ValueError(f"unsupported restore source kind: {kind}")
@@ -70,15 +92,21 @@ async def _ensure_local_archive(
     storage_type = destination.get("storage_type")
     # 一時ディレクトリ: 呼び出し元 (restore_backup / preview_backup) が finally で削除
     tmpdir = tempfile.mkdtemp(prefix="sectortail-restore-src-")
-    file_name = os.path.basename(remote_path) or os.path.basename(backup_path) or "backup.archive"
-    local_path = os.path.join(tmpdir, file_name)
+    raw_fname = (
+        os.path.basename(str(remote_path or "").replace("\\", "/"))
+        or os.path.basename(str(backup_path or "").replace("\\", "/"))
+        or "backup.archive"
+    )
+    if raw_fname in ("", ".", "..") or "\x00" in raw_fname:
+        raw_fname = "backup.archive"
+    local_path = str(resolve_within(tmpdir, raw_fname))
 
     if notif_id:
         await NotificationService.update(
             None,
             notif_id,
             progress=8,
-            message=(f"i18n:backup.notif.restore_fetching?type={storage_type}&name={file_name}"),
+            message=(f"i18n:backup.notif.restore_fetching?type={storage_type}&name={raw_fname}"),
         )
 
     try:
@@ -108,11 +136,18 @@ async def _download_from_destination(
     credentials = destination.get("credentials") or {}  # noqa: F841
 
     if storage_type == "local":
-        # ローカル保存先 (= 単に別ディレクトリ) からのコピー
         src = remote_path or destination.get("remote_path") or ""
-        if not src or not os.path.exists(src):
+        if not src or Path(src).is_symlink():
+            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+        resolved_src = validate_local_backup_path(src)
+        dest_root_raw = str(destination.get("remote_path") or "").strip()
+        if dest_root_raw and remote_path:
+            resolved_root = validate_local_backup_path(dest_root_raw)
+            if resolved_root.is_dir() and not resolved_src.is_relative_to(resolved_root):
+                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+        if not resolved_src.is_file():
             raise FileNotFoundError(f"local source not found: {src}")
-        await asyncio.to_thread(shutil.copyfile, src, local_path)
+        await asyncio.to_thread(shutil.copyfile, str(resolved_src), local_path)
         return
 
     if storage_type == "s3":
@@ -283,22 +318,18 @@ async def _download_from_ftp(
     *,
     tls: bool,
 ) -> None:
-    from ftplib import FTP, FTP_TLS  # type: ignore
-
     creds = destination.get("credentials") or {}
-    host = creds.get("host")
+    host = str(creds.get("host") or "").strip()
     if not host:
         raise ValueError("FTP destination missing host")
-    port = int(creds.get("port", 21 if not tls else 21))
+    port = int(creds.get("port", 21))
+    _ensure_safe_ftp_arg(remote_path, "remote_path")
+
+    adapter_cls = FtpsStorageAdapter if tls else FtpStorageAdapter
+    adapter = adapter_cls({"credentials": {**creds, "host": host, "port": port}, "remote_path": remote_path})
 
     def _run():
-        client = FTP_TLS() if tls else FTP()
-        client.connect(host, port, timeout=int(creds.get("timeout", 60)))
-        client.login(creds.get("username", "anonymous"), creds.get("password", ""))
-        if tls and isinstance(client, FTP_TLS):
-            client.prot_p()
-        if not bool(creds.get("active_mode", False)):
-            client.set_pasv(True)
+        client = adapter.connect()
         try:
             path_clean = remote_path
             if path_clean.startswith("/"):
@@ -307,10 +338,13 @@ async def _download_from_ftp(
             parts = [p for p in path_clean.split("/") if p]
             if parts:
                 file_name = parts[-1]
+                _ensure_safe_ftp_arg(file_name, "filename")
                 for d in parts[:-1]:
+                    _ensure_safe_ftp_arg(d, "directory")
                     client.cwd(d)
             else:
                 file_name = os.path.basename(remote_path)
+                _ensure_safe_ftp_arg(file_name, "filename")
             with open(local_path, "wb") as fh:
                 client.retrbinary(f"RETR {file_name}", fh.write)
         finally:
@@ -327,31 +361,18 @@ async def _download_from_sftp(
     remote_path: str,
     local_path: str,
 ) -> None:
-    import asyncssh  # type: ignore
-
     creds = destination.get("credentials") or {}
-    host = creds.get("host")
+    host = str(creds.get("host") or "").strip()
     if not host:
         raise ValueError("SFTP destination missing host")
-    client_keys: list[Any] = []
-    pk = creds.get("private_key")
-    if pk:
-        try:
-            client_keys.append(asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None))
-        except Exception as exc:  # noqa: BLE001
-            raise ValueError(f"invalid SFTP private key: {exc}") from exc
-    conn = await asyncssh.connect(
-        host,
-        port=int(creds.get("port", 22)),
-        username=creds.get("username"),
-        password=creds.get("password") or None,
-        client_keys=client_keys or None,
-        passphrase=creds.get("passphrase") or None,
-        known_hosts=None if not bool(creds.get("strict_host_key", False)) else (),
-    )
+    if "\x00" in str(remote_path or ""):
+        raise ValueError("Unsafe SFTP path")
+    timeout = float(creds.get("timeout", 60))
+    adapter = SftpStorageAdapter({"credentials": creds, "remote_path": remote_path})
+    conn = await adapter._connect()
     async with conn:
         sftp = await conn.start_sftp_client()
-        await sftp.get(remote_path, local_path)
+        await asyncio.wait_for(sftp.get(remote_path, local_path), timeout=timeout)
 
 
 async def _download_from_smb(
@@ -364,21 +385,18 @@ async def _download_from_smb(
     share = creds.get("share")
     if not (server and share):
         raise ValueError("SMB destination missing server/share")
+    adapter = SmbStorageAdapter({"credentials": creds, "remote_path": ""})
+    raw_path = (remote_path or "").replace("/", "\\")
+    if raw_path.startswith("\\\\"):
+        safe_unc = adapter._validate_unc_within_share(raw_path)
+    else:
+        safe_unc = adapter._smb_path(raw_path)
 
     def _run():
         import smbclient  # type: ignore
 
-        smbclient.register_session(
-            server,
-            username=creds.get("username"),
-            password=creds.get("password"),
-            port=int(creds.get("port", 445)),
-        )
-        path = (remote_path or "").replace("/", "\\")
-        # UNC が含まれていない場合はシェアからの相対パスとして合成する
-        if not path.startswith("\\\\"):
-            path = f"\\\\{server}\\{share}\\" + path.lstrip("\\")
-        with smbclient.open_file(path, mode="rb") as src, open(local_path, "wb") as dst:
+        adapter._register()
+        with smbclient.open_file(safe_unc, mode="rb") as src, open(local_path, "wb") as dst:
             while True:
                 chunk = src.read(8 * 1024 * 1024)
                 if not chunk:
@@ -481,7 +499,9 @@ async def preview_backup(
     dec_dir: Optional[str] = None
     try:
         if source.get("kind") == "local":
-            local_path = backup_path
+            if not backup_path or Path(backup_path).is_symlink():
+                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+            local_path = str(validate_local_backup_path(backup_path))
             if not os.path.exists(local_path):
                 return {"items": [], "total_files": 0, "total_dirs": 0, "truncated": False, "is_encrypted": False}
         else:
@@ -814,12 +834,15 @@ async def restore_backup(
                     os.makedirs(server_dir, exist_ok=True)
                 elif not full_restore and not overwrite:
                     # 部分復元: 対象パスだけ削除してから展開
+                    server_resolved = Path(server_dir).resolve()
                     for rel_path in target_paths:
-                        # EN: Restrict partial restore deletion targets strictly within server directory.
-                        # JA: 部分復元の削除対象パスをサーバーディレクトリ配下に厳格に限定する。
-                        from services.path_safety import resolve_within
-
-                        full_path = str(resolve_within(server_dir, rel_path))
+                        # EN: Restrict partial restore deletion targets strictly within server directory and reject server root.
+                        # JA: 部分復元の削除対象パスをサーバーディレクトリ配下に厳格に限定し、ルート自身およびシンボリックリンクを拒否する。
+                        target_resolved = resolve_within(server_dir, rel_path)
+                        if target_resolved == server_resolved or target_resolved.is_symlink():
+                            raise UnsafePathError("Invalid partial restore deletion target")
+                        ensure_no_symlink_ancestors(server_resolved, target_resolved)
+                        full_path = str(target_resolved)
                         if os.path.isdir(full_path):
                             shutil.rmtree(full_path, ignore_errors=True)
                         elif os.path.exists(full_path):
@@ -911,33 +934,35 @@ async def restore_backup(
 
 
 def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] | None) -> None:
+    """
+    EN: Safely extract zip, tar.gz/tgz, or 7z backup archives using strict symlink, traversal, and size guards.
+    JA: シンボリックリンク・トラバーサル・展開容量上限を適用してバックアップアーカイブを安全に展開する。
+    """
+    max_bytes = int(settings.IMPORT_MAX_EXTRACT_BYTES)
+    max_entries = int(settings.IMPORT_MAX_ENTRIES)
+    max_ratio = int(settings.IMPORT_MAX_COMPRESSION_RATIO)
     if backup_path.endswith(".zip"):
-        import zipfile
-
-        with zipfile.ZipFile(backup_path, "r") as archive:
-            members = archive.infolist()
-            if target_paths:
-                members = [item for item in members if any(item.filename.startswith(path) for path in target_paths)]
-            # EN: Validate archive member destinations against Zip Slip.
-            # JA: Zip Slip 対策として展開前に全メンバの展開先パスを検証する。
-            validate_archive_members(server_dir, [m.filename for m in members])
-            archive.extractall(server_dir, members=members)
+        safe_extract_zip(
+            backup_path,
+            server_dir,
+            max_bytes=max_bytes,
+            max_entries=max_entries,
+            max_ratio=max_ratio,
+            reject_symlinks=True,
+            include_prefixes=target_paths,
+        )
         return
     if backup_path.endswith((".tar.gz", ".tgz")):
-        import tarfile
-
-        with tarfile.open(backup_path, "r:gz") as archive:
-            members = archive.getmembers()
-            if target_paths:
-                members = [item for item in members if any(item.name.startswith(path) for path in target_paths)]
-            # EN: Validate archive member destinations against Zip Slip.
-            # JA: Zip Slip 対策として展開前に全メンバの展開先パスを検証する。
-            validate_archive_members(server_dir, [m.name for m in members])
-            if any(member.issym() or member.islnk() for member in members):
-                raise ValueError("Archive links are not allowed")
-            archive.extractall(server_dir, members=members, filter="data")
+        safe_extract_tar(
+            backup_path,
+            server_dir,
+            max_bytes=max_bytes,
+            max_entries=max_entries,
+            max_ratio=max_ratio,
+            include_prefixes=target_paths,
+        )
         return
-    if backup_path.endswith(".7z"):  # EN: Validated inside sevenzip.extract / JA: sevenzip.extract 内で検証済み
+    if backup_path.endswith(".7z"):
         sevenzip.extract(backup_path, server_dir, target_paths)
         return
     raise ValueError("Unsupported archive format")

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Symmetric encryption helpers for securely storing credentials and secrets in the database.
 JA: 認証情報やシークレットをDB内に安全に保管するための共通対称暗号ヘルパー。
@@ -11,20 +14,33 @@ import json
 import logging
 from typing import Any
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from core.config import settings
 
 logger = logging.getLogger(__name__)
 
+_FERNET_HKDF_SALT = b"sectortail-fernet-v1"
+_FERNET_HKDF_INFO = b"sectortail:fernet-field-encryption"
 
-def _fernet() -> Fernet:
+
+def _fernet() -> MultiFernet:
     """
-    EN: Derive a Fernet symmetric key from the application SECRET_KEY via SHA-256.
-    JA: アプリケーションのSECRET_KEYからSHA-256ダイジェストを経てFernet対称鍵を導出する。
+    EN: Derive a domain-separated HKDF primary Fernet key with legacy SHA-256 decryption fallback.
+    JA: HKDF でドメイン分離した主 Fernet 鍵と後方互換用の従来 SHA-256 復号鍵を組み合わせた MultiFernet を構築する。
     """
-    key = base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest())
-    return Fernet(key)
+    secret_bytes = settings.SECRET_KEY.encode("utf-8")
+    hkdf_raw = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=_FERNET_HKDF_SALT,
+        info=_FERNET_HKDF_INFO,
+    ).derive(secret_bytes)
+    primary = Fernet(base64.urlsafe_b64encode(hkdf_raw))
+    legacy = Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret_bytes).digest()))
+    return MultiFernet([primary, legacy])
 
 
 def encrypt_str(plain: str) -> str:

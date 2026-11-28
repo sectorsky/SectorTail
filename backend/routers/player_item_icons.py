@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Router for 64x64 item icon delivery, WebGL render specification, and client Write-Back caching.
 JA: 64x64 アイテムアイコン配信、WebGL レンダースペック提供、およびクライアント Write-Back キャッシュルーター。
@@ -7,23 +10,22 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import os
 import re
 import struct
 import threading
 from typing import Annotated, Any, Dict, List, Optional
 
-import psutil
 from core.dependencies import DbSession
 from core.logging import get_logger
+from core.platform_utils import cpu_percent_safe
 from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from models import User
 from pydantic import BaseModel, Field
 from services.item_asset_service import ItemAssetService
 from services.item_icon_queue import ItemIconQueue
-from services.item_rendering.renderer import ItemIconRenderer
+from services.item_rendering.renderer import ItemIconRenderer, canonical_icon_render_hash
 
 from routers.item_assets import _FALLBACK_PNG, _get_server, _validate_asset_token
 
@@ -35,6 +37,7 @@ PLAYER_READ = "server.player.read"
 _HASH_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _MAX_BATCH_SIZE = 20
 _MAX_ICON_BYTES = 50 * 1024  # 50KB limit per icon
+_MAX_CACHED_ICONS_PER_SERVER = 5000
 
 
 class ItemIconCacheItem(BaseModel):
@@ -63,23 +66,23 @@ async def get_player_item_icon(
     namespace: str,
     item_name: str,
     db: DbSession,
-    hash: Optional[str] = Query(None, description="Deterministic render state hash"),
+    current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
+    hash: Optional[str] = Query(None, description="Optional client cache bust parameter (ignored for cache key)"),
     tint: Optional[str] = Query(None, description="Hex color tint override, e.g. #a06540"),
 ) -> Response:
     """
-    EN: Stream cached 64x64 item icon, generate 2D on demand, or provisional fallback under heavy CPU load.
-    JA: キャッシュ済み 64x64 アイコンを配信し、未キャッシュ時は即時生成または高負荷時暫定フォールバックを行う。
+    EN: Stream cached 64x64 item icon to authorized users, generating on demand with canonical cache key.
+    JA: 認可済みユーザーに対し、標準ハッシュをキーとしてキャッシュ済みまたは即時生成した 64x64 アイコンを配信する。
     """
     server = await _get_server(server_id, db)
     clean_item = item_name[:-4] if item_name.endswith(".png") else item_name
     _validate_asset_token(namespace, "namespace")
     _validate_asset_token(clean_item, "item_name")
 
-    # Determine render hash
-    render_hash = hash
-    if not render_hash or not _HASH_PATTERN.match(render_hash):
-        hash_src = f"v2|{namespace}:{clean_item}:{tint or ''}"
-        render_hash = hashlib.sha256(hash_src.encode("utf-8")).hexdigest()[:16]
+    # EN: Always derive cache/queue key server-side from canonical item+tint parameters to prevent cache poisoning.
+    # JA: キャッシュ汚染を防ぐため、クライアント指定の hash クエリは使わずサーバー側で標準ハッシュを導出する。
+    _ = hash
+    render_hash = canonical_icon_render_hash(namespace, clean_item, tint)
 
     # 1) Check disk cache
     cached_path = ItemIconQueue.get_cached_icon_path(server_id, render_hash)
@@ -98,7 +101,7 @@ async def get_player_item_icon(
                 return Response(
                     content=data,
                     media_type="image/png",
-                    headers={"Cache-Control": "public, max-age=86400"},
+                    headers={"Cache-Control": "private, max-age=86400"},
                 )
             except OSError:
                 pass
@@ -109,7 +112,7 @@ async def get_player_item_icon(
     )
     has_elements = len(model_res.elements) > 0
 
-    cpu_load = psutil.cpu_percent(interval=None)
+    cpu_load = cpu_percent_safe(interval=0.0)
 
     # 3) Render immediately if 2D or CPU utilization is below threshold (70%)
     render_threshold = max(ItemIconQueue.MAX_CPU_PERCENT, 70.0)
@@ -131,7 +134,7 @@ async def get_player_item_icon(
             return Response(
                 content=png_bytes,
                 media_type="image/png",
-                headers={"Cache-Control": "public, max-age=86400"},
+                headers={"Cache-Control": "private, max-age=86400"},
             )
         except Exception as exc:  # noqa: BLE001
             logger.debug("Immediate icon rendering failed: %s", exc)
@@ -256,10 +259,19 @@ async def save_player_item_icon_cache(
             rejected_count += 1
             continue
 
-        # Write to disk cache
+        # Write to disk cache bounded by per-server icon cap
         try:
             cached_path = ItemIconQueue.get_cached_icon_path(server_id, item.render_hash)
-            tmp_path = f"{cached_path}.tmp.{os.getpid()}"
+            if not os.path.exists(cached_path):
+                icons_dir = os.path.dirname(cached_path)
+                try:
+                    existing_count = sum(1 for entry in os.scandir(icons_dir) if entry.is_file())
+                except OSError:
+                    existing_count = 0
+                if existing_count >= _MAX_CACHED_ICONS_PER_SERVER:
+                    rejected_count += 1
+                    continue
+            tmp_path = f"{cached_path}.tmp.{os.getpid()}.{threading.get_ident()}"
             with open(tmp_path, "wb") as f:
                 f.write(png_bytes)
             os.replace(tmp_path, cached_path)

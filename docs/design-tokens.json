@@ -1,25 +1,25 @@
 {
   "$schema": "https://www.designtokens.org/tr/2025.10/format/",
-  "description": "SectorTail Yumekawa Design System の機械可読トークン。DESIGN.md の YAML フロントマターと frontend/src/app/globals.css の @theme と常に同一内容を維持すること。",
+  "description": "Machine-readable tokens for SectorTail Yumekawa Design System. Keep synchronized with frontend/src/app/globals.css, DESIGN.md, and DESIGN.ja.md.",
   "color": {
     "light": {
-      "pastel-blue":   { "value": "#BDE0FE", "description": "プライマリ" },
-      "pastel-pink":   { "value": "#FFC8DD", "description": "セカンダリ" },
-      "pastel-purple": { "value": "#CDB4DB", "description": "補助アクセント" },
-      "pastel-green":  { "value": "#B9F0C0", "description": "成功" },
-      "pastel-yellow": { "value": "#FDFFB6", "description": "注意" },
-      "page-bg":       { "value": "#F8FBFF", "description": "ライトのページ背景" },
-      "card-surface":  { "value": "#FFFFFF", "description": "カード基調 (下端 #F6FAFF へ微グラデ)" }
+      "pastel-blue":   { "value": "#BDE0FE", "description": "Primary accent, buttons, borders, scrollbars" },
+      "pastel-pink":   { "value": "#FFC8DD", "description": "Secondary accent and gradient pair" },
+      "pastel-purple": { "value": "#CDB4DB", "description": "Supplementary accent" },
+      "pastel-green":  { "value": "#B9F0C0", "description": "Success actions" },
+      "pastel-yellow": { "value": "#FDFFB6", "description": "Caution and highlights" },
+      "page-bg":       { "value": "#F8FBFF", "description": "Light mode page background" },
+      "card-surface":  { "value": "#FFFFFF", "description": "Card base surface (subtle gradient to #F6FAFF)" }
     },
     "dark": {
-      "dream-bg":      { "value": "#2B2D42", "description": "ダークのページ背景" },
-      "dream-surface": { "value": "#3D3F5A", "description": "カード・パネル面" },
-      "dream-border":  { "value": "#5A5C7A", "description": "境界線" },
-      "neon-pink":     { "value": "#FF85A1" },
-      "neon-blue":     { "value": "#85C1FF" },
-      "neon-purple":   { "value": "#C085FF" },
-      "neon-green":    { "value": "#85FFCA" },
-      "neon-yellow":   { "value": "#FFE085" }
+      "dream-bg":          { "value": "#2B2D42", "description": "Dark mode page background" },
+      "dream-surface":     { "value": "#3D3F5A", "description": "Dark mode card and panel surface" },
+      "dream-border":      { "value": "#5A5C7A", "description": "Dark mode borders" },
+      "dream-neon-pink":   { "value": "#FF85A1", "description": "Dark mode pastel neon accent" },
+      "dream-neon-blue":   { "value": "#85C1FF", "description": "Dark mode pastel neon primary" },
+      "dream-neon-purple": { "value": "#C085FF", "description": "Dark mode pastel neon supplementary" },
+      "dream-neon-green":  { "value": "#85FFCA", "description": "Dark mode pastel neon success" },
+      "dream-neon-yellow": { "value": "#FFE085", "description": "Dark mode pastel neon warning" }
     },
     "iconTones": {
       "yk-blue":    { "light": ["#D8EEFF", "#8ECAE6"], "dark": ["#A8D4FF", "#5BA4FF"] },
@@ -28,15 +28,19 @@
       "yk-green":   { "light": ["#D4F8DA", "#7FD88B"], "dark": ["#ADFFDC", "#4CE0A0"] },
       "yk-yellow":  { "light": ["#FFF9C4", "#F7C948"], "dark": ["#FFEB99", "#F5B82E"] },
       "yk-danger":  { "light": ["#FFC2CD", "#FF6B8A"], "dark": ["#FF99AC", "#FF4D6D"] },
-      "yk-neutral": { "light": ["#E2E8F0", "#94A3B8"], "dark": ["#94A3B8", "#64748B"] }
-    }
+      "yk-neutral": { "light": ["#E2E8F0", "#94A3B8"], "dark": ["#94A3B8", "#64748B"] },
+      "yk-gloss":   { "light": "rgba(255, 255, 255, 0.72)", "dark": "rgba(255, 255, 255, 0.45)" }
+    },
+    "statusDotStates": ["running", "stopped", "starting", "stopping", "crashed"],
+    "badgeOnlyStates": ["lost", "installing"]
   },
   "radius": {
-    "card":    { "value": "1.5rem",  "tailwind": "rounded-3xl" },
-    "control": { "value": "1rem",    "tailwind": "rounded-2xl" },
-    "chip":    { "value": "0.75rem", "tailwind": "rounded-xl" },
-    "pill":    { "value": "9999px",  "tailwind": "rounded-full" },
-    "special": { "value": "2rem",    "tailwind": "rounded-4xl" }
+    "card":        { "value": "1.5rem",  "tailwind": "rounded-3xl" },
+    "control":     { "value": "1rem",    "tailwind": "rounded-2xl" },
+    "chip":        { "value": "0.75rem", "tailwind": "rounded-xl" },
+    "pill":        { "value": "9999px",  "tailwind": "rounded-full" },
+    "special":     { "value": "2rem",    "tailwind": "rounded-4xl" },
+    "special-5xl": { "value": "2.5rem",  "tailwind": "rounded-5xl" }
   },
   "elevation": {
     "shadow-puffy":      { "value": "0 8px 32px rgba(189,224,254,.4), 0 2px 8px rgba(0,0,0,.08)" },
@@ -54,5 +58,29 @@
     "spring":        { "value": { "type": "spring", "damping": "25-28", "stiffness": "300-320" } },
     "hover-scale":   { "value": 1.05 },
     "tap-scale":     { "value": 0.95 }
+  },
+  "utilities": {
+    "bg-gradient-light": {
+      "selector": "@utility bg-gradient-light",
+      "value": "linear-gradient(135deg, #BDE0FE 0%, #FFC8DD 100%)",
+      "description": "Daydream light background gradient utility."
+    },
+    "bg-gradient-dark": {
+      "selector": "@utility bg-gradient-dark",
+      "value": "linear-gradient(135deg, #2B2D42 0%, #3D3F5A 100%)",
+      "description": "Twilight dark background gradient utility."
+    },
+    "loading-dot": {
+      "selector": ".loading-dot",
+      "modifiers": [".loading-dot--1", ".loading-dot--2", ".loading-dot--3"],
+      "description": "Three-dot bounce loading indicator with prefers-reduced-motion fallback."
+    },
+    "custom-scrollbar": {
+      "selector": ".custom-scrollbar",
+      "widthPx": 8,
+      "heightPx": 8,
+      "thumbRadius": "9999px",
+      "description": "Wider accessible scrollbar for long horizontal values such as Java paths."
+    }
   }
 }

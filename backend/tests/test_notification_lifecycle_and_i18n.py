@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests verifying one-shot notification lifecycle completion, legacy DB reconciliation, and i18n key parity.
 JA: ワンショット通知の完了遷移、滞留レコードの起動時自動修復、および i18n 辞書整合性の検証テスト。
@@ -239,6 +242,7 @@ async def test_backup_restore_port_resync_notification_format(tmp_path, monkeypa
         await s.commit()
 
     monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
+    monkeypatch.setattr("core.config.settings.BACKUP_DIR", str(tmp_path))
 
     res = await backup_restore.restore_backup(
         "srv-resync-1",

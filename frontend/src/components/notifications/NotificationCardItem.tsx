@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Individual notification card inside the NotificationCenter with progress bars, approvals, cancel, and retry controls.

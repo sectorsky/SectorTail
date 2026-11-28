@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft world and dimension management service supporting Overworld, Nether, and The End resets and imports.
 JA: オーバーワールド、ネザー、ジ・エンドの初期化・バックアップ・ワールドZIPインポートを司るワールド管理サービス。
@@ -16,15 +19,27 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Tuple
 
+from core.config import settings
 from core.logging import get_logger
 
 from services.nbt_parser import parse_level_dat
-from services.path_safety import UnsafePathError, resolve_within
+from services.path_safety import UnsafePathError, ensure_no_symlink_ancestors, resolve_within
 
 logger = get_logger(__name__)
 
-_RESET_BACKUP_DIR = os.path.join("backups", "dimension_resets")
+_DEFAULT_RESET_BACKUP_DIR = os.path.join("backups", "dimension_resets")
+_RESET_BACKUP_DIR = _DEFAULT_RESET_BACKUP_DIR
 _MAX_WORLD_EXTRACT_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def _get_reset_backup_dir() -> str:
+    """
+    EN: Resolve dimension reset backup directory from settings.BACKUP_DIR unless overridden in tests.
+    JA: テスト用の上書きがない限り settings.BACKUP_DIR からディメンション初期化バックアップ先を動的解決する。
+    """
+    if _RESET_BACKUP_DIR != _DEFAULT_RESET_BACKUP_DIR:
+        return _RESET_BACKUP_DIR
+    return os.path.join(settings.BACKUP_DIR, "dimension_resets")
 
 
 def _ensure_server_stopped(server: Any) -> None:
@@ -77,7 +92,7 @@ def _create_dimension_backup(server_id: str, dimension_name: str, source_path: s
     EN: Create a safety backup zip archive of a dimension before deletion or reset.
     JA: ディメンション削除・初期化前に安全用バックアップ ZIP アーカイブを作成する。
     """
-    backup_dir = os.path.join("backups", "dimension_resets")
+    backup_dir = _get_reset_backup_dir()
     os.makedirs(backup_dir, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     zip_path = os.path.join(backup_dir, f"{server_id}_{dimension_name}_{ts}.zip")
@@ -287,10 +302,10 @@ def reset_dimension(server, dimension_id: str) -> Dict[str, Any]:
     }
 
 
-def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
+def import_world_archive(server, archive_source: bytes | str | Path) -> Dict[str, Any]:
     """
-    EN: Safely unpack uploaded world zip archive, replacing world directory after backup.
-    JA: アップロードされたワールド ZIP をバックアップ退避後に安全に展開・差し替える。
+    EN: Safely unpack uploaded world zip archive in a staging directory before replacing the live world.
+    JA: アップロードされたワールド ZIP を一時ステージング先で安全に検証・展開した後に既存ワールドを差し替える。
     """
     _ensure_server_stopped(server)
 
@@ -310,25 +325,45 @@ def import_world_archive(server, archive_bytes: bytes) -> Dict[str, Any]:
     except UnsafePathError as exc:
         raise ValueError(f"Unsafe world destination: {level_name!r}") from exc
 
-    if os.path.isdir(dest_dir):
-        _create_dimension_backup(server.id, f"world_pre_import_{level_name}", dest_dir)
-        shutil.rmtree(dest_dir, ignore_errors=True)
-
-    _safe_extract_world_zip(archive_bytes, dest_dir, skip_session_lock=False)
+    parent_dir = os.path.dirname(dest_dir)
+    os.makedirs(parent_dir, exist_ok=True)
+    staging_dir = tempfile.mkdtemp(prefix=".world_import_", dir=parent_dir)
+    try:
+        _safe_extract_world_zip(archive_source, staging_dir, skip_session_lock=False)
+        if os.path.isdir(dest_dir):
+            _create_dimension_backup(server.id, f"world_pre_import_{level_name}", dest_dir)
+            shutil.rmtree(dest_dir, ignore_errors=True)
+        shutil.move(staging_dir, dest_dir)
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
     return get_world_info(server)
 
 
-def _safe_extract_world_zip(archive_bytes: bytes, dest_dir: str, *, skip_session_lock: bool) -> None:
+def _safe_extract_world_zip(archive_source: bytes | str | Path, dest_dir: str, *, skip_session_lock: bool) -> None:
     """
-    EN: Safely unpack world ZIP bytes into target directory with symlink, zip-slip, and size checks.
-    JA: シンボリックリンク・ZipSlip・展開容量制限を検証しながらワールド ZIP を安全に展開する。
+    EN: Safely unpack world ZIP from bytes or file path with symlink, zip-slip, entry count, and ratio bounds.
+    JA: シンボリックリンク・ZipSlip・エントリ数・圧縮率および展開容量制限を検証しながらワールド ZIP を安全に展開する。
     """
     max_uncompressed = _MAX_WORLD_EXTRACT_BYTES
+    max_entries = int(settings.IMPORT_MAX_ENTRIES)
+    max_ratio = int(settings.IMPORT_MAX_COMPRESSION_RATIO)
     extracted_total = 0
 
-    os.makedirs(dest_dir, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+    if isinstance(archive_source, (bytes, bytearray)):
+        compressed_total = len(archive_source)
+        zf_input: Any = io.BytesIO(archive_source)
+    else:
+        src_p = Path(archive_source)
+        compressed_total = src_p.stat().st_size if src_p.is_file() else 0
+        zf_input = src_p
+
+    dest_resolved = Path(dest_dir).resolve()
+    os.makedirs(dest_resolved, exist_ok=True)
+    with zipfile.ZipFile(zf_input) as zf:
         members = zf.infolist()
+        if len(members) > max_entries:
+            raise ValueError("World archive exceeds maximum allowed entry count")
         prefix = ""
         level_dat_entry = next(
             (m.filename.replace("\\", "/") for m in members if m.filename.replace("\\", "/").endswith("level.dat")),
@@ -354,14 +389,17 @@ def _safe_extract_world_zip(archive_bytes: bytes, dest_dir: str, *, skip_session
             if ".." in parts or (parts and ":" in parts[0]):
                 continue
             try:
-                out_path = str(resolve_within(dest_dir, fname))
+                out_p = resolve_within(dest_resolved, fname)
+                ensure_no_symlink_ancestors(dest_resolved, out_p if m.is_dir() else out_p.parent)
             except UnsafePathError:
                 continue
             if m.is_dir():
-                os.makedirs(out_path, exist_ok=True)
+                os.makedirs(out_p, exist_ok=True)
             else:
-                os.makedirs(os.path.dirname(out_path), exist_ok=True)
-                with zf.open(m) as src, open(out_path, "wb") as dst:
+                os.makedirs(out_p.parent, exist_ok=True)
+                if out_p.is_symlink():
+                    continue
+                with zf.open(m) as src, open(out_p, "wb") as dst:
                     while True:
                         chunk = src.read(65536)
                         if not chunk:
@@ -369,6 +407,13 @@ def _safe_extract_world_zip(archive_bytes: bytes, dest_dir: str, *, skip_session
                         extracted_total += len(chunk)
                         if extracted_total > max_uncompressed:
                             raise ValueError("World archive exceeds maximum allowed uncompressed size")
+                        if (
+                            max_ratio > 0
+                            and compressed_total > 0
+                            and extracted_total > 1_048_576
+                            and extracted_total > compressed_total * max_ratio
+                        ):
+                            raise ValueError("World archive exceeds maximum compression ratio")
                         dst.write(chunk)
 
 
@@ -433,12 +478,13 @@ def list_dimension_backups(server_id: str) -> List[Dict[str, Any]]:
     """
     if not server_id or "/" in server_id or "\\" in server_id or ".." in server_id:
         raise ValueError("Invalid server identifier")
-    if not os.path.isdir(_RESET_BACKUP_DIR):
+    backup_dir = _get_reset_backup_dir()
+    if not os.path.isdir(backup_dir):
         return []
 
     prefix = f"{server_id}_"
     items: List[Dict[str, Any]] = []
-    for entry in os.scandir(_RESET_BACKUP_DIR):
+    for entry in os.scandir(backup_dir):
         if not entry.is_file():
             continue
         name = entry.name
@@ -481,7 +527,7 @@ def restore_dimension_backup(server, filename: str) -> Dict[str, Any]:
         raise ValueError("Invalid backup filename")
 
     try:
-        backup_path = str(resolve_within(_RESET_BACKUP_DIR, base_name))
+        backup_path = str(resolve_within(_get_reset_backup_dir(), base_name))
     except UnsafePathError as exc:
         raise ValueError("Invalid backup archive path") from exc
     if not os.path.isfile(backup_path):
@@ -504,12 +550,18 @@ def restore_dimension_backup(server, filename: str) -> Dict[str, Any]:
     else:
         dest_dir = str(resolve_within(server_dir, level_name))
 
-    if os.path.isdir(dest_dir):
-        _create_dimension_backup(server.id, f"pre_restore_{target_dim_id}", dest_dir)
-        shutil.rmtree(dest_dir, ignore_errors=True)
-
-    archive_bytes = Path(backup_path).read_bytes()
-    _safe_extract_world_zip(archive_bytes, dest_dir, skip_session_lock=True)
+    parent_dir = os.path.dirname(dest_dir)
+    os.makedirs(parent_dir, exist_ok=True)
+    staging_dir = tempfile.mkdtemp(prefix=".world_restore_", dir=parent_dir)
+    try:
+        _safe_extract_world_zip(backup_path, staging_dir, skip_session_lock=True)
+        if os.path.isdir(dest_dir):
+            _create_dimension_backup(server.id, f"pre_restore_{target_dim_id}", dest_dir)
+            shutil.rmtree(dest_dir, ignore_errors=True)
+        shutil.move(staging_dir, dest_dir)
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
     updated = get_world_info(server)
     return {
         **updated,

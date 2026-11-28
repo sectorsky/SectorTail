@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: TypeScript interfaces and type definitions for scheduler task executions and parameters.
  * JA: スケジューラタスク実行、パラメータスキーマ、および結果に関する型定義。

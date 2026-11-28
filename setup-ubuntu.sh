@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail environment bootstrap script for Ubuntu and POSIX Linux.
 # JA: UbuntuおよびPOSIX Linux環境向けSectorTail環境セットアップスクリプト。
@@ -27,9 +29,9 @@ if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) e
   exit 1
 fi
 
-# EN: Ensure Node.js 18 or later runtime is installed.
-# JA: Node.js 18 以上のランタイムが導入されていることを検証する。
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 18 ]; then
+# EN: Ensure Node.js 20.9.0 or later runtime is installed (required by Next.js 16).
+# JA: Node.js 20.9.0 以上のランタイムが導入されていることを検証する (Next.js 16 要件)。
+if ! command -v node >/dev/null || ! node -e 'const [maj, min] = process.versions.node.split(".").map(Number); process.exit(maj > 20 || (maj === 20 && min >= 9) ? 0 : 1)'; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
   sudo apt-get install -y nodejs
 fi
@@ -51,5 +53,5 @@ python -m pip install -r backend/requirements.txt
 # JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。
 python scripts/init_env.py
 
-chmod +x start-ubuntu-dev.sh start-ubuntu-prod.sh
+chmod +x start-ubuntu-dev.sh start-ubuntu-dev-concurrently.sh start-ubuntu-prod.sh rollback.sh
 printf '%s\n' 'Setup complete. Use ./start-ubuntu-dev.sh or ./start-ubuntu-prod.sh.'

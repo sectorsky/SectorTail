@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Background task lifecycle management service tracking execution states, progress, and cancel tokens.
 JA: 実行状態、進捗率、およびキャンセル通知を追跡するバックグラウンドタスク管理サービス。

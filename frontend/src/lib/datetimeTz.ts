@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Timezone-aware date and time formatting utilities for chart axes, tooltips, and logs.
  * JA: グラフ軸、ツールチップ、およびログ表示向けのタイムゾーン考慮日時フォーマット関数群。

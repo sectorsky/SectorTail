@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Discord bot router for server-scoped bot lifecycle control, notifications, and webhook testing.
 JA: サーバー単位のDiscord Botライフサイクル制御、通知送信、およびWebhookテストを提供するルーター。

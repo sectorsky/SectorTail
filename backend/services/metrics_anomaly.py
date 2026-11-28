@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Statistical anomaly detection service calculating Z-scores, spike rates, and Bollinger bands.
 JA: Zスコア、急変スパイク率、およびボリンジャーバンドを算出する統計的異常検知サービス。

@@ -1,9 +1,14 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests for software license distribution and detail API endpoints.
 JA: ソフトウェアライセンス配信および詳細取得APIエンドポイントの回帰テスト。
 """
 
 import asyncio
+import json
+from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -12,6 +17,10 @@ httpx = pytest.importorskip("httpx")
 pytest.importorskip("fastapi")
 
 from main import app  # noqa: E402
+
+_APP_INFO_SSOT = json.loads(
+    (Path(__file__).resolve().parents[2] / "data" / "app-info.json").read_text(encoding="utf-8-sig")
+)
 
 
 def _get(path: str):
@@ -31,12 +40,12 @@ def test_summary_shape_and_etag():
     res = _get("/api/licenses/summary")
     assert res.status_code == 200
     body = res.json()
-    assert body["app"]["name"] == "SectorTail"
-    assert body["app"]["version"] == "0.0.1"
-    assert body["app"]["logo"] == "/images/icon-pwa.svg"
-    assert body["app"]["copyright"]["holder"] == "SectorSky"
-    assert body["app"]["copyright"]["year"] == 2026
-    assert body["app"]["license"]["spdx"] == "GPL-3.0-or-later"
+    assert body["app"]["name"] == _APP_INFO_SSOT["name"]
+    assert body["app"]["version"] == _APP_INFO_SSOT["version"]
+    assert body["app"]["logo"] == _APP_INFO_SSOT["logo"]
+    assert body["app"]["copyright"]["holder"] == _APP_INFO_SSOT["copyright"]["holder"]
+    assert body["app"]["copyright"]["year"] == _APP_INFO_SSOT["copyright"]["year"]
+    assert body["app"]["license"]["spdx"] == _APP_INFO_SSOT["license"]["spdx"]
     assert isinstance(body["generated"]["node"], int)
     assert isinstance(body["generated"]["python"], int)
     assert isinstance(body["node"], list)

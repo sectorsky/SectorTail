@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Pydantic schemas for request validation, data serialization, and API contracts.
 JA: リクエスト検証、データシリアライズ、およびAPI契約のためのPydanticスキーマ定義。
@@ -120,6 +123,9 @@ class UserOut(BaseModel):
     mfa_enabled: bool = False
     mfa_policy: str = "optional"
     mfa_recovery_codes_remaining: int = 0
+    # EN: Indicates whether account must change password before accessing standard features.
+    # JA: 通常機能を利用する前にパスワード変更が必要かどうかを示すフラグ。
+    must_change_password: bool = False
 
     @computed_field
     @property

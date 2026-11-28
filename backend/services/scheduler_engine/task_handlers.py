@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Task handler registry and server lifecycle task execution dispatchers.
 JA: タスク実行ハンドラの中央レジストリおよびサーバーライフサイクルタスクのディスパッチャ。

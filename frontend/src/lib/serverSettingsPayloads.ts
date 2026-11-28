@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure per-tab validation rules, partial PATCH payload builders, and derived option helpers for server settings.
  * JA: サーバー個別設定のタブ別入力検証、部分PATCHペイロード構築、および選択肢生成ヘルパー。

@@ -1,14 +1,24 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Client utility purging obsolete non-Serwist Service Workers while keeping /sw.js up to date.
- * JA: 旧形式の Service Worker 登録のみを解除し、正規の /sw.js オフライン基盤を最新状態に保つユーティリティ。
+ * EN: Client utility unregistering Service Workers in development and purging stale caches in production.
+ * JA: 開発環境で Service Worker とキャッシュを無条件解除し、本番環境で不要キャッシュと非 Serwist ワーカーを整理するユーティリティ。
  */
 
 import { useEffect } from 'react'
 
 const PURGE_FLAG = 'sector-tail-sw-purged'
-const PURGE_VERSION = 'v2'
+const PURGE_VERSION = 'v3'
+const STALE_RUNTIME_CACHES = new Set([
+  'next-static-js-assets',
+  'static-js-assets',
+  'apis',
+  'pages-rsc',
+  'pages-rsc-prefetch',
+  'pages',
+])
 
 function isCurrentSwRegistration(reg: ServiceWorkerRegistration): boolean {
   const urls = [reg.active?.scriptURL, reg.installing?.scriptURL, reg.waiting?.scriptURL]
@@ -16,12 +26,30 @@ function isCurrentSwRegistration(reg: ServiceWorkerRegistration): boolean {
 }
 
 /**
- * EN: Preserve the Serwist /sw.js registration (updating it) and remove any legacy worker scripts once.
- * JA: 正規の /sw.js は維持・更新し、それ以外の旧 Service Worker 登録だけを 1 度だけクリーンアップします。
+ * EN: Unregister all Service Workers in non-production builds or maintain clean /sw.js state in production.
+ * JA: 非本番ビルドでは全 Service Worker と CacheStorage を解除・削除し、本番環境では /sw.js を最新化して不要キャッシュを消去する。
  */
 export default function SwCleanup() {
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+    const isProduction = process.env.NODE_ENV === 'production'
+
+    if (!isProduction) {
+      ;(async () => {
+        try {
+          if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+            const keys = await window.caches.keys()
+            await Promise.all(keys.map((key) => window.caches.delete(key).catch(() => false)))
+          }
+          const regs = await navigator.serviceWorker.getRegistrations()
+          await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)))
+        } catch {
+          /* noop */
+        }
+      })()
+      return
+    }
+
     try {
       if (localStorage.getItem(PURGE_FLAG) === PURGE_VERSION) return
     } catch {
@@ -29,6 +57,14 @@ export default function SwCleanup() {
     }
     ;(async () => {
       try {
+        if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+          const keys = await window.caches.keys()
+          await Promise.all(
+            keys
+              .filter((key) => STALE_RUNTIME_CACHES.has(key))
+              .map((key) => window.caches.delete(key).catch(() => false)),
+          )
+        }
         const regs = await navigator.serviceWorker.getRegistrations()
         await Promise.all(
           regs.map((r) =>

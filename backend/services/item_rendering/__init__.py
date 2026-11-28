@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Item rendering package export definitions.
 JA: アイテムレンダリングパッケージのエクスポート定義。

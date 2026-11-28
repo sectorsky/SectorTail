@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup archive existence verification helpers checking local and remote destination files.
 JA: ローカルおよびリモート保存先ファイルを検査するバックアップアーカイブ存在確認ヘルパー。
@@ -7,10 +10,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import stat
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Optional
+
+from services.path_safety import UnsafePathError, validate_local_backup_path
+from services.storage.remote import (
+    FtpsStorageAdapter,
+    FtpStorageAdapter,
+    SftpStorageAdapter,
+    SmbStorageAdapter,
+    _ensure_safe_ftp_arg,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,19 +166,20 @@ def _join_remote(root: str, name: str) -> str:
 # Local
 # ---------------------------------------------------------------------------
 async def _check_local(source: dict[str, Any]) -> ExistenceResult:
-    # 不具合 ① 修正: `path` キー / `remote_path` キー の両方に加え、
-    #   デスティネーション設定経由の local ストレージで destination に
-    #   `remote_path` しか無いケースもサポートする。
-    path = source.get("remote_path") or source.get("path") or ""
-    if not path:
+    path = str(source.get("remote_path") or source.get("path") or "").strip()
+    if not path or Path(path).is_symlink():
         return ExistenceResult(False, "missing")
     try:
-        is_file = os.path.exists(path) and os.path.isfile(path)
+        resolved = validate_local_backup_path(path)
+    except UnsafePathError:
+        return ExistenceResult(False, "missing")
+    try:
+        is_file = resolved.exists() and resolved.is_file() and not resolved.is_symlink()
     except (OSError, ValueError):
         return ExistenceResult(None, "network_error")
     if is_file:
         try:
-            size = os.path.getsize(path)
+            size = resolved.stat().st_size
         except OSError:
             size = None
         return ExistenceResult(True, None, size)
@@ -401,20 +414,24 @@ async def _check_ftp(
     host = creds.get("host")
     if not host:
         return ExistenceResult(None, "unauthorized")
+    try:
+        _ensure_safe_ftp_arg(remote_path, "remote_path")
+    except ValueError:
+        return ExistenceResult(None, "unauthorized")
+
+    adapter_cls = FtpsStorageAdapter if tls else FtpStorageAdapter
+    adapter = adapter_cls(
+        {"credentials": {**creds, "timeout": int(creds.get("timeout", 8))}, "remote_path": remote_path}
+    )
 
     def _run() -> ExistenceResult:
         try:
-            from ftplib import FTP, FTP_TLS, error_perm  # type: ignore
+            from ftplib import error_perm  # type: ignore
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         client = None
         try:
-            client = FTP_TLS() if tls else FTP()
-            client.connect(host, int(creds.get("port", 21)), timeout=8)
-            client.login(creds.get("username", "anonymous"), creds.get("password", ""))
-            if tls and isinstance(client, FTP_TLS):
-                client.prot_p()
-            client.set_pasv(not bool(creds.get("active_mode", False)))
+            client = adapter.connect()
             path_clean = remote_path
             if path_clean.startswith("/"):
                 client.cwd("/")
@@ -423,7 +440,9 @@ async def _check_ftp(
             if not parts:
                 return ExistenceResult(False, "missing")
             file_name = parts[-1]
+            _ensure_safe_ftp_arg(file_name, "filename")
             for d in parts[:-1]:
+                _ensure_safe_ftp_arg(d, "directory")
                 try:
                     client.cwd(d)
                 except error_perm:
@@ -431,7 +450,6 @@ async def _check_ftp(
             try:
                 size = client.size(file_name)
                 if size is None or size < 0:
-                    # 一部 FTP サーバは SIZE 非対応 — LIST で代替
                     listing: list[str] = []
                     try:
                         client.retrlines(f"LIST {file_name}", listing.append)
@@ -443,6 +461,8 @@ async def _check_ftp(
                 return ExistenceResult(True, None, int(size))
             except error_perm:
                 return ExistenceResult(False, "missing")
+        except ValueError:
+            return ExistenceResult(None, "unauthorized")
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
         finally:
@@ -464,37 +484,27 @@ async def _check_ftp(
 async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResult:
     if not remote_path:
         return ExistenceResult(None, "unsupported")
+    if "\x00" in str(remote_path):
+        return ExistenceResult(None, "unauthorized")
     if not creds.get("host"):
         return ExistenceResult(None, "unauthorized")
     try:
-        import asyncssh  # type: ignore
+        import asyncssh  # type: ignore  # noqa: F401
     except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
 
-    client_keys: list[Any] = []
-    pk = creds.get("private_key")
-    if pk:
-        try:
-            client_keys.append(asyncssh.import_private_key(pk, passphrase=creds.get("passphrase") or None))
-        except Exception:  # noqa: BLE001
-            return ExistenceResult(None, "unauthorized")
+    adapter = SftpStorageAdapter({"credentials": {**creds, "timeout": float(creds.get("timeout", 8))}, "remote_path": remote_path})
     try:
-        conn = await asyncssh.connect(
-            creds["host"],
-            port=int(creds.get("port", 22)),
-            username=creds.get("username"),
-            password=creds.get("password") or None,
-            client_keys=client_keys or None,
-            passphrase=creds.get("passphrase") or None,
-            known_hosts=None if not bool(creds.get("strict_host_key", False)) else (),
-        )
+        conn = await adapter._connect()
+    except ValueError:
+        return ExistenceResult(None, "unauthorized")
     except Exception:  # noqa: BLE001
         return ExistenceResult(None, "network_error")
     try:
         async with conn:
             sftp = await conn.start_sftp_client()
             try:
-                attr = await sftp.stat(remote_path)
+                attr = await asyncio.wait_for(sftp.stat(remote_path), timeout=DEFAULT_TIMEOUT_S)
             except Exception:  # noqa: BLE001
                 return ExistenceResult(False, "missing")
             mode = int(getattr(attr, "permissions", 0) or 0)
@@ -514,23 +524,22 @@ async def _check_smb(creds: dict[str, Any], remote_path: str) -> ExistenceResult
     if not remote_path:
         return ExistenceResult(None, "unsupported")
 
+    adapter = SmbStorageAdapter({"credentials": creds, "remote_path": ""})
+    try:
+        raw_path = (remote_path or "").replace("/", "\\")
+        safe_unc = adapter._validate_unc_within_share(raw_path) if raw_path.startswith("\\\\") else adapter._smb_path(raw_path)
+    except ValueError:
+        return ExistenceResult(None, "unauthorized")
+
     def _run() -> ExistenceResult:
         try:
             import smbclient  # type: ignore
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "unsupported")
         try:
-            smbclient.register_session(
-                creds["server"],
-                username=creds.get("username"),
-                password=creds.get("password"),
-                port=int(creds.get("port", 445)),
-            )
-            path = (remote_path or "").replace("/", "\\")
-            if not path.startswith("\\\\"):
-                path = f"\\\\{creds['server']}\\{creds['share']}\\" + path.lstrip("\\")
+            adapter._register()
             try:
-                st = smbclient.stat(path)
+                st = smbclient.stat(safe_unc)
             except FileNotFoundError:
                 return ExistenceResult(False, "missing")
             except OSError:
@@ -538,6 +547,8 @@ async def _check_smb(creds: dict[str, Any], remote_path: str) -> ExistenceResult
             if stat.S_ISDIR(st.st_mode):
                 return ExistenceResult(False, "missing")
             return ExistenceResult(True, None, int(st.st_size))
+        except ValueError:
+            return ExistenceResult(None, "unauthorized")
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
 

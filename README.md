@@ -1,207 +1,227 @@
+<p align="center">
+  <img src="frontend/public/images/logo.svg" alt="SectorTail Logo" width="120" />
+</p>
+
 # SectorTail
 
-SectorTail は、Minecraft Java Edition および Bedrock Edition サーバーを複数まとめて管理するためのセルフホスト型 Web 管理パネルです。サーバーのライフサイクル操作、リアルタイムコンソール、ファイル管理、プレイヤー管理、バックアップ、スケジューラ、メトリクス、通知、監査ログを一つの画面に集約します。Windows、Ubuntu、Android の Termux を対象に、同じデータモデルと API を使って運用できます。
+<p align="center">
+  <strong>Self-hosted, cross-platform control panel for Minecraft Java Edition &amp; Bedrock Edition servers</strong>
+</p>
 
-本プロジェクトは **Next.js App Router + React + TypeScript** のフロントエンドと、**FastAPI + SQLAlchemy async + SQLite** のバックエンドで構成されています。UI は日本語と英語に対応し、表示言語はアプリケーション設定から切り替えられます。
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="Version 0.0.1" />
+  <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" />
+  <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" />
+  <img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" />
+  <img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI Backend" />
+</p>
 
-> **重要:** 本番公開前に、初期管理者のパスワード、`SECRET_KEY`、CORS 許可オリジン、リバースプロキシの HTTPS 設定を必ず見直してください。
+> **Language / 言語**: **English** | [日本語 (README.ja.md)](README.ja.md)
 
-## 主な機能
+<p align="center">
+  <a href="#overview"><strong>Overview</strong></a> ·
+  <a href="#core-capabilities"><strong>Features</strong></a> ·
+  <a href="#visual-preview--ui-design-system"><strong>Screenshots</strong></a> ·
+  <a href="#system-architecture"><strong>Architecture</strong></a> ·
+  <a href="#installation--initial-setup"><strong>Quick Start</strong></a> ·
+  <a href="#basic-usage"><strong>Basic Usage</strong></a> ·
+  <a href="#documentation-hub"><strong>Docs</strong></a> ·
+  <a href="#faq--support"><strong>FAQ</strong></a>
+</p>
 
-| 領域 | 内容 |
+---
+
+## Overview
+
+**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live WebSocket console streaming, path-confined file management, Modrinth & CurseForge catalog browsing, multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, and fine-grained RBAC—into a cohesive **Yumekawa (Light & Dark)** PWA control panel.
+
+Designed to run identically with a shared SQLite WAL database model and FastAPI + Next.js stack across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**, SectorTail bridges friendly daily operation for server owners with auditable security boundaries for self-hosters.
+
+---
+
+## Core Capabilities
+
+| Domain | Verified `v0.0.1` Capabilities |
 |---|---|
-| サーバー管理 | Vanilla、Paper、Forge、Fabric、NeoForge、Bedrock の作成・起動・停止・再起動・削除、EULA 管理、サーバー別設定 |
-| コンソール | WebSocket によるリアルタイムログ表示とコマンド送信。停止中の Java サーバーでは `latest.log` の末尾を表示し、Bedrock ではファイルログ非対応を明示 |
-| ファイル | 一覧、閲覧、編集、アップロード、削除、移動、コピー、圧縮、展開、複数選択ダウンロード。単体ダウンロードは短命ワンタイムチケットで認証 |
-| プレイヤー | オンライン一覧、BAN、BAN 解除、OP、OP 解除、ホワイトリスト／allowlist 操作。停止中の変更はサーバー JSON に原子的に保存 |
-| バックアップ | ローカル、S3、Google Drive、OneDrive、Dropbox、FTP、FTPS、SFTP、SMB/CIFS の保存先、プロファイル、手動実行、復元、プレビュー |
-| 自動化 | Cron と条件に基づくバックアップ、再起動、コマンド、通知などのスケジュール実行 |
-| 通知 | Discord Bot／Webhook 資格情報、メール、HTTP などの通知連携。Discord の資格情報は暗号化して保存 |
-| Java 管理 | インストール済み Java の確認、Minecraft バージョンに必要な Java major の照会、対応 OS でのランタイム取得 |
-| メトリクス | CPU、メモリ、ディスク、プレイヤー数などの収集と可視化。保持日数はシステム既定またはサーバー単位で設定 |
-| 権限と監査 | RBAC、サーバースコープ、委任、再認証、MFA、セッション失効、操作監査ログ、アクション別フィルタ |
-| 運用 | 内蔵 SFTP、PWA、ダークモード、Windows／Ubuntu／Termux のセットアップ・開発・本番起動スクリプト |
+| **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
+| **Live Console & File Operations** | Single-use ticket WebSocket streaming (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, and world/dimension reset & ZIP transfer |
+| **Players, Catalogs & 3D Assets** | Online/offline player inspection, whitelist/allowlist/ops/bans (atomic JSON writes when stopped), Modrinth & CurseForge search/install/updates, and isometric 3D item/inventory visual previews |
+| **Backups & Server Import** | **10 storage destinations** (`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`), `STENC1` AES-256-GCM encryption, preview/restore, and **4 import flows** (`archive`, `folder`, `directory`, `orphan`) with resumable chunks |
+| **Automation, Telemetry & Alerts** | Multi-action cron scheduler (with next-run evaluation & confirmation gates), CPU/RAM/disk/player metrics with `5m`/`1h`/`1d` rollups, alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
+| **Security, RBAC & Embedded SFTP** | Argon2id (`argon2-cffi`), JWT (`joserfc`), `HttpOnly` cookie + CSRF (`X-CSRF-Token`), forced random first-boot admin password change, TOTP MFA + recovery codes, step-up re-auth (`X-Reauth-Token`), scoped RBAC/delegation, audit logs, and optional loopback-default embedded SFTP |
+| **UI, PWA & Operations** | Next.js 16 App Router PWA (`@serwist/next`), Daydream Light & Twilight Dark themes, bilingual UI (`en_US` / `ja_JP`) + custom language pack preservation, health-gated startup supervisor, `.sha256`-verified updates, and offline CLI rollback |
 
-## システム要件
+### Supported Server Types (16 Total)
 
-| 対象 | 要件 |
+| Category | Supported Server Software | Primary Notes |
+|---|---|---|
+| **Official** | `vanilla`, `bedrock` | Vanilla Java JARs and Bedrock Dedicated Server (`bedrock` unsupported on Android Termux) |
+| **Mod** | `forge`, `neoforge`, `fabric` | Automated installer execution, Modrinth/CurseForge mod workflows |
+| **Plugin** | `paper`, `purpur`, `folia` | High-performance & regionized paper-fork plugin servers |
+| **Proxy** | `velocity`, `bungeecord`, `waterdogpe`, `viaproxy` | Java & Bedrock network proxies (non-gameplay world servers) |
+| **Crossplay** | `geyser_standalone`, `bedrock_connect`, `mc_xbox_broadcast` | Standalone Geyser bridge & Bedrock console/Xbox broadcast utilities |
+| **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
+
+> [!NOTE]
+> **Known Limitations (`v0.0.1`)**: Passkeys / WebAuthn, user OAuth SSO login (OAuth is used strictly for encrypted remote backup storage credentials), built-in UPnP/NAT-PMP or tunnel proxying, Hangar / SpigotMC catalog providers, Datapacks management UI, and WebSocket push channels outside the server console are **not included in v0.0.1**. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for details.
+
+---
+
+## Visual Preview & UI Design System
+
+SectorTail implements the **Yumekawa Design System** (`v1.0.0`) with paired Light ("Daydream") and Dark ("Twilight") palettes built on Tailwind CSS v4 tokens and Framer Motion micro-interactions.
+
+- Review [DESIGN.md](DESIGN.md) ([日本語](DESIGN.ja.md)) and [docs/design-tokens.json](docs/design-tokens.json) for the complete token catalog and all 26 first-party SVGs + 15 PNG icons under `frontend/public/images/`.
+- All screenshots below are actual captures from an isolated synthetic demo environment (`docs/assets/screenshots/`, automatically excluded from compact production update ZIPs).
+
+| Daydream Light Dashboard | Twilight Dark Dashboard |
 |---|---|
-| Windows | Windows 10/11、PowerShell、Python 3.11 以上、Node.js 20 以上、npm |
-| Ubuntu | Ubuntu 22.04 または 24.04、Python 3.11 以上、Node.js 20 以上、npm、`p7zip-full` |
-| Termux | Python、Node.js、`7zip`、必要な OpenJDK、Termux のストレージ権限 |
-| ブラウザ | Chromium、Firefox、Safari などのモダンブラウザ |
+| ![SectorTail Dashboard (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Dashboard (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
 
-Minecraft サーバーを実行するには、対象バージョンに対応した Java または Bedrock の実行環境が別途必要です。Termux では Bedrock Dedicated Server と Adoptium からの Java 自動ダウンロードをサポートしないため、Java を `pkg install openjdk-XX` で導入してください。
+| Live WebSocket Console (Dark) | Automation Scheduler Profiles (Light) | Performance Analytics & KPIs (Dark) |
+|---|---|---|
+| ![SectorTail Live Server Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Scheduler Administration](docs/assets/screenshots/scheduler-light.png) | ![SectorTail Analytics and Telemetry](docs/assets/screenshots/analytics-dark.png) |
 
-## クイックスタート
+---
 
-### 1. リポジトリ取得と環境変数
+## System Architecture
+
+```mermaid
+flowchart LR
+    User["Browser / PWA"] -->|"HTTP & Default Same-Origin WS (/api/* Proxy + Cookie/CSRF)"| Next["Next.js Frontend (Port 3000)"]
+    User -.->|"Optional Direct WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI Backend (Port 11443)"]
+    Next -->|"Proxy /api/*"| API
+    API --> DB["SQLite WAL (38 ORM Models)"]
+    API --> MC["Minecraft Java & Bedrock Processes (16 Types)"]
+    API --> SFTP["Embedded SFTP (Optional / Port 2222 / Default OFF)"]
+    API --> Backup["10 Storage Targets (Local, S3, GDrive, OneDrive, Dropbox, FTP/FTPS, SFTP, SMB, WebDAV)"]
+```
+
+- **Unified Same-Origin Proxy (Default)**: Next.js (`FRONTEND_PORT=3000`) serves the UI and rewrites `/api/*` requests—including console WebSocket upgrades (`WS /api/console/{server_id}/ws?ticket=...`) when `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` are unset—to FastAPI (`APP_PORT=11443`).
+- **Automatic Polling Fallback & Optional Direct WS**: If a reverse proxy does not forward WebSocket upgrades, the console seamlessly degrades to HTTP log polling; setting `NEXT_PUBLIC_WS_URL` (or `NEXT_PUBLIC_API_URL`) routes WebSocket clients directly to port `11443` or an explicit WS endpoint.
+
+---
+
+## Supported Platforms & System Requirements
+
+| Platform | Support Tier | Setup Tool | Production Entrypoint | Platform Notes & Constraints |
+|---|---|---|---|---|
+| **Ubuntu 22.04 / 24.04** | **Full** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` optional) | Health-gated Python supervisor, native `systemd` unit templates (`deploy/`), `p7zip-full`, full `psutil` metrics |
+| **Windows 10 / 11** | **Full** | `setup-windows.ps1` | `start-windows-prod.bat` | Native PowerShell/Batch supervisor, Win32 Job CPU/process tree management |
+| **Docker / Compose** | **Full** | `docker compose up -d --build` | Non-root container (`tini` + `deploy/docker-entrypoint.sh`) | Persistent mounts for `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/`; upgrades via `--build` (or custom registry pull) |
+| **Android Termux** | **Experimental** | `setup-termux.sh` | `start-termux-prod.sh` | Uses `backend/requirements-termux.txt`, system `pkg` OpenJDK (`21`, `23`, `24`, `25`) & `7zip`; Bedrock & Adoptium downloads unsupported; per-PID CPU metrics limited by SELinux |
+
+### System Requirements
+
+| Component | Requirement | Notes |
+|---|---|---|
+| **Python** | `3.11+` | Unified root `.venv` (`backend/requirements.txt`, or `backend/requirements-termux.txt` on Termux) |
+| **Node.js** | `20.9+` | Required for Next.js 16 production build and frontend service inside `frontend/` |
+| **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Auto-discovered or Adoptium-managed on Linux/Windows; installed via Termux `pkg` on Android |
+| **Archives & Database** | `p7zip-full` / `7zip`, bundled SQLite | WAL mode + foreign keys enabled automatically (`DATABASE_URL` configurable) |
+| **Network Ports** | `3000/tcp` (UI + proxied API/WS) | Optional `11443/tcp` (direct backend/WS override) and `2222/tcp` (when `SFTP_ENABLED=true`) |
+
+---
+
+## Installation & Initial Setup
+
+### Option A: Docker Compose (Recommended for Self-Hosting)
 
 ```bash
 git clone https://github.com/sectorsky/SectorTail.git
 cd SectorTail
-cp .env.example .env
+# Recommended: generate a strong SECRET_KEY first, OR omit copying placeholder SECRET_KEY from .env.example
+# (docker-compose env_file overrides container data/.env auto-generation if placeholder remains)
+python3 scripts/init_env.py
+docker compose up -d --build
 ```
 
-`.env` の `SECRET_KEY` は、開発時以外は必ず十分に長いランダム値へ変更します。`APP_PORT`、`FRONTEND_PORT`、`HOST`、`CORS_ORIGINS`、データディレクトリなどを必要に応じて設定してください。`CORS_ORIGINS` はカンマ区切りの完全なオリジンを指定し、`*` は使用しません。
+> [!TIP]
+> **Container Secret Auto-Generation**: If you copy `.env.example` to `.env`, replace `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` with a random 32+ character key (or delete the placeholder `SECRET_KEY=` line) before running `docker compose up -d --build`. When `./data` is writable with no overriding `SECRET_KEY`, `deploy/docker-entrypoint.sh` automatically generates and persists a random `SECRET_KEY` in `data/.env`. Inspect `docker compose logs sectortail` or `data/initial_admin_password.txt` for the bootstrap `admin` password, then open `http://localhost:3000`.
 
-### 2. OS 別セットアップと起動
+### Option B: Native OS Setup & Production Launch
 
-| OS | セットアップ | 開発起動 | 本番起動 |
-|---|---|---|---|
-| Windows | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-dev.bat` | `start-windows-prod.bat` |
-| Ubuntu | `bash setup-ubuntu.sh` | `bash start-ubuntu-dev.sh` | `bash start-ubuntu-prod.sh` |
-| Termux | `bash setup-termux.sh` | `bash start-termux-dev.sh` | `bash start-termux-prod.sh` |
-
-Windows で PowerShell の実行ポリシーにより停止する場合は、ユーザー権限で `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` を実行してください。Ubuntu 本番起動スクリプトは同梱の systemd ユニットを配置して有効化します。Termux 本番起動は `nohup` と PID ファイルを利用します。
-
-手動で起動する場合は、バックエンド用仮想環境を有効にしてから `backend` で Uvicorn を起動し、別のターミナルで `frontend` の `npm run dev` または `npm run build && npm run start` を実行します。既定の URL はフロントエンドが `http://localhost:3000`、バックエンド API が `http://localhost:11443` です。
-
-初回起動時には管理者ユーザーが作成されます。初期ログイン情報はユーザー名 `admin` / パスワード `admin` です (データベースを新規作成した初回起動時のみ有効で、ログイン画面には表示されません)。セキュリティのため、初回ログイン直後に必ずユーザー設定からパスワードを変更してください。既存のデータベースがある場合は、起動時に必要な軽量マイグレーションと権限シードが冪等に実行されます。
-
-## 環境変数
-
-`.env.example` が利用可能な設定項目の基準です。特に次の設定は運用環境で確認してください。
-
-| 変数 | 役割 | 既定値・注意 |
+| OS | 1. Initialize Runtime & `.env` | 2. Start Production Supervisor |
 |---|---|---|
-| `APP_DEBUG` | 開発モード判定 | 本番では `false` |
-| `SECRET_KEY` | JWT、暗号化、再認証などの基盤鍵 | 本番では既定値のまま起動不可 |
-| `APP_PORT` | FastAPI ポート | `11443` |
-| `FRONTEND_PORT` | Next.js ポート | `3000` |
-| `CORS_ORIGINS` | API を許可するオリジン | 明示的なカンマ区切り |
-| `DATABASE_URL` | SQLite 接続先 | `sqlite+aiosqlite:///./data/sector_tail.db` |
-| `SERVERS_DIR` | Minecraft サーバーディレクトリ | `./servers` |
-| `BACKUP_DIR` | バックアップ作業ディレクトリ | `./backups` |
-| `SFTP_HOST` / `SFTP_PORT` | 内蔵 SFTP の接続先 | `0.0.0.0:2222` |
-| `METRICS_INTERVAL_SECONDS` | メトリクス収集間隔 | `10` 秒 |
-| `METRICS_RETENTION_DAYS` | メトリクス既定保持日数 | `30` 日 |
-| `LOG_LEVEL` / `NEXT_PUBLIC_LOG_LEVEL` | バックエンド／フロントエンド出力ログレベル | `INFO` (`DEBUG \| INFO \| WARN \| ERROR \| FATAL`) |
-| `LOG_DIR` / `LOG_RETENTION_DAYS` | 責務別ログ保存先と過去 zip アーカイブ保持日数 | `logs` / `14` 日 |
+| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` (or `--install-systemd`) |
+| **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
+| **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
 
-全体設定画面では、保存済み OAuth クライアントの Client ID と Client Secret を登録できます。Client Secret はバックエンドで暗号化保存され、OAuth コールバックやトークン更新時にブラウザから送信されません。`SECRET_KEY` を変更する場合は、既存の暗号化データへの影響を確認し、必要に応じて `scripts/reencrypt_oauth_secrets.py` を利用してください。
+> [!CAUTION]
+> **First-Boot Administrator Password & Production Security**
+> On initial database creation, SectorTail generates a high-entropy random password for username `admin`, writes it with `0600` permissions to `data/initial_admin_password.txt` (path determined by `DATA_DIR`), and logs a startup notice. On first sign-in, you are redirected to `/security` and **must** set a new password before API management or SFTP access is permitted (which automatically deletes `data/initial_admin_password.txt`). Production mode (`APP_DEBUG=false`) refuses to start with placeholder or weak `SECRET_KEY` values or wildcard `CORS_ORIGINS`.
 
-## セキュリティモデル
+> [!NOTE]
+> **LAN Firewall & Port Model**: Opening `3000/tcp` exposes the Web UI, proxied REST API, and default same-origin console WebSocket endpoint. Port `11443/tcp` only needs firewall exposure if you configure `NEXT_PUBLIC_WS_URL` or `NEXT_PUBLIC_API_URL` directly; otherwise reverse proxies forwarding WebSocket headers on port `3000` (or automatic HTTP polling fallback) require no extra backend port. Port `2222/tcp` is needed only if you enable the embedded SFTP server (`SFTP_ENABLED=true`).
 
-認証にはパスワード、任意または必須設定可能な TOTP MFA、短命の再認証トークン、JWT セッション失効を使用します。ログイン、MFA 検証、ダウンロードチケット発行にはレート制限が適用されます。管理操作とサーバー操作は権限キーおよびサーバースコープで認可され、コンソール書き込み、ファイル書き込み、Discord 管理などは独立した権限として扱われます。
+---
 
-ファイル操作では、ユーザー入力を `pathlib.Path.resolve()` と `relative_to()` で検証し、サーバーディレクトリ外への逸脱を拒否します。ZIP、TAR、7z の展開ではアーカイブ内パスを検証し、TAR のシンボリックリンクおよびハードリンクを拒否します。単体ファイルのダウンロードは Bearer トークンを URL に埋め込まず、認可済みリクエストから発行した 60 秒有効・ワンタイムのチケットを使用します。
+## Basic Usage
 
-インターネットへ公開する場合は、アプリケーションを直接公開せず、HTTPS を終端するリバースプロキシ、ファイアウォール、強固な管理者パスワード、限定した CORS オリジンを併用してください。内蔵 SFTP を外部公開する場合も、ポート制限と OS 側のアクセス制御を設定します。
+1. **First Login & Security Hardening**: Sign in as `admin` using `data/initial_admin_password.txt`, complete the mandatory password rotation at `/security`, and optionally enroll TOTP MFA + download recovery codes.
+2. **Create or Import a Server**: Use the **Create Server** wizard (16 Java/Bedrock/Proxy/Crossplay/Hybrid types, Java runtime picker, EULA acceptance) or import existing instances via `archive`, `folder`, `directory`, or `orphan` adoption.
+3. **Operate Console, Files, Players & Mods**: Stream live console output, edit `server.properties`, browse/edit/compress/extract files safely, reset or transfer worlds, inspect player inventories, and install mods/plugins from Modrinth or CurseForge.
+4. **Automate Backups, Monitoring & Alerts**: Configure `BackupProfile` targets across up to 10 storage backends, chain Cron `SchedulerProfile` tasks, define metric/threshold alert rules, and route notifications to Discord or SMTP email.
+5. **Update & Rollback Safely**: Apply `.sha256`-verified updates via Admin Update (`/admin/update`, native installs) or rebuild containers cleanly in Docker, and recover natives offline anytime via `rollback.sh` / `rollback.bat`.
 
-## 多言語対応
+---
 
-辞書は `data/lang/ja_JP.json` と `data/lang/en_US.json` に配置されています。新しい画面や API メッセージを追加する場合は、表示文言をソースへ直接記述せず、両方の辞書へ同じキーを追加して `useI18n()` または既存の通知翻訳機構から参照してください。バックエンドの通知・エラーは `i18n:` キー形式で返すことで、フロントエンド側の言語設定に応じて表示されます。
+## Documentation Hub
 
-## 開発者向けコマンド
+Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) ([日本語](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)) or [`docs/en/index.md`](docs/en/index.md) ([日本語](docs/ja/index.md)):
+
+| Role / Persona | Recommended Reading Sequence |
+|---|---|
+| **End Users** | [Documentation Index](docs/en/index.md) -> [Getting Started](docs/en/getting-started.md) -> [User Guide](docs/en/user-guide.md) -> [Import & Backup](docs/en/import-and-backup.md) -> [Automation & Monitoring](docs/en/automation-and-monitoring.md) |
+| **Installers & Setup** | [Getting Started](docs/en/getting-started.md) -> [Configuration Reference](docs/en/configuration.md) -> [Deployment Guide](docs/en/deployment.md) -> [`.env.example`](.env.example) |
+| **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
+| **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [Design System](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
+| **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+
+---
+
+## Development & Contributing
+
+SectorTail includes localized dev entrypoints (`start-ubuntu-dev.sh`, `start-windows-dev.bat`, `start-termux-dev.sh`) alongside backend pytest, frontend Vitest/Playwright suites, and 7 repository static checks:
 
 ```bash
-# バックエンド構文確認
-python3 -m compileall -q backend
-
-# フロントエンド依存関係、lint、production build
-cd frontend
-npm ci
-npm run lint
-npm run build
+ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests
+python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scripts/check_i18n.py
+(cd frontend && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js)
 ```
 
-バックエンドはプロジェクトルートを作業ディレクトリとして実行します。Python の依存関係は通常 `backend/requirements.txt`、Termux では `backend/requirements-termux.txt` を使用します。CI の静的解析設定は `pyproject.toml` と `.github/workflows/lint.yml` にあります。
+We warmly welcome bug reports, UX proposals, and design discussions via [GitHub Issues](https://github.com/sectorsky/SectorTail/issues). Under our clean-room stewardship policy, external code pull requests are not merged directly; please read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [Development Guide](docs/en/development.md), and [Testing & Licensing](docs/en/testing-and-licensing.md).
 
-## ドキュメント
+---
 
-- [Logging & Audit Architecture](docs/logging.md): 責務別ログディレクトリ構成（`app` / `client` / `tasks` / `audit` / `instances` / `server` / `archive`）、5段階ログレベル設定、過去ログ自動 zip 圧縮、および監査ログの仕様。
-- [OSS Licensing Guide](docs/licensing.md) ([English](docs/licensing.en.md)): 第三者 OSS ライセンス情報の自動抽出・バリデーション手順。
-- [Yumekawa Design System](DESIGN.md) / [AI Agent Guidelines](AGENTS.md): UI デザインシステム規約および AI コーディングエージェント向け遵守事項。
+## Security Reporting
 
-## ライセンス / OSS Attribution
+Please **do NOT disclose potential security vulnerabilities in public Issues, Discussions, or Pull Requests**.  
+Report security findings privately via GitHub **Security -> Advisories -> Report a vulnerability** as documented in [SECURITY.md](SECURITY.md) ([日本語](SECURITY.ja.md)) and review defense boundaries in [Security Model](docs/en/security-model.md).
 
-本ソフトウェアは `data/license/` に同梱されるライセンス情報が示す多数の第三者 OSS を利用しています。各 OSS のライセンス条文および NOTICE は以下の JSON を参照してください。
+---
 
-- `data/license/node-licenses.json` — フロントエンド (Node.js) 依存パッケージ
-- `data/license/python-licenses.json` — バックエンド (Python、Termux 要件含む) 依存パッケージ
+## License & Copyright
 
-依存関係の追加・更新後の再生成手順、出力スキーマ、バリデーション、トラブルシューティングは、開発者向けドキュメント **[docs/licensing.md](docs/licensing.md)** ([English](docs/licensing.en.md)) を参照してください。
+- **License**: SectorTail is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE), [NOTICE](NOTICE), [`data/license/node-licenses.json`](data/license/node-licenses.json), and [`data/license/python-licenses.json`](data/license/python-licenses.json).
+- **Copyright**: Copyright © 2026 SectorSky.
 
-```bash
-cd frontend
-npm run licenses   # ライセンス JSON の再生成 + バリデーション
-```
+> [!IMPORTANT]
+> **Unofficial Minecraft Tool Disclaimer**
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+>
+> **Third-Party Trademarks**: Minecraft is a trademark of Mojang AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. Forge, NeoForge, Fabric, Paper, Purpur, Folia, Velocity, BungeeCord, WaterdogPE, ViaProxy, Geyser, Youer, Modrinth, CurseForge, Discord, Docker, Linux, Ubuntu, Windows, and Android remain the trademarks and property of their respective owners.
 
-## ディレクトリ構成
+---
 
-```text
-SectorTail/
-├── backend/
-│   ├── main.py                 FastAPI アプリ、lifespan、ルーター登録
-│   ├── core/                   設定、認証、暗号、ログ、OS 判定
-│   ├── routers/                REST / WebSocket API
-│   ├── services/               Minecraft、バックアップ、通知、SFTP 等の業務ロジック
-│   ├── database.py             SQLite 初期化と軽量マイグレーション
-│   ├── models.py               SQLAlchemy モデル
-│   └── requirements*.txt       OS 別 Python 依存関係
-├── frontend/
-│   ├── src/app/                Next.js App Router のページ
-│   ├── src/components/         再利用可能な UI コンポーネント
-│   ├── src/contexts/            認証、設定、i18n のコンテキスト
-│   ├── src/hooks/              API 操作と状態管理のフック
-│   └── src/lib/api.ts          API クライアント
-├── data/lang/                  日本語・英語の辞書
-├── deploy/                     Ubuntu systemd ユニット
-├── setup-*.sh / setup-*.ps1    OS 別セットアップ
-├── start-*                    OS 別開発・本番起動
-└── .env.example                環境変数テンプレート
-```
+## FAQ & Support
 
-## LAN 内の他端末からのアクセス (ポート要件)
+- **Where is the initial admin password stored?** Check `data/initial_admin_password.txt` (or initial startup logs). Once you change the password on `/security`, the file is removed automatically.
+- **Why does the console say it switched to polling mode?** When a reverse proxy terminates HTTP(S) on port `3000` (or `80`/`443`) without forwarding `Upgrade` / `Connection` WebSocket headers to `/api/console/{server_id}/ws`, SectorTail automatically falls back to HTTP polling. Configure Nginx or Caddy using [Deployment Guide](docs/en/deployment.md).
+- **Why is my custom local backup path rejected?** For path traversal protection, local backups permit `BACKUP_DIR` plus explicit directories listed in `BACKUP_ALLOWED_LOCAL_ROOTS` in `.env`.
+- **What happens if I rotate `SECRET_KEY`?** Changing `SECRET_KEY` invalidates active JWT sessions and renders existing encrypted database values (OAuth backup secrets, Discord Bot/webhook credentials, RCON passwords, SMTP passwords, backup encryption passwords, TOTP secrets) unreadable until reconfigured; follow [Operations & Logging](docs/en/operations.md).
 
-LAN 内の別端末 (スマートフォン・他の PC 等) から `http://<サーバーの IP>:3000` でアクセスする場合のポート要件は次の通りです。フロントエンド (Next.js) が `/api/*` をバックエンドへ同一オリジンプロキシするため、基本動作に必要なのは 3000 番のみです。
-
-| ポート | 用途 | 開放 |
-|---|---|---|
-| 3000 | Web UI + REST API (Next.js がバックエンドへプロキシ) | 必須 |
-| 11443 | コンソール画面の WebSocket 直結 / バックエンド直接アクセス | 任意 (未開放時はコンソールが自動的に HTTP ポーリングモードで動作します) |
-| 2222 | 内蔵 SFTP | SFTP 利用時のみ |
-
-ファイアウォール設定例:
-
-- **Windows (管理者 PowerShell)**: `New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow`
-- **Ubuntu (ufw)**: `sudo ufw allow 3000/tcp` (コンソールのリアルタイム性を最大にする場合は `sudo ufw allow 11443/tcp` も追加)
-- **Termux**: 同一 LAN 内であれば通常は追加設定不要です
-
-## ライセンス
-
-本プロジェクトは **GNU General Public License v3.0 以降 (GPL-3.0-or-later)** の下で公開されています。
-詳細はリポジトリ直下の [LICENSE](LICENSE) ファイルをご確認ください。
-
-Copyright © 2026 SectorSky.
-
-## コントリビューション
-
-本プロジェクトへの貢献については、[CONTRIBUTING.md](CONTRIBUTING.md) をご確認ください。
-不具合報告や機能提案などの Issues を歓迎しています。コードの Pull Request については著作権一元管理方針に基づき、原則としてマージを行わずクローズした上でメンテナによる独立した独自再実装として取り扱われます。
-
-## デザインシステム (Yumekawa Design System)
-
-本リポジトリは **SectorTail Yumekawa Design System v1.0.0** を採用しています。UI に関わる変更の前に必ず `DESIGN.md` と `frontend/src/app/globals.css` を確認してください。
-
-| ファイル | 役割 |
-|---|---|
-| `DESIGN.md` | デザインの唯一の正規情報源 (YAML フロントマター = 機械可読トークン定義) |
-| `AGENTS.md` | AI コーディングエージェント向けデザイン遵守指示書 |
-| `docs/design-tokens.json` | デザイントークンの機械可読版 (DESIGN.md / globals.css と常に同一内容を維持) |
-| `frontend/src/app/globals.css` | `@theme` トークンと共通クラス (`.card-puffy` / `.btn-puffy` 等) の実装 |
-| `frontend/src/lib/designTokens.ts` | recharts / Monaco Editor 等、HEX 必須ライブラリ向けのトークン HEX ミラー |
-| `scripts/check_design.py` | デザイン一貫性リンター (`python3 scripts/check_design.py` で HEX 直書き等を検出) |
-| `.github/workflows/design-lint.yml` | CI ワークフロー (導入初期は `continue-on-error` で警告運用 → 棚卸し後に必須化) |
-
-ルール要点: HEX・色名の直書き禁止 (Minecraft カラーコード / Discord ブランド色等の外部固定色のみ `design-allow` 理由コメント付きで許可)、`dark:` バリアント必須、UI テキストは `data/lang/ja_JP.json` / `en_US.json` の i18n キー経由 (ハードコード禁止)。
-
-### ブランドアセット
-
-| ファイル | 用途 |
-|---|---|
-| `frontend/public/images/logo.svg` | 公式ロゴ (起動スプラッシュ / ログイン画面 / 空状態 / スピナー等) |
-| `frontend/public/images/icon-pwa.svg` | PWA・favicon アイコン (logo.svg を maskable セーフゾーン内に配置した派生) |
-
-ロゴ更新時は `logo.svg` を差し替え、`icon-pwa.svg` も同じ変更セットで再生成してください。
+Need more help? Read [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) or search [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).

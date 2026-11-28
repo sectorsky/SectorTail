@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Administrator system logs download and inspection router.
 JA: 管理者限定システムログダウンロードおよび照会ルーター。

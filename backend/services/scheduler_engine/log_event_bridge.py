@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft console log scanner detecting pattern matches and recording scheduler trigger events.
 JA: Minecraftコンソールログを走査してパターン一致を検出しスケジューラトリガーイベントを記録するブリッジ。

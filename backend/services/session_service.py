@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User session revocation management comparing token issued time against user invalidation threshold.
 JA: トークン発行日時とユーザー失効基準時刻を比較してセッション失効を判定する管理サービス。

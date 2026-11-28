@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Mod and plugin search router integrating Modrinth and CurseForge.
 JA: ModrinthおよびCurseForgeと連携するMod・プラグイン検索ルーター。
@@ -9,6 +12,7 @@ and automated installation endpoints for Minecraft mods and server plugins.
 import logging
 import os
 import re
+from pathlib import Path
 from typing import Annotated, List, Set
 
 import httpx
@@ -24,7 +28,8 @@ from services.mod_destination import (
     get_artifact_search_dirs,
     resolve_artifact_dir,
 )
-from services.path_safety import safe_join
+from services.mod_download_guard import stream_mod_download, validate_mod_download_url
+from services.path_safety import ensure_no_symlink_ancestors, safe_join
 from sqlalchemy import select
 
 router = APIRouter()
@@ -36,6 +41,21 @@ CURSEFORGE_API = "https://api.curseforge.com/v1"
 # EN: Proxy types supporting plugin search without matching game-world mc_version strings.
 # JA: ゲーム本体の mc_version で絞り込まずにプラグイン検索・導入を行えるプロキシ種別。
 _PROXY_PLUGIN_TYPES = frozenset({"velocity", "bungeecord", "waterdogpe"})
+
+_MODRINTH_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_CURSEFORGE_ID_RE = re.compile(r"^\d{1,12}$")
+
+
+def _validate_upstream_id(provider: str, raw_id: str) -> str:
+    """
+    EN: Validate Modrinth or CurseForge identifier strictly before interpolating into upstream API URLs.
+    JA: 外部 API URL へ組み込む前に Modrinth / CurseForge 識別子を厳格に検証する。
+    """
+    cleaned = str(raw_id or "").strip()
+    pattern = _MODRINTH_ID_RE if provider == "modrinth" else _CURSEFORGE_ID_RE
+    if not pattern.match(cleaned):
+        raise HTTPException(400, detail="i18n:api.mods.invalid_identifier")
+    return cleaned
 
 
 def _get_mods_dir(server: MinecraftServer) -> str:
@@ -294,6 +314,7 @@ async def get_mod_details(
     mc_version = server.mc_version or ""
 
     if provider == "modrinth":
+        project_id = _validate_upstream_id("modrinth", project_id)
         loaders = get_modrinth_loaders(st)
         try:
             async with httpx.AsyncClient(timeout=15) as client:
@@ -352,6 +373,7 @@ async def get_mod_details(
         }
 
     elif provider == "curseforge":
+        project_id = _validate_upstream_id("curseforge", project_id)
         if not settings.CURSEFORGE_API_KEY:
             raise HTTPException(400, detail="i18n:api.mods.curseforge_key_missing")
 
@@ -469,11 +491,13 @@ async def resolve_dependencies(
 
                 target_vdata = None
                 if version_id:
+                    version_id = _validate_upstream_id("modrinth", str(version_id))
                     visited_versions.add(version_id)
                     resp = await client.get(f"{MODRINTH_API}/version/{version_id}")
                     if resp.status_code == 200:
                         target_vdata = resp.json()
                 elif project_id:
+                    project_id = _validate_upstream_id("modrinth", str(project_id))
                     visited_projects.add(project_id)
                     v_params = {}
                     if loaders:
@@ -530,9 +554,12 @@ async def resolve_dependencies(
                 while queue and len(resolved) < 25:
                     dep, depth = queue.pop(0)
                     mod_id = dep.get("modId") or dep.get("project_id")
-                    if not mod_id or str(mod_id) in visited_projects:
+                    if not mod_id:
                         continue
-                    visited_projects.add(str(mod_id))
+                    mod_id_str = _validate_upstream_id("curseforge", str(mod_id))
+                    if mod_id_str in visited_projects:
+                        continue
+                    visited_projects.add(mod_id_str)
 
                     rel_type = dep.get("relationType", 3)
                     type_str = "required" if rel_type == 3 else "optional"
@@ -544,7 +571,7 @@ async def resolve_dependencies(
                     if modloader != 0:
                         v_params["modLoaderType"] = modloader
 
-                    resp = await client.get(f"{CURSEFORGE_API}/mods/{mod_id}/files", params=v_params, headers=headers)
+                    resp = await client.get(f"{CURSEFORGE_API}/mods/{mod_id_str}/files", params=v_params, headers=headers)
                     if resp.status_code == 200:
                         cf_files = resp.json().get("data", [])
                         if cf_files:
@@ -601,13 +628,21 @@ async def install_mod(
     if not file_url or not filename:
         raise HTTPException(400, detail="i18n:api.mods.file_url_required")
 
-    # Security: check if file_url is from allowed domains
-    if not (
-        file_url.startswith("https://cdn.modrinth.com/")
-        or file_url.startswith("https://edge.forgecdn.net/")
-        or file_url.startswith("https://mediafilez.forgecdn.net/")
+    try:
+        file_url = await validate_mod_download_url(str(file_url), resolve_dns=True)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc) or "i18n:api.mods.invalid_download_url") from None
+
+    clean_fname = os.path.basename(str(filename).replace("\\", "/")).strip()
+    if (
+        not clean_fname
+        or clean_fname in (".", "..")
+        or "/" in str(filename)
+        or "\\" in str(filename)
+        or "\x00" in clean_fname
     ):
-        raise HTTPException(400, detail="i18n:api.mods.invalid_download_url")
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+    filename = clean_fname
 
     # Ensure filename is safe and ends with .jar
     if not filename.endswith(".jar"):
@@ -674,31 +709,31 @@ async def _download_and_install_mod(
     try:
         if task_id:
             TaskManager.update(task_id, 0, "i18n:api.mods.task_connecting")
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            async with client.stream("GET", url) as resp:
-                resp.raise_for_status()
-                total_size = int(resp.headers.get("content-length", 0))
-                downloaded = 0
 
-                with open(part_path, "wb") as f:
-                    async for chunk in resp.aiter_bytes(65536):
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if task_id:
-                            if total_size > 0:
-                                progress = int((downloaded / total_size) * 100)
-                                TaskManager.update(
-                                    task_id,
-                                    progress,
-                                    f"i18n:api.mods.task_downloading_pct?progress={progress}",
-                                )
-                            else:
-                                mb = downloaded / 1024 / 1024
-                                TaskManager.update(
-                                    task_id,
-                                    0,
-                                    f"i18n:api.mods.task_downloading_mb?mb={mb:.1f}",
-                                )
+        def _on_progress(downloaded: int, total_size: int) -> None:
+            if not task_id:
+                return
+            if total_size > 0:
+                progress = int((downloaded / total_size) * 100)
+                TaskManager.update(
+                    task_id,
+                    progress,
+                    f"i18n:api.mods.task_downloading_pct?progress={progress}",
+                )
+            else:
+                mb = downloaded / 1024 / 1024
+                TaskManager.update(
+                    task_id,
+                    0,
+                    f"i18n:api.mods.task_downloading_mb?mb={mb:.1f}",
+                )
+
+        await stream_mod_download(
+            url,
+            Path(part_path),
+            on_progress=_on_progress,
+            client_factory=httpx.AsyncClient,
+        )
         target_final = final_path
         if resolve_ctx and (resolve_ctx.get("server_type") or "").strip().lower() == "youer":
             resolved_subdir = classify_artifact_subdir(
@@ -711,6 +746,11 @@ async def _download_and_install_mod(
             resolved_dir = safe_join(resolve_ctx["server_directory"], resolved_subdir)
             os.makedirs(resolved_dir, exist_ok=True)
             target_final = safe_join(resolved_dir, resolve_ctx["filename"])
+        if resolve_ctx and resolve_ctx.get("server_directory"):
+            srv_root = Path(resolve_ctx["server_directory"]).resolve()
+            ensure_no_symlink_ancestors(srv_root, Path(target_final).parent)
+        if Path(target_final).is_symlink():
+            raise ValueError("i18n:api.files.invalid_path")
         # EN: Atomically replace the final destination once download and classification finish.
         # JA: ダウンロードと配置先解決の完了後に一時ファイルを最終配置先へアトミックに配置する。
         os.replace(part_path, target_final)

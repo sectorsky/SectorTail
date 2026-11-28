@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Comprehensive tests covering dashboard layout customization, overview aggregation, ring buffer, storage cache, and RBAC isolation.
 JA: ダッシュボード配置カスタマイズ、集約概要 API、ホスト推移リングバッファ、ストレージキャッシュ、RBAC 防御を検証するテストスイート。

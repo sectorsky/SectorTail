@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Security router for multi-factor authentication (MFA/TOTP), step-up reauthentication, and session management.
 JA: 多要素認証 (MFA/TOTP)、ステップアップ再認証、およびセッション管理を処理するセキュリティルーター。
@@ -6,6 +9,7 @@ JA: 多要素認証 (MFA/TOTP)、ステップアップ再認証、およびセ�
 from typing import Optional
 
 from core.dependencies import AdminUser, CurrentUser, DbSession, OauthToken, ReauthDep
+from core.rate_limiter import limiter
 from core.security import (
     decode_access_token,
     require_admin,
@@ -109,8 +113,10 @@ async def mfa_setup_dismissed(
 
 
 @router.post("/mfa/setup")
+@limiter.limit("10/minute")
 async def mfa_setup(
     *,
+    request: Request,
     current_user: CurrentUser,
     db: DbSession,
 ):
@@ -133,6 +139,7 @@ async def mfa_setup(
 
 
 @router.post("/mfa/confirm")
+@limiter.limit("10/minute")
 async def mfa_confirm(
     *,
     payload: MfaConfirmRequest,
@@ -151,9 +158,16 @@ async def mfa_confirm(
         raise _err(403, "mfa.policy_required_login_flow_only")
     if not user.mfa_secret:
         raise _err(400, "mfa.setup_required")
-    if not mfa_service.verify_totp(user.mfa_secret, payload.code):
+    ok_totp, matched_step = mfa_service.verify_totp_with_step(
+        user.mfa_secret,
+        payload.code,
+        getattr(user, "mfa_last_used_step", None),
+    )
+    if not ok_totp:
         raise _err(400, "mfa.invalid_code")
     user.mfa_enabled = True
+    if matched_step is not None:
+        user.mfa_last_used_step = matched_step
     recovery_codes = mfa_service.generate_recovery_codes()
     user.mfa_recovery_codes_json = mfa_service.hash_recovery_codes(recovery_codes)
     audit_service.record(
@@ -187,6 +201,7 @@ async def mfa_recovery_codes_status(
 
 
 @router.post("/mfa/recovery-codes/regenerate")
+@limiter.limit("10/minute")
 async def mfa_recovery_codes_regenerate(
     *,
     payload: MfaRecoveryCodesRegenerateRequest,
@@ -206,7 +221,15 @@ async def mfa_recovery_codes_regenerate(
     regen_code = (payload.totp_code or "").strip()
     if not regen_code:
         raise _err(401, "mfa.invalid_code")
-    if not mfa_service.verify_totp(user.mfa_secret, regen_code):
+    ok_totp, matched_step = mfa_service.verify_totp_with_step(
+        user.mfa_secret,
+        regen_code,
+        getattr(user, "mfa_last_used_step", None),
+    )
+    if ok_totp:
+        if matched_step is not None:
+            user.mfa_last_used_step = matched_step
+    else:
         rec_ok, _ = mfa_service.verify_and_consume_recovery_code(user.mfa_recovery_codes_json, regen_code)
         if not rec_ok:
             raise _err(401, "mfa.invalid_code")
@@ -226,6 +249,7 @@ async def mfa_recovery_codes_regenerate(
 
 
 @router.post("/mfa/disable")
+@limiter.limit("10/minute")
 async def mfa_disable(
     *,
     payload: MfaDisableRequest,
@@ -247,13 +271,19 @@ async def mfa_disable(
     disable_code = (payload.totp_code or "").strip()
     if not disable_code:
         raise _err(401, "mfa.invalid_code")
-    if not mfa_service.verify_totp(user.mfa_secret, disable_code):
+    ok_totp, _matched_step = mfa_service.verify_totp_with_step(
+        user.mfa_secret,
+        disable_code,
+        getattr(user, "mfa_last_used_step", None),
+    )
+    if not ok_totp:
         rec_ok, _ = mfa_service.verify_and_consume_recovery_code(user.mfa_recovery_codes_json, disable_code)
         if not rec_ok:
             raise _err(401, "mfa.invalid_code")
     user.mfa_enabled = False
     user.mfa_secret = ""
     user.mfa_recovery_codes_json = "[]"
+    user.mfa_last_used_step = None
     audit_service.record(
         db,
         audit_service.AuditAction.MFA_DISABLE,
@@ -269,6 +299,7 @@ async def mfa_disable(
 # 再認証 (高危険操作の前段)
 # ────────────────────────────────────────────────────────────
 @router.post("/reauth", response_model=ReauthResponse)
+@limiter.limit("10/minute")
 async def reauth(
     *,
     payload: ReauthRequest,
@@ -311,7 +342,15 @@ async def reauth(
             )
             await db.commit()
             raise _err(401, "mfa.invalid_code")
-        if not mfa_service.verify_totp(user.mfa_secret, payload.totp_code):
+        ok_totp, matched_step = mfa_service.verify_totp_with_step(
+            user.mfa_secret,
+            payload.totp_code,
+            getattr(user, "mfa_last_used_step", None),
+        )
+        if ok_totp:
+            if matched_step is not None:
+                user.mfa_last_used_step = matched_step
+        else:
             consumed, new_json = mfa_service.verify_and_consume_recovery_code(
                 getattr(user, "mfa_recovery_codes_json", "[]") or "[]",
                 payload.totp_code,

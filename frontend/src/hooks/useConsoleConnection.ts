@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook managing live WebSocket console streaming, HTTP polling fallback, lifecycle controls, and log actions.
@@ -6,7 +8,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Cookies from 'js-cookie'
 import toast from 'react-hot-toast'
 
 import {
@@ -44,6 +45,7 @@ export function useConsoleConnection(
   const [metaLoaded, setMetaLoaded] = useState<boolean>(false)
 
   const wsRef = useRef<WebSocket | null>(null)
+  const connectingRef = useRef(false)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const unmountedRef = useRef(false)
@@ -96,13 +98,44 @@ export function useConsoleConnection(
     stopWsRetry()
   }, [stopLogPolling, stopWsRetry])
 
-  const connect = useCallback((opts?: { ignoreFallback?: boolean }) => {
+  const connect = useCallback(async (opts?: { ignoreFallback?: boolean }) => {
     if (wsFallbackRef.current && !opts?.ignoreFallback) return
-    if (unmountedRef.current) return
+    if (unmountedRef.current || connectingRef.current) return
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
 
-    const token = Cookies.get('token') || ''
-    const ws = new WebSocket(buildConsoleWsUrl(getWsBase(), serverId, token))
+    connectingRef.current = true
+    let ticket = ''
+    try {
+      const ticketRes = await consoleApi.issueWsTicket(serverId)
+      ticket = String(ticketRes.data?.ticket || '')
+    } catch (err: any) {
+      connectingRef.current = false
+      if (unmountedRef.current) return
+      const status = err?.response?.status
+      if (status === 401 || status === 403) {
+        setConnected(false)
+        clearTimeoutRef(reconnectTimer)
+        toast.error(extractErrorMessage(err, t('console.ws_ticket_failed'), t))
+        return
+      }
+      if (!serverStoppedRef.current) {
+        wsAttemptsRef.current += 1
+        if (wsAttemptsRef.current >= 2) {
+          enterHttpFallback()
+          return
+        }
+        reconnectTimer.current = setTimeout(() => {
+          if (!unmountedRef.current) void connect()
+        }, RECONNECT_DELAY_MS)
+      }
+      return
+    }
+    connectingRef.current = false
+    if (unmountedRef.current || !ticket) return
+    if (wsFallbackRef.current && !opts?.ignoreFallback) return
+    if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) return
+
+    const ws = new WebSocket(buildConsoleWsUrl(getWsBase(), serverId, ticket))
     wsRef.current = ws
     wsConnectTimeout.current = setTimeout(() => {
       if (ws.readyState === WebSocket.CONNECTING) ws.close()
@@ -124,7 +157,7 @@ export function useConsoleConnection(
 
     ws.onclose = (ev: CloseEvent) => {
       clearTimeoutRef(wsConnectTimeout)
-      if (ev && ev.code === 4003) { setConnected(false); return }
+      if (ev && (ev.code === 4001 || ev.code === 4003)) { setConnected(false); return }
       if (ev && ev.code === 4004) {
         serverStoppedRef.current = true
         setServerStatus('stopped')

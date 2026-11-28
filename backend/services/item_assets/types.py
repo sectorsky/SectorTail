@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Data models and typing structures for Minecraft item assets, textures, and 3D geometries.
 JA: Minecraft アイテムアセット、テクスチャ、および 3D ジオメトリ用のデータモデルと型定義。

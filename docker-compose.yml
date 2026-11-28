@@ -1,0 +1,63 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ==============================================================================
+# EN: Docker Compose service orchestration with persistent volumes and graceful shutdown.
+# JA: 永続ボリューム・ポート公開・安全停止猶予を備えた SectorTail 用 Docker Compose 設定。
+# ==============================================================================
+
+services:
+  sectortail:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sectortail:latest
+    container_name: sectortail
+    restart: unless-stopped
+    # EN: Allow active Minecraft servers sufficient time to flush world chunks cleanly on SIGTERM.
+    # JA: SIGTERM 受信時に稼働中の Minecraft サーバーがワールド保存して安全停止できる猶予時間を確保する。
+    stop_grace_period: 90s
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SECTOR_TAIL_CONTAINER: "1"
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "11443"
+      FRONTEND_HOST: "0.0.0.0"
+      FRONTEND_PORT: "3000"
+      TZ: "${TZ:-UTC}"
+      # EN: Uncomment CORS_ORIGINS / COOKIE_SECURE_MODE / PUID / PGID as required for your host setup.
+      # JA: 公開ホスト名や HTTPS 構成・ホスト所有権に合わせて必要に応じてコメント解除してください。
+      # CORS_ORIGINS: "http://localhost:3000,https://panel.example.com"
+      # COOKIE_SECURE_MODE: "auto"
+      # PUID: "1000"
+      # PGID: "1000"
+    ports:
+      # Web UI + API proxy
+      - "${FRONTEND_PORT:-3000}:3000"
+      # Direct WebSocket / Backend API port (optional if proxying all traffic via 3000/reverse proxy)
+      - "${APP_PORT:-11443}:11443"
+      # Minecraft Java Edition default server port range
+      - "25565-25575:25565-25575/tcp"
+      # Minecraft Bedrock Edition default port
+      - "19132:19132/udp"
+      # EN: Uncomment if embedded SFTP access (SFTP_ENABLED=true) is exposed from the container.
+      # JA: 統合 SFTP サーバー機能 (SFTP_ENABLED=true) を外部公開する場合はコメント解除してください。
+      # - "2222:2222/tcp"
+    volumes:
+      - ./data:/app/data
+      - ./servers:/app/servers
+      - ./backups:/app/backups
+      - ./logs:/app/logs
+      - ./java_runtimes:/app/java_runtimes
+      # - ./.env:/app/.env:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'curl -fsS "http://127.0.0.1:$${APP_PORT:-11443}/api/health" | /app/.venv/bin/python -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(''status'')==''ok'' and d.get(''ready'') is True else 1)"',
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3

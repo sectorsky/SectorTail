@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Local server registration router handling directory scans and unmanaged orphan server imports.
 JA: ディレクトリスキャンおよび未管理孤立サーバーのローカル登録を処理するインポートルーター。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler trigger, condition, operator, and action definitions catalog shared across UI and backend.
 JA: UIとバックエンドで共有されるスケジューラトリガー、条件、演算子、およびアクションの定義カタログ。

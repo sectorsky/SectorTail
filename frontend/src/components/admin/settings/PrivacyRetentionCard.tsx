@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Privacy, retention policy preview, and manual retention cleanup execution card under Admin Settings > Advanced.

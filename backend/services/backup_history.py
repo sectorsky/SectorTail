@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Backup history service managing un-aggregated records, storage source discovery, and health checks.
 JA: 非集約バックアップ履歴レコード、外部ストレージ先検出、および存在確認を管理する履歴サービス。

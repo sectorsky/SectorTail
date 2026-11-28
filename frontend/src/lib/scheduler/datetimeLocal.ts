@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Localized ISO datetime conversion and timezone offset utilities for scheduler forms.
  * JA: スケジューラフォーム向けのタイムゾーン考慮ISO日時変換およびオフセット算出関数。

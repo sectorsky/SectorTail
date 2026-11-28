@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler API router providing schedule profiles CRUD, definitions, previews, and manual triggers.
 JA: スケジュールプロファイルのCRUD、定義情報、プレビュー、および手動実行トリガーを提供するスケジューラルーター。
@@ -10,7 +13,6 @@ from types import SimpleNamespace
 from typing import Annotated, Any, List, Optional
 
 from core.dependencies import CurrentUser, DbSession
-from core.security import require_permission
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from models import MinecraftServer, SchedulerConfirmation, SchedulerExecutionLog, SchedulerProfile, User
 from schemas import (
@@ -132,6 +134,92 @@ async def _resolve_profile(db: AsyncSession, profile_id: str) -> SchedulerProfil
     return profile
 
 
+async def _require_any_scheduler_access(
+    current_user: CurrentUser,
+    db: DbSession,
+) -> User:
+    """
+    EN: Allow administrators, users with menu.scheduler.read, or users holding server-scoped scheduler permissions.
+    JA: 管理者、menu.scheduler.read 保持者、またはいずれかのサーバーで scheduler 権限を持つユーザーに定義・プレビュー参照を許可する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return current_user
+    if await perms.user_has_permission(db, current_user, "menu.scheduler.read"):
+        return current_user
+    server_ids = (await db.execute(select(MinecraftServer.id))).scalars().all()
+    for sid in server_ids:
+        if await perms.user_has_server_permission(db, current_user, "server.scheduler.read", sid):
+            return current_user
+        if await perms.user_has_server_permission(db, current_user, "server.scheduler.write", sid):
+            return current_user
+    raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.scheduler.read")
+
+
+_TASK_SERVER_PERM_MAP: dict[str, tuple[str, ...]] = {
+    "server_start": ("server.lifecycle.start",),
+    "server_stop": ("server.lifecycle.stop",),
+    "server_restart": ("server.lifecycle.restart",),
+    "server_force_stop": ("server.lifecycle.force_stop",),
+    "server_force_restart": ("server.lifecycle.force_stop", "server.lifecycle.restart"),
+    "command": ("server.console.write",),
+    "backup_run_profile": ("server.backup.create",),
+}
+
+
+async def _validate_task_permissions(
+    db: AsyncSession,
+    current_user: User,
+    tasks_raw: Any,
+    server_id: Optional[str] = None,
+) -> None:
+    """
+    EN: Validate per-task URL safety against SSRF and enforce server/global permissions matching each task type.
+    JA: 各タスクの URL の SSRF 安全性を検証し、非管理者に対してタスク種別ごとの実行先権限を強制する。
+    """
+    from services import webhook_guard
+
+    parsed_tasks = parse_tasks_field(tasks_raw, server_id)
+    is_admin = getattr(current_user, "role", "user") == "admin"
+
+    for t in parsed_tasks:
+        ttype = resolve_task_type(t.get("task_type") or t.get("type"))
+        params = t.get("params") if isinstance(t.get("params"), dict) else {}
+
+        if ttype in ("webhook", "http_request"):
+            url = str(params.get("url") or "").strip()
+            if url:
+                ok, _ = await webhook_guard.validate_webhook_url(url, resolve_dns=False)
+                if not ok:
+                    raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
+        elif ttype == "discord_send":
+            wh_url = str(params.get("webhook_url") or "").strip()
+            if wh_url:
+                ok, _ = await webhook_guard.validate_webhook_url(wh_url, resolve_dns=False)
+                if not ok:
+                    raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
+
+        if is_admin:
+            continue
+
+        target_sid = str(t.get("server_id") or params.get("server_id") or server_id or "").strip()
+        if ttype in _TASK_SERVER_PERM_MAP and target_sid:
+            for req_perm in _TASK_SERVER_PERM_MAP[ttype]:
+                await _require_sched_perm(db, current_user, target_sid, req_perm)
+        elif ttype == "clone_server":
+            await _require_global_perm(db, current_user, "server.create")
+            if target_sid:
+                await _require_sched_perm(db, current_user, target_sid, "server.read")
+            if bool(params.get("overwrite_existing_by_name", False)):
+                new_name = str(params.get("new_name") or "").strip()
+                if new_name:
+                    existing_srv = (
+                        await db.execute(select(MinecraftServer).where(MinecraftServer.name == new_name))
+                    ).scalar_one_or_none()
+                    if existing_srv is not None:
+                        await _require_sched_perm(db, current_user, existing_srv.id, "server.settings.write")
+                        await _require_sched_perm(db, current_user, existing_srv.id, "server.file.write")
+
+
 def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optional[str] = None) -> None:
     """
     EN: Restrict registration and execution of host OS script tasks to administrators.
@@ -227,6 +315,7 @@ async def create_profile(
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, server_id)
     _validate_server_scope_boundaries(server_id, payload.trigger_config, payload.tasks)
+    await _validate_task_permissions(db, current_user, payload.tasks, server_id)
     profile = SchedulerProfile(**payload.model_dump(), server_id=server_id)
     db.add(profile)
     await db.flush()
@@ -269,6 +358,7 @@ async def update_profile(
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, profile.server_id)
     _validate_server_scope_boundaries(profile.server_id, payload.trigger_config, payload.tasks)
+    await _validate_task_permissions(db, current_user, payload.tasks, profile.server_id)
     for k, v in payload.model_dump().items():
         setattr(profile, k, v)
     audit_service.record(
@@ -381,6 +471,7 @@ async def run_now(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, profile.tasks, profile.server_id)
+    await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
     run_mode = payload.run_mode if payload is not None else "manual"
     if run_mode != "test_safe":
         SchedulerStateTracker.instance().record_event(profile.server_id or "", "manual.manual_run")
@@ -521,15 +612,17 @@ async def list_execution_logs(
         await _require_sched_perm(db, current_user, server_id, "server.scheduler.read")
         stmt = stmt.where(SchedulerExecutionLog.server_id == server_id)
     elif getattr(current_user, "role", "user") != "admin":
-        has_global = await perms.has_permission(db, current_user, "menu.scheduler.read")
+        has_global = await perms.user_has_permission(db, current_user, "menu.scheduler.read")
         allowed_ids = await perms.allowed_server_ids(db, current_user, "server.scheduler.read")
         if has_global and allowed_ids is not None:
             stmt = stmt.where(
                 (SchedulerExecutionLog.server_id.is_(None))
                 | (SchedulerExecutionLog.server_id.in_(list(allowed_ids)))
             )
-        elif allowed_ids is not None:
+        elif not has_global and allowed_ids is not None:
             stmt = stmt.where(SchedulerExecutionLog.server_id.in_(list(allowed_ids)))
+        elif not has_global:
+            stmt = stmt.where(SchedulerExecutionLog.server_id.is_not(None))
     rows = (await db.execute(stmt.limit(limit))).scalars().all()
     return list(rows)
 
@@ -581,6 +674,7 @@ async def duplicate_profile(
         if getattr(current_user, "role", "user") != "admin":
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, src.tasks, src.server_id)
+    await _validate_task_permissions(db, current_user, src.tasks, src.server_id)
     clone = SchedulerProfile(
         server_id=src.server_id,
         name=f"{src.name[:120]} (Copy)",
@@ -653,6 +747,7 @@ async def import_profile(
             raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     _check_script_task_permission(current_user, payload.tasks, payload.server_id)
     _validate_server_scope_boundaries(payload.server_id, payload.trigger_config, payload.tasks)
+    await _validate_task_permissions(db, current_user, payload.tasks, payload.server_id)
     normalize_profile_config(payload.trigger_type, payload.trigger_config, payload.server_id)
     parse_tasks_field(payload.tasks, payload.server_id)
 
@@ -879,27 +974,6 @@ async def reject_confirmation(
 # -----------------------------------------------------------
 
 
-async def _require_any_scheduler_access(
-    current_user: CurrentUser,
-    db: DbSession,
-) -> User:
-    """
-    EN: Allow administrators, users with menu.scheduler.read, or users holding server-scoped scheduler permissions.
-    JA: 管理者、menu.scheduler.read 保持者、またはいずれかのサーバーで scheduler 権限を持つユーザーに定義・プレビュー参照を許可する。
-    """
-    if getattr(current_user, "role", "user") == "admin":
-        return current_user
-    if await perms.user_has_permission(db, current_user, "menu.scheduler.read"):
-        return current_user
-    server_ids = (await db.execute(select(MinecraftServer.id))).scalars().all()
-    for sid in server_ids:
-        if await perms.user_has_server_permission(db, current_user, "server.scheduler.read", sid):
-            return current_user
-        if await perms.user_has_server_permission(db, current_user, "server.scheduler.write", sid):
-            return current_user
-    raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.scheduler.read")
-
-
 @router.get("/definitions")
 async def get_scheduler_definitions(
     *,
@@ -1002,14 +1076,17 @@ async def preview_profile(
 async def push_external_event(
     *,
     payload: SchedulerExternalEvent,
-    # EN: Ingesting external events requires menu.scheduler.read permission.
-    # JA: 外部イベント受信には menu.scheduler.read 権限を要求する。
-    current_user: Annotated[User, Depends(require_permission("menu.scheduler.read"))],
+    db: DbSession,
+    current_user: CurrentUser,
 ) -> dict[str, Any]:
     """
-    EN: Ingest external event into scheduler condition evaluation engine.
-    JA: 外部イベントをスケジューラ条件評価エンジンへ取り込む。
+    EN: Ingest external event into scheduler condition evaluation engine after write permission verification.
+    JA: 書き込み権限を検証した上で外部イベントをスケジューラ条件評価エンジンへ取り込む。
     """
+    if payload.server_id:
+        await _require_sched_perm(db, current_user, payload.server_id, "server.scheduler.write")
+    elif getattr(current_user, "role", "user") != "admin":
+        raise HTTPException(403, detail="i18n:api.scheduler.global_admin_only")
     tracker = SchedulerStateTracker.instance()
     tracker.push_external_event(payload.model_dump())
     return {"accepted": True}

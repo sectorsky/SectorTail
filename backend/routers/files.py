@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Web file manager router for Minecraft servers and global server root.
 JA: Minecraftサーバーおよびグローバルサーバー配下のWebファイルマネージャールーター。
@@ -21,25 +24,38 @@ from services import permission_service as perms
 from services.audit_service import AuditAction
 from services.file_service import BinaryFileError, FileTooLargeError
 from services.notification_service import NotificationService
-from services.path_safety import UnsafePathError
+from services.path_safety import UnsafePathError, is_protected_launch_file
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
 
+_MAX_WRITE_TEXT_BYTES = 10 * 1024 * 1024
+_MAX_UPLOAD_FILE_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def _ensure_launch_script_allowed(current_user, *paths: str) -> None:
+    """
+    EN: Block non-admin mutations against server launch scripts and Java argument files.
+    JA: 管理者以外のユーザーが起動スクリプトおよび JVM 引数設定ファイルを変更・削除することを禁止する。
+    """
+    if getattr(current_user, "role", "user") == "admin":
+        return
+    for p in paths:
+        if is_protected_launch_file(str(p or "")):
+            raise HTTPException(403, detail="i18n:api.files.launch_script_admin_only")
+
 
 async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
     """
-    EN: Validate file permissions for global root or server-specific scoped keys.
-    JA: グローバル階層用の権限またはサーバー固有のスコープ付き権限を検証する。
+    EN: Validate file permissions for global root (admin only) or server-specific scoped keys.
+    JA: グローバル階層（管理者専用）またはサーバー固有のスコープ付き権限を検証する。
     """
     if getattr(current_user, "role", "user") == "admin":
         return
     if server_id == "global":
         if key == "server.file.read":
-            if not await perms.user_has_permission(db, current_user, "menu.files.read"):
-                raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.files.read")
-            return
+            raise HTTPException(403, detail="i18n:api.files.global_read_forbidden")
         # EN: Modifying or deleting files in global root requires administrator role.
         # JA: グローバルルート配下でのファイル変更・削除・作成操作は管理者ロールを必須とする。
         raise HTTPException(403, detail="i18n:api.files.global_write_forbidden")
@@ -184,8 +200,9 @@ async def chmod_file(
     base = await _get_server_dir(server_id, db)
     rel_path = str(body.get("path") or "").strip()
     raw_mode = body.get("mode")
-    if not rel_path or raw_mode is None:
+    if not rel_path or rel_path in {".", "./"} or raw_mode is None:
         raise HTTPException(400, detail="i18n:api.files.invalid_mode")
+    _ensure_launch_script_allowed(current_user, rel_path)
     try:
         if isinstance(raw_mode, str):
             cleaned = raw_mode.strip().lower()
@@ -236,19 +253,28 @@ async def write_file(
     base = await _get_server_dir(server_id, db)
     # EN: Accept encoding requested by file editor modal (default: UTF-8).
     # JA: ファイルエディタから渡された文字エンコーディングを受け付ける（未指定時は UTF-8）。
+    target_path = str(body.get("path") or "")
+    content = body.get("content")
+    if not target_path or not isinstance(content, str):
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
+    _ensure_launch_script_allowed(current_user, target_path)
+    if len(content.encode("utf-8", errors="replace")) > _MAX_WRITE_TEXT_BYTES:
+        raise HTTPException(413, detail="i18n:api.files.file_too_large")
     encoding = str(body.get("encoding") or "utf-8")
     try:
-        await file_service.write_file(base, body["path"], body["content"], encoding=encoding)
+        await file_service.write_file(base, target_path, content, encoding=encoding)
         audit_service.record(
             db,
             AuditAction.FILE_WRITE,
             actor=current_user,
-            target=str(body.get("path", "")),
+            target=target_path,
             detail={"encoding": encoding},
             server_id=None if server_id == "global" else server_id,
         )
         await db.commit()
         return {"message": "i18n:api.files.saved"}
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     except ValueError:
         raise HTTPException(400, detail=f"i18n:api.files.unsupported_encoding?encoding={encoding}") from None
     except Exception as e:  # noqa: BLE001
@@ -268,8 +294,12 @@ async def delete_file(
     JA: ファイルまたはディレクトリを再帰的に削除する。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
+    _ensure_launch_script_allowed(current_user, path)
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.delete_path(base, path)
+    try:
+        ok = await file_service.delete_path(base, path)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.delete_failed")
     await _emit_file_notification(
@@ -304,7 +334,11 @@ async def make_directory(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.create_directory(base, body["path"])
+    rel = str((body or {}).get("path") or "")
+    try:
+        ok = await file_service.create_directory(base, rel)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.mkdir_failed")
     await _emit_file_notification(
@@ -312,8 +346,16 @@ async def make_directory(
         server_id=server_id,
         user_id=getattr(current_user, "id", None),
         title="i18n:files.notif_mkdir_title",
-        message=f"i18n:files.notif_created_dir?path={body['path']}",
+        message=f"i18n:files.notif_created_dir?path={rel}",
     )
+    audit_service.record(
+        db,
+        "file.mkdir",
+        actor=current_user,
+        target=rel,
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -335,27 +377,52 @@ async def upload_file(
     base = await _get_server_dir(server_id, db)
     raw_source = relative_path if relative_path and relative_path.strip() else (file.filename or "")
     raw_name = raw_source.replace("\\", "/").lstrip("/").strip()
-    if not raw_name or "\x00" in raw_name:
+    if not raw_name or raw_name in {".", "./"} or raw_name.endswith("/.") or "\x00" in raw_name:
         raise HTTPException(400, detail="i18n:api.files.invalid_path")
     rel_target = os.path.join(path, raw_name) if path else raw_name
+    _ensure_launch_script_allowed(current_user, rel_target, raw_name)
     try:
         safe = file_service.safe_path(base, rel_target)
+        if os.path.abspath(safe) == os.path.abspath(base):
+            raise UnsafePathError("Cannot overwrite server root")
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     os.makedirs(os.path.dirname(safe), exist_ok=True)
-    # EN: Stream file chunks directly to disk to prevent RAM exhaustion on large transfers.
-    # JA: 大容量ファイル転送時のメモリ枯渇を防止するため、チャンク単位でディスクへストリーム書き込みを行う。
-    with open(safe, "wb") as f:
-        while chunk := await file.read(1024 * 1024):
-            f.write(chunk)
+    # EN: Stream file chunks directly to disk enforcing upper upload limit to prevent RAM/disk exhaustion.
+    # JA: 大容量ファイル転送時のメモリ・ディスク枯渇を防止するため上限検証付きでチャンク書込を行う。
+    written = 0
+    try:
+        with open(safe, "wb") as f:
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > _MAX_UPLOAD_FILE_BYTES:
+                    raise HTTPException(413, detail="i18n:api.files.file_too_large")
+                f.write(chunk)
+    except Exception:
+        if os.path.exists(safe):
+            try:
+                os.remove(safe)
+            except OSError:
+                pass
+        raise
+    rel_saved = os.path.relpath(safe, base).replace("\\", "/")
     await _emit_file_notification(
         db,
         server_id=server_id,
         user_id=getattr(current_user, "id", None),
         title="i18n:files.notif_upload_title",
-        message=f"i18n:files.notif_uploaded?path={os.path.relpath(safe, base)}",
+        message=f"i18n:files.notif_uploaded?path={rel_saved}",
     )
-    return {"message": "i18n:files.uploaded", "path": os.path.relpath(safe, base)}
+    audit_service.record(
+        db,
+        "file.upload",
+        actor=current_user,
+        target=rel_saved,
+        detail={"bytes": written},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
+    return {"message": "i18n:files.uploaded", "path": rel_saved}
 
 
 @router.post("/{server_id}/download-ticket")
@@ -396,9 +463,9 @@ async def create_download_ticket(
 async def download_file(
     *,
     server_id: str,
+    background_tasks: BackgroundTasks,
     path: Annotated[str, Query()] = "",
     ticket: Annotated[Optional[str], Query()] = None,
-    background_tasks: BackgroundTasks = BackgroundTasks(),  # noqa: B008
     db: DbSession,
     token: OptionalOauthToken,
 ):
@@ -463,16 +530,22 @@ async def rename_file(
     JA: サーバーワークスペース内のファイルまたはディレクトリをリネームする。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
+    old_path = str((body or {}).get("old_path") or "")
+    new_name = str((body or {}).get("new_name") or "")
+    _ensure_launch_script_allowed(current_user, old_path, new_name, os.path.join(os.path.dirname(old_path), new_name))
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.rename_path(base, body["old_path"], body["new_name"])
+    try:
+        ok = await file_service.rename_path(base, old_path, new_name)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.rename_failed")
     audit_service.record(
         db,
         AuditAction.FILE_RENAME,
         actor=current_user,
-        target=str(body["old_path"]),
-        detail={"new_name": str(body["new_name"])},
+        target=old_path,
+        detail={"new_name": new_name},
         server_id=None if server_id == "global" else server_id,
     )
     await db.commit()
@@ -496,8 +569,12 @@ async def copy_file(
     dst = str((body or {}).get("dst") or "").strip()
     if not src or not dst:
         raise HTTPException(400, detail="i18n:files.copy_failed")
+    _ensure_launch_script_allowed(current_user, dst)
     base = await _get_server_dir(server_id, db)
-    ok = await file_service.copy_path(base, src, dst)
+    try:
+        ok = await file_service.copy_path(base, src, dst)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.copy_failed")
     audit_service.record(
@@ -529,12 +606,17 @@ async def compress_files(
     archive_format = str(body.get("format") or "zip").strip().lower()
     if archive_format not in {"zip", "tar.gz"}:
         raise HTTPException(400, detail="i18n:files.compress_failed")
-    ok = await file_service.compress_paths(
-        base,
-        body["paths"],
-        body["dest_name"],
-        archive_format=archive_format,
-    )
+    dest_name = str(body.get("dest_name") or "")
+    _ensure_launch_script_allowed(current_user, dest_name)
+    try:
+        ok = await file_service.compress_paths(
+            base,
+            body.get("paths") or [],
+            dest_name,
+            archive_format=archive_format,
+        )
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.compress_failed")
     await _emit_file_notification(
@@ -542,13 +624,13 @@ async def compress_files(
         server_id=server_id,
         user_id=getattr(current_user, "id", None),
         title="i18n:files.notif_archive_title",
-        message=f"i18n:files.notif_archive_created?name={body['dest_name']}",
+        message=f"i18n:files.notif_archive_created?name={dest_name}",
     )
     audit_service.record(
         db,
         AuditAction.FILE_COMPRESS,
         actor=current_user,
-        target=str(body["dest_name"]),
+        target=dest_name,
         detail={"count": len(body.get("paths") or [])},
         server_id=None if server_id == "global" else server_id,
     )
@@ -571,9 +653,18 @@ async def extract_file(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
     dest_dir = str(body.get("dest_dir") or "").strip()
+    is_admin = getattr(current_user, "role", "user") == "admin"
     try:
-        ok = await file_service.extract_archive(base, body["path"], dest_rel=dest_dir)
-    except UnsafePathError:
+        ok = await file_service.extract_archive(
+            base,
+            body["path"],
+            dest_rel=dest_dir,
+            reject_launch_files=not is_admin,
+        )
+    except UnsafePathError as exc:
+        detail = str(exc)
+        if detail.startswith("i18n:"):
+            raise HTTPException(403, detail=detail) from None
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     except (sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable) as exc:
         raise HTTPException(422, detail=str(exc) or "i18n:files.rar_extractor_unavailable") from exc
@@ -612,8 +703,12 @@ async def batch_delete(
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
     paths = body.get("paths", [])
-    for p in paths:
-        await file_service.delete_path(base, p)
+    _ensure_launch_script_allowed(current_user, *(str(p) for p in paths))
+    try:
+        for p in paths:
+            await file_service.delete_path(base, p)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     audit_service.record(
         db,
         AuditAction.FILE_BATCH_DELETE,
@@ -640,10 +735,26 @@ async def batch_move(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    dst_dir = body.get("dst_dir", "")
-    for p in body.get("paths", []):
-        dst = os.path.join(dst_dir, os.path.basename(p))
-        await file_service.move_path(base, p, dst)
+    dst_dir = str(body.get("dst_dir") or "")
+    paths = list(body.get("paths") or [])
+    for p in paths:
+        dst = os.path.join(dst_dir, os.path.basename(str(p)))
+        _ensure_launch_script_allowed(current_user, str(p), dst)
+    try:
+        for p in paths:
+            dst = os.path.join(dst_dir, os.path.basename(str(p)))
+            await file_service.move_path(base, str(p), dst)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    audit_service.record(
+        db,
+        "file.batch_move",
+        actor=current_user,
+        target=f"{len(paths)} items",
+        detail={"dst_dir": dst_dir},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -661,10 +772,26 @@ async def batch_copy(
     """
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     base = await _get_server_dir(server_id, db)
-    dst_dir = body.get("dst_dir", "")
-    for p in body.get("paths", []):
-        dst = os.path.join(dst_dir, os.path.basename(p))
-        await file_service.copy_path(base, p, dst)
+    dst_dir = str(body.get("dst_dir") or "")
+    paths = list(body.get("paths") or [])
+    for p in paths:
+        dst = os.path.join(dst_dir, os.path.basename(str(p)))
+        _ensure_launch_script_allowed(current_user, dst)
+    try:
+        for p in paths:
+            dst = os.path.join(dst_dir, os.path.basename(str(p)))
+            await file_service.copy_path(base, str(p), dst)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    audit_service.record(
+        db,
+        "file.batch_copy",
+        actor=current_user,
+        target=f"{len(paths)} items",
+        detail={"dst_dir": dst_dir},
+        server_id=None if server_id == "global" else server_id,
+    )
+    await db.commit()
     return {"success": True}
 
 
@@ -687,18 +814,22 @@ async def batch_download(
     if not paths:
         raise HTTPException(400, detail="i18n:files.path_required")
 
-    if len(paths) == 1 and os.path.isfile(file_service.safe_path(base, paths[0])):
-        full_path = file_service.safe_path(base, paths[0])
-        await _emit_file_notification(
-            db,
-            server_id=server_id,
-            user_id=getattr(current_user, "id", None),
-            title="i18n:files.notif_batch_download_title",
-            message=f"i18n:files.notif_prepared_file?path={paths[0]}",
-        )
-        return FileResponse(full_path, filename=os.path.basename(full_path))
+    try:
+        if len(paths) == 1:
+            candidate = file_service.safe_path(base, paths[0])
+            if os.path.isfile(candidate):
+                await _emit_file_notification(
+                    db,
+                    server_id=server_id,
+                    user_id=getattr(current_user, "id", None),
+                    title="i18n:files.notif_batch_download_title",
+                    message=f"i18n:files.notif_prepared_file?path={paths[0]}",
+                )
+                return FileResponse(candidate, filename=os.path.basename(candidate))
 
-    temp_zip = await file_service.create_batch_download_zip(base, paths)
+        temp_zip = await file_service.create_batch_download_zip(base, paths)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     background_tasks.add_task(os.remove, temp_zip)
     await _emit_file_notification(
         db,

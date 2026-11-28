@@ -1,0 +1,12 @@
+# ==============================================================================
+# EN: GitHub Issue Chooser Configuration directing security issues privately.
+# JA: セキュリティ報告を非公開窓口へ誘導するための GitHub Issue Chooser 設定。
+# ==============================================================================
+blank_issues_enabled: false
+contact_links:
+  - name: "Security Vulnerability (Private Disclosure) / 脆弱性の非公開報告"
+    url: "https://github.com/sectorsky/SectorTail/security/advisories/new"
+    about: "Do NOT report security vulnerabilities in public Issues. Submit privately via GitHub Security Advisories (see SECURITY.md)."
+  - name: "Troubleshooting & FAQ Documentation / トラブルシューティング・FAQ"
+    url: "https://github.com/sectorsky/SectorTail/blob/main/docs/en/troubleshooting-and-faq.md"
+    about: "Check documented setup, reverse proxy, WebSocket polling, Java, and Termux FAQs before opening an issue."

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail development startup launcher for Ubuntu (tmux or background nohup).
 # JA: Ubuntu向けSectorTail開発サーバー起動ランチャー (tmux または nohup 運用)。

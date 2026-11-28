@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for application metadata loader (data/app-info.json) and schema verification.
 JA: アプリケーション基本情報ロード機能およびスキーマ検証の単体テスト。
@@ -18,25 +21,31 @@ from backend.core.config import (
 )
 
 
+def _ssot_app_info() -> dict:
+    root = Path(__file__).resolve().parents[2]
+    return json.loads((root / "data" / "app-info.json").read_text(encoding="utf-8-sig"))
+
+
 def test_app_info_constants():
     """
     EN: Verify values and types of constants loaded from Single Source of Truth app-info.json.
     JA: SSOTファイル（app-info.json）からロードされた定数の値と型を検証する。
     """
-    assert APP_NAME == "SectorTail"
-    assert APP_VERSION == "0.0.1"
-    assert APP_INFO["name"] == "SectorTail"
-    assert APP_INFO["version"] == "0.0.1"
-    assert APP_INFO["logo"] == "/images/icon-pwa.svg"
-    assert APP_INFO["copyright"]["holder"] == "SectorSky"
-    assert APP_INFO["copyright"]["year"] == 2026
+    expected = _ssot_app_info()
+    assert APP_NAME == expected["name"]
+    assert APP_VERSION == expected["version"]
+    assert APP_INFO["name"] == expected["name"]
+    assert APP_INFO["version"] == expected["version"]
+    assert APP_INFO["logo"] == expected["logo"]
+    assert APP_INFO["copyright"]["holder"] == expected["copyright"]["holder"]
+    assert APP_INFO["copyright"]["year"] == expected["copyright"]["year"]
     assert APP_INFO["tagline"]["ja"]
     assert APP_INFO["tagline"]["en"]
     assert APP_INFO["description"]["ja"]
     assert APP_INFO["description"]["en"]
-    assert APP_INFO["license"]["spdx"] == "GPL-3.0-or-later"
+    assert APP_INFO["license"]["spdx"] == expected["license"]["spdx"]
     assert "GNU General Public License" in APP_INFO["license"]["name"]
-    assert APP_INFO["license"]["url"] == "https://www.gnu.org/licenses/gpl-3.0.html"
+    assert APP_INFO["license"]["url"] == expected["license"]["url"]
     assert APP_INFO["license"]["summary"]["ja"]
     assert APP_INFO["license"]["summary"]["en"]
 
@@ -46,10 +55,11 @@ def test_app_info_pydantic_schema_validation():
     EN: Validate valid dictionary payloads against AppInfoConfig Pydantic model.
     JA: AppInfoConfigモデルで正常な辞書が検証できることを確認する。
     """
+    expected = _ssot_app_info()
     cfg = AppInfoConfig.model_validate(APP_INFO)
-    assert cfg.name == "SectorTail"
-    assert cfg.version == "0.0.1"
-    assert cfg.copyright.holder == "SectorSky"
+    assert cfg.name == expected["name"]
+    assert cfg.version == expected["version"]
+    assert cfg.copyright.holder == expected["copyright"]["holder"]
 
 
 def test_load_app_info_utf8_bom(monkeypatch, tmp_path: Path):
@@ -57,14 +67,15 @@ def test_load_app_info_utf8_bom(monkeypatch, tmp_path: Path):
     EN: Verify that app-info.json files with UTF-8 BOM are loaded correctly.
     JA: UTF-8 BOM付きファイルでも正常にロードできることを検証する。
     """
+    expected = _ssot_app_info()
     bom_file = tmp_path / "app-info-bom.json"
     content = json.dumps(APP_INFO, ensure_ascii=False)
     bom_file.write_bytes(b"\xef\xbb\xbf" + content.encode("utf-8"))
 
     monkeypatch.setattr(config, "_APP_INFO_FILE", bom_file)
     loaded = _load_app_info()
-    assert loaded["name"] == "SectorTail"
-    assert loaded["version"] == "0.0.1"
+    assert loaded["name"] == expected["name"]
+    assert loaded["version"] == expected["version"]
 
 
 def test_load_app_info_missing_file(monkeypatch, tmp_path: Path):

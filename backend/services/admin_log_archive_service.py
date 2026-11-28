@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Secure inspection and streaming extraction service for compressed historical log ZIP archives.
 JA: 圧縮済み過去ログ ZIP アーカイブの安全検証・エントリ一覧取得およびインライン閲覧・抽出サービス。

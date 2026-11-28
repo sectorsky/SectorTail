@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /* eslint-disable */
 /**
  * EN: SectorTail frontend launch runner for Next.js.
@@ -262,6 +265,57 @@ const childEnv = {
 }
 if (host) {
   childEnv.HOSTNAME = host
+}
+
+// ---------------------------------------------------------------
+// 5.7 Synchronize development Service Worker cleanup stub
+// ---------------------------------------------------------------
+/**
+ * EN: Write a self-unregistering Service Worker stub in dev mode so browsers purge stale production caches.
+ * JA: dev 起動時にキャッシュ削除と自己登録解除を行う /sw.js スタブを配置し、ブラウザ側の残留本番キャッシュを解消する。
+ */
+function writeDevServiceWorkerCleanupStub() {
+  const swPath = path.resolve(__dirname, '..', 'public', 'sw.js')
+  const stubSource = `// Development-only Service Worker cleanup stub.
+self.addEventListener('install', () => {
+  self.skipWaiting()
+})
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const keys = await caches.keys()
+        await Promise.all(keys.map((key) => caches.delete(key)))
+      } catch (_) {}
+      try {
+        await self.registration.unregister()
+      } catch (_) {}
+      try {
+        const clients = await self.clients.matchAll({ type: 'window' })
+        for (const client of clients) {
+          if ('navigate' in client) {
+            await client.navigate(client.url).catch(() => {})
+          }
+        }
+      } catch (_) {}
+    })(),
+  )
+})
+`
+  try {
+    fs.mkdirSync(path.dirname(swPath), { recursive: true })
+    // EN: Returning 200 OK with an unregistering stub ensures previously registered workers tear down cleanly.
+    // JA: 404 ではなく 200 OK の自己解除スタブを配信し、ブラウザに登録済みの Service Worker を確実に停止・削除させる。
+    fs.writeFileSync(swPath, stubSource, 'utf8')
+  } catch (err) {
+    console.warn(
+      `[run-next] Failed to write dev Service Worker cleanup stub: ${err && err.message ? err.message : err}`,
+    )
+  }
+}
+
+if (subcommand === 'dev') {
+  writeDevServiceWorkerCleanupStub()
 }
 
 // ---------------------------------------------------------------

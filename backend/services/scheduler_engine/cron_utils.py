@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Cron expression validation, parsing, next execution calculation, and GUI field conversion.
 JA: Cron式の妥当性検証、構文解析、次回実行予定の算出、およびGUIフィールド相互変換ユーティリティ。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: About modal displaying app information, system versions, and third-party dependency licenses.
@@ -472,6 +474,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           </pre>
         </div>
       )}
+      {renderBundled(data.bundledLicenses)}
     </div>
   )
 
@@ -722,6 +725,17 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
 
           <p className="whitespace-pre-line text-xs leading-relaxed text-gray-600 dark:text-gray-300">
             {resolveLocalizedText(activeAppInfo.license.summary, lang)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-pastel-blue/20 bg-white/60 p-4 shadow-sm dark:border-dream-border dark:bg-dream-surface/60">
+          <h4 className="mb-1.5 text-xs font-black text-gray-700 dark:text-gray-200">
+            {t('about.disclaimer_heading')}
+          </h4>
+          <p className="whitespace-pre-line text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            {t('about.mojang_disclaimer')}
+          </p>
+          <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+            {t('about.trademark_notice')}
           </p>
         </div>
       </div>

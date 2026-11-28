@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for structured logging, log level filtering, log rotation archiving, and error capture.
 JA: 構造化ロギング、ログレベルフィルタ、ローテーションアーカイブ、およびエラー集約の単体テスト。

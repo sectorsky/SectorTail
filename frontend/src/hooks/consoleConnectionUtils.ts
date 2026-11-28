@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure helper constants and WebSocket/HTTP payload utilities for the live console hook.
  * JA: ライブコンソールフック向けの定数、WebSocket/HTTP ペイロード解析、およびログ追記ユーティリティ。
@@ -47,11 +50,11 @@ export function appendConsoleLog(prev: string[], message: string): string[] {
 }
 
 /**
- * EN: Construct authenticated WebSocket endpoint URL for streaming a server console.
- * JA: サーバーコンソールストリーミング用の認証付き WebSocket URL を構築する。
+ * EN: Construct WebSocket endpoint URL authenticated via single-use ticket for streaming a server console.
+ * JA: ワンタイムチケット認証付きサーバーコンソール WebSocket URL を構築する。
  */
-export function buildConsoleWsUrl(wsBase: string, serverId: string, token: string): string {
-  return `${wsBase}/api/console/${serverId}/ws?token=${token}`
+export function buildConsoleWsUrl(wsBase: string, serverId: string, ticket: string): string {
+  return `${wsBase}/api/console/${serverId}/ws?ticket=${encodeURIComponent(ticket)}`
 }
 
 /**

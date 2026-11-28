@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Permission constants, role hierarchies, scope checks, and UI visibility helpers.
  * JA: パーミッション定数、ロール階層、サーバースコープ検証、およびUI表示制御ヘルパー。

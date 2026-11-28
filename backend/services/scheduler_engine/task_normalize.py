@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task list normalization, validation, and secret masking pipeline.
 JA: スケジューラタスク配列の正規化、バリデーション、および秘匿情報のマスキング処理。

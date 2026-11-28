@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook and shared store managing system update availability checks and release notifications.
@@ -114,7 +116,9 @@ export function useSystemUpdateCheck(options?: {
   autoFetch?: boolean
 }): UseSystemUpdateCheckResult {
   const { user } = useAuth()
-  const isAdmin = Boolean(user && user.is_active && user.role === 'admin')
+  // EN: Defer privileged update polling until mandatory initial password rotation finishes.
+  // JA: 初期パスワード変更強制が完了するまで管理者向け更新確認フェッチを抑止する。
+  const isAdmin = Boolean(user && user.is_active && user.role === 'admin' && !user.must_change_password)
   const activeAdminId = isAdmin && user ? user.id : null
   const autoFetch = options?.autoFetch ?? true
 

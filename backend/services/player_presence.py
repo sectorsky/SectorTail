@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Player presence and privacy-preserving active player tracking service using salted SHA-256 hashes.
 JA: ソルト付き SHA-256 ハッシュを用いたプライバシー保護型アクティブプレイヤー在席追跡サービス。

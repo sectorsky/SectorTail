@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for import commit transitions, recovery, garbage collection, and progress tracking.
 JA: インポートコミット状態遷移、障害復旧、ガベージコレクション、および進捗追跡のテスト。
@@ -25,10 +28,11 @@ from fastapi import FastAPI  # noqa: E402
 from models import AuditLog, ImportSession, ImportTask, Notification, User  # noqa: E402
 from routers import import_sessions  # noqa: E402
 from routers.import_sessions import _REQUIRE_CREATE  # noqa: E402
-from services import import_phase4_worker  # noqa: E402
+from services import import_execution_worker  # noqa: E402
 from services import import_session_service as svc  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.pool import NullPool  # noqa: E402
 
 _TABLES = [
     User.__table__,
@@ -51,7 +55,7 @@ def svc_ctx(tmp_path, monkeypatch):
     JA: 一時DBとサーバーディレクトリを用いたサービス層テスト用フィクスチャ。
     """
     db_path = tmp_path / "test_import_commit_gc.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _create():
@@ -64,7 +68,10 @@ def svc_ctx(tmp_path, monkeypatch):
     servers_dir = tmp_path / "servers"
     servers_dir.mkdir()
     monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
-    return {"sf": session_factory, "tmp": tmp_path, "servers_dir": servers_dir}
+    try:
+        yield {"sf": session_factory, "tmp": tmp_path, "servers_dir": servers_dir}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 @pytest.fixture()
@@ -74,7 +81,7 @@ def app_ctx(tmp_path, monkeypatch):
     JA: 一時FastAPIアプリとステージング領域を用いたAPIテスト用フィクスチャ。
     """
     db_path = tmp_path / "test_import_commit_api.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _create():
@@ -99,13 +106,13 @@ def app_ctx(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "SERVERS_DIR", str(servers_dir))
     # maybe_dispatch_ / compute_session_progress の DB セッションを差し替える
     monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
-    #  ワーカー本体をスタブ化 (起動の一回性と引数を検証する)
+    # ワーカー本体をスタブ化 (起動の一回性と引数を検証する)
     calls: list[dict] = []
 
-    async def _stub_phase4(task_id, session_id):
+    async def _stub_worker(task_id, session_id):
         calls.append({"task_id": task_id, "session_id": session_id})
 
-    monkeypatch.setattr(import_phase4_worker, "run_import_phase4", _stub_phase4)
+    monkeypatch.setattr(import_execution_worker, "run_import_execution", _stub_worker)
 
     async def _get_db():
         async with session_factory() as session:
@@ -116,16 +123,19 @@ def app_ctx(tmp_path, monkeypatch):
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[_REQUIRE_CREATE] = lambda: owner
 
-    return {
-        "app": app,
-        "sf": session_factory,
-        "engine": engine,
-        "owner": owner,
-        "other": other,
-        "tmp": tmp_path,
-        "servers_dir": servers_dir,
-        "calls": calls,
-    }
+    try:
+        yield {
+            "app": app,
+            "sf": session_factory,
+            "engine": engine,
+            "owner": owner,
+            "other": other,
+            "tmp": tmp_path,
+            "servers_dir": servers_dir,
+            "calls": calls,
+        }
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def _client(app):
@@ -370,7 +380,7 @@ def test_recover_resumes_only_persisted_phase4(svc_ctx, monkeypatch):
     async def _stub(task_id, session_id):
         calls.append((task_id, session_id))
 
-    monkeypatch.setattr(import_phase4_worker, "run_import_phase4", _stub)
+    monkeypatch.setattr(import_execution_worker, "run_import_execution", _stub)
 
     async def _run():
         async with svc_ctx["sf"]() as db:
@@ -464,7 +474,7 @@ def test_recover_is_idempotent(svc_ctx, monkeypatch):
     async def _stub(task_id, session_id):
         calls.append((task_id, session_id))
 
-    monkeypatch.setattr(import_phase4_worker, "run_import_phase4", _stub)
+    monkeypatch.setattr(import_execution_worker, "run_import_execution", _stub)
 
     async def _run():
         async with svc_ctx["sf"]() as db:
@@ -814,7 +824,7 @@ def test_notify_completed_and_failed(svc_ctx):
             db.add(session)
             await db.commit()
 
-            await import_phase4_worker._notify_import_completed(
+            await import_execution_worker._notify_import_completed(
                 db,
                 session,
                 server,
@@ -824,7 +834,7 @@ def test_notify_completed_and_failed(svc_ctx):
                     "eula_accepted": True,
                 },
             )
-            await import_phase4_worker._notify_import_failed(
+            await import_execution_worker._notify_import_failed(
                 db,
                 session,
                 "IMPORT_TOO_LARGE",

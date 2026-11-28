@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task execution pipeline executing sequential tasks with retries, timeouts, and logging.
 JA: 再試行、タイムアウト、およびログ記録を制御しながらタスク配列を逐次実行するスケジューラパイプライン。

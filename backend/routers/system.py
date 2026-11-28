@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: System health checks, client error log ingestion, and application updates router.
 JA: システムヘルスチェック、クライアントエラーログ集約、およびアプリケーション更新ルーター。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests eliminating trailing-slash 307 redirects and verifying authentication i18n localization.
 JA: 末尾スラッシュによる307リダイレクト排除および認証エラーi18nローカライズのテスト。

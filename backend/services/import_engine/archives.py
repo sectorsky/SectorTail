@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Archive format detection and safe extraction engine supporting zip, 7z, and tar archives with resource limits.
 JA: リソース上限検査を備えたzip、7z、tarアーカイブの形式判定および安全展開エンジン。
@@ -19,6 +22,7 @@ from core.platform_utils import is_termux
 
 from services import sevenzip
 from services.import_engine.safety import classify_member
+from services.path_safety import UnsafePathError, ensure_no_symlink_ancestors
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +86,7 @@ class ExtractLimits(NamedTuple):
     max_extract_bytes: int
     max_ratio: float
     chunk_size: int
+    max_entries: int = 200_000
 
 
 class ExtractReport(NamedTuple):
@@ -124,6 +129,7 @@ def default_limits() -> ExtractLimits:
         max_extract_bytes=int(settings.IMPORT_MAX_EXTRACT_BYTES),
         max_ratio=float(settings.IMPORT_MAX_COMPRESSION_RATIO),
         chunk_size=int(settings.IMPORT_CHUNK_SIZE_BYTES),
+        max_entries=int(settings.IMPORT_MAX_ENTRIES),
     )
 
 
@@ -237,19 +243,21 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
         except (zipfile.BadZipFile, EOFError, OSError) as exc:
             raise ArchiveInvalid(f"corrupt zip structure: {exc}") from exc
 
+        if len(infos) > limits.max_entries:
+            raise ExtractTooLarge("max_entries", extracted=len(infos), limit=limits.max_entries)
+
         total_declared = sum(int(i.file_size) for i in infos)
-        compressed = sum(int(i.compress_size) for i in infos)
+        compressed = sum(int(i.compress_size) for i in infos) or os.path.getsize(archive_path)
         _check_limits(total_declared, compressed, limits)
 
+        dest_resolved = dest_dir.resolve()
         for info in infos:
             name = _normalize_member_name(info.filename)
             is_dir = info.is_dir()
             mode = (int(info.external_attr) >> 16) & 0xFFFF
             is_link = stat.S_ISLNK(mode)
-            # ファイル種別ビット (S_IFMT) が無い場合は通常ファイルとして扱う
-            # (zipfile.writestr の既定は 0o600<<16 で種別ビットを含まない)。
             file_type = stat.S_IFMT(mode)
-            is_special = file_type not in (0, stat.S_IFREG, stat.S_IFDIR, stat.S_IFLNK)
+            is_special = file_type not in (0, stat.S_IFREG, stat.S_IFDIR)
             verdict = classify_member(
                 name,
                 is_dir=is_dir,
@@ -258,9 +266,16 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
                 is_special=is_special,
                 size=int(info.file_size),
             )
-            dst = _dest_for(dest_dir, name) if verdict == "ok" else None
+            dst = _dest_for(dest_resolved, name) if verdict == "ok" else None
             if verdict != "ok" or dst is None:
                 rec = _skip_record(name, "skipped unsafe zip entry")
+                skipped.append(rec)
+                warnings.append(rec)
+                continue
+            try:
+                ensure_no_symlink_ancestors(dest_resolved, dst if is_dir else dst.parent)
+            except UnsafePathError:
+                rec = _skip_record(name, "symlink ancestor rejected")
                 skipped.append(rec)
                 warnings.append(rec)
                 continue
@@ -268,17 +283,22 @@ def _extract_zip_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
                 dst.mkdir(parents=True, exist_ok=True)
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.is_symlink():
+                rec = _skip_record(name, "symlink destination rejected")
+                skipped.append(rec)
+                warnings.append(rec)
+                continue
             try:
                 with zf.open(info) as src, open(dst, "wb") as out:
                     while True:
                         chunk = src.read(limits.chunk_size)
                         if not chunk:
                             break
+                        extracted_bytes += len(chunk)
+                        _check_limits(extracted_bytes, compressed, limits)
                         out.write(chunk)
             except (zipfile.BadZipFile, EOFError) as exc:
                 raise ArchiveInvalid(f"corrupt member in zip: {name} ({exc})") from exc
-            extracted_bytes += int(info.file_size)
-            # アーカイブの実行属性を維持する ()。無ければ触らない。
             perm = (int(info.external_attr) >> 16) & 0o777
             if perm:
                 try:
@@ -310,15 +330,22 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
         raise ArchiveInvalid(f"cannot read tar file: {exc}") from exc
 
     with tf:  # noqa: SIM115 (filter= は使わず独自検証)
-        try:
-            members = tf.getmembers()
-        except (tarfile.TarError, EOFError, OSError) as exc:
-            raise ArchiveInvalid(f"corrupt tar structure: {exc}") from exc
+        compressed = os.path.getsize(archive_path)
+        dest_resolved = dest_dir.resolve()
+        entry_count = 0
 
-        total_declared = sum(int(m.size) for m in members if m.isfile())
-        _check_limits(total_declared, os.path.getsize(archive_path), limits)
+        while True:
+            try:
+                member = tf.next()
+            except (tarfile.TarError, EOFError, OSError) as exc:
+                raise ArchiveInvalid(f"corrupt tar structure: {exc}") from exc
+            if member is None:
+                break
 
-        for member in members:
+            entry_count += 1
+            if entry_count > limits.max_entries:
+                raise ExtractTooLarge("max_entries", extracted=entry_count, limit=limits.max_entries)
+
             name = member.name
             is_dir = member.isdir()
             is_link = member.issym() or member.islnk()
@@ -331,32 +358,26 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
                 is_special=is_special,
                 size=int(member.size),
             )
-            dst = _dest_for(dest_dir, name) if verdict == "ok" else None
+            dst = _dest_for(dest_resolved, name) if verdict == "ok" else None
             if verdict != "ok" or dst is None:
                 rec = _skip_record(name, "skipped unsafe tar entry")
+                skipped.append(rec)
+                warnings.append(rec)
+                continue
+            try:
+                ensure_no_symlink_ancestors(dest_resolved, dst if is_dir else dst.parent)
+            except UnsafePathError:
+                rec = _skip_record(name, "symlink ancestor rejected")
                 skipped.append(rec)
                 warnings.append(rec)
                 continue
             if is_dir:
                 dst.mkdir(parents=True, exist_ok=True)
                 continue
-            if is_link:
-                # ルート内に解決できるリンクのみ作成する (classify_member が保証)。
-                # 作成に失敗した場合 (Windows 権限等) は警告して継続する。
-                try:
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    if dst.exists() or dst.is_symlink():
-                        dst.unlink()
-                    if member.issym():
-                        os.symlink(member.linkname, dst)
-                    else:
-                        target = _dest_for(dest_dir, member.linkname)
-                        if target is not None and target.exists():
-                            os.link(target, dst)
-                except OSError:
-                    rec = _skip_record(name, "link creation failed")
-                    warnings.append(rec)
-                    logger.warning("リンクの作成に失敗しました: %s", dst, exc_info=True)
+            if dst.is_symlink():
+                rec = _skip_record(name, "symlink destination rejected")
+                skipped.append(rec)
+                warnings.append(rec)
                 continue
             try:
                 src = tf.extractfile(member)
@@ -374,11 +395,11 @@ def _extract_tar_sync(archive_path: Path, dest_dir: Path, limits: ExtractLimits,
                         chunk = src.read(limits.chunk_size)
                         if not chunk:
                             break
+                        extracted_bytes += len(chunk)
+                        _check_limits(extracted_bytes, compressed, limits)
                         out.write(chunk)
             except (tarfile.TarError, EOFError) as exc:
                 raise ArchiveInvalid(f"corrupt member in tar: {name} ({exc})") from exc
-            extracted_bytes += int(member.size)
-            # アーカイブの実行属性を維持する ()
             if member.mode:
                 try:
                     os.chmod(dst, int(member.mode) & 0o777)
@@ -411,6 +432,9 @@ def _extract_7z_py7zr(archive_path: Path, dest_dir: Path, limits: ExtractLimits)
         if isinstance(exc, (OSError, EOFError)):
             raise ArchiveInvalid(f"cannot read 7z file: {exc}") from exc
         raise
+
+    if len(infos) > limits.max_entries:
+        raise ExtractTooLarge("max_entries", extracted=len(infos), limit=limits.max_entries)
 
     total_declared = sum(int(getattr(i, "uncompressed", 0) or 0) for i in infos)
     compressed = sum(int(getattr(i, "compressed", 0) or 0) for i in infos) or os.path.getsize(archive_path)
@@ -460,6 +484,8 @@ def _extract_7z_termux(archive_path: Path, dest_dir: Path, limits: ExtractLimits
         entries = sevenzip.list_entries(str(archive_path))
     except Exception as exc:  # noqa: BLE001
         raise ArchiveInvalid(f"cannot list 7z entries: {exc}") from exc
+    if len(entries) > limits.max_entries:
+        raise ExtractTooLarge("max_entries", extracted=len(entries), limit=limits.max_entries)
     total_declared = sum(int(e["size"]) for e in entries if not e["is_dir"])
     _check_limits(total_declared, os.path.getsize(archive_path), limits)
 

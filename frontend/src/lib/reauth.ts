@@ -1,10 +1,10 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Step-up reauthentication helper and token cache for high-risk administrative operations.
  * JA: 高危険度な管理者操作向けのステップアップ再認証ヘルパーおよびトークン管理モジュール。
  */
-
-import axios from 'axios'
-import { getApiBase } from '@/lib/api'
 
 let pendingToken: string | null = null
 
@@ -64,21 +64,4 @@ export async function withReauth<T>(fn: () => Promise<T>): Promise<T> {
     // 再試行。X-Reauth-Token は api.ts のインターセプタが getReauthToken() 経由で付与する。
     return await fn()
   }
-}
-
-/**
- * EN: Directly execute reauthentication API call returning temporary reauth token.
- * JA: パスワードまたはMFAコードを用いて再認証APIを直接実行し再認証トークンを取得する。
- */
-export async function requestReauth(
-  password: string,
-  totpCode: string | undefined,
-  bearerToken: string,
-): Promise<{ reauth_token: string; expires_in: number }> {
-  const res = await axios.post(
-    `${getApiBase()}/api/security/reauth`,
-    { password, totp_code: totpCode || undefined },
-    { headers: { Authorization: `Bearer ${bearerToken}` } },
-  )
-  return res.data
 }

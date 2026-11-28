@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Root application layout wrapping fonts, global providers, and localized viewport metadata.
  * JA: フォント、グローバルプロバイダー、およびローカライズされたビューポートメタデータを統括するルートレイアウト。
@@ -180,8 +183,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <PwaHeaderColor />
           {/* EN: Service worker cache sanitizer for initial application load. / JA: アプリケーション初期ロード用Service Workerキャッシュ整合化処理。 */}
           <SwCleanup />
-          <SettingsProvider>
-            <AuthProvider>
+          <AuthProvider>
+            <SettingsProvider>
               <StartupHealthGate>
                 <Suspense fallback={<PageSkeleton />}>
                   {children}
@@ -197,8 +200,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   },
                 }}
               />
-            </AuthProvider>
-          </SettingsProvider>
+            </SettingsProvider>
+          </AuthProvider>
         </I18nProvider>
       </body>
     </html>

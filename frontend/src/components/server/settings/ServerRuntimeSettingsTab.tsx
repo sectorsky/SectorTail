@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Launch & Resources settings tab grouping memory/GC presets, Java runtime, crash recovery, and collapsible advanced process limits.

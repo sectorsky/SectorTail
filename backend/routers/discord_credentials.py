@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Discord credential sets router managing global and server-scoped bot tokens and webhook URLs.
 JA: グローバルおよびサーバー単位のDiscord Botトークン・Webhook URLを管理する認証情報セットルーター。
@@ -19,6 +22,7 @@ from schemas import (
 )
 from services import audit_service
 from services import discord_credentials as svc
+from services import permission_service as perms
 from services.audit_service import AuditAction
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -224,6 +228,13 @@ async def inherit_global_credential(
     JA: 既存のグローバル資格情報を継承・複製して新しい資格情報セットを作成する。
     """
     src = await _fetch_or_404(db, credential_id)
+    _ensure_server_match(src, None)
+    if (payload.scope == "server" or payload.server_id) and getattr(current_user, "role", "user") != "admin":
+        if not payload.server_id:
+            raise HTTPException(400, detail="server_id is required for server scope")
+        allowed = await perms.user_has_server_permission(db, current_user, "server.settings.write", payload.server_id)
+        if not allowed:
+            raise HTTPException(403, detail="i18n:api.servers.forbidden_scope?key=server.settings.write")
     try:
         new_cred = await svc.inherit_from(
             db,

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for chunked archive upload, folder manifest verification, and upload resume state.
 JA: チャンク分割アーカイブアップロード、フォルダマニフェスト検証、および再開状態のテスト。
@@ -24,6 +27,7 @@ from routers import import_sessions  # noqa: E402
 from routers.import_sessions import _REQUIRE_CREATE  # noqa: E402
 from services import import_session_service as svc  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
+from sqlalchemy.pool import NullPool  # noqa: E402
 
 
 def _make_user(user_id: str, role: str = "user") -> User:
@@ -37,7 +41,7 @@ def app_ctx(tmp_path, monkeypatch):
     JA: 一時DB、ステージング領域、およびFastAPIアプリを構成するフィクスチャ。
     """
     db_path = tmp_path / "test_import_upload.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def _create():
@@ -81,7 +85,10 @@ def app_ctx(tmp_path, monkeypatch):
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[_REQUIRE_CREATE] = lambda: owner
 
-    return {"app": app, "sf": session_factory, "engine": engine, "owner": owner, "tmp": tmp_path}
+    try:
+        yield {"app": app, "sf": session_factory, "engine": engine, "owner": owner, "tmp": tmp_path}
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def _client(app):

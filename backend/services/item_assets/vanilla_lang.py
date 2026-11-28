@@ -1,6 +1,9 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
-EN: Bundled fallback translation dictionary for standard vanilla Minecraft items, blocks, and enchantments.
-JA: 標準バニラ Minecraft アイテム、ブロック、およびエンチャント用の組み込みフォールバック翻訳辞書。
+EN: Runtime vanilla Minecraft translation cache reader and lightweight fallback dictionary.
+JA: 実行時に取得される公式 Minecraft 翻訳キャッシュ読取および最小フォールバック辞書。
 """
 
 from __future__ import annotations
@@ -9,45 +12,71 @@ import json
 from pathlib import Path
 from typing import Dict, Optional
 
-_LANG_DIR = Path(__file__).resolve().parent / "lang"
-_LOADED_JA_JP: Optional[Dict[str, str]] = None
-_LOADED_EN_US: Optional[Dict[str, str]] = None
+_RUNTIME_LANG_CACHE: Dict[str, tuple[str, float, Dict[str, str]]] = {}
 
 
-def _load_json_lang(filename: str) -> Dict[str, str]:
+def _get_cached_lang_dict(locale: str) -> Dict[str, str]:
     """
-    EN: Safely load official Minecraft translation JSON from bundled assets directory.
-    JA: 組み込みアセットディレクトリから公式 Minecraft 翻訳 JSON を安全にロードする。
+    EN: Load runtime-cached official Minecraft localization JSON under vanilla asset cache if available.
+    JA: バニラアセットキャッシュに保存済みの公式 Minecraft 翻訳 JSON を利用可能な場合に読み込む。
     """
-    path = _LANG_DIR / filename
-    if path.is_file():
-        try:
-            return json.loads(path.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            return {}
+    from services.item_assets import vanilla_downloader
+
+    clean_locale = (locale or "").strip().lower().replace("-", "_")
+    if not clean_locale:
+        return {}
+
+    cache_root = Path(vanilla_downloader._get_cache_dir())
+    if not cache_root.is_dir():
+        return {}
+
+    try:
+        candidates = sorted(
+            (p for p in cache_root.glob(f"*/lang/{clean_locale}.json") if p.is_file()),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return {}
+
+    if not candidates:
+        return {}
+
+    latest = candidates[0]
+    try:
+        mtime = latest.stat().st_mtime
+    except OSError:
+        return {}
+
+    cached = _RUNTIME_LANG_CACHE.get(clean_locale)
+    if cached and cached[0] == str(latest) and cached[1] == mtime:
+        return cached[2]
+
+    try:
+        parsed = json.loads(latest.read_text(encoding="utf-8"))
+        if isinstance(parsed, dict):
+            normalized = {str(k): str(v) for k, v in parsed.items() if isinstance(v, str)}
+            _RUNTIME_LANG_CACHE[clean_locale] = (str(latest), mtime, normalized)
+            return normalized
+    except Exception:  # noqa: BLE001
+        return {}
     return {}
 
 
 def _get_ja_jp_dict() -> Dict[str, str]:
     """
-    EN: Retrieve cached or loaded ja_jp official translation dictionary.
-    JA: キャッシュ済みまたは新規ロードされた ja_jp 公式翻訳辞書を取得する。
+    EN: Retrieve runtime-cached ja_jp localization dictionary when downloaded locally.
+    JA: ローカルキャッシュされた ja_jp 公式翻訳辞書を取得する。
     """
-    global _LOADED_JA_JP
-    if _LOADED_JA_JP is None:
-        _LOADED_JA_JP = _load_json_lang("ja_jp.json")
-    return _LOADED_JA_JP
+    return _get_cached_lang_dict("ja_jp")
 
 
 def _get_en_us_dict() -> Dict[str, str]:
     """
-    EN: Retrieve cached or loaded en_us official translation dictionary.
-    JA: キャッシュ済みまたは新規ロードされた en_us 公式翻訳辞書を取得する。
+    EN: Retrieve runtime-cached en_us localization dictionary when downloaded locally.
+    JA: ローカルキャッシュされた en_us 公式翻訳辞書を取得する。
     """
-    global _LOADED_EN_US
-    if _LOADED_EN_US is None:
-        _LOADED_EN_US = _load_json_lang("en_us.json")
-    return _LOADED_EN_US
+    return _get_cached_lang_dict("en_us")
 
 
 _VANILLA_JA_JP: Dict[str, str] = {
@@ -56,31 +85,31 @@ _VANILLA_JA_JP: Dict[str, str] = {
     "item.minecraft.stone_sword": "石の剣",
     "item.minecraft.iron_sword": "鉄の剣",
     "item.minecraft.golden_sword": "金の剣",
-    "item.minecraft.diamond_sword": "ダイヤの剣",
+    "item.minecraft.diamond_sword": "ダイヤモンドの剣",
     "item.minecraft.netherite_sword": "ネザライトの剣",
     "item.minecraft.wooden_pickaxe": "木のツルハシ",
     "item.minecraft.stone_pickaxe": "石のツルハシ",
     "item.minecraft.iron_pickaxe": "鉄のツルハシ",
     "item.minecraft.golden_pickaxe": "金のツルハシ",
-    "item.minecraft.diamond_pickaxe": "ダイヤのツルハシ",
+    "item.minecraft.diamond_pickaxe": "ダイヤモンドのツルハシ",
     "item.minecraft.netherite_pickaxe": "ネザライトのツルハシ",
     "item.minecraft.wooden_axe": "木の斧",
     "item.minecraft.stone_axe": "石の斧",
     "item.minecraft.iron_axe": "鉄の斧",
     "item.minecraft.golden_axe": "金の斧",
-    "item.minecraft.diamond_axe": "ダイヤの斧",
+    "item.minecraft.diamond_axe": "ダイヤモンドの斧",
     "item.minecraft.netherite_axe": "ネザライトの斧",
     "item.minecraft.wooden_shovel": "木のシャベル",
     "item.minecraft.stone_shovel": "石のシャベル",
     "item.minecraft.iron_shovel": "鉄のシャベル",
     "item.minecraft.golden_shovel": "金のシャベル",
-    "item.minecraft.diamond_shovel": "ダイヤのシャベル",
+    "item.minecraft.diamond_shovel": "ダイヤモンドのシャベル",
     "item.minecraft.netherite_shovel": "ネザライトのシャベル",
     "item.minecraft.wooden_hoe": "木のクワ",
     "item.minecraft.stone_hoe": "石のクワ",
     "item.minecraft.iron_hoe": "鉄のクワ",
     "item.minecraft.golden_hoe": "金のクワ",
-    "item.minecraft.diamond_hoe": "ダイヤのクワ",
+    "item.minecraft.diamond_hoe": "ダイヤモンドのクワ",
     "item.minecraft.netherite_hoe": "ネザライトのクワ",
     "item.minecraft.bow": "弓",
     "item.minecraft.crossbow": "クロスボウ",
@@ -104,10 +133,10 @@ _VANILLA_JA_JP: Dict[str, str] = {
     "item.minecraft.golden_chestplate": "金のチェストプレート",
     "item.minecraft.golden_leggings": "金のレギンス",
     "item.minecraft.golden_boots": "金のブーツ",
-    "item.minecraft.diamond_helmet": "ダイヤのヘルメット",
-    "item.minecraft.diamond_chestplate": "ダイヤのチェストプレート",
-    "item.minecraft.diamond_leggings": "ダイヤのレギンス",
-    "item.minecraft.diamond_boots": "ダイヤのブーツ",
+    "item.minecraft.diamond_helmet": "ダイヤモンドのヘルメット",
+    "item.minecraft.diamond_chestplate": "ダイヤモンドのチェストプレート",
+    "item.minecraft.diamond_leggings": "ダイヤモンドのレギンス",
+    "item.minecraft.diamond_boots": "ダイヤモンドのブーツ",
     "item.minecraft.netherite_helmet": "ネザライトのヘルメット",
     "item.minecraft.netherite_chestplate": "ネザライトのチェストプレート",
     "item.minecraft.netherite_leggings": "ネザライトのレギンス",
@@ -156,8 +185,10 @@ _VANILLA_JA_JP: Dict[str, str] = {
     "block.minecraft.andesite": "安山岩",
     "block.minecraft.grass_block": "草ブロック",
     "block.minecraft.dirt": "土",
+    "block.minecraft.leaf_litter": "落ち葉",
     "block.minecraft.cobblestone": "丸石",
     "block.minecraft.oak_planks": "オークの板材",
+    "block.minecraft.oak_pressure_plate": "オークの感圧板",
     "block.minecraft.bedrock": "岩盤",
     "block.minecraft.sand": "砂",
     "block.minecraft.gravel": "砂利",

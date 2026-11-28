@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for local server directory enumeration and registration import endpoints.
 JA: ローカルサーバーディレクトリ列挙および登録インポートエンドポイントのテスト。
@@ -12,6 +15,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
@@ -36,7 +40,7 @@ def app_ctx(tmp_path, monkeypatch):
     JA: 一時DB、サーバーディレクトリ、およびFastAPIクライアントを設定するフィクスチャ。
     """
     db_path = tmp_path / "test_import_local.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     servers_dir = tmp_path / "servers"
@@ -77,15 +81,18 @@ def app_ctx(tmp_path, monkeypatch):
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[_REQUIRE_CREATE] = lambda: owner
 
-    return {
-        "app": app,
-        "sf": session_factory,
-        "engine": engine,
-        "owner": owner,
-        "other": other,
-        "servers_dir": servers_dir,
-        "tmp_path": tmp_path,
-    }
+    try:
+        yield {
+            "app": app,
+            "sf": session_factory,
+            "engine": engine,
+            "owner": owner,
+            "other": other,
+            "servers_dir": servers_dir,
+            "tmp_path": tmp_path,
+        }
+    finally:
+        asyncio.run(engine.dispose())
 
 
 def _client(app):

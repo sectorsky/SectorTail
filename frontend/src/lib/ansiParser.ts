@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Lightweight ANSI SGR escape sequence parser and stripper for Minecraft server console logs.
  * JA: Minecraft サーバーコンソールログ向けの軽量 ANSI SGR エスケープシーケンス解析・除去ヘルパー。

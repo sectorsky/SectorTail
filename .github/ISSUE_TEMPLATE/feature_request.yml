@@ -1,0 +1,42 @@
+# ==============================================================================
+# EN: GitHub Issue Form Template: Feature Request (Bilingual EN/JA)
+# JA: GitHub Issue フォームテンプレート: 機能提案・改善要望 (日英バイリンガル)
+# ==============================================================================
+name: "Feature Request / 機能提案"
+description: "Propose a new capability, workflow enhancement, or UI improvement / 新機能・運用改善・UI改善の提案"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem / Use Case / 解決したい課題・ユースケース"
+      description: "What operational pain point or limitation does this address? / どのような運用上の課題や不便さを解決しますか？"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Solution / 提案内容"
+      description: "Describe the expected behavior, UI flow, or configuration behavior. / 期待する挙動・UI・設定仕様を記述してください。"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Primary Area / 主な対象領域"
+      options:
+        - "Server Lifecycle / Console / Files"
+        - "Mods / Plugins / Players / Worlds"
+        - "Backups / Import / Storage Providers"
+        - "Scheduler / Metrics / Alerts / Discord / SMTP"
+        - "Auth / RBAC / Security / SFTP"
+        - "Docker / Cross-Platform Scripts / Updater"
+        - "UI / Yumekawa Design / i18n / Documentation"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives Considered / 代替案・補足 (Optional)"
+      description: "Any workarounds or alternative designs considered. / 検討した代替手段や関連情報があれば記載してください。"

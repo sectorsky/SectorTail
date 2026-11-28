@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Per-server Discord bot lifecycle, webhook testing, auto-start policy, chat relay, and role RBAC controls.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook providing installed Java runtimes and debounced server launch command preview.
  * JA: インストール済み Java ランタイム一覧とデバウンス付き起動コマンドプレビューを提供するフック。

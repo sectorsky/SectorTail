@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for metrics foundation models, probes, and aggregation math.
 JA: メトリクス基盤モデル、プローブ、および集約計算の単体テスト。

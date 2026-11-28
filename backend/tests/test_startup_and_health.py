@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests for backend startup health state, gate HTTP server, and recovery supervisor.
 JA: 起動ヘルス状態、一時待機 HTTP サーバー、および段階的自動復旧スーパーバイザーの検証テスト群。

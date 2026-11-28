@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Toolbar component for the server log viewer providing categorized file selection, crash report quick access, level filtering (including OTHER), labeled regex/case search options with tooltips, view mode switch, and IP masking controls.

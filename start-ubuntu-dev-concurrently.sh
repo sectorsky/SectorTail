@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail development startup launcher using concurrently for unified terminal logs.
 # JA: concurrently を用いて単一ターミナルでログを統合表示する開発起動ランチャー。

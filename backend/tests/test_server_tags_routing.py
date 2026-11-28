@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Routing disambiguation tests ensuring static tags route is not captured by server ID path parameter.
 JA: 静的タグエンドポイントがサーバーIDパスパラメータに誤捕捉されないことを保証するルーティングテスト。

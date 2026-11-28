@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 タイムゾーン解決の共通ヘルパー (Termux / Android 対応)。
 

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: One-time modal presenting newly issued MFA backup recovery codes with copy and .txt download actions.

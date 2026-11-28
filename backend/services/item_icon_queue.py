@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: CPU load adaptive background item icon generation queue and asynchronous worker.
 JA: CPU 負荷適応型バックグラウンドアイテムアイコン生成キューおよび非同期ワーカー。
@@ -10,14 +13,26 @@ import os
 from dataclasses import dataclass
 from typing import Optional, Set
 
-import psutil
+from core.config import settings
 from core.logging import get_logger
+from core.platform_utils import cpu_percent_safe
 
 from services.item_rendering.renderer import ItemIconRenderer
 
 logger = get_logger("tasks.item_icons")
 
-_CACHE_BASE_DIR = os.path.join("data", "cache", "item_assets")
+_DEFAULT_CACHE_BASE_DIR = os.path.join("data", "cache", "item_assets")
+_CACHE_BASE_DIR = _DEFAULT_CACHE_BASE_DIR
+
+
+def _get_cache_base_dir() -> str:
+    """
+    EN: Resolve item icon cache directory from settings.DATA_DIR unless overridden in tests.
+    JA: テスト用の上書きがない限り settings.DATA_DIR からアイコンキャッシュ先を動的解決する。
+    """
+    if _CACHE_BASE_DIR != _DEFAULT_CACHE_BASE_DIR:
+        return _CACHE_BASE_DIR
+    return os.path.join(settings.DATA_DIR, "cache", "item_assets")
 
 
 @dataclass
@@ -49,6 +64,7 @@ class ItemIconQueue:
 
     # CPU threshold percentage (render only when below this)
     MAX_CPU_PERCENT: float = 35.0
+    MAX_QUEUE_SIZE: int = 2000
     THROTTLE_SLEEP_SEC: float = 0.25
     HIGH_LOAD_SLEEP_SEC: float = 1.0
 
@@ -70,7 +86,7 @@ class ItemIconQueue:
             or "\x00" in clean_sid
         ):
             raise UnsafePathError(f"Unsafe server_id for icon cache: {server_id!r}")
-        icons_dir = str(resolve_within(_CACHE_BASE_DIR, f"{clean_sid}/icons"))
+        icons_dir = str(resolve_within(_get_cache_base_dir(), f"{clean_sid}/icons"))
         os.makedirs(icons_dir, exist_ok=True)
         return icons_dir
 
@@ -123,6 +139,8 @@ class ItemIconQueue:
 
         task_key = f"{server_id}:{render_hash}"
         if task_key in cls._queued_hashes:
+            return False
+        if cls._queue.qsize() >= cls.MAX_QUEUE_SIZE:
             return False
 
         cls._queued_hashes.add(task_key)
@@ -188,7 +206,7 @@ class ItemIconQueue:
                     continue
 
                 # 3) Check system CPU utilization
-                cpu_load = psutil.cpu_percent(interval=None)
+                cpu_load = cpu_percent_safe(interval=0.0)
                 if cpu_load >= cls.MAX_CPU_PERCENT:
                     # CPU is under high load; put task back and backoff
                     cls._queue.put_nowait(task)

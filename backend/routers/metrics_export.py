@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server telemetry metrics export, aggregation, baseline comparison, and forecasting router.
 JA: サーバーテレメトリメトリクスのエクスポート、粒度集計、ベースライン比較、容量予測ルーター。

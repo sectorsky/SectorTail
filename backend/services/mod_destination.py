@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Artifact destination directory resolver for single-loader and hybrid (Youer) Minecraft servers.
 JA: 単一ローダーおよびハイブリッド型 (Youer) Minecraft サーバー向けの Mod / プラグイン配置先ディレクトリ解決サービス。

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Status and attention widget surfacing open alerts, pending confirmations, failed servers/tasks, and updates.

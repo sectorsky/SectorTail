@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Responsive KPI overview card grid displaying server CPU, memory, port, players, uptime, and last start time.

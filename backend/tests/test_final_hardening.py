@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Hardening regression tests covering metrics contracts, schema limits, and user privacy anonymization.
 JA: メトリクス契約、スキーマ制限、およびユーザープライバシー匿名化を検証する堅牢化回帰テスト。

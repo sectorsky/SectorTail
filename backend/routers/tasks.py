@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Background task progress reporting router.
 JA: バックグラウンドタスク進捗通知ルーター。

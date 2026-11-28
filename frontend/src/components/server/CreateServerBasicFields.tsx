@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Purpose preset bar, memory tier selector with host RAM feedback, and EULA checkbox for server creation.

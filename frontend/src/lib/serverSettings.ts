@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Tab definitions, form state initialization, and per-tab dirty tracking helpers for server settings.
  * JA: サーバー個別設定画面のタブ定義、フォーム初期化、およびタブ別未保存判定ヘルパー。

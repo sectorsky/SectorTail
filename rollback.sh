@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail emergency offline rollback script (Ubuntu / Linux / Termux).
 # JA: SectorTail 緊急復旧オフラインロールバックスクリプト (Ubuntu / Linux / Termux)。

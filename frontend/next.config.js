@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Next.js configuration for SectorTail frontend web application.
  * JA: SectorTail フロントエンド Web アプリケーション向け Next.js 設定。
@@ -86,17 +89,50 @@ const nextConfig = {
   })(),
 
   async headers() {
+    const isDev = process.env.NODE_ENV !== 'production'
+    const extraConnectSet = new Set()
+    for (const envUrl of [process.env.NEXT_PUBLIC_API_URL, process.env.NEXT_PUBLIC_WS_URL]) {
+      if (envUrl) {
+        try {
+          extraConnectSet.add(new URL(envUrl).origin)
+        } catch {
+          // EN: Ignore malformed optional override URLs when building CSP connect-src.
+          // JA: 不正な任意環境変数 URL が指定された場合は CSP connect-src 構築時に無視する。
+        }
+      }
+    }
+    const extraConnect = Array.from(extraConnectSet).join(' ')
+    const scriptSrc = isDev
+      ? "'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net"
+      : "'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+    const contentSecurityPolicy = [
+      "default-src 'self'",
+      `script-src ${scriptSrc}`,
+      "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+      "font-src 'self' data: https://cdn.jsdelivr.net",
+      "img-src 'self' data: blob: https:",
+      `connect-src 'self' ws: wss: https://cdn.jsdelivr.net${extraConnect ? ` ${extraConnect}` : ''}`,
+      "worker-src 'self' blob:",
+      "manifest-src 'self' blob:",
+      "frame-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+
     return [
       {
-        // EN: Enforce no-store cache policy on pages and API responses while sparing static assets.
-        // JA: 静的アセットを除外したページおよびAPIレスポンスに対して no-store キャッシュ方針を適用する。
+        // EN: Enforce no-store cache policy and defense-in-depth CSP headers on pages/API routes while sparing static assets.
+        // JA: 静的アセットを除外したページおよびAPIレスポンスに対して no-store キャッシュ方針と多層防御 CSP ヘッダーを適用する。
         source: '/((?!_next/static|_next/image|favicon.ico).*)',
         headers: [
-          { key: 'Cache-Control',          value: 'no-store, must-revalidate' },
-          { key: 'Pragma',                 value: 'no-cache' },
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-Frame-Options',        value: 'DENY' },
-          { key: 'Referrer-Policy',        value: 'strict-origin-when-cross-origin' },
+          { key: 'Cache-Control',           value: 'no-store, must-revalidate' },
+          { key: 'Pragma',                  value: 'no-cache' },
+          { key: 'X-Content-Type-Options',  value: 'nosniff' },
+          { key: 'X-Frame-Options',         value: 'DENY' },
+          { key: 'Referrer-Policy',         value: 'strict-origin-when-cross-origin' },
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
         ],
       },
     ]
@@ -117,13 +153,6 @@ const nextConfig = {
   },
 
   webpack(config, { isServer, dev }) {
-    if (isServer) {
-      config.externals = [
-        ...(Array.isArray(config.externals) ? config.externals : []),
-        '@xterm/xterm',
-        '@xterm/addon-fit',
-      ]
-    }
 
     /**
      * EN: On Termux, switch webpack caching strategy to in-memory to prevent filesystem snapshot errors.

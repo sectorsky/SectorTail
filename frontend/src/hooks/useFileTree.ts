@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing directory tree hierarchy, expanded folder states, and node traversal.
  * JA: ディレクトリツリー階層構造、展開状態、およびノード走査を管理するカスタムフック。

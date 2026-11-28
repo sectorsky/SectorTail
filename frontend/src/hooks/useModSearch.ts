@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Custom hook searching mods and plugins across Modrinth and CurseForge upstream APIs.
@@ -6,19 +8,13 @@
  */
 
 import { useState, useCallback, useEffect } from 'react'
-import Cookies from 'js-cookie'
 import toast from 'react-hot-toast'
-import { getApiBase } from '@/lib/api'
+import { buildCsrfHeaders, getApiBase } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage, extractFetchError } from '@/lib/utils'
 import { dispatchModTaskStarted, readTaskIdFromResponse } from '@/lib/modTasks'
 import { ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
 import { useModVersions } from '@/hooks/useModVersions'
-
-function buildAuthHeaders(extra?: Record<string, string>): Record<string, string> {
-  const token = Cookies.get('token')
-  return { ...(extra || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }
-}
 
 export function useModSearch(
   serverId: string,
@@ -79,7 +75,7 @@ export function useModSearch(
         if (version) url.searchParams.set('version', version)
         if (provider === 'curseforge' && filterLoader) url.searchParams.set('filter_loader', 'true')
 
-        const res = await fetch(url.toString(), { headers: buildAuthHeaders() })
+        const res = await fetch(url.toString(), { credentials: 'include' })
         if (!res.ok) throw await extractFetchError(res, t('mods.search_error'), t)
         const data = await res.json()
         setHits((prev) => (isLoadMore ? [...prev, ...(data.hits || [])] : data.hits || []))
@@ -107,7 +103,7 @@ export function useModSearch(
       try {
         const res = await fetch(
           `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/search/${encodeURIComponent(provider)}/${encodeURIComponent(id)}`,
-          { headers: buildAuthHeaders() },
+          { credentials: 'include' },
         )
         if (!res.ok) throw await extractFetchError(res, t('common.error'), t)
         setModDetails(await res.json())
@@ -135,7 +131,8 @@ export function useModSearch(
           `${getApiBase()}/api/servers/${encodeURIComponent(serverId)}/mods/resolve_dependencies`,
           {
             method: 'POST',
-            headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+            credentials: 'include',
+            headers: buildCsrfHeaders('POST', { 'Content-Type': 'application/json' }),
             body: JSON.stringify({ provider, dependencies: targetVersion.dependencies || [], mod_id: selectedModId }),
           },
         )
@@ -166,7 +163,8 @@ export function useModSearch(
       if (projectType === 'modpack') {
         const res = await fetch(`${getApiBase()}/api/servers/${encodedId}/mods/install_modpack`, {
           method: 'POST',
-          headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'include',
+          headers: buildCsrfHeaders('POST', { 'Content-Type': 'application/json' }),
           body: JSON.stringify({ file_url: file.url, filename: file.filename, provider }),
         })
         if (!res.ok) throw await extractFetchError(res, t('mods.install_error'), t)
@@ -179,7 +177,8 @@ export function useModSearch(
       const postInstall = (file_url: string, filename: string) =>
         fetch(`${getApiBase()}/api/servers/${encodedId}/mods/install`, {
           method: 'POST',
-          headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'include',
+          headers: buildCsrfHeaders('POST', { 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             file_url,
             filename,

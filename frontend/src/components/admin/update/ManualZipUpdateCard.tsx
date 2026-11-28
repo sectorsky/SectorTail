@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Manual offline update card handling archive upload, structure inspection, and update initiation.
@@ -8,6 +10,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Container,
   FileArchive,
   FolderUp,
   ShieldAlert,
@@ -37,6 +40,11 @@ interface ManualZipUpdateCardProps {
    */
   isBusy: boolean
   /**
+   * EN: Whether backend runs inside a container image (disables in-place ZIP upload).
+   * JA: バックエンドがコンテナ上で動作中かどうか（True 時は ZIP 上書き更新を無効化）。
+   */
+  isContainer?: boolean
+  /**
    * EN: Callback requesting confirmation before applying inspected ZIP package.
    * JA: 検査済み ZIP パッケージの適用確認を要求するコールバック。
    */
@@ -46,6 +54,7 @@ interface ManualZipUpdateCardProps {
 export default function ManualZipUpdateCard({
   currentVersion,
   isBusy,
+  isContainer = false,
   onRequestApplyZip,
 }: ManualZipUpdateCardProps) {
   const { t } = useI18n()
@@ -80,7 +89,18 @@ export default function ManualZipUpdateCard({
         </p>
       </div>
 
-      {/* ドラッグ＆ドロップ領域 */}
+      {/* EN: Container mode disables ZIP uploads to preserve immutable image layers.
+          JA: コンテナ稼働時はイメージ層を保護するため手動 ZIP アップロードを無効化する。 */}
+      {isContainer ? (
+        <div className="rounded-2xl border border-pastel-blue/60 dark:border-dream-neon-blue/40 bg-pastel-blue/15 dark:bg-dream-neon-blue/10 p-4 flex items-start gap-3 shadow-sm">
+          <Container size={20} className="text-blue-600 dark:text-dream-neon-blue flex-shrink-0 mt-0.5" />
+          <p className="text-xs font-semibold leading-relaxed text-gray-600 dark:text-gray-300">
+            {t('update.container.manual_disabled_desc')}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* ドラッグ＆ドロップ領域 */}
       <div
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -241,6 +261,8 @@ export default function ManualZipUpdateCard({
           <span>{t('update.zip.apply_btn')}</span>
         </button>
       </div>
+        </>
+      )}
     </section>
   )
 }

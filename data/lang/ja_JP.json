@@ -667,6 +667,7 @@
     "server_stopped_notice": "サーバーは停止しています。起動するとコンソールが自動で接続されます",
     "ws_fallback_http": "WebSocket に接続できないため、HTTP ポーリングモードで動作しています (コンソール更新が遅れる場合があります)",
     "ws_connecting": "WebSocket へ接続しています…",
+    "ws_ticket_failed": "コンソール WebSocket 接続の認証チケット取得に失敗しました。",
     "open_log_archives": "過去ログ・クラッシュレポートを見る",
     "clear_view": "画面表示をクリア",
     "clear_shared": "共有バッファを消去",
@@ -1732,7 +1733,13 @@
     "unmatched_paths_desc": "削除されたファイルやワイルドカード指定が含まれています。不要な項目は削除するか、一致するフォルダへ展開してください。",
     "unmatched_remove_all": "未検出をすべて削除",
     "unmatched_expand_pattern": "展開",
-    "unmatched_remove_item": "このパスを削除"
+    "unmatched_remove_item": "このパスを削除",
+    "error_command_hook_timeout": "バックアップ事前・事後コマンドがタイムアウトしました",
+    "error_invalid_download_ticket": "バックアップダウンロードチケットが無効・期限切れ・または使用済みです",
+    "error_local_path_not_allowed": "指定されたローカルパスは許可されたバックアップディレクトリ配下ではありません",
+    "error_password_query_forbidden": "復号パスワードを URL クエリパラメータで送信することはできません。ダウンロードチケット経由で取得してください",
+    "error_private_network_blocked": "プライベートネットワーク上のストレージホストへの接続はサーバー設定により無効化されています",
+    "error_storage_host_unresolvable": "ストレージのホスト名を名前解決できませんでした"
   },
   "users": {
     "title": "ユーザー管理",
@@ -1790,7 +1797,7 @@
     "change_my_password": "パスワード変更",
     "current_password": "現在のパスワード",
     "new_password_confirm": "新しいパスワード (確認)",
-    "password_rules_hint": "6文字以上で、英字と数字を両方含めてください",
+    "password_rules_hint": "12文字以上で、英字と数字を両方含めてください",
     "password_mismatch": "確認用パスワードが一致しません",
     "password_change_success": "パスワードを変更しました。再度ログインしてください",
     "password_change_error": "パスワードの変更に失敗しました",
@@ -1798,7 +1805,7 @@
     "error_username_taken": "そのユーザー名は既に使用されています",
     "error_invalid_role": "無効なアカウント種別です",
     "error_invalid_permission": "権限レベルは1〜100の整数で指定してください",
-    "error_password_too_short": "パスワードは6文字以上で設定してください",
+    "error_password_too_short": "パスワードは12文字以上で設定してください",
     "error_password_too_long": "パスワードは128文字以内で設定してください",
     "error_password_common": "そのパスワードはよく使われるため使用できません",
     "error_password_weak": "パスワードには英字と数字の両方を含めてください",
@@ -3822,7 +3829,7 @@
     "install_btn": "インストール",
     "type_modpack": "Modpack"
   },
-  "footer": "© 2026 Shimarisu All Rights Reserved.",
+  "footer": "© 2026 SectorSky",
   "tasks": {
     "title": "バックグラウンドタスク",
     "button": "タスク",
@@ -4533,7 +4540,8 @@
       "rootPlaceholder": "/home/user/backups"
     },
     "not_initialised": "SFTP サービスが初期化されていません",
-    "auth_callback_not_configured": "SFTP の認証コールバックが設定されていません"
+    "auth_callback_not_configured": "SFTP の認証コールバックが設定されていません",
+    "disabled": "組み込み SFTP サーバーは設定により無効化されています"
   },
   "smb": {
     "form": {
@@ -4684,7 +4692,8 @@
       "empty_file": "アップロードされたファイルが空です",
       "name_required": "サーバー名を指定してください",
       "server_dir_missing": "複製元サーバーのディレクトリが見つかりません",
-      "server_name_exists": "同じ名前のサーバーがすでに存在します"
+      "server_name_exists": "同じ名前のサーバーがすでに存在します",
+      "invalid_download_url": "ダウンロード URL が無効または許可されていません"
     },
     "console": {
       "process_not_found": "サーバープロセスが見つかりません",
@@ -4704,7 +4713,9 @@
       "chmod_updated": "ファイル権限を変更しました",
       "chmod_windows_unsupported": "Windows 環境では chmod による権限変更をサポートしていません",
       "file_too_large": "ファイルサイズがエディタ編集上限を超えています",
-      "invalid_mode": "無効なパーミッション値です (例: 755 または 0644 を指定してください)"
+      "invalid_mode": "無効なパーミッション値です (例: 755 または 0644 を指定してください)",
+      "global_read_forbidden": "グローバル階層配下のファイル閲覧・読み取りは管理者のみ実行できます",
+      "launch_script_admin_only": "サーバー起動スクリプトや JVM 引数ファイルの変更・アップロード・削除は管理者のみ実行できます"
     },
     "scheduler": {
       "profile_not_found": "スケジューラプロファイルが見つかりません",
@@ -4870,14 +4881,20 @@
       "filter_loader_curseforge": "ローダー指定で絞り込む (CurseForge)",
       "version_changelog": "変更履歴 (Changelog)",
       "upload_complete": "{count} 件のファイルをアップロードしました",
-      "bulk_upload_failed": "{count} 件のファイルのアップロードに失敗しました"
+      "bulk_upload_failed": "{count} 件のファイルのアップロードに失敗しました",
+      "download_too_large": "ダウンロード対象ファイルが許可サイズ上限を超えています",
+      "invalid_identifier": "不正な Mod またはプロジェクト ID です",
+      "too_many_redirects": "ファイルのダウンロード中にリダイレクト回数が上限を超えました"
     },
     "oauth": {
       "invalid_provider": "不明な OAuth プロバイダです",
       "client_id_required": "Client ID は必須です",
       "client_saved": "OAuth クライアント設定を保存しました",
       "client_deleted": "OAuth クライアント設定を削除しました",
-      "client_secret_not_configured": "OAuth クライアント (Client ID / Client Secret) が登録されていません。全体設定の OAuth クライアント設定から登録してください"
+      "client_secret_not_configured": "OAuth クライアント (Client ID / Client Secret) が登録されていません。全体設定の OAuth クライアント設定から登録してください",
+      "invalid_redirect_uri": "無効または許可されていない OAuth リダイレクト URI です",
+      "refresh_failed": "OAuth アクセストークンの更新に失敗しました",
+      "token_exchange_failed": "OAuth 認可コードのトークン交換に失敗しました"
     },
     "discord": {
       "token_not_configured": "Discord Bot Token が設定されていません",
@@ -4946,6 +4963,10 @@
     "session_expired": "セッションが切れたか、認証が解除されました。再度ログインしてください。",
     "default_password_warning": "初期管理者アカウントのパスワードが初期設定のままです。セキュリティのため速やかに変更してください。",
     "change_password": "パスワードを変更",
+    "password_change_required": "この機能を利用する前に、初期パスワードを変更する必要があります。",
+    "password_change_required_title": "初期パスワードの変更が必要です",
+    "password_change_required_desc": "セキュリティ保護のため、初期またはリセット済みパスワードを変更するまで機能を利用できません。セットアップ時に出力されたパスワードを入力し、12文字以上（英字・数字混在）の新しいパスワードを設定してください。",
+    "csrf_invalid": "セキュリティ検証に失敗しました (CSRF トークンが不足または無効です)。ページを再読み込みして再試行してください。",
     "forbidden": "この操作を実行する権限がありません"
   },
   "roles": {
@@ -5951,7 +5972,10 @@
     "license_text_heading": "ライセンス条文",
     "show_more": "さらに表示 (残り {count} 件)",
     "showing_count": "全 {total} 件中 {shown} 件を表示",
-    "open_system_update": "システム更新・手動更新画面へ"
+    "open_system_update": "システム更新・手動更新画面へ",
+    "disclaimer_heading": "免責事項・商標表示",
+    "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.（本ソフトウェアは非公式の Minecraft 管理ツールであり、Mojang AB または Microsoft Corporation の承認・提携を受けたものではありません。）",
+    "trademark_notice": "Minecraft は Mojang Synergies AB の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。"
   },
   "api.import.archive_unsupported": "サポートされていないアーカイブ形式です",
   "api.import.too_large": "アーカイブの展開後サイズまたは圧縮率が上限を超えています",
@@ -6154,6 +6178,18 @@
     },
     "manual": {
       "collapsible_title": "オフライン環境 / 手動 ZIP アップロード更新（上級者・緊急時向け）"
+    },
+    "checksum_missing": "このリリースには SHA-256 チェックサムファイル (.sha256) が含まれていないため、安全のためオンライン更新を中止しました。",
+    "checksum_invalid": "リリースの SHA-256 チェックサムファイルの形式が不正か、検証できませんでした。",
+    "checksum_mismatch": "ダウンロードしたリリースアーカイブの SHA-256 整合性検証に失敗しました。アプリファイルを変更せずに更新を中止しました。",
+    "container": {
+      "badge": "Docker / コンテナ環境",
+      "notice_title": "コンテナ環境では Docker イメージから更新してください",
+      "notice_desc": "一時レイヤー破損を防ぐため、コンテナ内からの自己書き換え更新およびロールバックは無効化されています。永続ボリュームを保持したまま最新の Docker イメージを取得して再作成してください。",
+      "command_label": "推奨 Docker Compose 更新コマンド",
+      "manual_disabled_desc": "コンテナ環境では ZIP 手動更新は利用できません。新しい Docker イメージを取得してコンテナを再作成してください。",
+      "rollback_disabled_desc": "コンテナ環境ではアプリ内ロールバックは無効です。以前のバージョンへ戻す場合は docker-compose.yml で旧イメージタグを指定し、docker compose up -d を実行してください。",
+      "blocked_error": "Docker コンテナ内ではアプリ内更新およびロールバックは無効化されています。docker compose pull && docker compose up -d で更新してください。"
     }
   },
   "server_logs": {

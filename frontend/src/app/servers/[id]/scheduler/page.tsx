@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Server scheduler administration page (/servers/[id]/scheduler) with execution history, duplicate, and JSON exchange.

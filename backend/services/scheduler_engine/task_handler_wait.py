@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task handler for relative delays, scheduled datetime pauses, and weekly time anchors.
 JA: 相対遅延待機、指定日時待機、および週間定刻アンカー待機を実行するスケジューラタスクハンドラ。

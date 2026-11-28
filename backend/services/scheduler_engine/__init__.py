@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SectorTail advanced composite scheduler engine package.
 JA: SectorTail 複合条件スケジューラエンジンパッケージ。

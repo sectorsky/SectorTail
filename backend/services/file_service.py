@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server file management service providing secure file operations, reading, writing, and encoding support.
 JA: 安全なファイル操作、閲覧、保存、およびエンコーディング変換を提供するサーバーファイル管理サービス。
@@ -7,15 +10,23 @@ import asyncio
 import logging
 import os
 import shutil
+import stat
 import tarfile
 import tempfile
 import zipfile
+from pathlib import Path
 from typing import List
 
 import aiofiles
+from core.config import settings
 
 from services import sevenzip
-from services.path_safety import UnsafePathError, resolve_within, validate_archive_members
+from services.path_safety import (
+    UnsafePathError,
+    resolve_within,
+    safe_extract_tar,
+    safe_extract_zip,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,14 +64,15 @@ async def list_directory(base: str, rel_path: str = "") -> List[dict]:
 
     items = []
     for entry in os.scandir(path):
-        stat = entry.stat(follow_symlinks=False)
+        st = entry.stat(follow_symlinks=False)
+        is_dir = entry.is_dir(follow_symlinks=False)
         items.append(
             {
                 "name": entry.name,
                 "path": os.path.relpath(entry.path, base).replace("\\", "/"),
-                "is_dir": entry.is_dir(),
-                "size": stat.st_size if entry.is_file() else 0,
-                "modified": stat.st_mtime,
+                "is_dir": is_dir,
+                "size": st.st_size if entry.is_file(follow_symlinks=False) else 0,
+                "modified": st.st_mtime,
             }
         )
     items.sort(key=lambda x: (not x["is_dir"], x["name"].lower()))
@@ -188,24 +200,100 @@ async def search_files(
     return await asyncio.to_thread(_walk)
 
 
+def _ensure_non_root(base: str, target: str) -> None:
+    """
+    EN: Raise UnsafePathError if target resolves to the base root directory itself.
+    JA: 対象パスがベースルートディレクトリそのものを指す場合、破壊防止のため UnsafePathError を送出する。
+    """
+    if Path(target).resolve() == Path(base).resolve():
+        raise UnsafePathError("Cannot operate directly on base root directory")
+
+
+def _copy_tree_without_symlinks(src_dir: str, dst_dir: str, src_base: str) -> None:
+    """
+    EN: Copy directory subtree without following symbolic links or copying special device files.
+    JA: シンボリックリンクを追従・コピーせず特殊デバイスも除外しながらディレクトリツリーを安全に複製する。
+    """
+    src_root_p = Path(src_base).resolve()
+    os.makedirs(dst_dir, exist_ok=True)
+    for root, dirs, files in os.walk(src_dir, followlinks=False):
+        rel_root = os.path.relpath(root, src_dir)
+        cur_dst = dst_dir if rel_root == "." else os.path.join(dst_dir, rel_root)
+        os.makedirs(cur_dst, exist_ok=True)
+        # EN: Prune symlinked subdirectories before recursion.
+        # JA: 再帰走査前にシンボリックリンクのサブディレクトリを除外する。
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        for fname in files:
+            sfile = os.path.join(root, fname)
+            if os.path.islink(sfile):
+                continue
+            try:
+                st = os.lstat(sfile)
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                Path(sfile).resolve().relative_to(src_root_p)
+            except (OSError, ValueError):
+                continue
+            shutil.copy2(sfile, os.path.join(cur_dst, fname), follow_symlinks=False)
+
+
+def _walk_safe_files(base: str, rel_paths: List[str]):
+    """
+    EN: Yield (file_path, arcname) pairs within base while strictly excluding symlinks and boundary escapes.
+    JA: ベースディレクトリ配下からシンボリックリンクや境界外参照を厳格に除外して (実パス, アーカイブ名) を列挙する。
+    """
+    base_p = Path(base).resolve()
+    for rel in rel_paths:
+        src = safe_path(base, rel)
+        if os.path.islink(src):
+            continue
+        if os.path.isdir(src):
+            for root, dirs, files in os.walk(src, followlinks=False):
+                dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+                for file in files:
+                    file_path = os.path.join(root, file)
+                    if os.path.islink(file_path):
+                        continue
+                    try:
+                        st = os.lstat(file_path)
+                        if not stat.S_ISREG(st.st_mode):
+                            continue
+                        Path(file_path).resolve().relative_to(base_p)
+                    except (OSError, ValueError):
+                        continue
+                    arcname = os.path.relpath(file_path, os.path.dirname(src)).replace("\\", "/")
+                    yield file_path, arcname
+        elif os.path.isfile(src):
+            try:
+                st = os.lstat(src)
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                Path(src).resolve().relative_to(base_p)
+            except (OSError, ValueError):
+                continue
+            yield src, os.path.basename(src)
+
+
 async def chmod_path(base: str, rel_path: str, mode: int) -> str:
     """
-    EN: Update POSIX file permissions (chmod) on Unix hosts and reject unsupported Windows filesystems.
-    JA: POSIX ホスト上のファイル/ディレクトリ権限を変更する（Windows 環境では非対応例外を送出）。
+    EN: Update POSIX file permissions (chmod) up to 0o777 on Unix hosts and reject special bits or root mutations.
+    JA: POSIX ホスト上のファイル/ディレクトリ権限を 0o777 以下で変更する（特殊ビットやルート自体への適用を拒否）。
     """
     if os.name == "nt":
         raise NotImplementedError("chmod is only supported on POSIX systems")
-    if not 0 <= int(mode) <= 0o7777:
+    if not 0 <= int(mode) <= 0o777:
         raise ValueError("Invalid permission mode")
     target = safe_path(base, rel_path)
+    _ensure_non_root(base, target)
     if not os.path.exists(target):
         raise FileNotFoundError(rel_path)
     await asyncio.to_thread(os.chmod, target, int(mode))
-    return oct(int(mode) & 0o7777)
+    return oct(int(mode) & 0o777)
 
 
 async def write_file(base: str, rel_path: str, content: str, encoding: str = "utf-8"):
     path = safe_path(base, rel_path)
+    _ensure_non_root(base, path)
     # EN: Normalize and validate target character encoding before persisting content.
     # JA: 指定文字コードを検証・正規化した上でファイル内容を書き込む。
     enc = _normalize_encoding(encoding)
@@ -215,9 +303,26 @@ async def write_file(base: str, rel_path: str, content: str, encoding: str = "ut
 
 
 async def delete_path(base: str, rel_path: str) -> bool:
-    path = safe_path(base, rel_path)
+    cleaned = str(rel_path or "").strip()
+    if not cleaned or "\x00" in cleaned:
+        raise UnsafePathError("Refusing to delete empty or NUL path")
+    # EN: Inspect raw unresolved candidate first so symlinks inside base are unlinked rather than dereferenced.
+    # JA: ベース配下のシンボリックリンクは実体側を再帰削除せずリンク自体を解除するため先にリンク判定を行う。
+    raw_candidate = os.path.normpath(os.path.join(base, cleaned))
+    base_p = Path(base).resolve()
+    raw_parts = [p for p in cleaned.replace("\\", "/").split("/") if p not in ("", ".")]
+    if not raw_parts:
+        raise UnsafePathError("Cannot delete base root directory")
+    if ".." not in raw_parts and os.path.islink(raw_candidate):
+        parent_real = Path(os.path.dirname(raw_candidate)).resolve()
+        parent_real.relative_to(base_p)
+        os.unlink(raw_candidate)
+        return True
+
+    path = safe_path(base, cleaned)
+    _ensure_non_root(base, path)
     try:
-        if os.path.isdir(path):
+        if os.path.isdir(path) and not os.path.islink(path):
             shutil.rmtree(path)
         else:
             os.remove(path)
@@ -230,7 +335,10 @@ async def delete_path(base: str, rel_path: str) -> bool:
 async def move_path(base: str, src_rel: str, dst_rel: str) -> bool:
     src = safe_path(base, src_rel)
     dst = safe_path(base, dst_rel)
+    _ensure_non_root(base, src)
+    _ensure_non_root(base, dst)
     try:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.move(src, dst)
         return True
     except Exception as e:  # noqa: BLE001
@@ -241,12 +349,16 @@ async def move_path(base: str, src_rel: str, dst_rel: str) -> bool:
 async def copy_path(base: str, src_rel: str, dst_rel: str) -> bool:
     src = safe_path(base, src_rel)
     dst = safe_path(base, dst_rel)
+    _ensure_non_root(base, src)
+    _ensure_non_root(base, dst)
+    if os.path.islink(src):
+        return False
     try:
         if os.path.isdir(src):
-            shutil.copytree(src, dst)
+            await asyncio.to_thread(_copy_tree_without_symlinks, src, dst, base)
         else:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+            shutil.copy2(src, dst, follow_symlinks=False)
         return True
     except Exception as e:  # noqa: BLE001
         logger.error(f"Copy error: {e}")
@@ -255,6 +367,7 @@ async def copy_path(base: str, src_rel: str, dst_rel: str) -> bool:
 
 async def create_directory(base: str, rel_path: str) -> bool:
     path = safe_path(base, rel_path)
+    _ensure_non_root(base, path)
     try:
         os.makedirs(path, exist_ok=True)
         return True
@@ -266,19 +379,26 @@ async def create_directory(base: str, rel_path: str) -> bool:
 async def transfer_between_servers(
     src_base: str, dst_base: str, src_rel: str, dst_rel: str, operation: str = "copy"
 ) -> bool:
-    """サーバー間ファイル転送"""
+    """
+    EN: Copy or move a validated file or directory tree safely between server directories without following symlinks.
+    JA: シンボリックリンクを追従せずにサーバーディレクトリ間でファイル/ディレクトリを安全にコピーまたは移動する。
+    """
     src = safe_path(src_base, src_rel)
     dst = safe_path(dst_base, dst_rel)
+    _ensure_non_root(src_base, src)
+    _ensure_non_root(dst_base, dst)
+    if os.path.islink(src):
+        return False
     try:
         if os.path.isdir(src):
             if operation == "copy":
-                shutil.copytree(src, dst)
+                await asyncio.to_thread(_copy_tree_without_symlinks, src, dst, src_base)
             else:
                 shutil.move(src, dst)
         else:
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if operation == "copy":
-                shutil.copy2(src, dst)
+                shutil.copy2(src, dst, follow_symlinks=False)
             else:
                 shutil.move(src, dst)
         return True
@@ -288,8 +408,19 @@ async def transfer_between_servers(
 
 
 async def rename_path(base: str, old_rel: str, new_name: str) -> bool:
+    cleaned_new = str(new_name or "").strip()
+    if (
+        not cleaned_new
+        or cleaned_new in {".", ".."}
+        or "/" in cleaned_new
+        or "\\" in cleaned_new
+        or "\x00" in cleaned_new
+    ):
+        raise UnsafePathError("Invalid target rename filename")
     old_path = safe_path(base, old_rel)
-    new_path = safe_path(base, os.path.join(os.path.dirname(old_rel), new_name))
+    _ensure_non_root(base, old_path)
+    new_path = safe_path(base, os.path.join(os.path.dirname(old_rel), cleaned_new))
+    _ensure_non_root(base, new_path)
     try:
         os.rename(old_path, new_path)
         return True
@@ -309,6 +440,7 @@ async def compress_paths(
     JA: 指定されたファイル群およびディレクトリを .zip または .tar.gz 形式でサーバーディレクトリ配下に圧縮する。
     """
     dest_archive = safe_path(base, dest_archive_rel)
+    _ensure_non_root(base, dest_archive)
     fmt = (archive_format or "zip").strip().lower()
     if fmt not in {"zip", "tar.gz"}:
         raise ValueError("Unsupported archive format")
@@ -316,23 +448,15 @@ async def compress_paths(
 
         def _compress():
             os.makedirs(os.path.dirname(dest_archive), exist_ok=True)
+            items = list(_walk_safe_files(base, rel_paths))
             if fmt == "tar.gz":
                 with tarfile.open(dest_archive, "w:gz") as tf:
-                    for rel in rel_paths:
-                        src = safe_path(base, rel)
-                        tf.add(src, arcname=os.path.basename(src))
+                    for file_path, arcname in items:
+                        tf.add(file_path, arcname=arcname, recursive=False)
                 return
             with zipfile.ZipFile(dest_archive, "w", zipfile.ZIP_DEFLATED) as zf:
-                for rel in rel_paths:
-                    src = safe_path(base, rel)
-                    if os.path.isdir(src):
-                        for root, _, files in os.walk(src):
-                            for file in files:
-                                file_path = os.path.join(root, file)
-                                arcname = os.path.relpath(file_path, os.path.dirname(src))
-                                zf.write(file_path, arcname)
-                    else:
-                        zf.write(src, os.path.basename(src))
+                for file_path, arcname in items:
+                    zf.write(file_path, arcname)
 
         await asyncio.to_thread(_compress)
         return True
@@ -343,7 +467,13 @@ async def compress_paths(
         return False
 
 
-async def extract_archive(base: str, rel_path: str, dest_rel: str = "") -> bool:
+async def extract_archive(
+    base: str,
+    rel_path: str,
+    dest_rel: str = "",
+    *,
+    reject_launch_files: bool = False,
+) -> bool:
     """
     EN: Safely extract `.zip`, `.tar.gz`, `.tgz`, `.7z`, or `.rar` archives inside base directory or explicit destination.
     JA: ベースディレクトリ配下（または指定された展開先ディレクトリ）へアーカイブを安全に展開する。
@@ -357,31 +487,49 @@ async def extract_archive(base: str, rel_path: str, dest_rel: str = "") -> bool:
         if lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
             dest_dir = src[:-7] if lower_src.endswith(".tar.gz") else src[:-4]
 
+    max_bytes = int(getattr(settings, "IMPORT_MAX_EXTRACT_BYTES", 214748364800))
+    max_ratio = int(getattr(settings, "IMPORT_MAX_COMPRESSION_RATIO", 100))
+    max_entries = int(getattr(settings, "IMPORT_MAX_ENTRIES", 200000))
+
     try:
         os.makedirs(dest_dir, exist_ok=True)
 
         def _extract():
             if lower_src.endswith(".zip"):
-                with zipfile.ZipFile(src, "r") as zf:
-                    validate_archive_members(dest_dir, (info.filename for info in zf.infolist()))
-                    zf.extractall(dest_dir)
+                safe_extract_zip(
+                    src,
+                    dest_dir,
+                    max_bytes=max_bytes,
+                    max_entries=max_entries,
+                    max_ratio=max_ratio,
+                    reject_symlinks=True,
+                    reject_launch_files=reject_launch_files,
+                )
             elif lower_src.endswith(".tar.gz") or lower_src.endswith(".tgz"):
-                with tarfile.open(src, "r:gz") as tf:
-                    members = tf.getmembers()
-                    validate_archive_members(dest_dir, (member.name for member in members))
-                    if any(member.issym() or member.islnk() for member in members):
-                        raise ValueError("Archive links are not allowed")
-                    tf.extractall(dest_dir, members=members, filter="data")
+                safe_extract_tar(
+                    src,
+                    dest_dir,
+                    max_bytes=max_bytes,
+                    max_entries=max_entries,
+                    max_ratio=max_ratio,
+                    reject_launch_files=reject_launch_files,
+                )
             elif lower_src.endswith(".7z"):
-                sevenzip.extract(src, dest_dir)
+                if reject_launch_files:
+                    sevenzip.extract(src, dest_dir, reject_launch_files=True)
+                else:
+                    sevenzip.extract(src, dest_dir)
             elif lower_src.endswith(".rar"):
-                sevenzip.extract_rar(src, dest_dir)
+                if reject_launch_files:
+                    sevenzip.extract_rar(src, dest_dir, reject_launch_files=True)
+                else:
+                    sevenzip.extract_rar(src, dest_dir)
             else:
                 raise ValueError("Unsupported archive format")
 
         await asyncio.to_thread(_extract)
         return True
-    except (sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable):
+    except (UnsafePathError, sevenzip.RarExtractorUnavailable, sevenzip.SevenZipUnavailable):
         raise
     except Exception as e:  # noqa: BLE001
         logger.error(f"Extract error: {e}")
@@ -394,20 +542,14 @@ async def create_batch_download_zip(base: str, rel_paths: List[str]) -> str:
     try:
 
         def _zip():
+            items = list(_walk_safe_files(base, rel_paths))
             with zipfile.ZipFile(temp_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for rel in rel_paths:
-                    src = safe_path(base, rel)
-                    if os.path.isdir(src):
-                        for root, _, files in os.walk(src):
-                            for file in files:
-                                file_path = os.path.join(root, file)
-                                arcname = os.path.relpath(file_path, os.path.dirname(src))
-                                zf.write(file_path, arcname)
-                    else:
-                        zf.write(src, os.path.basename(src))
+                for file_path, arcname in items:
+                    zf.write(file_path, arcname)
 
         await asyncio.to_thread(_zip)
         return temp_path
     except Exception as e:  # noqa: BLE001
-        os.remove(temp_path)
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
         raise e

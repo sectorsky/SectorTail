@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Global scheduler administration page (/admin/scheduler) managing recurring tasks, execution history, duplicate, and JSON exchange.

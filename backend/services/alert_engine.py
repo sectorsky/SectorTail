@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Pure functions evaluating metric thresholds, anomaly detection, and hysteresis recovery conditions.
 JA: メトリクス閾値、異常検知、およびヒステリシス復旧条件を評価する純粋関数群。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Service managing persistent Minecraft server ordering and permission-scoped card reordering.
 JA: Minecraft サーバーの永続的な並び順定義と、権限・スコープに整合した並べ替え更新を管理するサービス。

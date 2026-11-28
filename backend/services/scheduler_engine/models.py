@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Data models and validation schemas for scheduler profiles, triggers, conditions, and targets.
 JA: スケジューラプロファイル、トリガー、条件、および対象セレクターのデータモデルと検証スキーマ。

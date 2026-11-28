@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Power-user accordion panels for server creation (launch/JVM, OS resource limits, crash recovery, and integrations).

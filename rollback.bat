@@ -1,4 +1,6 @@
 @echo off
+REM Copyright (C) 2026 SectorSky
+REM SPDX-License-Identifier: GPL-3.0-or-later
 REM ==============================================================================
 REM EN: SectorTail emergency offline rollback script for Windows.
 REM JA: SectorTail 緊急復旧オフラインロールバックスクリプト (Windows)。

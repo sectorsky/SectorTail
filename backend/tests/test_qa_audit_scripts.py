@@ -1,0 +1,205 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""
+EN: Unit tests for repository audit scripts covering comment compliance, i18n parity,
+    bilingual documentation synchronization, and GPL-3.0-or-later license validation.
+JA: コメント規約検査、i18n 対称性検査、バイリンガル文書同期検査、
+    および GPL-3.0-or-later ライセンス互換性検査スクリプトの単体テスト。
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_docs_sync  # noqa: E402
+import check_i18n  # noqa: E402
+
+
+def test_check_comments_strict_fails_on_monolingual_docstring(tmp_path: Path):
+    """
+    EN: Verify check_comments.py --strict rejects functions lacking bilingual EN/JA docstrings.
+    JA: check_comments.py --strict が日英2言語未併記の Docstring をエラーとして検出することを検証する。
+    """
+    bad_file = tmp_path / "monolingual_sample.py"
+    bad_file.write_text(
+        '# Copyright (C) 2026 SectorSky\n'
+        '# SPDX-License-Identifier: GPL-3.0-or-later\n'
+        '"""\n'
+        'EN: Bilingual module header.\n'
+        'JA: 2言語モジュールヘッダー。\n'
+        '"""\n\n\n'
+        'def greet() -> str:\n'
+        '    """English only docstring."""\n'
+        '    return "hi"\n',
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "check_comments.py"), "--scope", str(bad_file), "--strict"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert "monolingual" in proc.stderr.lower()
+
+    good_file = tmp_path / "bilingual_sample.py"
+    good_file.write_text(
+        '# Copyright (C) 2026 SectorSky\n'
+        '# SPDX-License-Identifier: GPL-3.0-or-later\n'
+        '"""\n'
+        'EN: Bilingual module header.\n'
+        'JA: 2言語モジュールヘッダー。\n'
+        '"""\n\n\n'
+        'def greet() -> str:\n'
+        '    """\n'
+        '    EN: Return greeting text.\n'
+        '    JA: 挨拶文字列を返す。\n'
+        '    """\n'
+        '    return "hi"\n',
+        encoding="utf-8",
+    )
+    proc_ok = subprocess.run(
+        [sys.executable, str(SCRIPTS_DIR / "check_comments.py"), "--scope", str(good_file), "--strict"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_ok.returncode == 0
+
+
+def test_check_i18n_detects_missing_keys_placeholders_fallbacks_and_code_refs(tmp_path: Path):
+    """
+    EN: Verify check_i18n catches dict asymmetry, placeholder mismatches, fallback drift, and missing code keys.
+    JA: check_i18n が辞書キー不整合、プレースホルダー不一致、フォールバック乖離、静的コードキー欠落を検出することを検証する。
+    """
+    (tmp_path / "data" / "lang").mkdir(parents=True)
+    (tmp_path / "frontend" / "src" / "contexts").mkdir(parents=True)
+    (tmp_path / "backend" / "routers").mkdir(parents=True)
+
+    en_dict = {
+        "common": {"save": "Save", "greet": "Hello {name}", "only_en": "Only EN"},
+    }
+    ja_dict = {
+        "common": {"save": "保存", "greet": "こんにちは {user}", "only_ja": "Only JA"},
+    }
+    (tmp_path / "data" / "lang" / "en_US.json").write_text(json.dumps(en_dict), encoding="utf-8")
+    (tmp_path / "data" / "lang" / "ja_JP.json").write_text(json.dumps(ja_dict), encoding="utf-8")
+
+    (tmp_path / "frontend" / "src" / "contexts" / "i18nFallbacks.ts").write_text(
+        "export type LangData = Record<string, any>\n"
+        "export const BUILTIN_FALLBACK_JA: LangData = {\n"
+        "  common: { save: '保存', fb_only_ja: 'あ' },\n"
+        "}\n"
+        "export const BUILTIN_FALLBACK_EN: LangData = {\n"
+        "  common: { save: 'Save' },\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "frontend" / "src" / "page.tsx").write_text(
+        "const s = t('common.nonexistent_frontend_key')\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "backend" / "routers" / "sample.py").write_text(
+        'DETAIL = "i18n:common.nonexistent_backend_key"\n',
+        encoding="utf-8",
+    )
+
+    errors, _stats = check_i18n.run_checks(tmp_path)
+    joined = "\n".join(errors)
+    assert "common.only_en" in joined
+    assert "common.only_ja" in joined
+    assert "placeholder mismatch" in joined
+    assert "common.fb_only_ja" in joined
+    assert "common.nonexistent_frontend_key" in joined
+    assert "common.nonexistent_backend_key" in joined
+
+
+def test_check_docs_sync_detects_missing_pair_switcher_links_structure_and_diff(tmp_path: Path):
+    """
+    EN: Verify check_docs_sync detects missing pairs, absent switchers, broken links, H2 mismatch, and one-sided diffs.
+    JA: check_docs_sync が対訳欠落、切替リンク欠落、リンク切れ、H2 見出し数不整合、片側差分を検出することを検証する。
+    """
+    (tmp_path / "docs" / "en").mkdir(parents=True)
+    (tmp_path / "docs" / "ja").mkdir(parents=True)
+
+    (tmp_path / "docs" / "en" / "guide.md").write_text(
+        "# Guide\n\n[Missing](nope.md)\n\n## One\n\n## Two\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs" / "ja" / "guide.md").write_text(
+        "# ガイド\n\n**Language**: [English](../en/guide.md) | 日本語\n\n## 一つ目\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "docs" / "en" / "only_en.md").write_text(
+        "# Only EN\n\n[日本語](../ja/only_en.md)\n",
+        encoding="utf-8",
+    )
+
+    errors, _count = check_docs_sync.run_checks(
+        tmp_path,
+        strict=True,
+        check_git_diff=True,
+        diff_files=["docs/en/guide.md"],
+    )
+    joined = "\n".join(errors)
+    assert "missing Japanese doc: docs/ja/only_en.md" in joined
+    assert "switcher missing" in joined
+    assert "broken link" in joined
+    assert "structure h2" in joined
+    assert "one-sided diff" in joined
+
+
+def test_check_docs_sync_supports_yaml_frontmatter_before_top_switcher(tmp_path: Path):
+    """
+    EN: Verify check_docs_sync ignores leading YAML frontmatter when checking top switchers and H1 counts.
+    JA: check_docs_sync が先頭 YAML フロントマターを除外して切替リンク位置と H1 数を判定することを検証する。
+    """
+    frontmatter_lines = ["---", "# Leading YAML comment that must not count as H1"]
+    frontmatter_lines.extend(f"key_{i}: value_{i}" for i in range(1, 36))
+    frontmatter_lines.append("---")
+    frontmatter = "\n".join(frontmatter_lines)
+
+    (tmp_path / "DESIGN.md").write_text(
+        f"{frontmatter}\n\n# SectorTail Design System\n\n**Language**: **English** | [日本語](DESIGN.ja.md)\n\n## Colors\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "DESIGN.ja.md").write_text(
+        f"{frontmatter}\n\n# SectorTail デザインシステム\n\n**Language**: [English](DESIGN.md) | **日本語**\n\n## カラー\n",
+        encoding="utf-8",
+    )
+
+    errors, pair_count = check_docs_sync.run_checks(tmp_path, strict=True)
+    assert errors == []
+    assert pair_count >= 1
+
+
+def test_validate_licenses_gpl3_compatibility_rules():
+    """
+    EN: Verify evaluateGpl3Compatibility enforces GPL-3.0-or-later rules for single and compound expressions.
+    JA: evaluateGpl3Compatibility が単一および複合論理式の GPL-3.0-or-later 互換性判定を正しく行うことを検証する。
+    """
+    script_path = ROOT / "frontend" / "scripts" / "validate-licenses.js"
+    probe = (
+        f"const {{ evaluateGpl3Compatibility }} = require({json.dumps(str(script_path))});"
+        "const samples = ['GPL-2.0-only', 'EPL-2.0', 'EPL-2.0 OR GPL-2.0-or-later', '(MPL-2.0 OR Apache-2.0)', 'MIT AND ISC', 'LGPL-2.1-only'];"
+        "console.log(JSON.stringify(Object.fromEntries(samples.map(s => [s, evaluateGpl3Compatibility(s).status]))));"
+    )
+    proc = subprocess.run(["node", "-e", probe], capture_output=True, text=True, check=True)
+    result = json.loads(proc.stdout)
+    assert result == {
+        "GPL-2.0-only": "incompatible",
+        "EPL-2.0": "incompatible",
+        "EPL-2.0 OR GPL-2.0-or-later": "compatible",
+        "(MPL-2.0 OR Apache-2.0)": "compatible",
+        "MIT AND ISC": "compatible",
+        "LGPL-2.1-only": "incompatible",
+    }

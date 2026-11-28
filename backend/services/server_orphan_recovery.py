@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Boot-time orphaned Minecraft server recovery and graceful shutdown lifecycle coordination.
 JA: 起動時の孤立 Minecraft サーバープロセス安全回収および終了時グレースフル停止連携サービス。

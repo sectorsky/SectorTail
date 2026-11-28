@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Privacy compliance service providing machine-readable retention policies and user anonymization.
 JA: 機械可読な保持ポリシー定義およびユーザー匿名化処理を提供するプライバシー準拠サービス。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Pure Python zero-dependency NBT (Named Binary Tag) decoder for Minecraft level.dat and playerdata.
 JA: Minecraft の level.dat および playerdata/*.dat を安全に解析する純粋 Python ゼロ依存 NBT デコーダー。

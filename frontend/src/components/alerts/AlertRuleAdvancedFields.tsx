@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Collapsible advanced configuration fields for AlertRuleModal (operators, sensitivity, hysteresis, schedule, actions).

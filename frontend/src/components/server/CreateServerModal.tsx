@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Modal dialog for creating new Minecraft servers with purpose presets, memory tiers, EULA consent, and collapsible advanced options.

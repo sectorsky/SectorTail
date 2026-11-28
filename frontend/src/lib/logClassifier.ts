@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Minecraft server log line classifier and shared light/dark syntax styling tokens for console and log viewers.
  * JA: コンソール画面およびログ閲覧画面で共通利用する、Minecraftサーバーログ行の分類とライト・ダーク両対応の配色定義モジュール。

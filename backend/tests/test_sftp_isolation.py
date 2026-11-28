@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests covering SFTP per-server virtual root isolation, symlink realpath containment,
     permission enforcement, cross-server rename/link blocking, and SSH/SFTP MFA recovery fallback.

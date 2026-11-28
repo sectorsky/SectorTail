@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Temporary HTTP waiting server occupying the frontend port while starting, building, or recovering.
 JA: アプリ起動・ビルド・再起動復旧の待機中にフロントエンドポートで「起動中・ヘルスチェック中」画面を配信する軽量待機サーバー。

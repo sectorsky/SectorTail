@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Natural language summary generator for scheduler rules, intervals, and execution policies.
  * JA: スケジューラルール、間隔実行、および実行制御を自然言語説明文へ変換する記述生成ヘルパー。

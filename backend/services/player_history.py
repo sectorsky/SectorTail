@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Player history and offline/online inventory and gameplay statistics resolution service.
 JA: オンライン/オフラインプレイヤー履歴、所持品・エンダーチェスト、および統計データを集計するサービス。

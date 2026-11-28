@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Preset message templates and presets for Discord notification actions in scheduler profiles.
 JA: スケジューラプロファイルのDiscord通知アクション向けプリセットメッセージテンプレート集。

@@ -1,4 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
 # ==============================================================================
 # EN: SectorTail development startup launcher for Android Termux.
 # JA: Android Termux 向けSectorTail開発サーバー起動ランチャー。

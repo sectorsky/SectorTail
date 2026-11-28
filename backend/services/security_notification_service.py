@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Security event audit dispatching service recording authentication and authorization changes.
 JA: 認証および権限変更イベントを監査ログへ記録するセキュリティイベント監査サービス。

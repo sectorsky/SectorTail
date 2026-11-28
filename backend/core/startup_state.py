@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Thread-safe process-local startup lifecycle state tracker for backend initialization phases.
 JA: バックエンド起動初期化フェーズの進行状態とサブシステム疎通状況を保持する状態管理モジュール。

@@ -17,8 +17,9 @@
 #
 # 使い方 (Termux):
 #   pkg update && pkg upgrade -y
-#   pkg install -y python python-psutil nodejs-lts 7zip clang make pkg-config
+#   pkg install -y python python-psutil python-pillow libjpeg-turbo libpng zlib freetype nodejs-lts 7zip clang make pkg-config
 #   pkg install -y openjdk-21            # MC 1.20.5+ / 1.21 系の場合
+#   export PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
 #   cd backend
 #   pip install -r requirements-termux.txt
 #
@@ -34,7 +35,6 @@ joserfc==1.8.0
 argon2-cffi==25.1.0
 sqlalchemy==2.0.48
 aiosqlite==0.22.1
-alembic==1.18.4
 httpx==0.28.1
 aiofiles==25.1.0
 # psutil は pkg install python-psutil で導入すること (pip ではビルド失敗しやすい)
@@ -43,7 +43,7 @@ asyncssh==2.24.1
 apscheduler==3.11.2
 discord.py==2.7.1
 python-dotenv==1.2.2
-pydantic==2.12.5
+pydantic>=2.12.5
 pydantic-settings==2.16.3
 requests==2.33.1
 packaging==26.0
@@ -65,3 +65,7 @@ tzdata==2025.3
 # EN: Pure Python TOTP MFA helper guaranteeing consistent behavior on Termux.
 # JA: MFA (TOTP) 用の pure Python ライブラリ（Termux でもそのまま導入可能）。
 pyotp==2.9.0
+
+# EN: Item icon rendering dependency built against Termux image headers installed by setup-termux.sh.
+# JA: アイテムアイコン描画に必要な依存パッケージ（setup-termux.sh で導入するネイティブ画像ライブラリと併用）。
+Pillow>=11.0.0

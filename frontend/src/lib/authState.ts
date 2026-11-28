@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Storage destination authentication state resolution and credential requirements.
  * JA: 保存先ストレージの認証状態解決および必須クレデンシャル定義。
@@ -88,7 +91,10 @@ export function deriveAuthState(
       return 'not_configured'
     }
 
-    const hasToken = isSecretPresent(credentials?.access_token) || !!target?.has_access_token
+    const hasToken =
+      isSecretPresent(credentials?.oauth_token_ref) ||
+      isSecretPresent(credentials?.access_token) ||
+      !!target?.has_access_token
     const hasRefresh = isSecretPresent(credentials?.refresh_token) || !!target?.has_refresh_token
     if (!hasToken) {
       return 'configured'
@@ -141,7 +147,10 @@ export function canBrowseDestination(
   target?: BackupStorageTarget,
 ): boolean {
   if (isOAuthType(type)) {
-    const ok = isSecretPresent(credentials?.access_token) || !!target?.has_access_token
+    const ok =
+      isSecretPresent(credentials?.oauth_token_ref) ||
+      isSecretPresent(credentials?.access_token) ||
+      !!target?.has_access_token
     if (!ok) return false
   }
   if (type === 's3' && !(isSecretPresent(credentials?.access_key_id) && credentials?.bucket)) return false

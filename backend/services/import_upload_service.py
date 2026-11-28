@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Chunked upload streaming service handling archive segments, directory trees, and checksum verification.
 JA: アーカイブ分割チャンク、ディレクトリツリー、およびチェックサム検証を処理するアップロード配信サービス。

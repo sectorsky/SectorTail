@@ -1,12 +1,16 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Core configuration management using pydantic-settings.
 JA: pydantic-settings を使用したコア設定管理モジュール。
 """
 
 import json
+import os
 import warnings
 from pathlib import Path
-from typing import Any, ClassVar, List, Union
+from typing import Any, ClassVar, List, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -125,6 +129,11 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "sectortail-secret-key-please-change-in-production"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
+    # EN: Cookie Secure attribute policy ("auto", "true", "false") and HTTP Strict Transport Security flags.
+    # JA: Cookie Secure 属性方針 ("auto", "true", "false") および HSTS ヘッダー設定。
+    COOKIE_SECURE_MODE: str = "auto"
+    HSTS_ENABLED: bool = True
+    HSTS_MAX_AGE: int = 31536000
 
     # EN: Trusted proxy hosts for ProxyHeadersMiddleware (comma-separated IPs).
     # JA: ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を解釈するプロキシのIPをカンマ区切りで指定)。
@@ -150,10 +159,11 @@ class Settings(BaseSettings):
         "http://localhost:11443",
     ]
 
-    # EN: Integrated SFTP server configuration.
-    # JA: 統合SFTPサーバー設定。
+    # EN: Integrated SFTP server configuration (disabled and localhost-bound by default).
+    # JA: 統合SFTPサーバー設定（既定では無効化・ローカルホスト限定待ち受け）。
+    SFTP_ENABLED: bool = False
     SFTP_PORT: int = 2222
-    SFTP_HOST: str = "0.0.0.0"
+    SFTP_HOST: str = "127.0.0.1"
 
     # EN: Optional Discord bot and webhook integration settings.
     # JA: 任意のDiscord Bot・Webhook連携設定。
@@ -171,6 +181,9 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str = ""
     UPDATE_CHECK_CACHE_TTL: int = 7200
     UPDATE_MAX_ZIP_SIZE_MB: int = 250
+    # EN: Flag indicating SectorTail runs inside an OCI/Docker container (blocks self-modifying updates).
+    # JA: OCI/Docker コンテナ内で稼働中であることを示し、自己書き換え型アップデートを安全に抑止するフラグ。
+    SECTOR_TAIL_CONTAINER: bool = False
 
     # EN: File storage paths on host filesystem.
     # JA: ホストファイルシステム上の保存先ディレクトリパス。
@@ -179,9 +192,12 @@ class Settings(BaseSettings):
     JAVA_DIR: str = "./java_runtimes"
     DATA_DIR: str = "./data"
 
-    # EN: Backup management limits.
-    # JA: バックアップ保持上限設定。
+    # EN: Backup management limits, allowed local backup roots, and remote storage network policy.
+    # JA: バックアップ保持上限、許可ローカル保存先ルート、およびリモート接続先ネットワーク保護設定。
     BACKUP_MAX_COUNT: int = 10
+    BACKUP_ALLOWED_LOCAL_ROOTS: str = ""
+    BACKUP_ALLOW_PRIVATE_NETWORK: bool = False
+    BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS: int = 300
 
     # EN: Metrics collection and retention configuration.
     # JA: メトリクス収集間隔および保持日数設定。
@@ -195,6 +211,7 @@ class Settings(BaseSettings):
     IMPORT_MAX_SESSIONS: int = 3
     IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
     IMPORT_MAX_COMPRESSION_RATIO: int = 100
+    IMPORT_MAX_ENTRIES: int = 200000
     IMPORT_DECLARE_TOLERANCE_PERCENT: int = 110
     IMPORT_INTERRUPT_MINUTES: int = 30
     IMPORT_COMPLETED_RETENTION_DAYS: int = 7
@@ -275,6 +292,7 @@ class Settings(BaseSettings):
         "IMPORT_MAX_SESSIONS",
         "IMPORT_MAX_EXTRACT_BYTES",
         "IMPORT_MAX_COMPRESSION_RATIO",
+        "IMPORT_MAX_ENTRIES",
         "IMPORT_DECLARE_TOLERANCE_PERCENT",
         "IMPORT_INTERRUPT_MINUTES",
         "IMPORT_COMPLETED_RETENTION_DAYS",
@@ -288,11 +306,48 @@ class Settings(BaseSettings):
             raise ValueError(f"Value must be greater than 0, got {v}")
         return v
 
+    @field_validator("BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS", mode="after")
+    @classmethod
+    def validate_backup_hook_timeout(cls, v: int) -> int:
+        if not (1 <= v <= 3600):
+            raise ValueError(f"BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS must be between 1 and 3600, got {v}")
+        return v
+
     @field_validator("IMPORT_UPLOAD_RATE_LIMIT_BYTES", mode="after")
     @classmethod
     def validate_non_negative_rate_limit(cls, v: int) -> int:
         if v < 0:
             raise ValueError(f"Value must be non-negative (0 = unlimited), got {v}")
+        return v
+
+    _ALLOWED_JWT_ALGORITHMS: ClassVar[frozenset[str]] = frozenset({"HS256", "HS384", "HS512"})
+    _ALLOWED_COOKIE_SECURE_MODES: ClassVar[frozenset[str]] = frozenset({"auto", "true", "false"})
+
+    @field_validator("JWT_ALGORITHM", mode="after")
+    @classmethod
+    def validate_jwt_algorithm(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        if cleaned not in cls._ALLOWED_JWT_ALGORITHMS:
+            raise ValueError(
+                f"JWT_ALGORITHM must be one of {sorted(cls._ALLOWED_JWT_ALGORITHMS)}, got {v!r}"
+            )
+        return cleaned
+
+    @field_validator("COOKIE_SECURE_MODE", mode="before")
+    @classmethod
+    def validate_cookie_secure_mode(cls, v: Any) -> str:
+        cleaned = str(v if v is not None else "auto").strip().lower() or "auto"
+        if cleaned not in cls._ALLOWED_COOKIE_SECURE_MODES:
+            raise ValueError(
+                f"COOKIE_SECURE_MODE must be one of {sorted(cls._ALLOWED_COOKIE_SECURE_MODES)}, got {v!r}"
+            )
+        return cleaned
+
+    @field_validator("HSTS_MAX_AGE", mode="after")
+    @classmethod
+    def validate_hsts_max_age(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError(f"HSTS_MAX_AGE must be non-negative, got {v}")
         return v
 
     @field_validator("PROXY_TRUSTED_HOSTS", mode="before")
@@ -306,8 +361,14 @@ class Settings(BaseSettings):
     @classmethod
     def parse_cors(cls, v: Any) -> Any:
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
-        return v
+            origins = [origin.strip() for origin in v.split(",") if origin.strip()]
+        elif isinstance(v, list):
+            origins = [str(origin).strip() for origin in v if str(origin).strip()]
+        else:
+            origins = v
+        if isinstance(origins, list) and any(origin == "*" for origin in origins):
+            raise ValueError("CORS_ORIGINS must not contain wildcard '*'")
+        return origins
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
@@ -415,6 +476,67 @@ class Settings(BaseSettings):
         JA: SECRET_KEYが安全でない既定のプレースホルダーのままか判定する。
         """
         return self.SECRET_KEY in self._KNOWN_PLACEHOLDER_SECRETS
+
+    @property
+    def is_weak_secret(self) -> bool:
+        """
+        EN: Check if SECRET_KEY is a default placeholder, shorter than 32 characters, or lacks character diversity.
+        JA: SECRET_KEY が既定値、32文字未満、または文字種エントロピー不足に該当するか判定する。
+        """
+        if self.is_default_secret:
+            return True
+        if len(self.SECRET_KEY) < 32:
+            return True
+        return len(set(self.SECRET_KEY)) < 8
+
+    def validate_runtime_security(self) -> None:
+        """
+        EN: Enforce cryptographic secret strength and origin policy at application startup.
+        JA: アプリケーション起動時に秘密鍵の強度および CORS オリジン安全ポリシーを検証する。
+        """
+        if any(origin == "*" for origin in self.CORS_ORIGINS):
+            raise RuntimeError("SECURITY ERROR: CORS_ORIGINS cannot contain wildcard '*'")
+        if self.is_weak_secret:
+            if not self.APP_DEBUG:
+                raise RuntimeError(
+                    "CRITICAL SECURITY ERROR: Weak or default SECRET_KEY detected in production mode! "
+                    "Set a strong random SECRET_KEY (at least 32 characters) in your .env file."
+                )
+            warnings.warn(
+                "SECURITY WARNING: Running in debug mode with a weak or default SECRET_KEY.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+
+
+    @property
+    def is_container(self) -> bool:
+        """
+        EN: Return True when executing inside an OCI/Docker container runtime.
+        JA: OCI/Docker コンテナランタイム上で実行されている場合に True を返す。
+        """
+        return is_container_environment()
+
+
+def is_container_environment(dockerenv_path: Optional[Path] = None) -> bool:
+    """
+    EN: Detect whether SectorTail is executing inside an OCI/Docker container environment.
+    JA: SectorTail が OCI/Docker コンテナ環境内で実行されているかを判定する。
+    """
+    raw_env = os.environ.get("SECTOR_TAIL_CONTAINER")
+    if raw_env is not None and raw_env.strip() != "":
+        cleaned = raw_env.strip().lower()
+        if cleaned in {"1", "true", "yes", "on"}:
+            return True
+        if cleaned in {"0", "false", "no", "off"}:
+            return False
+    if bool(getattr(settings, "SECTOR_TAIL_CONTAINER", False)):
+        return True
+    marker = dockerenv_path if dockerenv_path is not None else Path("/.dockerenv")
+    try:
+        return marker.exists()
+    except OSError:
+        return False
 
 
 settings = Settings()

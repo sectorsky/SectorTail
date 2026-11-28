@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Client-side task type definitions, parameter schemas, and category catalog for scheduler tasks.
  * JA: スケジューラタスク種別、パラメータスキーマ、およびカテゴリカタログのフロント側定義。

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Role selection checkbox list with administrative locking and scrollable container.
  * JA: 管理者保護ロックおよびスクロールコンテナを備えたロール選択チェックボックス一覧。

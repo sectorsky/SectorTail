@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Beginner preset definitions for one-click alert rule configuration.
  * JA: ワンクリックで推奨アラート閾値を適用する初心者向けルールプリセット定義。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server properties specification catalog defining fields, types, and categories for Java and Bedrock editions.
 JA: Java版および統合版 (Bedrock) の server.properties 設定項目、データ型、カテゴリ分類を定義する仕様カタログ。

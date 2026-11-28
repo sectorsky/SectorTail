@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Unified input modal replacing browser prompts for file/folder creation, archive compression, extraction target, and chmod.

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Personal account security page (/security) for password changes, TOTP MFA, recovery codes, and active sessions.

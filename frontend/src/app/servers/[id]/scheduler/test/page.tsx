@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Standalone per-server scheduler dry-run simulator page (/servers/[id]/scheduler/test) isolated from production runs.

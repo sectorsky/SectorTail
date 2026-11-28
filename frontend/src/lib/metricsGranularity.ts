@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Helpers resolving analytics chart granularity presets and transforming aggregate bucket payloads into chart points.
  * JA: 分析チャートの粒度プリセット判定および集約バケットレスポンスのチャート点変換ヘルパー。

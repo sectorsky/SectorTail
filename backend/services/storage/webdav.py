@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: WebDAV storage adapter with SSRF-guarded endpoint validation and XXE-safe XML directory parsing.
 JA: SSRF 検証および XXE 対策済み XML 解析を備えた WebDAV 外部ストレージアダプタ。
@@ -252,6 +255,15 @@ class WebDavStorageAdapter(BaseStorageAdapter):
         raw = str(file_id_or_path or "").strip()
         if raw.startswith("http://") or raw.startswith("https://"):
             validated = validate_storage_url(raw)
+            base_p = urlparse(base_url)
+            tgt_p = urlparse(validated)
+            if (
+                base_p.scheme.lower() != tgt_p.scheme.lower()
+                or (base_p.hostname or "").lower() != (tgt_p.hostname or "").lower()
+                or (base_p.port or (443 if base_p.scheme.lower() == "https" else 80))
+                != (tgt_p.port or (443 if tgt_p.scheme.lower() == "https" else 80))
+            ):
+                return False
             target_url = validated
         elif raw:
             target_url = _join_dav_url(base_url, raw)
@@ -274,7 +286,20 @@ async def webdav_download_file(destination: dict[str, Any], remote_key: str, loc
     """
     adapter = WebDavStorageAdapter(destination)
     base_url = adapter._base_url()
-    target_url = validate_storage_url(remote_key) if remote_key.startswith(("http://", "https://")) else _join_dav_url(base_url, remote_key)
+    if remote_key.startswith(("http://", "https://")):
+        validated = validate_storage_url(remote_key)
+        base_p = urlparse(base_url)
+        tgt_p = urlparse(validated)
+        if (
+            base_p.scheme.lower() != tgt_p.scheme.lower()
+            or (base_p.hostname or "").lower() != (tgt_p.hostname or "").lower()
+            or (base_p.port or (443 if base_p.scheme.lower() == "https" else 80))
+            != (tgt_p.port or (443 if tgt_p.scheme.lower() == "https" else 80))
+        ):
+            raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+        target_url = validated
+    else:
+        target_url = _join_dav_url(base_url, remote_key)
     async with httpx.AsyncClient(**_build_dav_client_kwargs(adapter.credentials)) as client:
         async with client.stream("GET", target_url) as resp:
             if resp.status_code >= 400:

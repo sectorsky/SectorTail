@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server instance migration and transfer service packaging configurations, worlds, and files.
 JA: 設定、ワールド、およびファイルをパッケージ化してインスタンス移行を行うサーバー転送サービス。
@@ -9,14 +12,17 @@ import asyncio
 import logging
 import os
 import shutil
+import stat
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import quote
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import file_service
 from services.notification_service import NotificationService
+from services.path_safety import UnsafePathError, ensure_no_symlink_ancestors, is_protected_launch_file, resolve_within
 
 logger = logging.getLogger(__name__)
 
@@ -93,34 +99,70 @@ def _build_file_plan(
     src_abs: str,
     dst_abs: str,
     strategy: str,
+    *,
+    src_base: str | None = None,
+    dst_base: str | None = None,
+    reject_launch_files: bool = False,
 ) -> list[tuple[str, str, int]]:
     """
-    EN: Build copy execution plan list of (source_path, destination_path, byte_size) tuples.
-    JA: コピー対象ファイルの (元パス, 先パス, バイトサイズ) タプルリストを構築する。
+    EN: Build copy execution plan list of (source_path, destination_path, byte_size) with symlink and boundary checks.
+    JA: シンボリックリンク除外・境界検証を行いコピー対象ファイルの (元パス, 先パス, バイトサイズ) 計画を構築する。
     """
     plan: list[tuple[str, str, int]] = []
-    if os.path.isfile(src_abs):
-        if strategy == "skip" and os.path.exists(dst_abs):
-            return plan
-        try:
-            size = os.path.getsize(src_abs)
-        except OSError:
-            size = 0
-        plan.append((src_abs, dst_abs, size))
+    src_root_p = Path(src_base or src_abs).resolve()
+    dst_root_p = Path(dst_base or os.path.dirname(dst_abs) or dst_abs).resolve()
+
+    if os.path.islink(src_abs):
         return plan
 
-    for root, _dirs, files in os.walk(src_abs):
+    def _validate_dest(dst_candidate: str) -> None:
+        dst_p = Path(dst_candidate)
+        if dst_base:
+            rel_dst = os.path.relpath(dst_candidate, dst_root_p)
+            resolved_dst = resolve_within(dst_root_p, rel_dst)
+            ensure_no_symlink_ancestors(dst_root_p, resolved_dst.parent)
+            if resolved_dst.is_symlink():
+                raise UnsafePathError(f"Destination symlink rejected: {dst_candidate}")
+        elif dst_p.is_symlink():
+            raise UnsafePathError(f"Destination symlink rejected: {dst_candidate}")
+
+    if os.path.isfile(src_abs):
+        try:
+            st = os.lstat(src_abs)
+            if not stat.S_ISREG(st.st_mode):
+                return plan
+            Path(src_abs).resolve().relative_to(src_root_p)
+        except (OSError, ValueError):
+            return plan
+        if reject_launch_files and is_protected_launch_file(os.path.basename(dst_abs)):
+            raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+        _validate_dest(dst_abs)
+        if strategy == "skip" and os.path.lexists(dst_abs):
+            return plan
+        plan.append((src_abs, dst_abs, st.st_size))
+        return plan
+
+    for root, dirs, files in os.walk(src_abs, followlinks=False):
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
         rel_root = os.path.relpath(root, src_abs)
         for name in files:
             s = os.path.join(root, name)
-            d = os.path.join(dst_abs, rel_root, name) if rel_root != "." else os.path.join(dst_abs, name)
-            if strategy == "skip" and os.path.exists(d):
+            if os.path.islink(s):
                 continue
             try:
-                size = os.path.getsize(s)
-            except OSError:
-                size = 0
-            plan.append((s, d, size))
+                st = os.lstat(s)
+                if not stat.S_ISREG(st.st_mode):
+                    continue
+                Path(s).resolve().relative_to(src_root_p)
+            except (OSError, ValueError):
+                continue
+            d = os.path.join(dst_abs, rel_root, name) if rel_root != "." else os.path.join(dst_abs, name)
+            if reject_launch_files and is_protected_launch_file(os.path.join(rel_root, name) if rel_root != "." else name):
+                raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+            _validate_dest(d)
+            if strategy == "skip" and os.path.lexists(d):
+                continue
+            plan.append((s, d, st.st_size))
     return plan
 
 
@@ -142,17 +184,20 @@ def _delete_copied_sources(src_abs: str, copied_src_files: list[str]) -> None:
     """
     for src_file in copied_src_files:
         try:
-            if os.path.lexists(src_file):
+            if os.path.lexists(src_file) and not os.path.islink(src_file):
                 os.remove(src_file)
         except OSError as exc:
             logger.warning("failed to remove moved source file %s: %s", src_file, exc)
 
-    if os.path.isdir(src_abs):
+    if os.path.isdir(src_abs) and not os.path.islink(src_abs):
         # 下層から順に空ディレクトリだけを消す (中身があると OSError → 無視)。
-        for root, dirs, _files in os.walk(src_abs, topdown=False):
+        for root, dirs, _files in os.walk(src_abs, topdown=False, followlinks=False):
             for d in dirs:
+                d_path = os.path.join(root, d)
+                if os.path.islink(d_path):
+                    continue
                 try:
-                    os.rmdir(os.path.join(root, d))
+                    os.rmdir(d_path)
                 except OSError:
                     pass
         try:
@@ -163,7 +208,7 @@ def _delete_copied_sources(src_abs: str, copied_src_files: list[str]) -> None:
 
 def _copy_file(src: str, dst: str) -> None:
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.copy2(src, dst)
+    shutil.copy2(src, dst, follow_symlinks=False)
 
 
 async def detect_conflicts(
@@ -200,6 +245,7 @@ async def execute_transfer_job(
     dst_dir: str,
     operation: str,
     conflict_strategy: str,
+    reject_launch_files: bool = False,
 ) -> TransferJobResult:
     """
     EN: Execute background server-to-server file transfer job with progress tracking and safety guards.
@@ -223,7 +269,15 @@ async def execute_transfer_job(
             continue
         try:
             delete_first = conflict_strategy == "overwrite_delete" and os.path.lexists(dst_abs)
-            file_plan = await asyncio.to_thread(_build_file_plan, src_abs, dst_abs, conflict_strategy)
+            file_plan = await asyncio.to_thread(
+                _build_file_plan,
+                src_abs,
+                dst_abs,
+                conflict_strategy,
+                src_base=src_base,
+                dst_base=dst_base,
+                reject_launch_files=reject_launch_files,
+            )
         except Exception as exc:  # noqa: BLE001
             result.failed.append(TransferItemResult(path=rel, ok=False, error=str(exc)))
             continue

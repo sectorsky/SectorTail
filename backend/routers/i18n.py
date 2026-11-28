@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Language resource delivery and management API protecting standard locales and persisting custom translations.
 JA: 標準辞書を保護し、カスタム辞書を安全に即時反映・配信する言語リソース管理 API。

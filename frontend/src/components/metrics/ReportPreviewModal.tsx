@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Yumekawa modal presenting an in-app HTML metrics report preview with PDF download and new-tab launch.

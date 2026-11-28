@@ -1,0 +1,42 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ==============================================================================
+# EN: Git attributes enforcing consistent LF/CRLF line endings across OS targets.
+# JA: Windows / Linux / Docker 環境間で一貫した改行コードを強制する Git 属性定義。
+# ==============================================================================
+
+# EN: Normalize text files to LF by default so container builds work cleanly from Windows clones.
+# JA: Windows クローン環境から Docker ビルドを行ってもシェル破壊が起きないよう標準で LF を強制する。
+* text=auto eol=lf
+
+*.sh text eol=lf
+deploy/*.sh text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf
+.dockerignore text eol=lf
+
+# EN: Preserve native CRLF line endings for Windows batch and PowerShell scripts.
+# JA: Windows 用バッチおよび PowerShell スクリプトは CRLF 改行を維持する。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# EN: Mark binary assets so Git never applies text EOL conversions.
+# JA: バイナリアセットへのテキスト改行変換を防止する。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.tar binary
+*.gz binary
+*.7z binary
+*.jar binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary

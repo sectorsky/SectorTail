@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry probe adapter layer gathering CPU, memory, TPS, and world statistics across platforms.
 JA: 各プラットフォームから CPU、メモリ、TPS、およびワールド指標を安全に収集するプローブアダプター層。
@@ -19,6 +22,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Tuple
 
 import psutil
+from core.platform_utils import cpu_percent_safe, is_termux, memory_percent_safe
 
 # ── collection_status / 各種ステータスの値 ──────────────────
 STATUS_OK = "ok"  # 全指標を取得できた
@@ -101,10 +105,10 @@ def safe_error_message(code: Optional[str]) -> str:
 
 def running_on_termux() -> bool:
     """
-    EN: Check whether running in Termux environment based on the PREFIX environment variable.
-    JA: PREFIX環境変数に基づいてTermux環境で動作しているかどうかを判定する。
+    EN: Check whether running in an Android Termux environment using unified platform detection.
+    JA: 共通プラットフォーム判定ユーティリティを用いて Android Termux 環境で動作しているかを判定する。
     """
-    return "com.termux" in (os.environ.get("PREFIX") or "")
+    return is_termux()
 
 
 @dataclass
@@ -258,16 +262,28 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
     JA: ワーカースレッド内でホスト、ディスク、およびネットワーク指標を同期的に計測する。
     """
     out = HostMetrics()
+    termux = running_on_termux()
 
-    # ホスト CPU / メモリ (psutil は Windows / Ubuntu / Termux で共通動作)
-    try:
-        out.host_cpu_percent = float(psutil.cpu_percent(interval=0.2))
-    except Exception:  # noqa: BLE001
-        out.host_cpu_percent = None
-    try:
-        out.host_memory_percent = float(psutil.virtual_memory().percent)
-    except Exception:  # noqa: BLE001
-        out.host_memory_percent = None
+    # EN: Acquire host CPU/memory via /proc helpers on Termux and via psutil elsewhere while isolating permission errors.
+    # JA: Termux では /proc 系安全ヘルパー、他 OS では psutil を用い、権限エラーで計測全体が落ちないよう保護する。
+    if termux:
+        try:
+            out.host_cpu_percent = cpu_percent_safe(interval=0.2)
+        except Exception:  # noqa: BLE001
+            out.host_cpu_percent = None
+        try:
+            out.host_memory_percent = memory_percent_safe()
+        except Exception:  # noqa: BLE001
+            out.host_memory_percent = None
+    else:
+        try:
+            out.host_cpu_percent = float(psutil.cpu_percent(interval=0.2))
+        except Exception:  # noqa: BLE001
+            out.host_cpu_percent = None
+        try:
+            out.host_memory_percent = float(psutil.virtual_memory().percent)
+        except Exception:  # noqa: BLE001
+            out.host_memory_percent = None
     if out.host_cpu_percent is None and out.host_memory_percent is None:
         out.host_status = STATUS_FAILED
 
@@ -280,7 +296,6 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
         out.disk_status = STATUS_FAILED
 
     # ディスク I/O / ネットワークカウンタ (0.5 秒の差分でレート化)
-    termux = running_on_termux()
     io1 = net1 = None
     try:
         io1 = psutil.disk_io_counters()
@@ -293,7 +308,7 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
     except Exception:  # noqa: BLE001
         net1 = None
     if net1 is None:
-        out.net_status = STATUS_FAILED
+        out.net_status = STATUS_NOT_SUPPORTED if termux else STATUS_FAILED
 
     if io1 is not None or net1 is not None:
         time.sleep(0.5)
@@ -305,7 +320,7 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
                 out.disk_read_kbps = round(max(0, io2.read_bytes - io1.read_bytes) / 1024 / 0.5, 1)
                 out.disk_write_kbps = round(max(0, io2.write_bytes - io1.write_bytes) / 1024 / 0.5, 1)
             except Exception:  # noqa: BLE001
-                out.io_status = STATUS_FAILED
+                out.io_status = STATUS_NOT_SUPPORTED if termux else STATUS_FAILED
         if net1 is not None:
             try:
                 net2 = psutil.net_io_counters()
@@ -314,7 +329,7 @@ def _sample_host_sync(server_dir: Optional[str]) -> HostMetrics:
                 out.net_sent_kbps = round(max(0, net2.bytes_sent - net1.bytes_sent) / 1024 / 0.5, 1)
                 out.net_recv_kbps = round(max(0, net2.bytes_recv - net1.bytes_recv) / 1024 / 0.5, 1)
             except Exception:  # noqa: BLE001
-                out.net_status = STATUS_FAILED
+                out.net_status = STATUS_NOT_SUPPORTED if termux else STATUS_FAILED
 
     # IO wait (Linux 系のみ。Windows / Termux では指標自体が存在しない)
     if platform.system().lower() == "linux" and not termux:

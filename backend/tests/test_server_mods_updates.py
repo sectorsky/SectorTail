@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for mod update checking, bulk upgrades, and configuration inspection.
 JA: Mod更新確認、一括アップグレード、および設定ファイル候補検出のテスト。

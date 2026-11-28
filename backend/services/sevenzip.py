@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: 7-Zip and RAR CLI wrapper service providing safe archive extraction, creation, and path protection.
 JA: パストラバーサル保護を伴うアーカイブ展開および作成を提供する 7-Zip / RAR CLI ラッパーサービス。
@@ -11,9 +14,18 @@ import subprocess
 from pathlib import Path
 from typing import Iterable
 
+from core.config import settings
 from core.platform_utils import is_termux
 
-from services.path_safety import UnsafePathError, validate_archive_members
+from services.path_safety import (
+    UnsafePathError,
+    ensure_no_symlink_ancestors,
+    is_protected_launch_file,
+    validate_archive_members,
+)
+
+_TIMEOUT_LIST_SEC = 60
+_TIMEOUT_EXEC_SEC = 300
 
 
 class SevenZipUnavailable(RuntimeError):
@@ -105,6 +117,7 @@ def create(archive_path: str, level: int, items: Iterable[tuple[str, str]]) -> N
                 [command, "a", "-t7z", f"-mx={max(0, min(9, level))}", "--", archive, "."],
                 cwd=staging,
                 check=True,
+                timeout=_TIMEOUT_EXEC_SEC,
             )
         finally:
             shutil.rmtree(staging, ignore_errors=True)
@@ -119,7 +132,14 @@ def create(archive_path: str, level: int, items: Iterable[tuple[str, str]]) -> N
 
 def test(archive_path: str) -> bool:
     if _use_7z_cli():
-        return subprocess.run([_command(), "t", "-p-", "--", archive_path], check=False).returncode == 0
+        return (
+            subprocess.run(
+                [_command(), "t", "-p-", "--", archive_path],
+                check=False,
+                timeout=_TIMEOUT_LIST_SEC,
+            ).returncode
+            == 0
+        )
     with _py7zr().SevenZipFile(archive_path, mode="r") as archive:
         return archive.test() is None
 
@@ -146,18 +166,20 @@ def _parse_7z_slt_entries(stdout: str, archive_path: str) -> list[dict[str, obje
             continue
         if not stripped:
             name = block.get("Path", "").replace("\\", "/")
-            if (
-                name
-                and block.get("Folder") != "+"
-                and not (not has_separator and name in {archive_name, archive_posix} and "Type" in block)
-            ):
-                try:
-                    size = int(block.get("Size", "0"))
-                except ValueError:
-                    size = 0
+            if name and not (not has_separator and name in {archive_name, archive_posix} and "Type" in block):
                 attrs = (block.get("Attributes") or "").lower()
-                is_link = bool(block.get("Symbolic Link")) or attrs.startswith("l")
-                entries.append({"name": name, "size": size, "is_dir": False, "is_link": is_link})
+                is_link = (
+                    bool(block.get("Symbolic Link"))
+                    or bool(block.get("Hard Link"))
+                    or attrs.startswith("l")
+                )
+                is_dir = block.get("Folder") == "+" or name.endswith("/")
+                if is_link or not is_dir:
+                    try:
+                        size = int(block.get("Size", "0"))
+                    except ValueError:
+                        size = 0
+                    entries.append({"name": name, "size": size, "is_dir": is_dir, "is_link": is_link})
             block = {}
             continue
         if " = " in line:
@@ -176,6 +198,7 @@ def _list_entries_7z_cli(command: str, archive_path: str) -> list[dict[str, obje
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        timeout=_TIMEOUT_LIST_SEC,
     )
     return _parse_7z_slt_entries(result.stdout, archive_path)
 
@@ -239,6 +262,27 @@ def _parse_unrar_vt_entries(stdout: str) -> list[dict[str, object]]:
     return entries
 
 
+def _enforce_archive_bounds(archive_path: str, entries: list[dict[str, object]]) -> None:
+    """
+    EN: Validate archive entry count, uncompressed byte sum, and compression ratio against application limits.
+    JA: アーカイブのエントリ数、展開後サイズ合計、および圧縮率上限を検証する。
+    """
+    max_entries = int(settings.IMPORT_MAX_ENTRIES)
+    max_bytes = int(settings.IMPORT_MAX_EXTRACT_BYTES)
+    max_ratio = int(settings.IMPORT_MAX_COMPRESSION_RATIO)
+    if len(entries) > max_entries:
+        raise UnsafePathError("Archive entry count limit exceeded")
+    total_declared = sum(max(0, int(e.get("size") or 0)) for e in entries)
+    if total_declared > max_bytes:
+        raise UnsafePathError("Archive decompressed size limit exceeded")
+    try:
+        compressed = os.path.getsize(archive_path)
+    except OSError:
+        compressed = 0
+    if compressed > 0 and max_ratio > 0 and total_declared > 1_048_576 and total_declared > compressed * max_ratio:
+        raise UnsafePathError("Archive compression ratio limit exceeded")
+
+
 def _list_rar_with_candidate(command: str, kind: str, archive_path: str) -> list[dict[str, object]]:
     if kind == "7z":
         return _list_entries_7z_cli(command, archive_path)
@@ -249,56 +293,72 @@ def _list_rar_with_candidate(command: str, kind: str, archive_path: str) -> list
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        timeout=_TIMEOUT_LIST_SEC,
     )
     entries = _parse_unrar_vt_entries(result.stdout)
     if entries:
         return entries
 
-    # EN: Fallback to bare listing when verbose technical output contains no Name stanzas.
-    # JA: 詳細一覧に Name 項目が出力されない場合のみ簡易一覧コマンドへフォールバックする。
+    # EN: Fail closed if bare listing finds members without verifiable verbose metadata.
+    # JA: 詳細メタデータが取得できない状態で簡易一覧にエントリが存在する場合は安全のため展開を拒否する。
     bare = subprocess.run(
         [command, "lb", "-p-", "--", archive_path],
         check=True,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        timeout=_TIMEOUT_LIST_SEC,
     )
-    return [
-        {"name": line.strip().replace("\\", "/"), "size": 0, "is_dir": line.strip().endswith("/"), "is_link": False}
-        for line in bare.stdout.splitlines()
-        if line.strip()
-    ]
+    if any(line.strip() for line in bare.stdout.splitlines()):
+        raise UnsafePathError("Cannot verify RAR member safety metadata")
+    return []
 
 
-def extract(archive_path: str, destination: str, targets: list[str] | None = None) -> None:
+def extract(
+    archive_path: str,
+    destination: str,
+    targets: list[str] | None = None,
+    *,
+    reject_launch_files: bool = False,
+) -> None:
     """
-    EN: Validate archive member paths and symlink absence before safely extracting into destination.
-    JA: 展開先ディレクトリ配下への経路安全性およびシンボリックリンク不在を検証したうえでアーカイブを安全に展開する。
+    EN: Validate archive member paths, bounds, and symlink absence before safely extracting into destination.
+    JA: 展開先ディレクトリ配下への経路安全性・上限・シンボリックリンク不在を検証したうえでアーカイブを安全に展開する。
     """
     entries = list_entries(archive_path)
-    if targets is None and any(bool(e.get("is_link")) for e in entries):
+    if any(bool(e.get("is_link")) for e in entries):
         raise UnsafePathError("Unsafe symlink entry inside 7z archive")
+    _enforce_archive_bounds(archive_path, entries)
     if targets is not None:
-        link_names = {str(e["name"]) for e in entries if e.get("is_link")}
-        if any(t in link_names or t.startswith("-") or t.startswith("@") for t in targets):
+        if any(str(t).startswith("-") or str(t).startswith("@") for t in targets):
             raise UnsafePathError("Unsafe extraction target in 7z archive")
     member_names = [str(t) for t in targets] if targets else [str(e["name"]) for e in entries]
+    if reject_launch_files and (
+        any(is_protected_launch_file(str(e.get("name") or "")) for e in entries)
+        or any(is_protected_launch_file(name) for name in member_names)
+    ):
+        raise UnsafePathError("i18n:api.files.launch_script_admin_only")
     validate_archive_members(destination, member_names)
+    dest_resolved = Path(destination).resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    ensure_no_symlink_ancestors(dest_resolved, dest_resolved)
     if _use_7z_cli():
         args = [_command(), "x", "-y", "-p-", f"-o{destination}", "--", archive_path]
         if targets:
             args.extend(targets)
-        subprocess.run(args, check=True)
+        subprocess.run(args, check=True, timeout=_TIMEOUT_EXEC_SEC)
         return
     with _py7zr().SevenZipFile(archive_path, mode="r") as archive:
-        kwargs = {"targets": targets} if targets else {}
-        archive.extractall(path=destination, **kwargs)
+        if targets:
+            archive.extract(path=destination, targets=targets)
+        else:
+            archive.extractall(path=destination)
 
 
-def extract_rar(archive_path: str, destination: str) -> None:
+def extract_rar(archive_path: str, destination: str, *, reject_launch_files: bool = False) -> None:
     """
-    EN: Inspect RAR archive members for traversal and symlinks before extracting via host CLI.
-    JA: 外部コマンドによる展開前に RAR アーカイブの全メンバーに対してトラバーサルおよびシンボリックリンクを検証する。
+    EN: Inspect RAR archive members for traversal, bounds, and symlinks before extracting via host CLI.
+    JA: 外部コマンドによる展開前に RAR アーカイブの全メンバーに対してトラバーサル・容量上限・シンボリックリンクを検証する。
     """
     candidates = _rar_candidates()
     last_error: Exception | None = None
@@ -318,14 +378,21 @@ def extract_rar(archive_path: str, destination: str) -> None:
 
     if any(bool(e.get("is_link")) for e in entries):
         raise UnsafePathError("Unsafe symlink entry inside RAR archive")
+    if reject_launch_files and any(is_protected_launch_file(str(e.get("name") or "")) for e in entries):
+        raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+    _enforce_archive_bounds(archive_path, entries)
     member_names = [str(e["name"]) for e in entries]
     validate_archive_members(destination, member_names)
+    dest_resolved = Path(destination).resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    ensure_no_symlink_ancestors(dest_resolved, dest_resolved)
 
     command, kind = selected
     if kind == "7z":
         subprocess.run(
             [command, "x", "-y", "-p-", f"-o{destination}", "--", archive_path],
             check=True,
+            timeout=_TIMEOUT_EXEC_SEC,
         )
         return
 
@@ -333,4 +400,5 @@ def extract_rar(archive_path: str, destination: str) -> None:
     subprocess.run(
         [command, "x", "-y", "-o+", "-ol-", "-p-", "--", archive_path, dest_with_sep],
         check=True,
+        timeout=_TIMEOUT_EXEC_SEC,
     )

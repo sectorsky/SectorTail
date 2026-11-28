@@ -1,35 +1,32 @@
 > [!IMPORTANT]
-> **外部貢献に関する重要なお知らせ / Important Notice on External Contributions**
-> 
-> 本プロジェクトでは、コードベース全体の著作権一元管理方針に基づき、外部からのコード Pull Request は原則としてマージを行わずクローズいたします。
-> ご提案やバグ報告・ディスカッションは Issues にて歓迎しております。詳細は [CONTRIBUTING.md](CONTRIBUTING.md) をご確認ください。
-> 
-> Under our copyright stewardship policy, external code Pull Requests are not merged directly and will be closed. We warmly welcome bug reports and proposals via Issues. Please review [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+> **Notice on External Contributions / 外部貢献に関する重要なお知らせ**
+>
+> Under SectorTail's copyright stewardship policy, external code Pull Requests are not merged directly and will be closed. We warmly welcome bug reports, design discussions, and feature proposals via Issues. See [CONTRIBUTING.md](../CONTRIBUTING.md) for details.
+>
+> 本プロジェクトではコードベース全体の著作権一元管理方針に基づき、外部からのコード Pull Request は原則としてマージを行わずクローズいたします。バグ報告や機能提案・議論は Issues にて歓迎しております。詳細は [CONTRIBUTING.ja.md](../CONTRIBUTING.ja.md) をご確認ください。
 
-## 変更内容
+## Summary / 変更内容
 
-<!-- 何を・なぜ変更したか簡潔に -->
+<!-- Concise explanation of what changed and why / 何を・なぜ変更したか簡潔に記述 -->
 
-## デザイン一貫性チェックリスト (Yumekawa / DESIGN.md 準拠)
+## Verification Checklist / 確認チェックリスト
 
-UI に関わる変更を含む場合、**すべてチェックが付かない PR はマージできません**。
-該当しない場合は「UI 変更なし」にチェックしてください。
+All applicable items must be checked before merging (`UI 変更なし / Backend-docs only` may skip frontend-specific UI checks).  
+マージ前に該当項目をすべて確認してください（UI を含まない場合は先頭にチェックし、UI 専用項目を省略可）。
 
-- [ ] UI 変更なし (バックエンドのみ等)
-- [ ] `DESIGN.md` と `frontend/src/app/globals.css` を読み、定義済みトークン/共通クラスのみ使用した
-- [ ] TSX/TS/CSS に新規の HEX 直書き・任意色クラス (`bg-[#...]` 等) がない
-- [ ] 新規要素に `dark:` バリアント (ライト/ダーク両対応) がある
-- [ ] 角丸は `rounded-xl` 以上、影 (`shadow-puffy`/`shadow-btn` 系) がありフラットでない
-- [ ] Disabled 表現は `disabled:opacity-*` による減色である (グレーアウトしていない)
-- [ ] UI テキストは i18n キー化され、`ja_JP.json` / `en_US.json` の両方に追加した
-- [ ] ローディングは `LoadingSpinner` / `loading-dot` を使用した (自作していない)
-- [ ] モーダルは標準パターン (`.card-puffy` + spring アニメーション) に従った
-- [ ] 新規ボタン色は `globals.css` に `.btn-puffy-*` バリアントとして追加した
-- [ ] `globals.css` / トークンを変更した場合、`DESIGN.md` と `docs/design-tokens.json` を同一 PR で更新した
-- [ ] ライト / ダーク両モードで目視確認した (スクリーンショット推奨)
+- [ ] No UI changes (backend, scripts, or docs only) / UI 変更なし（バックエンド・スクリプト・文書のみ）
+- [ ] Reviewed `DESIGN.md` (`DESIGN.ja.md`) and `frontend/src/app/globals.css`; used `@theme` tokens and shared `.card-puffy` / `.btn-puffy*` classes only
+- [ ] No hardcoded HEX or arbitrary color classes in TS/TSX/CSS (`python3 scripts/check_design.py` passes)
+- [ ] Both light and dark (`dark:`) styles verified, with rounded corners (`rounded-xl`+) and depth
+- [ ] Disabled states use `disabled:opacity-*` rather than flat gray fills
+- [ ] All user-facing strings use symmetric i18n keys in `data/lang/en_US.json` and `data/lang/ja_JP.json` (`python3 scripts/check_i18n.py` passes)
+- [ ] Loading states use `LoadingSpinner` or `.loading-dot`; modals follow standard overlay/spring conventions
+- [ ] Token changes in `globals.css` are synchronized across `DESIGN.md`, `DESIGN.ja.md`, and `docs/design-tokens.json`
+- [ ] Bilingual documentation pairs (`*.md` / `*.ja.md`, `docs/en/` / `docs/ja/`) updated together (`python3 scripts/check_docs_sync.py --strict --require-full-tree` passes)
+- [ ] Bilingual `EN:`/`JA:` comments, SPDX headers, tests, frontend checks (`tsc`, `lint`, `test:unit`, `build`, `validate-licenses.js`), and static linters pass (`ruff`, `pytest`, `check_comments.py --strict`, `check_spdx.py`, `check_app_info_sync.py`, `check_config.py`)
 
-## スクリーンショット (UI 変更時)
+## Screenshots (when UI changed / UI 変更時)
 
-| ライト | ダーク |
+| Light Mode / ライト | Dark Mode / ダーク |
 |---|---|
 | <!-- before/after --> | <!-- before/after --> |

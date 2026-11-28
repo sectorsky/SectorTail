@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft launch command resolution service constructing process arguments across mod loaders.
 JA: 各種 Mod ローダーに対応してプロセス起動引数を組み立てる Minecraft 起動コマンド解決サービス。
@@ -29,8 +32,8 @@ _PROXY_TYPES = {
     "viaproxy",
 }
 
-# JVM 引数として渡してはいけないメタ情報プレフィックス
-# (services/minecraft.py:FabricProcess._clean_jvm_args と整合)
+# EN: Metadata key prefixes excluded from JVM launch arguments.
+# JA: JVM 引数として渡してはいけないメタ情報プレフィックス。
 _META_PREFIXES = ("fabric_loader=", "fabric_installer=", "bedrock_manual_url=")
 
 # EN: Dangerous JVM arguments capable of loading arbitrary native code or executing OS commands.
@@ -47,12 +50,45 @@ FORBIDDEN_JVM_ARG_PREFIXES = (
 
 
 def _is_safe_jvm_token(token: str) -> bool:
-    low = token.lower()
+    cleaned = token.strip()
+    if not cleaned:
+        return False
+    # EN: Block Java @argfile references so untrusted files cannot inject forbidden JVM flags.
+    # JA: 外部ファイル経由で危険な JVM 引数を注入されるのを防ぐため @argfile 指定を遮断する。
+    if cleaned.startswith("@"):
+        return False
+    low = cleaned.lower()
     if any(low.startswith(p) for p in FORBIDDEN_JVM_ARG_PREFIXES):
         return False
-    if any(token.startswith(p) for p in _META_PREFIXES):
+    if any(low.startswith(p) for p in _META_PREFIXES):
         return False
     return True
+
+
+def _read_safe_argfile_tokens(argfile_path: str) -> List[str]:
+    """
+    EN: Parse JVM options from user_jvm_args.txt line-by-line while stripping comments, @argfiles, and dangerous flags.
+    JA: user_jvm_args.txt からコメント行・@argfile・危険なフラグを排除して安全な JVM 引数のみを抽出する。
+    """
+    if not argfile_path or os.path.islink(argfile_path) or not os.path.isfile(argfile_path):
+        return []
+    safe_tokens: List[str] = []
+    try:
+        with open(argfile_path, "r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                try:
+                    parts = shlex.split(stripped, comments=True)
+                except ValueError:
+                    parts = stripped.split()
+                for tok in parts:
+                    if _is_safe_jvm_token(tok):
+                        safe_tokens.append(tok)
+    except OSError:
+        return []
+    return safe_tokens
 
 
 def _is_bedrock(server_type: str | None) -> bool:
@@ -224,8 +260,8 @@ def build_launch_argv(
                 cmd.append(f"-Xmx{max_mem}")
             cmd.extend(_split_jvm_args(jvm_args))
             user_jvm_args = os.path.join(server_dir, "user_jvm_args.txt")
-            if os.path.isfile(user_jvm_args):
-                cmd.append(f"@{_to_rel_argfile(user_jvm_args, server_dir)}")
+            cmd.extend(_read_safe_argfile_tokens(user_jvm_args))
+            cmd.append(f"@{_to_rel_argfile(argfile, server_dir)}")
             cmd.append(f"@{_to_rel_argfile(argfile, server_dir)}")
             cmd.append("nogui")
             return cmd

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Scheduler task handlers for in-app notifications and outbound HTTP/Webhook request dispatches.
 JA: アプリ内通知センター通知および外部HTTP/Webhookリクエスト送信タスクの実行ハンドラ。

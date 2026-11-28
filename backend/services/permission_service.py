@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Role-based and granular permission management service with server scoping and grant evaluation.
 JA: サーバースコープおよび個別権限付与評価を伴うロールベースおよび詳細権限管理サービス。

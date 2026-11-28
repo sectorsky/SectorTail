@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Shared navigation configuration, group definitions, and active-route helpers for the sidebar.
  * JA: サイドバー向けの共有ナビゲーション定義、グループ構造、およびアクティブ判定ヘルパー。

@@ -1,94 +1,148 @@
-# AGENTS.md — AI コーディングエージェントへのデザイン遵守指示
+# SectorTail Engineering & AI Agent Guide (`AGENTS.md`)
 
-> このファイルは Claude Code / GitHub Copilot / Cursor / Codex 等の
-> AI コーディングエージェントが **リポジトリを開いたとき最初に読む指示書** です。
-> (Copilot は `.github/copilot-instructions.md`、Cursor は `.cursor/rules` からも本ファイルを参照させてください)
+> **Language / 言語**: **English** | [日本語 (AGENTS.ja.md)](AGENTS.ja.md)
 
-## 絶対ルール (デザイン)
+This document is the primary repository-wide specification for contributors and AI coding assistants working on **SectorTail**. It is completely model-agnostic and editor-agnostic.
 
-1. **デザインの正は `DESIGN.md`**。UI に関わる変更を行う前に必ず `DESIGN.md` と
-   `frontend/src/app/globals.css` を読み、そこに定義されたトークン・共通クラスだけを使うこと。
-2. **HEX・色名の直書き禁止**。`bg-[#ff9ec4]`、`style={{ color: '#xxx' }}` などを新規に書かない。
-   必要な色は `@theme` トークン (`bg-pastel-blue`, `dark:bg-dream-surface` 等) か
-   共通クラス (`.card-puffy`, `.btn-puffy*`) で指定する。
-   例外: Minecraft カラーコード・Discord ブランド色などの外部固定色のみ許可 (理由をコメント明記)。
-3. **フラットデザイン禁止**。影・角丸 (rounded-xl 以上)・微グラデーションのない要素を新規追加しない。
-4. **`dark:` バリアント必須**。新規要素はライト / ダーク両方のスタイルを同時に書く。
-5. **Disabled は `opacity` 減色**。無機質なグレーアウト (`bg-gray-300` 等) を使わない。
-6. **UI テキストのハードコード禁止**。`data/lang/ja_JP.json` / `en_US.json` に同一キーを追加し、
-   `t('key')` で参照する (両言語ファイルの同時更新を忘れない)。
-7. **ローディングは `LoadingSpinner` / `loading-dot` を使う**。自作スピナー、
-   `animate-bounce` + inline `animationDelay` の組み合わせは禁止。
-8. **モーダルは既存パターンをコピー**: オーバーレイ `bg-black/40 backdrop-blur-sm`、
-   パネル `.card-puffy` + framer-motion `scale 0.9→1 / y 20→0 / spring(damping 25-28, stiffness 300-320)`。
-9. **新しいボタン色が必要なら `globals.css` に `.btn-puffy-*` バリアントを追加** してから使う。
-   コンポーネント内での使い捨てグラデーション定義は禁止。
-10. **`globals.css` / トークンを変更した場合は、同じ変更セットで `DESIGN.md`
-    (と `docs/design-tokens.json`) も更新する。** 片方だけの更新はデザイン破壊とみなす。
+**Precedence**: Root `AGENTS.md` and `AGENTS.ja.md` take precedence over subdirectory guides ([backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md)) if any rule appears to conflict.
 
-## 作業プロセス (AI への出力指示)
+---
 
-- Step 1: 変更方針と対象ファイルを `[New] / [Modify] / [Delete]` で提示する。
-- Step 2: 承認後、**変更後ファイルの全量** を出力する。`// ...既存のコード...` 等の省略は絶対禁止。
-- 1 ファイル 300 行を超える場合は UI コンポーネントとカスタムフックへ分割する。
+## 1. First-Read Order, Reference Map & 13 Knowledge Areas
 
-## 技術的制約 (旧憲法の継承)
+### Mandatory First-Read Order
+1. Read this root guide (`AGENTS.md` / [`AGENTS.ja.md`](AGENTS.ja.md)) first.
+2. Read the subdirectory guide matching your work: [`backend/AGENTS.md`](backend/AGENTS.md) or [`frontend/AGENTS.md`](frontend/AGENTS.md).
+3. Read target source files, existing tests, and the task-specific reference below before planning or editing.
+4. Consult [`docs/en/glossary.md`](docs/en/glossary.md) ([日本語](docs/ja/glossary.md)) whenever adding terms, routes, `.env` keys, or UI copy.
 
-- Next.js 16 App Router: キャッシュは原則 `no-store`。PWA は `@serwist/next` 準拠
-  (`navigator.serviceWorker.register` の手動呼び出し禁止)。
-- ポート等は `.env` から読む。ハードコード禁止。
-- バックエンド: Pydantic v2 / JWT は `joserfc` / ハッシュは `argon2-cffi`。
-  (`python-jose`, `passlib` は使用禁止)
-- `useEffect` の依存配列・エラーハンドリングを厳密にレビューし、無限リトライを防止する。
+### Task-to-Reference Quick Map
 
-## Logging Guidelines
+| Task Type | Authoritative Docs to Read | Required Verification |
+|---|---|---|
+| **UI, Layout & Styling** | [`DESIGN.md`](DESIGN.md), [`frontend/AGENTS.md`](frontend/AGENTS.md), [`globals.css`](frontend/src/app/globals.css) | `check_design.py`, `tsc`, `eslint`, `vitest`, `next build` |
+| **Backend API, DB & Auth** | [`backend/AGENTS.md`](backend/AGENTS.md), [`api-and-websocket.md`](docs/en/api-and-websocket.md), [`database.md`](docs/en/database.md), [`security-model.md`](docs/en/security-model.md) | `ruff`, `pytest`, `check_config.py` |
+| **Backup, Import, Scheduler, Update** | [`import-and-backup.md`](docs/en/import-and-backup.md), [`automation-and-monitoring.md`](docs/en/automation-and-monitoring.md), [`updating-and-rollback.md`](docs/en/updating-and-rollback.md) | `pytest`, `check_config.py` |
+| **UI Strings & Lang Packs** | [`Development Guide — i18n`](docs/en/development.md#internationalization-i18n), [`data/lang/en_US.json`](data/lang/en_US.json) | `check_i18n.py` |
+| **Docs & Governance** | [`Documentation Index`](docs/en/index.md), [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md), [`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
+| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
-詳細なディレクトリ構成・環境変数・自動圧縮アーカイブ・API リファレンスは `docs/logging.md` を参照すること。
+### Domain Map (13 Required Knowledge Areas)
 
-### 基本ルールとロガー名前空間の使い分け (Do)
-- **Web API・主要ライフサイクル (Backend 通常処理)**: `get_logger(__name__)` または `get_logger("app.<module>")` を使用する（`logs/app/api_YYYY-MM-DD.log` へ自動ルーティング）。致命的エラー時は `logger.fatal(...)` / `log_fatal(...)` を使用可能。
-- **バックグラウンド処理・定期タスク (`tasks.*`)**:
-  - スケジューラ・メトリクス収集: `get_logger("tasks.scheduler")` / `get_logger("tasks.metrics")`（`logs/tasks/scheduler_YYYY-MM-DD.log` へ出力）。
-  - バックアップ処理: `get_logger("tasks.backup")`（`logs/tasks/backup_YYYY-MM-DD.log` へ出力）。
-- **監査ログ (`audit.*`)**: 破壊的操作・権限変更・重要操作は必ず `backend/services/audit_service.py`（`audit_service.record(...)`）経由で記録する。DB（`audit_logs` テーブル）への保存と同時に、`audit.operations` ロガー経由で `logs/audit/operations_YYYY-MM-DD.log` に 1 行同期出力される。
-- **フロントエンド (`@/lib/logger` / `client.*`)**: 必ず `@/lib/logger` の `logger`（`debug` / `info` / `warn` / `error` / `fatal`）を使用する。`error` / `fatal` は `/api/system/client-logs` 経由で `client.frontend` ロガー（`logs/client/frontend_YYYY-MM-DD.log`）へ非同期集約される。想定内の 404（未設定サーバーアイコン等）は `suppressErrorStatuses: [404]` や `skipErrorLog: true` を用いてエラーログ汚染を防ぐこと。
+| # | Area | Authoritative Documentation |
+|---|---|---|
+| 1 | **Project Purpose & Structure** | [README.md](README.md), [Architecture Guide](docs/en/architecture.md) |
+| 2 | **Mandatory Rules & Prohibitions** | Sections 2–4 below, [`.env.example`](.env.example) |
+| 3 | **Architecture** | [Architecture Guide](docs/en/architecture.md) |
+| 4 | **Functional Specifications** | [User Guide](docs/en/user-guide.md), [Import & Backup](docs/en/import-and-backup.md), [Automation & Monitoring](docs/en/automation-and-monitoring.md) |
+| 5 | **API & Database** | [API & WebSocket](docs/en/api-and-websocket.md), [Database Schema](docs/en/database.md) |
+| 6 | **Development Environment** | [Development Guide](docs/en/development.md) |
+| 7 | **Testing & Quality Gates** | [Testing & Licensing](docs/en/testing-and-licensing.md) |
+| 8 | **Security Rules** | [Security Model](docs/en/security-model.md), [SECURITY.md](SECURITY.md) |
+| 9 | **Internationalization (i18n)** | [Development Guide — Internationalization](docs/en/development.md#internationalization-i18n) |
+| 10 | **UI & Design Tokens** | [DESIGN.md](DESIGN.md), [docs/design-tokens.json](docs/design-tokens.json), [Globals CSS](frontend/src/app/globals.css) |
+| 11 | **Licensing & SPDX Attribution** | [Testing & Licensing](docs/en/testing-and-licensing.md), [LICENSE](LICENSE), [NOTICE](NOTICE) |
+| 12 | **Bilingual Doc Sync** | [Documentation Index](docs/en/index.md), [check_docs_sync.py](scripts/check_docs_sync.py) |
+| 13 | **Release & Update Whitelist** | [Updating & Rollback](docs/en/updating-and-rollback.md), [update_archive.py](backend/services/update_archive.py) |
 
-### 禁止事項 (Don't)
-- **バックエンドでの生の `print()` 禁止**: 標準出力への直接 `print()` は使用せず、必ず `backend/core/logging.py` の `get_logger(...)` を通すこと。
-- **フロントエンドでの `console.log()` / `console.error()` 等の直接乱用禁止**: コンソール出力制御およびエラー集約を統一するため、必ず `@/lib/logger` の `logger` を使用すること（`logger.ts` 内部実装を除く）。
-- **機密情報の平文ログ出力禁止**: パスワード、APIキー、トークン、秘密鍵、TOTP シークレット、Cookie、`Authorization` ヘッダー等の機密情報をログ引数・メッセージに含めないこと（`SensitiveDataFilter` / `MaskingFormatter` による `***MASKED***` 自動マスク機構が存在していても、コードレベルで出力自体を排除する）。
-- **Minecraft プロセス出力のシステムログ混入禁止**: Minecraft サーバープロセスの `stdout` / `stderr`（`backend/services/minecraft.py`）をバックエンドのシステムロガー（`backend/core/logging.py`）へ直接流し込まないこと（必ず `logs/instances/<server_id>.log` および WebSocket ストリームへ分離する）。
+---
 
-### 5段階のログレベル選定基準 (`.env` 設定値はすべて大文字表記で統一)
-- `FATAL` (`CRITICAL`): システム停止・起動継続不能・データ破損等の致命的例外。
-- `ERROR`: 処理失敗、外部通信エラー、捕捉した異常系例外。
-- `WARN` (`WARNING`): 非推奨機能の利用、認証失敗、リトライ発生、リソース逼迫などの予兆・準正常系。
-- `INFO`: サーバー起動/停止、設定変更、監査イベント、バッチ完了等の重要運用イベント（既定値）。
-- `DEBUG`: 開発・障害調査用のパラメータ、フォールバック検知、内部状態遷移。
+## 2. Core Non-Negotiable Engineering Rules
 
-## リリース・バージョン管理と更新基盤ルール
+1. **Single Source of Truth (`data/app-info.json`)**:
+   - Application name, version (`0.0.1`), copyright, and license metadata are defined solely in [data/app-info.json](data/app-info.json).
+   - Never hand-edit version strings in `frontend/package.json` or `frontend/src/lib/appInfo.generated.json`. Whenever updating `data/app-info.json`, run `node frontend/scripts/sync-app-info.js` and verify with `python3 scripts/check_app_info_sync.py`.
+2. **Design System Compliance (`DESIGN.md`)**:
+   - Read [DESIGN.md](DESIGN.md) and [frontend/src/app/globals.css](frontend/src/app/globals.css) before changing any UI code.
+   - Never hardcode raw HEX/color classes (use `@theme` tokens such as `bg-pastel-blue` / `dark:bg-dream-surface` / `text-dream-neon-pink`, or `.card-puffy` / `.btn-puffy*`; external Minecraft/Discord brand colors require explicit comment justification per [check_design.py](scripts/check_design.py)).
+   - Never introduce flat elements (`rounded-xl`+ and subtle shadow/gradient required), always provide `dark:` variants, indicate disabled states via `opacity` reduction rather than flat gray fills, use `LoadingSpinner` / `.loading-dot`, and keep components under 300 lines by extracting hooks/subcomponents.
+   - Updating `globals.css` tokens requires updating `DESIGN.md`, `DESIGN.ja.md`, and `docs/design-tokens.json` in the same change.
+3. **Strict Bilingual i18n Parity**:
+   - Never hardcode user-facing UI strings; add matching keys to both `data/lang/en_US.json` and `data/lang/ja_JP.json`, use `t('key')`, return `i18n:` keys from backend errors where translated, and verify with `python3 scripts/check_i18n.py`.
+   - Protect user-added custom `data/lang/*.json` files (`is_custom_lang_file` in `backend/services/update_archive.py`).
+4. **Security & Isolation**:
+   - Backend uses Pydantic v2, `joserfc` (JWT), and `argon2-cffi` (Argon2id). Never use `python-jose` or `passlib`.
+   - Enforce path confinement (`resolve_within`), archive entry/symlink/decompression guards, SSRF IP/host checks, CSRF (`X-CSRF-Token`) + `HttpOnly` cookies, `X-Reauth-Token` for high-risk actions, and zero secret logging.
+   - Never log raw `print()` in backend or `console.*` in frontend outside `@/lib/logger`; never forward Minecraft server stdout/stderr into system loggers (keep separated under `logs/instances/<server_id>.log`).
+5. **Bilingual Source Comments, SPDX Headers & Clean Codebase**:
+   - New or modified source/script files require the `Copyright (C) 2026 SectorSky` and `SPDX-License-Identifier: GPL-3.0-or-later` header (`python3 scripts/check_spdx.py`).
+   - Write docstrings and non-obvious inline comments in both `EN:` and `JA:`, explaining **why** rather than syntax restatement. Never leave work-phase numbers, pre-release changelog phrasing, or commented-out dead code (`python3 scripts/check_comments.py --strict`).
+6. **Cross-Platform & Update Whitelist Protection**:
+   - Preserve runtime compatibility across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**. Read ports and runtime paths from `.env` / `backend/core/config.py`.
+   - Never add `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `.env`, `.venv/`, or `node_modules/` to release/update archive sync paths (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`), and preserve `RELEASE_EXCLUDED_REL_*` / `PROTECTED_REL_*` definitions in [update_archive.py](backend/services/update_archive.py).
+7. **Synchronized Bilingual Documentation**:
+   - Modifying any paired English document requires updating its Japanese counterpart (`*.ja.md` or `docs/ja/*.md`) with matching structure in the same change set (`python3 scripts/check_docs_sync.py --strict --require-full-tree`).
+8. **Existing-Feature & Compatibility Preservation**:
+   - Read existing tests and cross-OS entrypoints before modifying code; never regress the 16 server types, RBAC/`must_change_password` gates, idempotent `_run_migrations`, or documented CLI contracts without explicit instruction.
+9. **Third-Party Licenses & Mojang Asset Isolation**:
+   - Never bundle proprietary Mojang assets (`client.jar`, vanilla `en_us.json`/`ja_jp.json`) in Git or release archives. For any Python or Node dependency change, verify `GPL-3.0-or-later` compatibility, update `data/license/{node,python}-licenses.json` / `NOTICE`, and run `node frontend/scripts/validate-licenses.js`.
 
-詳細なリリース手順・配布アーカイブ仕様・オフライン手動更新・緊急ロールバック手順は **`docs/releasing.md`**（英語版: `docs/releasing.en.md`）を必ず参照すること。
+---
 
-1. **バージョンの Single Source of Truth (SSOT)**:
-   - アプリケーションバージョン・名称・著作権・ライセンス定義の正本は **`data/app-info.json`** ただ 1 箇所とする。
-   - `frontend/package.json` や `frontend/src/generated/app-info.json` のバージョンを直接手編集してはならない。`data/app-info.json` を変更した際は必ず **`node frontend/scripts/sync-app-info.js`** を実行して同期し、続けて **`python3 scripts/check_app_info_sync.py`** がパスすることを確認する。
-2. **更新ホワイトリストとユーザーデータの厳格保護**:
-   - リリース構成ファイルやスクリプトをルート・`data/` 配下に新設する場合は、`backend/services/update_archive.py`（および `.github/workflows/release.yml` / `docs/releasing.md`）のホワイトリスト定義（`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`）との整合性を必ず確認する。
-   - Minecraft サーバーデータ（`servers/`）、バックアップ（`backups/`）、Java ランタイム（`data/java/`, `java_runtimes/`）、`.env`、仮想環境（`.venv/`）、`node_modules/` を更新スナップショットの走査対象に絶対に含めてはならない。
+## 3. Standard Agent Verification & Reporting Protocols
 
-## ソースコード・コメント規約 (日英2言語併記・禁止表現基準)
+### Pre-Work Verification Checklist
 
-詳細なコメント作成方針・Docstring 形式・自動監査スクリプトの仕様は **`docs/commenting.md`**（英語版: `docs/commenting.en.md`）を参照すること。
+Before writing code or documentation:
+1. Read the relevant target files and tests directly to establish exact existing symbols, signatures, routes, and OS behaviors.
+2. Confirm whether directory-specific rules apply ([backend/AGENTS.md](backend/AGENTS.md), [frontend/AGENTS.md](frontend/AGENTS.md)) and resolve conflicts in favor of this root file.
+3. Identify every downstream sync artifact required by your change (`data/app-info.json` -> `sync-app-info.js`, `globals.css` -> `DESIGN.{md,ja.md}` + `docs/design-tokens.json`, dependencies -> `data/license/*.json`, docs -> EN/JA counterparts).
 
-1. **日英2言語併記 (English & Japanese)**:
-   - ファイル先頭、クラス、主要な関数・カスタムフック・コンポーネントの Docstring / JSDoc、および重要なインラインコメントは、英語（`EN:`）と日本語（`JA:`）の2言語で併記する。
-   - 単なる構文のなぞり（What）ではなく、なぜその制御・ガード・OS分岐が必要なのか（Why）を記述する。
-2. **禁止表現の完全撤廃 (初期リリース基準)**:
-   - 開発時の仮番号・フェーズ番号（`Phase 1`, `フェーズ2`, `Step 1-A`, `Prompt 3`, `R-01`, `B-1`, `F-2`, `T-1`, `Issue #` 等）は残存させない。
-   - リリース前の改修履歴・過去との比較（`Added in ...`, `Changed from ...`, `〜から変更`, `以前は〜`, `旧仕様` 等）を排除し、現在の設計意図として現在形で記述する。
-   - コメントアウトされた死にコード（Dead Code）は残さず完全に削除する。
-3. **コミット前コメント監査**:
-   - 変更後は必ず `python3 scripts/check_comments.py` を実行し、コメント品質・禁止表現違反がないことを確認する。
+### No-Guessing Rule
 
+- Never fabricate file paths, API endpoints, environment variables, configuration defaults, or command results from memory.
+- If a file path, schema, or behavior cannot be verified from source files or tool output, inspect it directly or ask concise clarifying questions when user policy confirmation is required.
 
+### Unverified Item Reporting Format
+
+Whenever a check, platform runtime, external service, or hardware environment cannot be verified directly due to missing tools, permissions, credentials, or OS access, report it explicitly using this exact structure instead of claiming a pass:
+
+```text
+[Unverified: <what could not be verified>, reason: <missing tool / permission / OS / credential>, how to verify: <exact command or manual check>]
+```
+
+### Standard Completion Report Template
+
+Use this structure when reporting completed work:
+
+```markdown
+## Summary
+- Files created / modified / deleted (exact paths)
+- Concise description of verified changes
+
+## Verification Executed
+- Commands run **after the final edit** and exact observed results/counts (zero extrapolation)
+
+## Compliance Checks
+- Bilingual source & doc sync (`check_comments.py --strict`, `check_docs_sync.py --strict --require-full-tree`)
+- i18n, SPDX, SSOT, Design, Config (`check_i18n.py`, `check_spdx.py`, `check_app_info_sync.py`, `check_design.py`, `check_config.py`)
+
+## Unverified / Residual Items
+- `[Unverified: ...]` entries if applicable, or `None`
+```
+
+---
+
+## 4. Subdirectory Guides & Mandatory Quality Commands
+
+Subdirectory AI guides cover local module details and defer to this root specification on any conflict:
+- [backend/AGENTS.md](backend/AGENTS.md) ([日本語](backend/AGENTS.ja.md))
+- [frontend/AGENTS.md](frontend/AGENTS.md) ([日本語](frontend/AGENTS.ja.md))
+
+```bash
+# Backend checks & tests (run from repository root)
+ruff check backend scripts
+.venv/bin/python -m pytest -W default backend/tests
+
+# Repository static compliance checks
+python3 scripts/check_app_info_sync.py
+python3 scripts/check_config.py
+python3 scripts/check_comments.py --strict
+python3 scripts/check_spdx.py
+python3 scripts/check_i18n.py
+python3 scripts/check_design.py
+python3 scripts/check_docs_sync.py --strict --require-full-tree
+
+# Frontend checks (run inside frontend/)
+npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js
+```

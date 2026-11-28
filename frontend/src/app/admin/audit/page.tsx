@@ -1,4 +1,6 @@
 'use client';
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Security audit log viewer page with pagination, multi-axis filters, CSV/JSON export, and detail drawer.

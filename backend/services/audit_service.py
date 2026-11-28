@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Centralized audit logging service recording operations to database and structured file logs.
 JA: データベースおよび構造化ファイルログへ操作を記録する一元監査ログ記録サービス。

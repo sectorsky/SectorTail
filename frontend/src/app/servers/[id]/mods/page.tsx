@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Server mods and plugins management page (/servers/[id]/mods) for search, installation, updates, and config editing.

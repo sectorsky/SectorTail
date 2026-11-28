@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Cron advanced mode editor configuring individual fields (second, minute, hour, day, month, weekday, year).

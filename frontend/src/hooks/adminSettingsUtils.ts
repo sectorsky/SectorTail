@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Shared interfaces and pure dirty-key diff helpers for system administration settings.
  * JA: 管理者設定の状態型定義、既定値、および変更キーのみを抽出する純粋ヘルパー。

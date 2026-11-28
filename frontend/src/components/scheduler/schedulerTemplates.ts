@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Ready-to-use scheduler profile templates and advanced-option detection helpers.
  * JA: スケジューラプロファイル作成用の定型テンプレート群および詳細設定使用判定ヘルパー。

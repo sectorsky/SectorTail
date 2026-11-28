@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing multi-item selection state and range selection for file lists.
  * JA: ファイル一覧における複数項目選択状態および範囲選択を管理するカスタムフック。

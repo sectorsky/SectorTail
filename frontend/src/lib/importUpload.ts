@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Chunked archive upload client, folder manifest hashing, and transfer resume coordinator.
  * JA: チャンク分割アーカイブアップロード、フォルダマニフェスト生成、および中断再開制御クライアント。

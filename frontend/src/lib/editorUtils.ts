@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: File editor helper utilities for extension resolution, line endings, and structured syntax validation.
  * JA: 拡張子判別、改行コード変換、および JSON/YAML/TOML 構文検証を行うエディタ補助関数モジュール。

@@ -1,0 +1,228 @@
+<p align="center">
+  <img src="frontend/public/images/logo.svg" alt="SectorTail ロゴ" width="120" />
+</p>
+
+# SectorTail
+
+<p align="center">
+  <strong>Minecraft Java Edition &amp; Bedrock Edition 対応 セルフホスト型統合管理コントロールパネル</strong>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="バージョン 0.0.1" />
+  <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" />
+  <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" />
+  <img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" />
+  <img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI バックエンド" />
+</p>
+
+> **Language / 言語**: [English (README.md)](README.md) | **日本語**
+
+<p align="center">
+  <a href="#プロジェクト概要"><strong>概要</strong></a> ·
+  <a href="#主な機能"><strong>主な機能</strong></a> ·
+  <a href="#実際のアプリ画面デザインシステム"><strong>画面プレビュー</strong></a> ·
+  <a href="#システム構成図"><strong>システム構成</strong></a> ·
+  <a href="#インストール初期セットアップ"><strong>クイックスタート</strong></a> ·
+  <a href="#基本的な使い方"><strong>基本的な使い方</strong></a> ·
+  <a href="#ドキュメント案内"><strong>ドキュメント</strong></a> ·
+  <a href="#faqサポート情報"><strong>FAQ</strong></a>
+</p>
+
+---
+
+## プロジェクト概要
+
+**SectorTail** は、複数サーバーのライフサイクル制御、リアルタイム WebSocket コンソール、安全なパス境界付きファイル管理、Modrinth・CurseForge 連携、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、細粒度 RBAC を、親しみやすい **「ゆめかわ (Yumekawa)」ライト／ダーク PWA 画面** に統合した Minecraft サーバー管理コントロールパネルです。
+
+**Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のすべてで共通の SQLite WAL データモデルと FastAPI ＋ Next.js アーキテクチャを採用し、直感的な日常運用とセルフホスト環境向けの堅牢なセキュリティ分離を両立しています。
+
+---
+
+## 主な機能
+
+| 領域 | `v0.0.1` 検証済み機能 |
+|---|---|
+| **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
+| **コンソール・ファイル操作** | ワンタイムチケット認証 WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力 |
+| **プレイヤー・Mod・3D 表示** | オンライン／オフラインプレイヤー一覧、ホワイトリスト／OP／BAN（停止時はサーバー JSON へ原子的に書込）、Modrinth / CurseForge 連携検索・導入・更新確認、インベントリの 3D アイソメトリック描画 |
+| **バックアップ・インポート** | **10 種類の保存先**（`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`）、`STENC1` AES-256-GCM 暗号化、プレビュー/復元、レジューム可能な **4 種のインポート方式**（`archive`, `folder`, `directory`, `orphan`） |
+| **自動化・テレメトリ・通知** | 複数アクション連鎖 Cron スケジューラ（次回実行評価・確認ゲート付）、CPU/メモリ/ディスク/プレイヤー指標と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
+| **セキュリティ・RBAC・SFTP** | Argon2id（`argon2-cffi`）、JWT（`joserfc`）、`HttpOnly` Cookie ＋ CSRF（`X-CSRF-Token`）、初回管理者ランダムパスワード＋強制変更、TOTP MFA＋リカバリーコード、再認証（`X-Reauth-Token`）、サーバースコープ付 RBAC / 権限委任、監査ログ、ループバック既定の内蔵 SFTP |
+| **UI・PWA・運用** | Next.js 16 App Router PWA（`@serwist/next`）、Daydream ライト／Twilight ダークテーマ、日英 UI（`en_US` / `ja_JP`）＋カスタム言語パック保護、ヘルスゲート付起動スーパーバイザー、`.sha256` 検証済アップデート、オフライン CLI ロールバック |
+
+### 対応サーバー種別（全 16 種類）
+
+| カテゴリ | 対応サーバーソフトウェア | 主な特徴・注記 |
+|---|---|---|
+| **Official** | `vanilla`, `bedrock` | 公式 Java 版 JAR および Bedrock Dedicated Server（`bedrock` は Android Termux 非対応） |
+| **Mod** | `forge`, `neoforge`, `fabric` | インストーラ自動実行、Modrinth / CurseForge 経由の Mod 検索・導入 |
+| **Plugin** | `paper`, `purpur`, `folia` | 高性能プラグインサーバーおよびマルチスレッド領域分散フォーク |
+| **Proxy** | `velocity`, `bungeecord`, `waterdogpe`, `viaproxy` | Java / Bedrock ネットワークプロキシ（ワールド非保持サーバー） |
+| **Crossplay** | `geyser_standalone`, `bedrock_connect`, `mc_xbox_broadcast` | スタンドアロン Geyser ブリッジおよび Bedrock コンソール接続補助ツール |
+| **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
+
+> [!NOTE]
+> **既知の制約事項 (`v0.0.1`)**: Passkeys / WebAuthn 認証、ユーザーログイン用 OAuth SSO（OAuth は暗号化クラウドバックアップ保存先認証にのみ使用）、UPnP / NAT-PMP / トンネリング、Hangar / SpigotMC カタログプロバイダ、データパック管理 UI、およびコンソール以外の WebSocket プッシュ通信は **v0.0.1 には含まれていません**。詳細は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+
+---
+
+## 実際のアプリ画面・デザインシステム
+
+SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細アニメーションで構成された **Yumekawa Design System** (`v1.0.0`) を採用しています（ライト: Daydream / ダーク: Twilight）。
+
+- 全デザイントークンおよび `frontend/public/images/` 配下の一次創作 SVG 26 種・PNG アイコン 15 種の詳細は [DESIGN.ja.md](DESIGN.ja.md)（[English](DESIGN.md)）と [docs/design-tokens.json](docs/design-tokens.json) をご参照ください。
+- 以下の画面スクリーンショットはすべて隔離された合成デモ環境から実写撮影しています（`docs/assets/screenshots/` 配下に格納され、配布更新 ZIP からは自動除外されます）。
+
+| Daydream ライトテーマ（ダッシュボード） | Twilight ダークテーマ（ダッシュボード） |
+|---|---|
+| ![SectorTail ダッシュボード（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ダッシュボード（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
+
+| ライブ WebSocket コンソール（ダーク） | 自動化スケジューラ管理（ライト） | パフォーマンス分析・KPI（ダーク） |
+|---|---|---|
+| ![SectorTail ライブサーバーコンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail スケジューラ管理画面](docs/assets/screenshots/scheduler-light.png) | ![SectorTail パフォーマンス分析画面](docs/assets/screenshots/analytics-dark.png) |
+
+---
+
+## システム構成図
+
+```mermaid
+flowchart LR
+    User["ブラウザ / PWA"] -->|"HTTP & 既定の同一オリジン WS (/api/* プロキシ + Cookie/CSRF)"| Next["Next.js フロントエンド (ポート 3000)"]
+    User -.->|"任意の直接 WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI バックエンド (ポート 11443)"]
+    Next -->|"/api/* プロキシ転送"| API
+    API --> DB["SQLite WAL (38 ORM モデル)"]
+    API --> MC["Minecraft Java & Bedrock プロセス群 (16 種)"]
+    API --> SFTP["統合 SFTP (任意 / ポート 2222 / 既定 OFF)"]
+    API --> Backup["10 種の保存先 (Local, S3, GDrive, OneDrive, Dropbox, FTP/FTPS, SFTP, SMB, WebDAV)"]
+```
+
+- **同一オリジンプロキシ統合（既定）**: ポート `FRONTEND_PORT=3000` の Next.js が `/api/*` 通信（`NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未設定時はコンソール WebSocket `WS /api/console/{server_id}/ws?ticket=...` を含む）をポート `APP_PORT=11443` の FastAPI バックエンドへ透過転送します。
+- **自動ポーリングフォールバックと任意直結指定**: リバースプロキシ等で WebSocket アップグレードが通らない場合は自動的に HTTP ログポーリングへフォールバックします。`NEXT_PUBLIC_WS_URL`（または `NEXT_PUBLIC_API_URL`）を明示指定した場合のみ直結ポート `11443` 等へ接続します。
+
+---
+
+## 対応環境・動作要件
+
+| プラットフォーム | サポート水準 | 初期構築ツール | 本番起動スクリプト / 構成 | プラットフォーム特性・制約 |
+|---|---|---|---|---|
+| **Ubuntu 22.04 / 24.04** | **完全対応** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` 対応) | ヘルスゲート付 Python スーパーバイザー、`deploy/` の `systemd` ユニット雛形、`p7zip-full`、全 `psutil` 指標 |
+| **Windows 10 / 11** | **完全対応** | `setup-windows.ps1` | `start-windows-prod.bat` | ネイティブ PowerShell / バッチ監視ループ、Win32 Job によるプロセスツリー管理 |
+| **Docker / Compose** | **完全対応** | `docker compose up -d --build` | 非 root コンテナ (`tini` + `deploy/docker-entrypoint.sh`) | `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/` 永続マウント。更新は `--build`（または独自レジストリ `pull`） |
+| **Android Termux** | **実験的対応** | `setup-termux.sh` | `start-termux-prod.sh` | `backend/requirements-termux.txt` と `pkg` OpenJDK（`21`, `23`, `24`, `25`）/ `7zip` を利用。Bedrock および Adoptium 自動取得は非対応。SELinux 制約により PID CPU 指標に制限あり |
+
+### 動作要件
+
+| 項目 | 要件 | 補足 |
+|---|---|---|
+| **Python** | `3.11+` | ルート統一 `.venv`（`backend/requirements.txt`、Termux は `backend/requirements-termux.txt`） |
+| **Node.js** | `20.9+` | `frontend/` の Next.js 16 本番ビルド・稼働に必須 |
+| **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Linux/Windows は自動検出・Adoptium 取得対応、Android Termux は `pkg` で導入 |
+| **アーカイブ・DB** | `p7zip-full` / `7zip`、同梱 SQLite | WAL モードおよび外部キー制約を自動有効化（`DATABASE_URL` でパス変更可） |
+| **利用ポート** | `3000/tcp`（UI・プロキシ済 API/WS） | 任意で `11443/tcp`（直結上書き指定時）、`2222/tcp`（`SFTP_ENABLED=true` 時のみ） |
+
+---
+
+## インストール・初期セットアップ
+
+### 方法 A: Docker Compose（セルフホスト推奨）
+
+```bash
+git clone https://github.com/sectorsky/SectorTail.git
+cd SectorTail
+# 推奨: 先に安全な SECRET_KEY を生成（または .env.example の仮値のままコピーしない）
+# （仮の SECRET_KEY がルート .env に残ると data/.env の自動生成が上書きされ起動拒否されます）
+python3 scripts/init_env.py
+docker compose up -d --build
+```
+
+> [!TIP]
+> **コンテナ起動時の `SECRET_KEY` 自動生成**: `.env.example` を `.env` にコピーして使う場合は、必ず `docker compose up -d --build` 実行前に `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` を 32 文字以上の乱数へ書き換えるか、該当行を削除してください。有効な `SECRET_KEY` が上書きされておらず `./data` が書込可能であれば、`deploy/docker-entrypoint.sh` が安全な鍵を `data/.env` へ自動生成します。`docker compose logs sectortail` または `data/initial_admin_password.txt` で初期 `admin` パスワードを確認し、`http://localhost:3000` を開いてください。
+
+### 方法 B: 各 OS ネイティブ環境での構築と起動
+
+| OS 環境 | 1. ランタイム・`.env` 構築 | 2. 本番スーパーバイザー起動 |
+|---|---|---|
+| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh`（または `--install-systemd`） |
+| **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
+| **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
+
+> [!CAUTION]
+> **初回管理者パスワードと本番セキュリティ要件**
+> データベース新規作成時、ユーザー名 `admin` の高エントロピーランダムパスワードが生成され、`data/initial_admin_password.txt`（`DATA_DIR` 配下、パーミッション `0600`）へ保存されると共に起動出力へ通知されます。初回ログイン時は `/security` 画面へ誘導され、**パスワード変更が完了するまで** 他の管理操作や SFTP 認証はロックされます（変更完了時に `data/initial_admin_password.txt` は自動削除されます）。本番モード（`APP_DEBUG=false`）は、既定または脆弱な `SECRET_KEY` やワイルドカード `CORS_ORIGINS` を指定すると安全のため起動を拒否します。
+
+> [!NOTE]
+> **LAN ファイアウォールとポート構成**: `3000/tcp` を開放すると Web UI、プロキシ済み REST API、および既定の同一オリジン WebSocket コンソールが利用できます。`11443/tcp` は `NEXT_PUBLIC_WS_URL` や `NEXT_PUBLIC_API_URL` で直結接続を指定する場合にのみ必要です（WebSocket ヘッダ透過可能なリバースプロキシや自動 HTTP ポーリング時は追加ポート開放不要）。`2222/tcp` は `SFTP_ENABLED=true` を有効にした場合のみ必要です。
+
+---
+
+## 基本的な使い方
+
+1. **初回ログインとパスワード更新**: `data/initial_admin_password.txt` のパスワードで `admin` ログインし、`/security` の案内に従って新パスワードを設定（任意で TOTP MFA とリカバリーコードを登録）します。
+2. **サーバーの新規作成またはインポート**: **Create Server** ウィザード（16 種別・Java 選択・EULA 同意）から構築するか、`archive` / `folder` / `directory` / `orphan` の 4 モードで既存サーバーを取り込みます。
+3. **コンソール・ファイル・プレイヤー・Mod 管理**: ライブコンソール操作、`server.properties` 編集、安全境界付きファイル操作・アーカイブ圧縮展開、ワールド初期化／ZIP 転送、プレイヤー権限／インベントリ確認、Modrinth / CurseForge 導入を行います。
+4. **バックアップ・自動化・通知の設定**: `BackupProfile` で最大 10 種の保存先と暗号化を設定し、`SchedulerProfile` の Cron タスク、メトリクス異常検知アラート、Discord / SMTP 通知を連携します。
+5. **安全更新とオフラインロールバック**: ネイティブ運用では `.sha256` 検証付きオンライン更新（`/admin/update`）や `rollback.sh` / `rollback.bat` による復旧を、Docker 環境ではイメージ再ビルドによる更新を実施します。
+
+---
+
+## ドキュメント案内
+
+全正式ドキュメントの一覧とステータスは [`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)（[English](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md)）または [`docs/ja/index.md`](docs/ja/index.md)（[English](docs/en/index.md)）をご参照ください:
+
+| 対象読者 / ロール | 推奨閲覧ルート |
+|---|---|
+| **利用者 (End Users)** | [ドキュメント総合案内](docs/ja/index.md) -> [導入・初回セットアップ](docs/ja/getting-started.md) -> [ユーザーガイド](docs/ja/user-guide.md) -> [インポートとバックアップ](docs/ja/import-and-backup.md) -> [自動化と監視](docs/ja/automation-and-monitoring.md) |
+| **構築・初期設定担当者** | [導入・初回セットアップ](docs/ja/getting-started.md) -> [環境変数と設定リファレンス](docs/ja/configuration.md) -> [デプロイガイド](docs/ja/deployment.md) -> [`.env.example`](.env.example) |
+| **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
+| **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [デザインシステム](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
+| **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+
+---
+
+## 開発・コントリビューション
+
+ローカル開発スクリプト（`start-ubuntu-dev.sh`, `start-windows-dev.bat`, `start-termux-dev.sh`）に加え、pytest・Vitest・Playwright および 7 種の静的監査スクリプトによる継続的検証を提供しています:
+
+```bash
+ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests
+python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scripts/check_i18n.py
+(cd frontend && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js)
+```
+
+[GitHub Issues](https://github.com/sectorsky/SectorTail/issues) でのバグ報告・UX 提案・設計議論を歓迎します。著作権一元管理とクリーンルーム実装方針に基づき、外部からのコード Pull Request は直接マージを行わない運用となっています。詳細は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md)、[CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md)、[開発ガイド](docs/ja/development.md)、および [テストとライセンス](docs/ja/testing-and-licensing.md) をご覧ください。
+
+---
+
+## セキュリティ報告
+
+**セキュリティ上の脆弱性を公開の Issues・Discussions・Pull Requests に投稿しないでください。**  
+脆弱性の報告は GitHub リポジトリ画面の **Security -> Advisories -> Report a vulnerability** より非公開で行ってください。手順および防御境界の詳細は [SECURITY.ja.md](SECURITY.ja.md)（[English](SECURITY.md)）と [セキュリティ設計モデル](docs/ja/security-model.md) に記載しています。
+
+---
+
+## ライセンス・著作権
+
+- **ライセンス**: SectorTail は **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** のもとで公開されています。[LICENSE](LICENSE)、[NOTICE](NOTICE)、[`data/license/node-licenses.json`](data/license/node-licenses.json)、および [`data/license/python-licenses.json`](data/license/python-licenses.json) をご確認ください。
+- **著作権表記**: Copyright © 2026 SectorSky.
+
+> [!IMPORTANT]
+> **非公式ツールに関する免責事項 (Official Minecraft Disclaimer)**
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+> （本ツールは Minecraft の公式製品ではなく、Mojang AB および Microsoft Corporation の承認・関連付けは一切ありません。）
+>
+> **第三者商標について**: Minecraft は Mojang AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。Forge、NeoForge、Fabric、Paper、Purpur、Folia、Velocity、BungeeCord、WaterdogPE、ViaProxy、Geyser、Youer、Modrinth、CurseForge、Discord、Docker、Linux、Ubuntu、Windows、Android はそれぞれの権利者の商標または登録商標です。
+
+---
+
+## FAQ・サポート情報
+
+- **初回管理者パスワードはどこで確認できますか?** `data/initial_admin_password.txt`（および初回起動時の標準出力）を確認してください。`/security` で新しいパスワードに変更すると、同ファイルは自動削除されます。
+- **コンソールが「ポーリングモード」に切り替わるのはなぜですか?** ポート `3000` 経由（または HTTPS リバースプロキシ配下）で `Upgrade` / `Connection` WebSocket ヘッダ転送が有効でない場合、画面は自動的に HTTP ログポーリングへフォールバックします。[デプロイガイド](docs/ja/deployment.md) の Nginx / Caddy 設定例をご参照ください。
+- **ローカルバックアップ先の追加ディレクトリがエラーで拒否されます。** パストラバーサル防止のため、`BACKUP_DIR` 以外のローカルパスを使う場合は `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示指定する必要があります。
+- **`SECRET_KEY` を変更するとどうなりますか?** `SECRET_KEY` をローテーションすると既存の全 JWT セッションが失効し、暗号化保存済みのバックアップ用 OAuth 資格情報・Discord Bot/Webhook 設定・RCON パスワード・SMTP パスワード・バックアップ暗号化パスワード・TOTP シークレットが復号できなくなるため、再設定手順を含め [運用・ログ・SFTP・DB保守](docs/ja/operations.md) に従って計画的に実施してください。
+
+その他の事例・解決策は [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) および [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) をご確認ください。

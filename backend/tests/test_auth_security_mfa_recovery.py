@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests covering MFA recovery codes, session revocation on logout and password updates,
     RBAC guards, delegation granter bounds, grant soft-expiry, metrics compare scoping, and permission parity.
@@ -9,9 +12,11 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyotp
 import pytest
@@ -185,9 +190,13 @@ async def test_mfa_recovery_codes_unit_and_endpoint_lifecycle(tmp_path: Path, mo
             assert status_res.status_code == 200
             assert status_res.json()["remaining"] == 9
 
+            # EN: Advance MFA verification time by one 30s TOTP step so replay prevention permits a fresh code.
+            # JA: ワンタイム TOTP ステップ再利用防止検証に抵触しないよう、次の 30 秒ウィンドウへ時刻を進めて再発行を実行する。
+            next_step_ts = int(time.time()) + 31
+            monkeypatch.setattr(mfa_service, "time", SimpleNamespace(time=lambda: next_step_ts))
             regen_res = await client.post(
                 "/api/security/mfa/recovery-codes/regenerate",
-                json={"password": "StrongPass123!", "totp_code": pyotp.TOTP(secret).now()},
+                json={"password": "StrongPass123!", "totp_code": pyotp.TOTP(secret).at(next_step_ts)},
                 headers=fresh_headers,
             )
             assert regen_res.status_code == 200
@@ -332,8 +341,8 @@ async def test_rbac_delegation_bounds_and_soft_expiry(tmp_path: Path, monkeypatc
                     granter_id="admin",
                     delegatee_id=granter.id,
                     max_permission_level=60,
-                    allowed_role_ids=json.dumps([]),
-                    allowed_permission_keys=json.dumps([]),
+                    allowed_role_ids=json.dumps([role_power.id]),
+                    allowed_permission_keys=json.dumps(["menu.settings.write", "server.read"]),
                     allowed_server_ids=json.dumps(["srv-1"]),
                 )
             )
@@ -365,6 +374,33 @@ async def test_rbac_delegation_bounds_and_soft_expiry(tmp_path: Path, monkeypatc
                 db, granter, 70, [], ["server.read"], ["srv-1"]
             )
             assert ok_good and err_good is None
+            # 6) Empty allowed_permission_keys on rule fails closed even for owned keys.
+            restricted = User(
+                id="u-restricted-granter",
+                username="restricted_granter",
+                hashed_password=hash_password("Passw0rd!123"),
+                role="user",
+                permission_level=50,
+                is_active=True,
+            )
+            db.add(restricted)
+            await db.flush()
+            db.add(UserRole(user_id=restricted.id, role_id=role_sub.id))
+            db.add(
+                DelegationRule(
+                    granter_id="admin",
+                    delegatee_id=restricted.id,
+                    max_permission_level=60,
+                    allowed_role_ids=json.dumps([]),
+                    allowed_permission_keys=json.dumps([]),
+                    allowed_server_ids=json.dumps(["srv-1"]),
+                )
+            )
+            await db.commit()
+            ok_empty, err_empty = await deleg.validate_rule_within_granter_bounds(
+                db, restricted, 70, [], ["server.read"], ["srv-1"]
+            )
+            assert not ok_empty and err_empty == "delegation.error_permission_not_allowed"
 
             # Grant soft-expiry: add an already-expired grant and run process_expiring_grants().
             past_dt = datetime.now(timezone.utc) - timedelta(minutes=5)

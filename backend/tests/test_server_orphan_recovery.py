@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests for graceful shutdown stopping, abrupt-exit orphan process recovery, PID guards, and supervisor wait windows.
 JA: 終了時グレースフル停止、強制終了後の孤立プロセス回収、誤爆防止ガード、およびスーパーバイザー停止猶予のテスト。

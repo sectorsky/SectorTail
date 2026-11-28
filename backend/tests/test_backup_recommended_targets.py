@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit and integration tests verifying recommended backup target resolution, safe glob expansion, and RBAC checks.
 JA: 推奨バックアップ対象パスの実在解決、安全なグロブ展開、および RBAC 権限制御を検証する単体・統合テスト。

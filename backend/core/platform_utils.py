@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Platform detection and environment adaptation utilities across Windows, generic Linux, and Android Termux.
 JA: Windows、汎用Linux、およびAndroid Termux環境を跨ぐプラットフォーム検出・環境適応ユーティリティ。
@@ -167,6 +170,26 @@ def cpu_percent_safe(interval: float = 0.1) -> float:
         return clamp_cpu_percent(val, ncpu=_cpu_count_safe())
     except Exception:  # noqa: BLE001
         return 0.0
+
+
+def memory_percent_safe() -> float | None:
+    """
+    EN: Retrieve overall system-wide memory utilization percentage across platforms safely, returning None if unavailable.
+    JA: プラットフォーム横断でノード全体のメモリ使用率 (%) を安全に取得し、取得不能時は None を返す。
+    """
+    try:
+        if is_termux():
+            info = termux_memory_info()
+            if info.get("total_mb", 0.0) <= 0.0:
+                return None
+            return float(info["percent"])
+        try:
+            import psutil  # type: ignore
+        except Exception:  # noqa: BLE001
+            return None
+        return float(psutil.virtual_memory().percent)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def process_cpu_percent_safe(pid: int, interval: float = 0.1) -> float:

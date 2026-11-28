@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Dedicated PWA and Service Worker fallback page displayed on server outage or HTTP 502 errors.

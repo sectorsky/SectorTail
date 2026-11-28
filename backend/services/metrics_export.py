@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Telemetry export service generating localized CSV, JSON, and XLSX data streams.
 JA: 地域化対応の CSV、JSON、および XLSX データストリームを生成するテレメトリエクスポートサービス。

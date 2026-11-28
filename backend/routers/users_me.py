@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User profile self-service router for language settings, password changes, and personal data export.
 JA: 言語設定、パスワード変更、および個人データエクスポートを処理するユーザー自己プロファイルルーター。
@@ -7,7 +10,9 @@ import re
 from typing import Optional
 
 from core.dependencies import CurrentUser, DbSession, OauthToken
+from core.rate_limiter import limiter
 from core.security import decode_access_token, hash_password, verify_password
+from database import remove_initial_admin_password_file
 from fastapi import APIRouter, HTTPException, Request
 from models import User
 from schemas import PasswordChangeSelf, RoleBrief, UserOut
@@ -17,19 +22,6 @@ from services import user_service as us
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-router = APIRouter()
-
-_SORTABLE = {
-    "username": User.username,
-    "display_name": User.display_name,
-    "role": User.role,
-    "is_active": User.is_active,
-    "permission_level": User.permission_level,
-    "created_at": User.created_at,
-    "updated_at": User.updated_at,
-    "last_login": User.last_login,
-}
-
 
 def _err(status_code: int, i18n_key: str) -> HTTPException:
     """
@@ -37,14 +29,6 @@ def _err(status_code: int, i18n_key: str) -> HTTPException:
     JA: 国際化 (i18n) 翻訳キーを含む HTTPException を構築する。
     """
     return HTTPException(status_code, detail=f"i18n:{i18n_key}")
-
-
-async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise _err(404, "users.error_not_found")
-    return user
 
 
 def _audit(db: AsyncSession, actor: User, action: str, target: str, request: Optional[Request], detail=None):
@@ -113,6 +97,7 @@ async def update_my_language(
         "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
             getattr(me, "mfa_recovery_codes_json", "[]") or "[]"
         ),
+        "must_change_password": bool(getattr(me, "must_change_password", False)),
         "created_at": me.created_at,
         "updated_at": me.updated_at,
         "last_login": me.last_login,
@@ -149,6 +134,7 @@ async def get_my_effective_permissions(
 
 
 @me_router.post("/me/password")
+@limiter.limit("10/minute")
 async def change_my_password(
     *,
     payload: PasswordChangeSelf,
@@ -158,8 +144,8 @@ async def change_my_password(
     current_user: CurrentUser,
 ):
     """
-    EN: Change authenticated user's own password and revoke other active device sessions.
-    JA: ログイン中ユーザー自身のパスワードを変更し、現在セッション以外の他端末セッションを失効させる。
+    EN: Change authenticated user's own password, clear mandatory rotation flag, and revoke other sessions.
+    JA: ログイン中ユーザー自身のパスワードを変更し、強制変更フラグを解除した上で他端末セッションを失効させる。
     """
     me = await _get_self(db, current_user.id)
     if not verify_password(payload.current_password, me.hashed_password):
@@ -167,6 +153,7 @@ async def change_my_password(
     if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     me.hashed_password = hash_password(payload.new_password)
+    me.must_change_password = False
     current_jti = ""
     try:
         current_jti = decode_access_token(token).get("jti", "")
@@ -182,6 +169,8 @@ async def change_my_password(
         {"revoked_others": revoked},
     )
     await db.commit()
+    if me.username == us.SUPERUSER_USERNAME:
+        remove_initial_admin_password_file()
     return {"message": "ok", "revoked_others": revoked}
 
 

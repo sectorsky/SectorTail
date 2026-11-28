@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: SectorTail backend application entrypoint and FastAPI initialization.
 JA: SectorTail バックエンドアプリケーションのエントリーポイントおよび FastAPI 初期化。
@@ -13,6 +16,7 @@ import logging  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 
 from core.config import APP_NAME, APP_VERSION, settings  # noqa: E402
+from core.csrf import CSRF_HEADER_NAME, CSRFMiddleware  # noqa: E402
 from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noqa: E402
 
 # EN: Shared slowapi Limiter instance for rate-limiting.
@@ -103,16 +107,15 @@ async def lifespan(app: FastAPI):
         unify_uvicorn_loggers()
     logger.info("SectorTail Backend starting up...")
     set_startup_phase("db_init", database="starting", services="starting")
-    # EN: Reject startup if default placeholder secret key is used in production (APP_DEBUG=false).
-    # JA: 本番運用 (APP_DEBUG=false) で既定プレースホルダーのままなら起動を拒否する。
-    if settings.is_default_secret:
-        if settings.APP_DEBUG:
-            logger.warning("SECRET_KEY is using the DEFAULT value. Allowed only in debug mode.")
-        else:
-            logger.fatal("SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file.")
-            raise RuntimeError(
-                "SECRET_KEY must be overridden in production mode. Set a random SECRET_KEY in your .env file."
-            )
+    # EN: Enforce runtime secret strength and CORS policy before initializing database and services.
+    # JA: DB や各種サービスの初期化前に秘密鍵の強度および CORS ポリシーを厳格に検証する。
+    try:
+        settings.validate_runtime_security()
+    except RuntimeError as exc:
+        logger.fatal("%s", exc)
+        raise
+    if settings.APP_DEBUG and settings.is_weak_secret:
+        logger.warning("SECRET_KEY is weak or using default placeholder. Allowed only in debug mode.")
     await init_db()
     await migrate_metrics_retention_days()
     set_startup_phase("seeding", database="ok", services="starting")
@@ -187,11 +190,12 @@ async def lifespan(app: FastAPI):
 
     grant_expiry_task = asyncio.create_task(grant_expiry_loop())
 
-    # EN: Cleanup expired file download tickets periodically.
-    # JA: ダウンロードチケットの期限切れクリーンアップ (30 秒間隔)。
-    from services import download_ticket_service
+    # EN: Cleanup expired file download and WebSocket authentication tickets periodically.
+    # JA: ダウンロードおよび WebSocket 認証チケットの期限切れクリーンアップループを起動する。
+    from services import download_ticket_service, ws_ticket_service
 
     download_ticket_task = asyncio.create_task(download_ticket_service.cleanup_loop())
+    ws_ticket_task = asyncio.create_task(ws_ticket_service.cleanup_loop())
 
     # EN: Startup recovery and garbage collection loop for server import sessions.
     # JA: インポートセッションの起動時復旧と GC ループ。
@@ -213,22 +217,37 @@ async def lifespan(app: FastAPI):
         sftp = SFTPService()
         app.state.sftp = sftp
 
-        async def _sftp_auth(username: str, password: str):
+        async def _sftp_auth(username: str, password: str, peer_ip: str = "sftp"):
             """
-            EN: Authenticate SFTP username, password, and per-server file scopes for active users.
-            JA: アクティブユーザーの SFTP 資格情報およびサーバー単位のファイルスコープを認証・解決する。
+            EN: Authenticate SFTP username, password, lockout status, and per-server file scopes for active users.
+            JA: ロックアウト状態を含めてアクティブユーザーの SFTP 資格情報およびサーバー単位のファイルスコープを認証・解決する。
             """
             from core.security import verify_password
             from database import AsyncSessionLocal
             from models import User
+            from services import login_lockout_service
             from services.sftp_service import build_sftp_server_scopes
             from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
+                if await login_lockout_service.is_login_locked(db, username, peer_ip):
+                    logger.warning("SFTP authentication locked out for %s (%s)", username, peer_ip)
+                    return None
                 result = await db.execute(select(User).where(User.username == username, User.is_active))
                 user = result.scalar_one_or_none()
                 if not user or not verify_password(password, user.hashed_password):
+                    await login_lockout_service.record_login_failure_db(db, username, peer_ip)
                     return None
+                if getattr(user, "must_change_password", False):
+                    logger.warning("SFTP authentication denied for %s: password change required", username)
+                    return {"must_change_password": True}
+                if user.mfa_enabled and not user.mfa_secret:
+                    logger.warning("SFTP authentication denied for %s: MFA enabled without secret", username)
+                    return None
+                mfa_required = bool(user.mfa_enabled and user.mfa_secret)
+                if not mfa_required:
+                    await login_lockout_service.clear_login_failures_db(db, username, peer_ip)
+                    await db.commit()
                 is_admin = user.role == "admin"
                 server_scopes = []
                 if not is_admin:
@@ -237,49 +256,100 @@ async def lifespan(app: FastAPI):
                         return None
                 return {
                     "is_admin": is_admin,
-                    "mfa_required": bool(user.mfa_enabled and user.mfa_secret),
+                    "mfa_required": mfa_required,
                     "language": user.language_preference or "",
                     "server_scopes": server_scopes,
                 }
 
-        async def _sftp_mfa(username: str, code: str) -> bool:
+        async def _sftp_mfa(username: str, code: str, peer_ip: str = "sftp") -> bool:
             """
-            EN: Verify SFTP second-factor TOTP or one-time recovery code against the user record.
-            JA: SFTP の二要素認証として TOTP またはワンタイムリカバリーコードを検証する。
+            EN: Verify SFTP second-factor TOTP or one-time recovery code against the user record with lockout tracking.
+            JA: ロックアウト追跡を伴い SFTP の二要素認証として TOTP またはワンタイムリカバリーコードを検証する。
             """
             from database import AsyncSessionLocal
             from models import User
-            from services import audit_service, mfa_service
+            from services import audit_service, login_lockout_service, mfa_service
             from services import security_notification_service as secnotify
             from services.audit_service import AuditAction
             from sqlalchemy import select
 
             async with AsyncSessionLocal() as db:
+                if await login_lockout_service.is_login_locked(db, username, peer_ip):
+                    logger.warning("SFTP MFA locked out for %s (%s)", username, peer_ip)
+                    return False
                 result = await db.execute(select(User).where(User.username == username, User.is_active))
                 user = result.scalar_one_or_none()
-                if not user or not user.mfa_enabled or not user.mfa_secret:
+                if (
+                    not user
+                    or not user.mfa_enabled
+                    or not user.mfa_secret
+                    or getattr(user, "must_change_password", False)
+                ):
                     return False
-                if mfa_service.verify_totp(user.mfa_secret, code):
+                ok_totp, matched_step = mfa_service.verify_totp_with_step(
+                    user.mfa_secret,
+                    code,
+                    getattr(user, "mfa_last_used_step", None),
+                )
+                if ok_totp:
+                    if matched_step is not None:
+                        user.mfa_last_used_step = matched_step
+                    await login_lockout_service.clear_login_failures_db(db, username, peer_ip)
+                    await db.commit()
                     return True
                 ok, updated_json = mfa_service.verify_and_consume_recovery_code(
                     getattr(user, "mfa_recovery_codes_json", "[]") or "[]",
                     code,
                 )
                 if not ok:
+                    await login_lockout_service.record_login_failure_db(db, username, peer_ip)
                     return False
                 user.mfa_recovery_codes_json = updated_json
+                remaining = mfa_service.count_remaining_recovery_codes(updated_json)
+                await login_lockout_service.clear_login_failures_db(db, username, peer_ip)
                 audit_service.record(
                     db,
                     AuditAction.MFA_RECOVERY_USED,
                     actor=user,
                     target=user.username,
-                    detail={"channel": "sftp", "remaining": mfa_service.count_remaining_recovery_codes(updated_json)},
+                    detail={"channel": "sftp", "remaining": remaining},
                 )
                 await db.commit()
-                await secnotify.notify_mfa_recovery_used(db, user, channel="sftp")
+                await secnotify.notify_mfa_recovery_used(user.id, remaining=remaining, channel="sftp")
                 return True
 
-        asyncio.create_task(sftp.start(_sftp_auth, _sftp_mfa))
+        async def _sftp_revalidate(username: str):
+            """
+            EN: Periodically refresh user active status, admin role, and authorized server scopes for open SFTP sessions.
+            JA: 確立済み SFTP セッション向けにユーザーの有効状態・管理者属性・許可サーバースコープを定期的に再評価する。
+            """
+            from database import AsyncSessionLocal
+            from models import User
+            from services.sftp_service import build_sftp_server_scopes
+            from sqlalchemy import select
+
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(select(User).where(User.username == username, User.is_active))
+                user = result.scalar_one_or_none()
+                if not user or getattr(user, "must_change_password", False):
+                    return None
+                is_admin = user.role == "admin"
+                server_scopes = []
+                if not is_admin:
+                    server_scopes = await build_sftp_server_scopes(db, user, settings.SERVERS_DIR)
+                    if not server_scopes:
+                        return None
+                return {
+                    "is_active": True,
+                    "is_admin": is_admin,
+                    "server_scopes": server_scopes,
+                }
+
+        sftp.configure_callbacks(_sftp_auth, _sftp_mfa, revalidate_callback=_sftp_revalidate)
+        if settings.SFTP_ENABLED:
+            asyncio.create_task(sftp.start(_sftp_auth, _sftp_mfa, revalidate_callback=_sftp_revalidate))
+        else:
+            logger.info("Embedded SFTP server disabled by configuration (SFTP_ENABLED=False)")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"SFTP server could not start: {e}")
 
@@ -316,6 +386,7 @@ async def lifespan(app: FastAPI):
     scheduler_service.stop()
     grant_expiry_task.cancel()
     download_ticket_task.cancel()
+    ws_ticket_task.cancel()
     metrics_retention_task.cancel()
     metrics_rollup_task.cancel()
     import_gc_task.cancel()
@@ -325,6 +396,7 @@ async def lifespan(app: FastAPI):
     for _task in (
         grant_expiry_task,
         download_ticket_task,
+        ws_ticket_task,
         metrics_retention_task,
         metrics_rollup_task,
         import_gc_task,
@@ -344,23 +416,31 @@ app = FastAPI(
     description="Minecraft Server Management Platform",
     version=APP_VERSION,
     lifespan=lifespan,
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    docs_url="/api/docs" if settings.APP_DEBUG else None,
+    redoc_url="/api/redoc" if settings.APP_DEBUG else None,
+    openapi_url="/openapi.json" if settings.APP_DEBUG else None,
 )
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# EN: Configure CORS middleware origins and allowed HTTP methods.
-# JA: CORS 許可オリジンおよび許可 HTTP メソッドを設定。
+# EN: Register middleware from innermost to outermost (Starlette wraps last-registered outermost):
+#     CSRFMiddleware -> CORSMiddleware -> SecurityHeaders -> ProxyHeadersMiddleware.
+# JA: ミドルウェアを内側から外側の順に登録する (Starlette は後登録が最外層):
+#     CSRFMiddleware -> CORSMiddleware -> SecurityHeaders -> ProxyHeadersMiddleware。
+app.add_middleware(CSRFMiddleware)
+
+# EN: Configure CORS middleware origins, credentials, and allowed HTTP headers including CSRF.
+# JA: Cookie 認証対応の CORS 許可オリジンおよび CSRF ヘッダーを含む許可ヘッダーを設定。
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=False,
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[
         "Authorization",
         "Content-Type",
+        CSRF_HEADER_NAME,
         "X-Reauth-Token",
         "X-Chunk-Index",
         "X-Chunk-SHA256",
@@ -372,27 +452,50 @@ app.add_middleware(
     expose_headers=["X-Total-Count", "Content-Disposition"],
 )
 
-# EN: Reverse proxy client IP handling middleware.
-# JA: ProxyHeadersMiddleware (リバースプロキシ配下でのクライアント IP 解釈)。
-_proxy_trusted_hosts = [h.strip() for h in settings.PROXY_TRUSTED_HOSTS.split(",") if h.strip()]
-app.add_middleware(
-    ProxyHeadersMiddleware,
-    trusted_hosts=_proxy_trusted_hosts or ["127.0.0.1", "::1"],
-)
-
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     """
-    EN: Attach defense-in-depth HTTP security headers to all outbound responses.
-    JA: すべてのレスポンスに多層防御用の HTTP セキュリティヘッダーを付与する。
+    EN: Attach defense-in-depth HTTP security headers (CSP, conditional HSTS) to all outbound responses.
+    JA: すべてのレスポンスに多層防御用の HTTP セキュリティヘッダー（CSP および条件付き HSTS）を付与する。
     """
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    path = request.url.path.rstrip("/") or "/"
+    # EN: Prevent intermediate proxies or browsers from caching sensitive authentication or security payloads.
+    # JA: 認証状態やセキュリティ設定のレスポンスがブラウザや中継プロキシにキャッシュされないよう no-store を付与する。
+    if path == "/api/auth" or path.startswith("/api/auth/") or path == "/api/security" or path.startswith("/api/security/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Pragma", "no-cache")
+    if settings.APP_DEBUG and path in {"/api/docs", "/api/redoc"}:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self' https://cdn.jsdelivr.net; "
+            "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+            "img-src 'self' data: https://fastapi.tiangolo.com; "
+            "frame-ancestors 'none'; base-uri 'self'",
+        )
+    else:
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        )
+    if settings.HSTS_ENABLED and (request.url.scheme == "https" or bool(settings.SSL_CERTFILE)):
+        response.headers["Strict-Transport-Security"] = f"max-age={settings.HSTS_MAX_AGE}; includeSubDomains"
     return response
+
+
+# EN: Outermost proxy header normalization so X-Forwarded-Proto/For apply before security checks and cookies.
+# JA: セキュリティヘッダー判定・Cookie Secure 判定・レート制限の前に X-Forwarded-* を解決する最外層ミドルウェア。
+_proxy_trusted_hosts = [h.strip() for h in settings.PROXY_TRUSTED_HOSTS.split(",") if h.strip()]
+app.add_middleware(
+    ProxyHeadersMiddleware,
+    trusted_hosts=_proxy_trusted_hosts or ["127.0.0.1", "::1"],
+)
 
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])

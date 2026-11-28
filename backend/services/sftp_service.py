@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Embedded SFTP server based on asyncssh providing secure file management, MFA, and server isolation.
 JA: MFA およびサーバー単位のディレクトリ隔離に対応した、asyncssh ベースの内蔵 SFTP サーバー。
@@ -5,6 +8,7 @@ JA: MFA およびサーバー単位のディレクトリ隔離に対応した、
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import posixpath
@@ -18,6 +22,8 @@ import asyncssh
 from core.config import settings
 from core.dependencies import AdminUser
 from fastapi import APIRouter, Request
+
+from services.path_safety import is_protected_launch_file
 
 logger = logging.getLogger(__name__)
 
@@ -244,6 +250,10 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
             raise asyncssh.SFTPPermissionDenied("Delete permission required")
         if action == "read_write" and not (scope.can_read and scope.can_write):
             raise asyncssh.SFTPPermissionDenied("Read and write permissions required")
+
+        rel_posix = "/".join(parts[1:])
+        if action in ("write", "delete", "read_write") and is_protected_launch_file(rel_posix):
+            raise asyncssh.SFTPPermissionDenied("i18n:api.files.launch_script_admin_only")
 
         candidate = os.path.join(scope.root_real_path, *parts[1:])
         parent_real = os.path.realpath(os.path.dirname(candidate))
@@ -537,9 +547,135 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
             raise asyncssh.SFTPOpUnsupported("statvfs not supported") from exc
 
 
+class _RevalidatingSFTPServer(SectorTailSFTPServer):
+    """
+    EN: Live asyncssh wrapper enforcing periodic user active-status and scope revalidation on open SFTP sessions.
+    JA: 開設中の SFTP セッションに対してユーザーの有効状態およびサーバースコープの定期再検証を強制するラッパー。
+    """
+
+    def __init__(
+        self,
+        conn,
+        servers_dir: str,
+        username: str,
+        is_admin: bool,
+        server_scopes: Optional[List[ServerFileScope]] = None,
+        revalidate_callback=None,
+        revalidate_interval_sec: float = 30.0,
+    ):
+        super().__init__(conn, servers_dir, username, is_admin, server_scopes=server_scopes)
+        self._revalidate_callback = revalidate_callback
+        self._revalidate_interval_sec = revalidate_interval_sec
+        self._last_revalidated = time.monotonic()
+
+    async def _ensure_revalidated(self) -> None:
+        if self._revalidate_callback is None:
+            return
+        now = time.monotonic()
+        if now - self._last_revalidated < self._revalidate_interval_sec:
+            return
+        state = await self._revalidate_callback(self.username)
+        if not state or not state.get("is_active", False):
+            raise asyncssh.SFTPPermissionDenied("SFTP authorization revoked")
+        self.is_admin = bool(state.get("is_admin", False))
+        new_scopes = list(state.get("server_scopes") or [])
+        self._scopes = new_scopes
+        self._scopes_by_name = {s.virtual_name: s for s in new_scopes}
+        if not self.is_admin and not self._scopes:
+            raise asyncssh.SFTPPermissionDenied("SFTP server access revoked")
+        self._last_revalidated = now
+
+    async def open(self, path: bytes, pflags: int, attrs: asyncssh.SFTPAttrs):
+        await self._ensure_revalidated()
+        return super().open(path, pflags, attrs)
+
+    async def open56(self, path: bytes, desired_access: int, flags: int, attrs: asyncssh.SFTPAttrs):
+        await self._ensure_revalidated()
+        return super().open56(path, desired_access, flags, attrs)
+
+    async def lstat(self, path: bytes):
+        await self._ensure_revalidated()
+        return super().lstat(path)
+
+    async def stat(self, path: bytes):
+        await self._ensure_revalidated()
+        return super().stat(path)
+
+    async def setstat(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        await self._ensure_revalidated()
+        super().setstat(path, attrs)
+
+    async def lsetstat(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        await self._ensure_revalidated()
+        super().lsetstat(path, attrs)
+
+    async def listdir(self, path: bytes) -> List[bytes]:
+        await self._ensure_revalidated()
+        return super().listdir(path)
+
+    async def mkdir(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
+        await self._ensure_revalidated()
+        super().mkdir(path, attrs)
+
+    async def rmdir(self, path: bytes) -> None:
+        await self._ensure_revalidated()
+        super().rmdir(path)
+
+    async def remove(self, path: bytes) -> None:
+        await self._ensure_revalidated()
+        super().remove(path)
+
+    async def rename(self, oldpath: bytes, newpath: bytes) -> None:
+        await self._ensure_revalidated()
+        super().rename(oldpath, newpath)
+
+    async def posix_rename(self, oldpath: bytes, newpath: bytes) -> None:
+        await self._ensure_revalidated()
+        super().posix_rename(oldpath, newpath)
+
+    async def realpath(self, path: bytes) -> bytes:
+        await self._ensure_revalidated()
+        return super().realpath(path)
+
+    async def readlink(self, path: bytes) -> bytes:
+        await self._ensure_revalidated()
+        return super().readlink(path)
+
+    async def symlink(self, oldpath: bytes, newpath: bytes) -> None:
+        await self._ensure_revalidated()
+        super().symlink(oldpath, newpath)
+
+    async def link(self, oldpath: bytes, newpath: bytes) -> None:
+        await self._ensure_revalidated()
+        super().link(oldpath, newpath)
+
+    async def statvfs(self, path: bytes):
+        await self._ensure_revalidated()
+        return super().statvfs(path)
+
+
 # ─────────────────────────────────────────────────────────────
 # SSH接続ハンドラ
 # ─────────────────────────────────────────────────────────────
+
+
+_MAX_SSH_MFA_FAILURES = 5
+
+
+async def _call_auth_cb(cb, arg1: str, arg2: str, peer_ip: str):
+    """
+    EN: Invoke a 2-argument or 3-argument async authentication/MFA callback passing peer_ip when supported.
+    JA: 引数個数を検査し、対応しているコールバックには peer_ip を第 3 引数として渡して非同期呼び出しする。
+    """
+    try:
+        sig = inspect.signature(cb)
+        params = list(sig.parameters.values())
+        accepts_peer = len(params) >= 3 or any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params)
+    except (TypeError, ValueError):
+        accepts_peer = False
+    if accepts_peer:
+        return await cb(arg1, arg2, peer_ip)
+    return await cb(arg1, arg2)
 
 
 class SectorTailSSHServer(asyncssh.SSHServer):
@@ -550,8 +686,8 @@ class SectorTailSSHServer(asyncssh.SSHServer):
 
     def __init__(self, auth_callback, mfa_callback=None):
         self.auth_callback = auth_callback
-        # EN: Optional MFA verification callback `(username, code) -> bool`.
-        # JA: MFA 検証コールバック `(username, code) -> bool`。
+        # EN: Optional MFA verification callback `(username, code[, peer_ip]) -> bool`.
+        # JA: MFA 検証コールバック `(username, code[, peer_ip]) -> bool`。
         self.mfa_callback = mfa_callback
         self._conn = None
         self._username: Optional[str] = None
@@ -560,6 +696,15 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         self._language: str = ""
         # パスワード検証済みだが MFA コード待ちの状態フラグ
         self._mfa_pending: bool = False
+        self._mfa_failures: int = 0
+
+    def _peer_ip(self) -> str:
+        if self._conn is None:
+            return "sftp"
+        peer = self._conn.get_extra_info("peername")
+        if isinstance(peer, (tuple, list)) and peer:
+            return str(peer[0])
+        return "sftp"
 
     def connection_made(self, conn):
         peer = conn.get_extra_info("peername")
@@ -586,17 +731,24 @@ class SectorTailSSHServer(asyncssh.SSHServer):
 
     async def validate_password(self, username, password):
         """
-        EN: Validate SSH user credentials, prompting for Keyboard-Interactive MFA when required.
-        JA: SSH 資格情報を検証し、MFA 有効ユーザーには Keyboard-Interactive チャレンジへ誘導する。
+        EN: Validate SSH user credentials, denying unrotated bootstrap passwords and prompting for MFA when required.
+        JA: SSH 資格情報を検証し、初期パスワード未変更アカウントを拒否した上で必要に応じ MFA チャレンジへ誘導する。
         """
-        result = await self.auth_callback(username, password)
-        if not result:
+        self._mfa_pending = False
+        self._mfa_failures = 0
+        result = await _call_auth_cb(self.auth_callback, username, password, self._peer_ip())
+        if not result or result.get("must_change_password"):
+            if result and result.get("must_change_password"):
+                logger.warning("SFTP: authentication denied for %s (must_change_password)", username)
             return False
         self._username = username
         self._is_admin = bool(result.get("is_admin", False))
         self._server_scopes = list(result.get("server_scopes") or [])
         self._language = result.get("language", "") or ""
         if result.get("mfa_required"):
+            if not self.mfa_callback:
+                logger.warning("SFTP: MFA required for %s but no mfa_callback configured", username)
+                return False
             # パスワードは正しいが MFA コード未検証のため Keyboard-Interactive 認証へ移行する。
             self._mfa_pending = True
             logger.info("SFTP: password accepted for %s, awaiting MFA code", username)
@@ -626,12 +778,16 @@ class SectorTailSSHServer(asyncssh.SSHServer):
         code = (responses[0] or "").strip()
         if not code or not self.mfa_callback:
             return False
-        ok = await self.mfa_callback(username, code)
+        ok = await _call_auth_cb(self.mfa_callback, username, code, self._peer_ip())
         if ok:
             self._mfa_pending = False
+            self._mfa_failures = 0
             self._bind_connection_identity()
             logger.info("SFTP: MFA verification succeeded for %s", username)
             return True
+        self._mfa_failures += 1
+        if self._mfa_failures >= _MAX_SSH_MFA_FAILURES:
+            self._mfa_pending = False
         logger.warning("SFTP: MFA verification failed for %s", username)
         return False
 
@@ -649,35 +805,79 @@ class SFTPService:
         self._running = False
         self._auth_callback = None
         self._mfa_callback = None
+        self._revalidate_callback = None
         self.last_error: Optional[str] = None
         self.started_at: Optional[str] = None
         self.host_keys_loaded = False
 
-    async def start(self, auth_callback, mfa_callback=None) -> bool:
-        """
-        EN: Start embedded SFTP server daemon task, logging active port and hostkey fingerprints.
-        JA: 稼働ポートおよびホスト鍵指紋をログ記録し、内蔵 SFTP サーバー常駐タスクを起動する。
-        """
-        if self._running:
-            return True
+    def configure_callbacks(self, auth_callback, mfa_callback=None, revalidate_callback=None) -> None:
         self._auth_callback = auth_callback
         self._mfa_callback = mfa_callback
+        self._revalidate_callback = revalidate_callback
+
+    async def start(
+        self,
+        auth_callback=None,
+        mfa_callback=None,
+        revalidate_callback=None,
+        *,
+        force: bool = False,
+    ) -> bool:
+        """
+        EN: Start embedded SFTP server daemon task when enabled, using Ed25519 0600 host keys and disabling SCP.
+        JA: SFTP が有効な場合に Ed25519 ホスト鍵（0600 権限）を生成・使用し SCP を無効化して内蔵 SFTP サーバーを起動する。
+        """
+        if auth_callback is not None:
+            self._auth_callback = auth_callback
+        if mfa_callback is not None:
+            self._mfa_callback = mfa_callback
+        if revalidate_callback is not None:
+            self._revalidate_callback = revalidate_callback
+
+        if not getattr(settings, "SFTP_ENABLED", False) and not force:
+            self._running = False
+            self.last_error = "i18n:sftp.disabled"
+            return False
+        if self._auth_callback is None:
+            self.last_error = "i18n:sftp.auth_callback_not_configured"
+            return False
+        if self._running:
+            return True
         self.last_error = None
         try:
             host_key_path = os.path.join(settings.DATA_DIR, "sftp_host_key")
             if not os.path.exists(host_key_path):
-                key = asyncssh.generate_private_key("ssh-rsa")
-                key.write_private_key(host_key_path)
+                key = asyncssh.generate_private_key("ssh-ed25519")
+                tmp_key_path = f"{host_key_path}.tmp.{os.getpid()}"
+                key.write_private_key(tmp_key_path)
+                if os.name == "posix":
+                    os.chmod(tmp_key_path, 0o600)
+                os.replace(tmp_key_path, host_key_path)
                 logger.info("SFTP host key generated: %s", host_key_path)
+            elif os.name == "posix":
+                try:
+                    os.chmod(host_key_path, 0o600)
+                except OSError:
+                    pass
 
             servers_dir = os.path.abspath(settings.SERVERS_DIR)
             os.makedirs(servers_dir, exist_ok=True)
+            revalidate_cb = self._revalidate_callback
 
             def sftp_factory(chan):
                 conn = chan.get_connection() if hasattr(chan, "get_connection") else chan
                 username = getattr(conn, "_username", "unknown")
                 is_admin = getattr(conn, "_is_admin", False)
                 server_scopes = getattr(conn, "_server_scopes", None)
+                if revalidate_cb is not None:
+                    return _RevalidatingSFTPServer(
+                        chan,
+                        servers_dir,
+                        username,
+                        is_admin,
+                        server_scopes=server_scopes,
+                        revalidate_callback=revalidate_cb,
+                    )
                 return SectorTailSFTPServer(
                     chan,
                     servers_dir,
@@ -687,12 +887,12 @@ class SFTPService:
                 )
 
             self._server = await asyncssh.create_server(
-                lambda: SectorTailSSHServer(auth_callback, mfa_callback),
+                lambda: SectorTailSSHServer(self._auth_callback, self._mfa_callback),
                 host=settings.SFTP_HOST,
                 port=settings.SFTP_PORT,
                 server_host_keys=[host_key_path],
                 sftp_factory=sftp_factory,
-                allow_scp=True,
+                allow_scp=False,
             )
             self._running = True
             self.host_keys_loaded = True
@@ -708,12 +908,16 @@ class SFTPService:
             return False
 
     async def restart(self) -> bool:
+        if not getattr(settings, "SFTP_ENABLED", False):
+            await self.stop()
+            self.last_error = "i18n:sftp.disabled"
+            return False
         if self._auth_callback is None:
             self.last_error = "i18n:sftp.auth_callback_not_configured"
             logger.error("SFTP server restart requested before initialisation")
             return False
         await self.stop()
-        return await self.start(self._auth_callback, self._mfa_callback)
+        return await self.start(self._auth_callback, self._mfa_callback, self._revalidate_callback)
 
     async def stop(self):
         server = self._server
@@ -726,6 +930,7 @@ class SFTPService:
         logger.info("SFTP server stopped")
 
     def status(self) -> dict:
+        enabled = bool(getattr(settings, "SFTP_ENABLED", False))
         return {
             "running": self._running,
             "port": settings.SFTP_PORT,
@@ -733,8 +938,8 @@ class SFTPService:
             "host_keys_loaded": self.host_keys_loaded,
             "last_error": self.last_error,
             "started_at": self.started_at,
-            "enabled": True,
-            "connect_info": f"sftp://your-server:{settings.SFTP_PORT}",
+            "enabled": enabled,
+            "connect_info": f"sftp://your-server:{settings.SFTP_PORT}" if enabled else "",
         }
 
 
@@ -765,7 +970,7 @@ async def sftp_status(*, request: Request, current_user: AdminUser):
             "host_keys_loaded": False,
             "last_error": "i18n:sftp.not_initialised",
             "started_at": None,
-            "enabled": True,
+            "enabled": bool(getattr(settings, "SFTP_ENABLED", False)),
         }
     return service.status()
 
@@ -774,6 +979,6 @@ async def sftp_status(*, request: Request, current_user: AdminUser):
 async def restart_sftp(*, request: Request, current_user: AdminUser):
     service = getattr(request.app.state, "sftp", None)
     if service is None:
-        return {"success": False, "running": False}
+        return {"success": False, "running": False, "enabled": bool(getattr(settings, "SFTP_ENABLED", False))}
     success = await service.restart()
     return {"success": success, **service.status()}

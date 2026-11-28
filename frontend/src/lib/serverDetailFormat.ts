@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure formatting, decoding, and safe clipboard helpers for server detail overview displays.
  * JA: サーバー詳細概要表示向けの純粋フォーマット・MOTD復元・安全クリップボードコピー関数群。

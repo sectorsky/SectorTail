@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: API tests for searching and installing mods and plugins from upstream repositories.
 JA: 上流リポジトリからのMod・プラグイン検索およびインストールAPIのテスト。

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing editor buffer state, dirty flags, and active file metadata.
  * JA: エディタバッファ状態、変更検知フラグ、およびアクティブファイルメタデータを管理するカスタムフック。

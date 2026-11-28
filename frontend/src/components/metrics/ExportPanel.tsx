@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Export panel downloading metrics data in CSV, JSON, Excel, and PDF with selectable telemetry columns.

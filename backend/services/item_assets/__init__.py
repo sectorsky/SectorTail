@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Minecraft item asset indexing, 3D model resolution, and localization subsystem.
 JA: Minecraft アイテムアセット目次、3Dモデル解決、および多言語ローカライズ基盤サブシステム。

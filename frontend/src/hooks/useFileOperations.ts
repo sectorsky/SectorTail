@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook handling file operations including creation, protected deletion, archiving, chmod, and progress uploads.
  * JA: ファイル作成、保護ファイル警告付き削除、圧縮/解凍、chmod、進捗付きアップロードを統括するカスタムフック。

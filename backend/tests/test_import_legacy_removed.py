@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Tests verifying 410 Gone responses for deprecated legacy import endpoints.
 JA: 廃止された旧インポートエンドポイントが410 Goneを返すことを検証するテスト。

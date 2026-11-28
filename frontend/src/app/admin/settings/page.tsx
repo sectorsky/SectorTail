@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: System settings administration page (/admin/settings) organized into 3 clean tabs with dirty-key saving.

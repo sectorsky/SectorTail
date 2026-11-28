@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Type definitions for Minecraft server mods, plugins, dependencies, and update statuses.
  * JA: MinecraftサーバーのMod、プラグイン、依存関係、および更新状態に関する型定義。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Four-stage 3D model and texture resolver for Minecraft items, modded content, and custom renderers.
 JA: Minecraft アイテム、Mod コンテンツ、および独自描画に対応する4段階モデル＆テクスチャリゾルバ。

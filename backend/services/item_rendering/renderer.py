@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Pure-Python software renderer synthesizing 64x64 item and block icons with Pillow.
 JA: Pillow のみを用いて 64x64 のアイテムおよびブロックアイコンを合成する純粋 Python ソフトウェアレンダラー。
@@ -5,6 +8,7 @@ JA: Pillow のみを用いて 64x64 のアイテムおよびブロックアイ�
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -63,6 +67,17 @@ def parse_tint_color(tint: Optional[str]) -> Optional[Tuple[int, int, int]]:
         val = int(cleaned)
         return ((val >> 16) & 0xFF, (val >> 8) & 0xFF, val & 0xFF)
     return None
+
+
+def canonical_icon_render_hash(namespace: str, item_name: str, tint: Optional[str] = None) -> str:
+    """
+    EN: Compute canonical deterministic 16-char hash from namespace, item name, and normalized tint RGB.
+    JA: ネームスペース、アイテム名、および正規化された染色カラーから決定論的な 16 文字描画ハッシュを算出する。
+    """
+    rgb = parse_tint_color(tint)
+    tint_norm = f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}" if rgb else ""
+    raw = f"v2|{(namespace or '').strip().lower()}:{(item_name or '').strip().lower()}:{tint_norm}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def apply_lighting(img: Image.Image, factor: float) -> Image.Image:

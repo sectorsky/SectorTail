@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: User management service providing permission hierarchy validation, protection rules, and credential checks.
 JA: 権限階層バリデーション、保護ルール、および認証情報検証を提供するユーザー管理共通サービス。
@@ -20,7 +23,7 @@ ALLOW_SAME_LEVEL_EDIT = False  # 同一レベルは自身を含め一切編集�
 SUPERUSER_USERNAME = "admin"
 
 # パスワード強度の最低限ルール (パターン化し i18n キーで理由を返す)
-PASSWORD_MIN_LENGTH = 6
+PASSWORD_MIN_LENGTH = 12
 PASSWORD_MAX_LENGTH = 128
 PASSWORD_COMMON_BLOCKLIST = {
     "password",

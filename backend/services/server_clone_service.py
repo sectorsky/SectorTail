@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Server duplication engine executing atomic directory cloning, configuration synchronization, and database replication.
 JA: ディレクトリ複製、設定ファイル同期、およびデータベース複製を安全に実行するサーバークローンサービス。
@@ -21,9 +24,10 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import audit_service
+from services import permission_service as perms
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
-from services.path_safety import safe_join
+from services.path_safety import ensure_no_symlink_ancestors, safe_join
 from services.server_order_service import next_server_sort_order
 from services.server_properties import sync_server_properties
 
@@ -54,41 +58,43 @@ def resolve_next_available_port(server_type: str, used: list[int]) -> int:
 
 def _copy_tree_safe(src: str, dst: str) -> None:
     """
-    EN: Recursively copy server directory contents, filtering lock files and blocking unsafe symlinks.
-    JA: ロックファイルを除外しかつディレクトリ外シンボリックリンクを遮断してディレクトリツリーを再帰コピーする。
+    EN: Recursively copy server directory contents preserving strict containment and skipping all symlinks.
+    JA: ロックファイルや全シンボリックリンク・特殊ファイルを除外し、コピー先ディレクトリ境界を強制して再帰複製する。
     """
     os.makedirs(dst, exist_ok=True)
-    src_p = Path(src).resolve()
     dst_p = Path(dst).resolve()
 
-    for root, dirs, files in os.walk(src):
+    for root, dirs, files in os.walk(src, followlinks=False):
+        dirs[:] = [
+            d
+            for d in dirs
+            if not d.endswith(".lck") and not os.path.islink(os.path.join(root, d))
+        ]
         rel_dir = os.path.relpath(root, src)
         if rel_dir == ".":
             target_dir_path = dst_p
         else:
             target_dir_path = (dst_p / rel_dir).resolve()
+            if not target_dir_path.is_relative_to(dst_p):
+                logger.warning("Skipping out-of-bounds directory during clone: %s", root)
+                dirs[:] = []
+                continue
+            ensure_no_symlink_ancestors(dst_p, target_dir_path)
             target_dir_path.mkdir(parents=True, exist_ok=True)
-
-        # EN: Exclude directories with lock-related extensions from traversal.
-        # JA: ロック用拡張子を持つディレクトリの走査を除外。
-        dirs[:] = [d for d in dirs if not d.endswith(".lck")]
 
         for f in files:
             if f == "session.lock" or f.endswith(".lck"):
                 continue
 
             file_src = Path(root) / f
-            file_dst = target_dir_path / f
-
-            # EN: Validate symlink boundaries to prevent copying outside directory root.
-            # JA: ディレクトリ境界外への不正なシンボリックリンク参照を防止。
             if file_src.is_symlink():
-                try:
-                    resolved = file_src.resolve()
-                    resolved.relative_to(src_p)
-                except (ValueError, RuntimeError):
-                    logger.warning("Skipping out-of-bounds symlink during clone: %s", file_src)
-                    continue
+                logger.warning("Skipping symlink during clone: %s", file_src)
+                continue
+
+            file_dst = target_dir_path / f
+            if file_dst.is_symlink():
+                logger.warning("Skipping symlink destination during clone: %s", file_dst)
+                continue
 
             # EN: Skip socket files and named pipes (FIFOs) which cannot be copied as files.
             # JA: 通常ファイルとしてコピーできないソケットファイルおよび名前付きパイプ (FIFO) を除外。
@@ -181,6 +187,16 @@ async def clone_server(
 
         if not overwrite_existing_by_name:
             raise HTTPException(status_code=400, detail="i18n:api.servers.server_name_exists")
+
+        if current_user is not None and getattr(current_user, "role", "user") != "admin":
+            can_settings = await perms.user_has_server_permission(
+                db, current_user, "server.settings.write", existing_target.id
+            )
+            can_files = await perms.user_has_server_permission(
+                db, current_user, "server.file.write", existing_target.id
+            )
+            if not (can_settings and can_files):
+                raise HTTPException(status_code=403, detail="i18n:api.servers.forbidden_scope")
 
         # EN: Reject overwriting if destination server is currently running.
         # JA: 上書き対象が稼働中の場合は安全のため拒否。

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Regression tests for metrics dashboard probe execution, uptime calculation, and host metrics.
 JA: メトリクスダッシュボードのプローブ実行、稼働時間算出、およびホストメトリクスの回帰テスト。

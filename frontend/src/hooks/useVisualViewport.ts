@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook tracking visual viewport dimensions to prevent mobile virtual keyboard layout shifts.
  * JA: モバイル仮想キーボードによるレイアウト崩れを防ぐためビジュアルビューポート寸法を追跡するカスタムフック。

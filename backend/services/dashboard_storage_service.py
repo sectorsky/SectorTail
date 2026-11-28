@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Cached filesystem storage usage breakdown service for the dashboard storage widget.
 JA: ダッシュボードのストレージ内訳ウィジェット向けにディレクトリ容量を TTL キャッシュ付きで集計するサービス。

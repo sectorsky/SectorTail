@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Custom hook managing installed Java runtimes, version/platform checks, 1-click installs, and async polling.
  * JA: 導入済み Java ランタイム、必要バージョン判定、ワンクリック導入、および進捗監視を管理するフック。

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * EN: Pure calculation helpers and source badge mappings for user effective permission previews.
  * JA: ユーザー実効権限プレビューの計算ロジックおよび付与元バッジスタイル定義。

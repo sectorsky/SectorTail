@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Unit tests for local asset indexer, multi-language localization engine, and model resolver.
 JA: ローカルアセット目次作成、多言語ローカライズエンジン、およびモデルリゾルバーの単体テスト。
@@ -351,3 +354,65 @@ def test_item_localization_language_switching(temp_server_dir: str) -> None:
     custom_en = ItemAssetService.localize_item_summary(temp_server_dir, server_id, dict(custom_item), "en_US")
     assert custom_ja["display_name"] == "伝説の剣"
     assert custom_en["display_name"] == "伝説の剣"
+
+
+def test_runtime_mojang_lang_json_caching_without_bundled_assets(tmp_path: object, monkeypatch: object) -> None:
+    """
+    EN: Ensure no bundled Mojang lang JSONs ship in the repo and runtime assetIndex caching works cleanly.
+    JA: Mojang 同梱言語 JSON がリポジトリに含まれず、実行時 assetIndex キャッシュ取得が正常動作することを検証する。
+    """
+    import io
+    from pathlib import Path
+
+    from services.item_assets import vanilla_downloader, vanilla_lang
+
+    # EN: Assert proprietary Mojang localization files are absent from repository tree.
+    # JA: 再配布不可の公式 Mojang 言語ファイルがリポジトリ内に存在しないことを検証する。
+    bundled_dir = Path(__file__).resolve().parents[1] / "services" / "item_assets" / "lang"
+    assert not bundled_dir.exists()
+
+    cache_root = Path(str(tmp_path)) / "vanilla_cache"
+    monkeypatch.setattr(vanilla_downloader, "_CACHE_DIR", str(cache_root))
+    vanilla_lang._RUNTIME_LANG_CACHE.clear()
+
+    # EN: Offline check uses lightweight built-in dictionary without raising errors.
+    # JA: オフライン時は組み込みフォールバック辞書で例外なく解決できることを確認する。
+    assert get_vanilla_fallback_translation("item.minecraft.diamond_sword", "ja_jp") == "ダイヤモンドの剣"
+
+    fake_hash = "0123456789abcdef0123456789abcdef01234567"
+    manifest_payload = {"versions": [{"id": "1.21.4", "url": "https://piston-meta.mojang.com/v1/1.21.4.json"}]}
+    version_payload = {"assetIndex": {"url": "https://piston-meta.mojang.com/v1/indexes/19.json"}}
+    index_payload = {"objects": {"minecraft/lang/ja_jp.json": {"hash": fake_hash, "size": 128}}}
+    lang_payload = {
+        "item.minecraft.trial_key": "トライアルキー",
+        "block.minecraft.pale_oak_log": "ペールオークの原木",
+    }
+    # Pad JSON over 100 bytes so size threshold validates cleanly
+    lang_payload["item.minecraft.filler_padding"] = "x" * 100
+
+    class _MockResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def _fake_urlopen(req, timeout=5.0):
+        url = req.full_url
+        if "version_manifest_v2" in url:
+            return _MockResponse(json.dumps(manifest_payload).encode("utf-8"))
+        if url.endswith("/1.21.4.json"):
+            return _MockResponse(json.dumps(version_payload).encode("utf-8"))
+        if url.endswith("/19.json"):
+            return _MockResponse(json.dumps(index_payload).encode("utf-8"))
+        if url.endswith(f"/{fake_hash[:2]}/{fake_hash}"):
+            return _MockResponse(json.dumps(lang_payload).encode("utf-8"))
+        raise AssertionError(f"Unexpected URL fetched: {url}")
+
+    monkeypatch.setattr(vanilla_downloader.urllib.request, "urlopen", _fake_urlopen)
+
+    cached_path = vanilla_downloader.ensure_vanilla_lang_json("1.21.4", "ja_jp")
+    assert cached_path is not None
+    assert Path(cached_path).is_file()
+    assert get_vanilla_fallback_translation("item.minecraft.trial_key", "ja_jp") == "トライアルキー"
+    assert get_vanilla_fallback_translation("block.minecraft.pale_oak_log", "ja_jp") == "ペールオークの原木"

@@ -1,4 +1,6 @@
 'use client'
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
  * EN: Integrations & RCON settings tab organizing chat relay/webhooks cleanly with collapsible setup guides and advanced credential sets.

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 EN: Heatmap telemetry aggregation service grouping activity and load into day-of-week and hourly matrices.
 JA: 曜日および時間帯マトリクスへアクティビティおよび負荷を集計するヒートマップ集計サービス。
