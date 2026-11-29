@@ -18,6 +18,7 @@ import platform
 import re
 import shutil
 import stat
+import sys
 import tempfile
 
 # EN: Used to record server last started timestamp.
@@ -414,7 +415,12 @@ def _force_remove_readonly(func, path, _exc):
 
 def _safe_rmtree(path: str):
     if platform.system().lower() == "windows":
-        shutil.rmtree(path, onexc=_force_remove_readonly)
+        # EN: shutil.rmtree introduced onexc in Python 3.12 while Python 3.11 requires onerror.
+        # JA: shutil.rmtree の onexc 引数は Python 3.12 以降専用のため、3.11 では onerror を使用する。
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=_force_remove_readonly)
+        else:
+            shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 

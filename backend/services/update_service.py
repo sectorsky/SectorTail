@@ -49,6 +49,7 @@ from services.update_archive import (
     apply_clean_sync,
     build_release_archive,
     compute_file_sha256,
+    compute_manifest_text_sha256,
     create_lightweight_snapshot,
     inspect_archive_file,
     is_custom_lang_file,
@@ -933,7 +934,7 @@ async def _run_smart_dependencies_and_build(
     """
     req_rel = _select_python_requirements_rel(root)
     req_abs = root / req_rel
-    post_py_hash = compute_file_sha256(req_abs)
+    post_py_hash = compute_manifest_text_sha256(req_abs)
 
     pip_executed = False
     if post_py_hash is not None and post_py_hash != pre_py_hash:
@@ -967,8 +968,8 @@ async def _run_smart_dependencies_and_build(
             raise RuntimeError(f"sync-app-info.js failed (code {rc}): {out[-400:]}")
 
     # Node 依存関係のハッシュ比較
-    post_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
-    post_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+    post_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
+    post_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
     node_modules_exists = (root / "frontend" / "node_modules").is_dir()
     node_deps_unchanged = (post_pkg_lock_hash == pre_pkg_lock_hash) and (post_pkg_json_hash == pre_pkg_json_hash)
 
@@ -1235,9 +1236,9 @@ async def _execute_update_pipeline(
         applied_clean_sync = False
         try:
             req_rel = _select_python_requirements_rel(root)
-            pre_py_hash = compute_file_sha256(root / req_rel)
-            pre_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
-            pre_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+            pre_py_hash = compute_manifest_text_sha256(root / req_rel)
+            pre_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
 
             staging_dir.mkdir(parents=True, exist_ok=True)
             if mode == "online":
@@ -1467,9 +1468,9 @@ async def _execute_rollback_pipeline(
                     raise RuntimeError("Minecraft servers are running; cannot safely rollback.")
 
             req_rel = _select_python_requirements_rel(root)
-            pre_py_hash = compute_file_sha256(root / req_rel)
-            pre_pkg_lock_hash = compute_file_sha256(root / "frontend" / "package-lock.json")
-            pre_pkg_json_hash = compute_file_sha256(root / "frontend" / "package.json")
+            pre_py_hash = compute_manifest_text_sha256(root / req_rel)
+            pre_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
 
             TaskManager.update(task_id, 40, f"Restoring snapshot {manifest.get('backup_id')}...")
             _set_job_state(progress=40, step="restore_snapshot", detail="Restoring program files and database")

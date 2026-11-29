@@ -16,6 +16,7 @@ import platform
 import re
 import shutil
 import stat
+import sys
 from pathlib import Path
 from typing import Any, Optional
 
@@ -148,7 +149,12 @@ def _remove_tree(path: Path) -> None:
     if not path.exists():
         return
     if platform.system().lower() == "windows":
-        shutil.rmtree(path, onexc=_force_remove_readonly)
+        # EN: shutil.rmtree introduced onexc in Python 3.12 while Python 3.11 requires onerror.
+        # JA: shutil.rmtree の onexc 引数は Python 3.12 以降専用のため、3.11 では onerror を使用する。
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=_force_remove_readonly)
+        else:
+            shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
 

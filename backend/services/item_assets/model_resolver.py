@@ -28,6 +28,175 @@ from services.item_assets.mesh_generator import (
     generate_shulker_elements,
 )
 from services.item_assets.types import ModelElement, ModelFace, ModelResolutionResult, TextureSource
+from services.item_assets.vanilla_lang import _VANILLA_JA_JP
+
+# EN: Suffixes denoting solid 3D block forms when fallback resolution encounters unindexed assets.
+# JA: 未索引アセットのフォールバック解決時に立体 3D ブロック形状とみなす識別子サフィックス群。
+_STAGE4_3D_BLOCK_SUFFIXES: tuple[str, ...] = (
+    "_block",
+    "_log",
+    "_wood",
+    "_hyphae",
+    "_stem",
+    "_planks",
+    "_stairs",
+    "_slab",
+    "_wall",
+    "_fence",
+    "_fence_gate",
+    "_ore",
+    "_bricks",
+    "_wool",
+    "_concrete",
+    "_terracotta",
+    "_leaves",
+    "_stone",
+    "_sand",
+    "_dirt",
+    "_ice",
+    "_glass",
+)
+
+# EN: Exact identifiers and suffixes representing flat 2D sprites or cross-billboard items in GUI slots.
+# JA: インベントリスロット上で 2D スプライトまたは平面アイコンとして描画されるアイテム識別子群。
+_STAGE4_2D_EXACT_IDS: frozenset[str] = frozenset(
+    {
+        "allium",
+        "amethyst_shard",
+        "apple",
+        "armor_stand",
+        "arrow",
+        "azure_bluet",
+        "bamboo",
+        "beef",
+        "beetroot",
+        "blue_orchid",
+        "bone",
+        "book",
+        "bow",
+        "bread",
+        "brewing_stand",
+        "bucket",
+        "cake",
+        "campfire",
+        "candle",
+        "carrot",
+        "cauldron",
+        "chain",
+        "charcoal",
+        "chicken",
+        "clock",
+        "coal",
+        "cobweb",
+        "cod",
+        "compass",
+        "cookie",
+        "cornflower",
+        "crossbow",
+        "dandelion",
+        "diamond",
+        "emerald",
+        "ender_pearl",
+        "eye_of_ender",
+        "feather",
+        "fern",
+        "flint",
+        "flower_pot",
+        "glass_pane",
+        "hopper",
+        "ink_sac",
+        "iron_bars",
+        "item_frame",
+        "kelp",
+        "ladder",
+        "lantern",
+        "leather",
+        "lily_of_the_valley",
+        "lily_pad",
+        "mace",
+        "map",
+        "melon_slice",
+        "mutton",
+        "nether_star",
+        "oxeye_daisy",
+        "painting",
+        "paper",
+        "pointed_dripstone",
+        "poppy",
+        "porkchop",
+        "potato",
+        "rabbit",
+        "rail",
+        "redstone",
+        "saddle",
+        "salmon",
+        "seagrass",
+        "shears",
+        "spectral_arrow",
+        "stick",
+        "string",
+        "sugar_cane",
+        "torch",
+        "trident",
+        "vine",
+        "wheat",
+    }
+)
+
+_STAGE4_2D_SUFFIXES: tuple[str, ...] = (
+    "_apple",
+    "_arrow",
+    "_axe",
+    "_berries",
+    "_blade",
+    "_boat",
+    "_book",
+    "_boots",
+    "_bottle",
+    "_bucket",
+    "_candle",
+    "_chestplate",
+    "_door",
+    "_dust",
+    "_dye",
+    "_egg",
+    "_fungus",
+    "_helmet",
+    "_hoe",
+    "_ingot",
+    "_lantern",
+    "_leggings",
+    "_minecart",
+    "_mushroom",
+    "_nugget",
+    "_pane",
+    "_pickaxe",
+    "_pie",
+    "_potion",
+    "_rail",
+    "_rod",
+    "_roots",
+    "_sapling",
+    "_scrap",
+    "_seeds",
+    "_shard",
+    "_shovel",
+    "_sign",
+    "_soup",
+    "_spear",
+    "_sprouts",
+    "_stew",
+    "_sword",
+    "_torch",
+    "_tulip",
+)
+
+_STAGE4_2D_PREFIXES: tuple[str, ...] = (
+    "music_disc_",
+    "cooked_",
+    "raw_",
+    "potion",
+)
 
 # EN: Canonical Minecraft dye / banner color hex table (indexed by color identifier).
 # JA: 色識別子に対応する Minecraft 標準の染料 / バナーカラー 16進数テーブル。
@@ -223,6 +392,32 @@ def _default_face_uv(face_name: str, fp: List[float], tp: List[float]) -> List[f
     if face_name == "down":
         return [x0, 16.0 - z1, x1, 16.0 - z0]
     return [0.0, 0.0, 16.0, 16.0]
+
+
+def _infer_stage4_is_2d_item(ns: str, item_id: str, primary_tex: Optional[TextureSource]) -> bool:
+    """
+    EN: Infer whether an unindexed Stage 4 asset represents a flat 2D item sprite rather than a 3D block.
+    JA: 未索引アイテムの第4段階フォールバック時に、立体ブロックではなく平面 2D スプライトかを推論する。
+    """
+    item_lower = (item_id or "").strip().lower()
+    if primary_tex is not None:
+        tex_path = primary_tex.member_path.replace("\\", "/").lower()
+        if "/textures/item/" in tex_path or "/textures/items/" in tex_path:
+            return True
+
+    if (ns or "minecraft").lower() == "minecraft" and f"item.minecraft.{item_lower}" in _VANILLA_JA_JP:
+        return True
+
+    if item_lower.endswith(_STAGE4_3D_BLOCK_SUFFIXES):
+        return False
+
+    if item_lower in _STAGE4_2D_EXACT_IDS:
+        return True
+    if item_lower.endswith(_STAGE4_2D_SUFFIXES):
+        return True
+    if item_lower.startswith(_STAGE4_2D_PREFIXES):
+        return True
+    return False
 
 
 class ModelResolver:
@@ -1125,12 +1320,25 @@ class ModelResolver:
                 if primary_tex:
                     break
 
+        if _infer_stage4_is_2d_item(ns, item_id, primary_tex):
+            layer0 = primary_tex.member_path if primary_tex else f"{ns}:item/{item_id}"
+            return ModelResolutionResult(
+                namespace=ns,
+                item_id=item_id,
+                resolution_stage=4,
+                model_type="builtin/generated",
+                textures={"layer0": layer0},
+                primary_texture=primary_tex,
+                elements=[],
+            )
+
+        layer0 = primary_tex.member_path if primary_tex else f"{ns}:block/{item_id}"
         return ModelResolutionResult(
             namespace=ns,
             item_id=item_id,
             resolution_stage=4,
             model_type="inferred",
-            textures={"layer0": primary_tex.member_path} if primary_tex else {},
+            textures={"layer0": layer0},
             primary_texture=primary_tex,
             elements=generate_generic_cuboid(texture_key="#layer0"),
         )

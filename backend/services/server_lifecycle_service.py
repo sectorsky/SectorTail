@@ -60,7 +60,11 @@ def _try_bind_busy(
     JA: 単一のソケットファミリ・プロトコル組でバインド試行を行い、ポート使用中による失敗かを判定する。
     """
     with socket.socket(family, sock_type) as sock:
-        if reuse_addr:
+        # EN: Windows SO_REUSEADDR allows binding over active listeners, so enforce SO_EXCLUSIVEADDRUSE instead.
+        # JA: Windows の SO_REUSEADDR は稼働中ソケットへの重複バインドを許容するため、SO_EXCLUSIVEADDRUSE を使用する。
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        elif reuse_addr:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         if ipv6_only and hasattr(socket, "IPPROTO_IPV6") and hasattr(socket, "IPV6_V6ONLY"):
             try:
@@ -79,8 +83,8 @@ def _try_bind_busy(
 
 def is_port_in_use(port: int, host: str = "0.0.0.0") -> bool:
     """
-    EN: Check whether a local TCP or UDP port is already bound across IPv4 and IPv6 wildcard interfaces.
-    JA: 指定ポートが IPv4 および IPv6 ワイルドカード上で TCP/UDP のいずれかにより使用中かを検証する。
+    EN: Check whether a local TCP or UDP port is already bound across IPv4 and IPv6 wildcard/loopback interfaces.
+    JA: 指定ポートが IPv4/IPv6 のワイルドカードおよびループバック上で TCP/UDP のいずれかにより使用中かを検証する。
     """
     try:
         port_int = int(port)
@@ -129,27 +133,48 @@ def is_port_in_use(port: int, host: str = "0.0.0.0") -> bool:
     ):
         return True
 
-    # EN: Also inspect IPv6-only listeners (e.g. Bedrock server-portv6) when checking wildcard hosts.
-    # JA: ワイルドカード指定時は IPV6_V6ONLY で待ち受ける統合版 server-portv6 等との衝突も検査する。
-    if host in ("0.0.0.0", "") and hasattr(socket, "AF_INET6"):
+    # EN: Probe loopback and IPv6-only addresses on wildcard checks because Windows separates loopback from 0.0.0.0 bindings.
+    # JA: Windows は 0.0.0.0 とループバック待受を分離管理するため、ワイルドカード指定時はループバックと IPv6 も検証する。
+    if host in ("0.0.0.0", ""):
         if _try_bind_busy(
-            socket.AF_INET6,
+            socket.AF_INET,
             socket.SOCK_STREAM,
-            ("::", port_int),
+            ("127.0.0.1", port_int),
             reuse_addr=True,
-            ipv6_only=True,
+            ipv6_only=False,
             strict_all_os_errors=False,
         ):
             return True
         if _try_bind_busy(
-            socket.AF_INET6,
+            socket.AF_INET,
             socket.SOCK_DGRAM,
-            ("::", port_int),
+            ("127.0.0.1", port_int),
             reuse_addr=False,
-            ipv6_only=True,
+            ipv6_only=False,
             strict_all_os_errors=False,
         ):
             return True
+
+    if host in ("0.0.0.0", "") and hasattr(socket, "AF_INET6"):
+        for v6_addr in ("::", "::1"):
+            if _try_bind_busy(
+                socket.AF_INET6,
+                socket.SOCK_STREAM,
+                (v6_addr, port_int),
+                reuse_addr=True,
+                ipv6_only=True,
+                strict_all_os_errors=False,
+            ):
+                return True
+            if _try_bind_busy(
+                socket.AF_INET6,
+                socket.SOCK_DGRAM,
+                (v6_addr, port_int),
+                reuse_addr=False,
+                ipv6_only=True,
+                strict_all_os_errors=False,
+            ):
+                return True
 
     return False
 

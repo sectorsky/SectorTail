@@ -642,6 +642,15 @@ class ItemAssetService:
                 return None
             return None
 
+        # EN: Open and close archives per read on Windows because persistent ZipFile handles trigger NTFS delete locks (WinError 32).
+        # JA: Windows では開いたままの ZipFile ハンドルが NTFS 削除ロック (WinError 32) を起こすため都度開閉して解放する。
+        if os.name == "nt":
+            try:
+                with zipfile.ZipFile(arch_path, "r") as zf:
+                    return zf.read(clean_member)
+            except (KeyError, OSError, zipfile.BadZipFile):
+                return None
+
         cache_key = (arch_path, st.st_mtime_ns, st.st_size, st.st_ino)
         entry: Optional[List[Any]] = None
         evicted_to_close: List[zipfile.ZipFile] = []

@@ -437,9 +437,17 @@ def rcon_execute_sync(
     EN: Execute single RCON console command synchronously returning response string and error code.
     JA: RCON 経由で単一コマンドを同期実行し、例外を送出せず (応答, エラーコード) を返す。
     """
+    io_timeout = max(0.5, timeout)
+    # EN: Map any TCP handshake error (including Windows SYN retransmit timeouts) to connection failure, reserving ERR_TIMEOUT for post-connect I/O waits.
+    # JA: Windows の SYN 再送タイムアウトを含む TCP 接続確立失敗は接続エラーとし、確立後の送受信遅延のみをタイムアウトとして区別する。
     try:
-        with socket.create_connection((host, port), timeout=max(0.5, timeout)) as sock:
-            sock.settimeout(max(0.5, timeout))
+        sock = socket.create_connection((host, port), timeout=io_timeout)
+    except OSError:
+        return None, ERR_CONNECTION_FAILED
+
+    try:
+        with sock:
+            sock.settimeout(io_timeout)
             sock.sendall(_rcon_packet(1, _RCON_TYPE_AUTH, password))
             (length,) = struct.unpack("<i", _rcon_recv_exact(sock, 4))
             if length < 10 or length > _RCON_MAX_PACKET_BYTES:

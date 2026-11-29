@@ -77,8 +77,8 @@
 9. **サードパーティライセンス・Mojang 資産非同梱原則**:
    - Mojang 権利資産（`client.jar`、バニラ `en_us.json` / `ja_jp.json` 等）を Git や配布 ZIP に絶対に含めないでください。Python / Node パッケージを追加・更新した場合は `GPL-3.0-or-later` 互換性を確認し、`data/license/{node,python}-licenses.json` と `NOTICE` を更新して `node frontend/scripts/validate-licenses.js` をパスさせてください。
 10. **CI マトリックス・クリーン環境互換性**:
-    - すべての変更は、事前に生成された `.env` や `./data/` 状態に依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.13**・Node.js **20.18 / 22**・Docker（`node:20-bookworm-slim`）のすべてを通過する必要があります。
-    - Python テキスト入出力（`open` / `.read_text` / `.write_text`）での `encoding="utf-8"` 明示、CLI スクリプトでの `sys.stdout` / `sys.stderr` UTF-8 再設定、SQLite スキーマの事前初期化と `contextlib.closing` によるハンドル解放、`database.AsyncSessionLocal` の動的解決、Node `20.18` / `22` 互換の `engines`・`npm ci`・`npm audit --audit-level=high` 検証を遵守し、下記全ゲート通過を確認した上でコミット・プッシュを行ってください。
+    - すべての変更は、事前に生成された `.env`・`./data/`・`./servers/` 配下のキャッシュアセットに依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.13**・Node.js **20.18 / 22**・Docker（`node:20-bookworm-slim`）のすべてを通過する必要があります。
+    - Python 3.11 標準ライブラリ互換性を維持し（`shutil.rmtree(..., onexc=...)` 等の Python 3.12+ 専用引数は `sys.version_info >= (3, 12)` で分岐して `onerror=` を使用）、Python テキスト入出力（`open` / `.read_text` / `.write_text`）での `encoding="utf-8"` 明示、CLI スクリプトでの `sys.stdout` / `sys.stderr` UTF-8 再設定、SQLite スキーマの事前初期化と `contextlib.closing` によるハンドル解放、Windows 環境（`os.name == "nt"`）での `ZipFile` 読み取り毎クローズ（`[WinError 32]` ロック防止）、Windows ソケット検査での `SO_EXCLUSIVEADDRUSE`＋ループバック検証および TCP 接続確立失敗と通信遅延の分離、更新前後のテキスト依存マニフェスト比較時の CRLF 正規化、`database.AsyncSessionLocal` の動的解決、Node `20.18` / `22` 互換の `engines`・`npm ci`・`npm audit --audit-level=high` 検証を遵守し、下記全ゲート通過を確認した上でコミット・プッシュを行ってください。
 
 ---
 

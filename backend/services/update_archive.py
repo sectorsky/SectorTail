@@ -450,6 +450,17 @@ def compute_file_sha256(path: Path) -> Optional[str]:
     return hasher.hexdigest()
 
 
+def compute_manifest_text_sha256(path: Path) -> Optional[str]:
+    """
+    EN: Compute SHA-256 hash of a text dependency manifest after normalizing CRLF/CR line endings to LF.
+    JA: CRLF/CR 改行を LF へ正規化した上で依存関係テキストマニフェストの SHA-256 ハッシュを計算する。
+    """
+    if not path.is_file():
+        return None
+    normalized = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(normalized).hexdigest()
+
+
 def _normalize_zip_entry_name(raw_name: str) -> str:
     """
     EN: Validate and normalize ZIP archive entry name into safe relative POSIX path.

@@ -82,8 +82,8 @@ python3 scripts/check_i18n.py
 
 ローカル環境（既存の `.env` / `./data/` や新しい Node.js 版）だけで通過し GitHub Actions（Ubuntu / Windows クリーンランナー・Python `3.11`/`3.13`・Node.js `20.18`/`22`・Docker `node:20-bookworm-slim`）で失敗する事象を防ぐため、コミット前に以下を徹底します:
 
-- **クリーン環境独立性**: 事前に作られた `./data/` や `.env` に依存せず、SQLite テーブルを遅延初期化（`ensure_server_indexed` / `init_db`）し、バックグラウンド処理では `database.AsyncSessionLocal` を動的解決して補助進捗通知は例外保護します。
-- **Windows UTF-8・NTFS・権限互換**: すべてのテキスト `open()` / `.read_text()` / `.write_text()` に `encoding="utf-8"` を指定し、CLI スクリプトで `sys.stdout` / `sys.stderr` を UTF-8 再設定します。さらに `contextlib.closing(sqlite3.connect(...))` による確実なクローズ、アーカイブ展開時の Windows 予約デバイス名（`CON`, `NUL` 等）・禁止文字（`:`）サニタイズ、およびテスト内の `if os.name != "nt":` 分岐を守ります。
+- **クリーン環境独立性**: 事前に作られた `./data/`・`./servers/`・キャッシュ済み Mojang JAR・`.env` に依存せず、SQLite テーブルを遅延初期化（`ensure_server_indexed` / `init_db`）し、バニラ資産未取得環境でも第4段階アイテムモデル解決が 2D スプライトと 3D ブロックを正確に判別できるよう実装します。バックグラウンド処理では `database.AsyncSessionLocal` を動的解決して補助進捗通知は例外保護します。
+- **Windows UTF-8・NTFS・ソケット・Python 3.11 互換**: Python 3.12+ 専用引数（`shutil.rmtree(..., onexc=...)` 等）は `sys.version_info >= (3, 12)` で分岐して 3.11 用 `onerror=` を維持し、すべてのテキスト `open()` / `.read_text()` / `.write_text()` に `encoding="utf-8"` を指定し CLI `sys.stdout`/`sys.stderr` を UTF-8 再設定します。さらに `contextlib.closing(sqlite3.connect(...))` の徹底、`os.name == "nt"` での `ZipFile` 都度クローズ（`[WinError 32]` ロック回避）、`SO_EXCLUSIVEADDRUSE`＋ループバック検査、TCP 接続確立失敗と通信タイムアウトの分離、更新前後依存マニフェスト比較の CRLF 正規化、展開時 Windows 予約デバイス名（`CON`, `NUL` 等）・`:` サニタイズ、およびテスト内の `if os.name != "nt":` 分岐を守ります。
 - **Node.js `20.18` / `22` とロックファイル整合**: `frontend/package.json` の全 `dependencies` / `devDependencies` が Node `20.18` / `22` の `engines` 条件を満たすことを確認し、CJS 設定ファイルからの ESM パッケージ読込には非同期 `await import(...)` を用います。依存変更時は `npm ci`・`npm audit --audit-level=high`・`npm run licenses` を必ず同期実行します。
 - **初期リリース基準のコメント・文書衛生**: `EN:` / `JA:` コメントは現在形で設計理由（Why）のみを記述し、コメントアウト残骸や改修履歴表現を含めず以下で検証します:
 
