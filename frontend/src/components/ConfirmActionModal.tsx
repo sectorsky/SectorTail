@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Reusable Yumekawa confirmation modal with optional reason text input and tone variants.
- * JA: 任意の理由入力欄および警告トーン切り替えを備えた再利用可能なゆめかわ確認モーダル。
+ * EN: Reusable confirmation modal with optional reason text input and tone variants.
+ * JA: 任意の理由入力欄および警告トーン切り替えを備えた再利用可能な確認モーダル。
  */
 
 import { useEffect, useState } from 'react'

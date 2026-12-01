@@ -3,16 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Vector geometry registry for Yumekawa dual-tone gradient icons.
- * JA: ゆめかわツートーングラデーション・ベクターアイコン用の SVG パス定義レジストリ。
+ * EN: Vector geometry registry for pastel dual-tone gradient icons.
+ * JA: ゆめかわ調ツートーングラデーション・ベクターアイコン用の SVG パス定義レジストリ。
  */
 
 import type { ReactNode } from 'react'
 import { renderExtraYumekawaMotif } from './yumekawaExtraPaths'
 
 /**
- * EN: Supported Yumekawa pastel/neon semantic tone variants mapped to CSS gradient variables.
- * JA: CSS グラデーション変数にマッピングされる Yumekawa パステル/ネオン配色バリアント。
+ * EN: Supported pastel/neon semantic tone variants mapped to CSS gradient variables.
+ * JA: CSS グラデーション変数にマッピングされるパステル/ネオン配色バリアント。
  */
 export type YumekawaTone = 'blue' | 'pink' | 'purple' | 'green' | 'yellow' | 'danger' | 'neutral'
 
@@ -64,7 +64,7 @@ export type YumekawaIconName =
   | 'phone_off'
 
 /**
- * EN: Render rounded Yumekawa SVG geometry for the requested motif and gradient ID.
+ * EN: Render rounded pastel SVG geometry for the requested motif and gradient ID.
  * JA: 指定されたモチーフとグラデーション ID に基づいて丸みと光沢のある SVG 形状を描画します。
  */
 export function renderYumekawaMotif(name: YumekawaIconName, gradId: string): ReactNode {

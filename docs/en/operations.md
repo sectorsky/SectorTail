@@ -1,12 +1,44 @@
-# Operations, Logging, Embedded SFTP & Database Maintenance (`docs/en/operations.md`)
+# Daily Service Control, Logging, Embedded SFTP & Database Maintenance (`docs/en/operations.md`)
 
 > **Language / 言語**: **English** | [日本語](../ja/operations.md)
 
-This guide documents SectorTail's partitioned logging architecture, all 8 administrator log inspection endpoints, embedded SFTP operations, SQLite WAL maintenance, and `SECRET_KEY` rotation planning.
+This guide documents SectorTail's service lifecycle control (starting, graceful stopping, restarting, and uninstalling), partitioned logging architecture, all 8 administrator log inspection endpoints, embedded SFTP operations, SQLite WAL maintenance, and `SECRET_KEY` rotation planning.
 
 ---
 
-## 1. Partitioned Logging Architecture (7 Subdirectories)
+## 1. Daily Service Control (Start, Stop, Restart & Removal)
+
+- **Automatic Minecraft Shutdown Guarantee**: When the FastAPI backend stops cleanly (`SIGINT` / `SIGTERM`), [backend/main.py](../../backend/main.py) runs `stop_managed_servers_on_shutdown()` to send stop commands to active managed Minecraft servers in parallel, flush world data, release sockets/locks, and mark instances `stopped`. For planned maintenance, stopping servers individually in the Web UI beforehand is still recommended.
+- **Health Endpoints**: Verify live readiness anytime with `GET /api/system/health` (`startup_supervisor.py` / operators) or `GET /api/health` (`Dockerfile` `HEALTHCHECK`).
+
+```bash
+# Docker Compose
+docker compose up -d                      # Start
+docker compose stop                       # Graceful stop (stop_grace_period: 90s)
+docker compose restart                    # Restart
+docker compose down                       # Stop & remove container (keeps ./data, ./servers, ./backups)
+
+# Ubuntu / Linux (systemd units)
+sudo systemctl start sectortail-backend.service sectortail-frontend.service
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+
+# Ubuntu / Linux (foreground supervisor & dev tmux)
+# Stop start-ubuntu-prod.sh via Ctrl+C (cleans up sectortail.pid & sectortail-frontend.pid).
+# Stop dev tmux sessions:
+tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend
+```
+
+```bat
+REM Windows 10 / 11: launch with start-windows-prod.bat and stop cleanly via Ctrl+C in that window.
+REM Development (start-windows-dev.bat): press Ctrl+C in both Backend & Frontend console windows.
+```
+
+- **Unregistering & Clean Removal**: On `systemd`, run `sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service && sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service && sudo systemctl daemon-reload`. Before deleting the SectorTail directory, back up `servers/`, `backups/`, `data/` (including `data/sector_tail.db`), and `.env` if you need to retain server data.
+
+---
+
+## 2. Partitioned Logging Architecture (7 Subdirectories)
 
 To isolate high-frequency output cleanly and accelerate incident triage, [backend/core/logging.py](../../backend/core/logging.py) partitions logs under `LOG_DIR` (default: `logs/`) by concern:
 
@@ -28,7 +60,7 @@ To isolate high-frequency output cleanly and accelerate incident triage, [backen
 
 ---
 
-## 2. Administrator Log API Endpoints (All 8 Endpoints)
+## 3. Administrator Log API Endpoints (All 8 Endpoints)
 
 Every route under `/api/admin/logs` in [backend/routers/admin_logs.py](../../backend/routers/admin_logs.py) requires administrator privileges (`role == "admin"`), flushes handlers prior to reading, applies `slowapi` rate limits, and blocks symlinks and path traversal (`resolve_safe_log_path`).
 
@@ -63,7 +95,7 @@ Get-Content ".\logs\app\api_$today.log" -Encoding UTF8 -Tail 50 -Wait
 
 ---
 
-## 3. Embedded SFTP Operations (`SFTP_ENABLED`)
+## 4. Embedded SFTP Operations (`SFTP_ENABLED`)
 
 SectorTail includes an optional AsyncSSH SFTP daemon ([backend/services/sftp_service.py](../../backend/services/sftp_service.py)) controlled via `.env`:
 
@@ -74,7 +106,7 @@ SectorTail includes an optional AsyncSSH SFTP daemon ([backend/services/sftp_ser
 
 ---
 
-## 4. SQLite WAL Maintenance & `SECRET_KEY` Rotation Caveats
+## 5. SQLite WAL Maintenance & `SECRET_KEY` Rotation Caveats
 
 - **Safe Online Database Backup**: Because SQLite runs in **WAL mode**, never copy `data/sector_tail.db` using naive `cp` while processes write without backing up `-wal`/`-shm` or using SQLite's online `backup()` API. Dedicated system update snapshots (`app_code.zip` + `sectortail.db.bak`) and SQLite `.backup` commands maintain full transactional safety:
 

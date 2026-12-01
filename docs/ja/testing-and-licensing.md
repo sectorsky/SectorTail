@@ -23,7 +23,7 @@
 | **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
 | **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
 | **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合検査 |
-| **デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入を検出 |
+| **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入を検出 |
 | **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性検証 |
 
 ---

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Yumekawa modal presenting an in-app HTML metrics report preview with PDF download and new-tab launch.
+ * EN: Modal presenting an in-app HTML metrics report preview with PDF download and new-tab launch.
  * JA: メトリクスレポートの HTML プレビューをアプリ内で表示し、PDF ダウンロードや別タブ展開を提供するモーダル。
  */
 

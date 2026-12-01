@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Yumekawa modal for renaming a saved analytics view and configuring its share scope and target users.
- * JA: 保存済み分析ビューの名前変更および共有範囲・共有対象ユーザー設定を行うゆめかわモーダル。
+ * EN: Modal for renaming a saved analytics view and configuring its share scope and target users.
+ * JA: 保存済み分析ビューの名前変更および共有範囲・共有対象ユーザー設定を行うモーダル。
  */
 
 import { useEffect, useState } from 'react'

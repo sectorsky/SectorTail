@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Yumekawa alert rule creation/editing modal with beginner presets and collapsible advanced thresholds.
+ * EN: Alert rule creation/editing modal with beginner presets and collapsible advanced thresholds.
  * JA: 初心者向けプリセットと折りたたみ可能な詳細設定を備えたアラートルール作成・編集モーダル。
  */
 

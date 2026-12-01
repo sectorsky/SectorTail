@@ -286,7 +286,7 @@ flowchart TD
 10. **Ubuntuでの検証**: `docker compose config`・`docker build`・コンテナ起動＆`/api/health` 検証（ローカル未導入時は CI で検証）。
 11. **Termuxでの検証**: 非コンテナ判定（`false`）の維持確認。
 12. **Pythonテスト**: コンテナモード時ガードの単体テスト追加・パス。
-13. **フロントエンドlint・型チェック・ビルド**: コンテナ更新案内 UI を含む `tsc`・`eslint`・`next build`・`check_design.py` パス。
+13. **フロントエンドlint・型チェック・ビルド**: コンテナ更新案内 UI を含む `tsc`・`eslint`・`next build`・`check_design.py` パス（UI デザイントークン・`dark:` 維持）。
 14. **i18n検証**: コンテナ更新案内キーの日英同期。
 15. **セキュリティ検証**: 非 root 実行および `.dockerignore` の秘密・データ除外確認。
 16. **ドキュメント更新対象**: Phase 7 の `getting-started.md`・`deployment.md`・`README.{md,ja.md}`。

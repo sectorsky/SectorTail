@@ -108,3 +108,46 @@ Never expect hardcoded weak credentials (`admin` / `admin`) on fresh installatio
 | `25565+` / `19132/udp` | Managed Minecraft Java / Bedrock server ports | Open only the game ports configured on your active servers |
 
 Next step: Read [User Guide](user-guide.md) to create or import your first Minecraft server, or jump to [Configuration](configuration.md) and [Deployment](deployment.md) for production HTTPS setup.
+
+---
+
+## 6. Stopping, Restarting & Updating SectorTail
+
+### Stopping & Restarting Safely
+
+When the SectorTail backend receives a shutdown signal (`Ctrl+C` / `SIGTERM`), `stop_managed_servers_on_shutdown` sends graceful stop commands to active Minecraft instances so worlds save cleanly and DB state syncs to `stopped`. For planned maintenance, stopping active servers from the Web UI beforehand is still recommended.
+
+```bash
+# Docker Compose (stop while keeping containers, or stop and remove containers without touching host data)
+docker compose stop
+docker compose down          # Never add `-v` unless intentionally wiping volumes
+docker compose restart
+
+# Ubuntu / Linux (foreground supervisor started via start-ubuntu-prod.sh)
+# Press Ctrl+C in the running terminal (or send SIGTERM to startup_supervisor.py).
+
+# Ubuntu / Linux (systemd units installed via --install-systemd)
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+sudo systemctl status sectortail-backend.service sectortail-frontend.service
+
+# Ubuntu / Linux (development launcher start-ubuntu-dev.sh)
+tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend
+# Or when tmux is absent (nohup fallback):
+# kill "$(cat logs/server/backend.pid)" "$(cat logs/server/frontend.pid)"
+```
+
+```bat
+REM Windows 10 / 11 (start-windows-prod.bat): press Ctrl+C in the supervisor console window
+REM Windows Dev (start-windows-dev.bat): press Ctrl+C in both Backend & Frontend windows
+```
+
+On **Android Termux** (`start-termux-prod.sh`, `start-termux.sh`, `start-termux-dev.sh`), press `Ctrl+C` in the active Termux session to stop both backend and frontend cleanly.
+
+### Updating & Rolling Back
+
+- **Native Installations (Online / Offline ZIP)**: Sign in as an administrator and open **`/admin/update`**, which downloads or verifies `.sha256`-checked archives, snapshots code and DB to `data/update_backups/`, rebuilds, and auto-restarts under `start-*-prod` or `systemd` (exit code `42`).
+- **Docker Compose**: Run `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` when pulling from your own registry). In-app ZIP updates are intentionally blocked inside containers (`HTTP 409`).
+- **Emergency Offline Rollback**: Run `bash rollback.sh` (Ubuntu/Termux) or `rollback.bat` (Windows) from the repository root.
+
+See [Updating & Rollback](updating-and-rollback.md), [Deployment](deployment.md), and [Operations](operations.md) for complete step-by-step instructions.

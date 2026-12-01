@@ -52,7 +52,7 @@
 1. **アプリケーション情報の Single Source of Truth (`data/app-info.json`)**:
    - アプリケーション名称・バージョン（`0.0.1`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
    - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集しないでください。`data/app-info.json` を変更した場合は必ず `node frontend/scripts/sync-app-info.js` を実行し、`python3 scripts/check_app_info_sync.py` で整合性を検証します。
-2. **デザインシステム準拠 (`DESIGN.ja.md`)**:
+2. **UI デザインガイドライン準拠 (`DESIGN.ja.md`)**:
    - UI を変更する前に必ず [DESIGN.ja.md](DESIGN.ja.md) と [frontend/src/app/globals.css](frontend/src/app/globals.css) を確認してください。
    - HEX 直書きや任意色クラスは禁止です（`@theme` トークン `bg-pastel-blue` / `dark:bg-dream-surface` / `text-dream-neon-pink` や `.card-puffy` / `.btn-puffy*` を使用。外部サービス固定色のみ [check_design.py](scripts/check_design.py) の規定に従ってコメント理由を明記）。
    - フラット要素を新規追加せず（`rounded-xl` 以上・影・微グラデーション）、`dark:` バリアントを併記し、Disabled は `opacity` 減色、ローディングは `LoadingSpinner` / `.loading-dot` を使用します。1 ファイル 300 行を超える場合は UI とカスタムフックへ分割します。

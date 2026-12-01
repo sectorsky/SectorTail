@@ -1,6 +1,6 @@
 {
   "$schema": "https://www.designtokens.org/tr/2025.10/format/",
-  "description": "Machine-readable tokens for SectorTail Yumekawa Design System. Keep synchronized with frontend/src/app/globals.css, DESIGN.md, and DESIGN.ja.md.",
+  "description": "Machine-readable UI design tokens for SectorTail's yumekawa-inspired pastel styling. Keep synchronized with frontend/src/app/globals.css, DESIGN.md, and DESIGN.ja.md.",
   "color": {
     "light": {
       "pastel-blue":   { "value": "#BDE0FE", "description": "Primary accent, buttons, borders, scrollbars" },

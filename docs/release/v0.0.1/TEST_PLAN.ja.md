@@ -96,7 +96,7 @@
 | `python3 scripts/check_app_info_sync.py` | `app-info.json` と `appInfo.generated.json`, `package*.json`, `manifest.json`, `pyproject.toml`, `README*`, `data/lang/*.json` 同期 | `footer` 著作権者 `"© 2026 SectorSky"` 検査を追加 |
 | `python3 scripts/check_config.py` | `.env.example`・`config.py`・設定文書間の環境変数整合 | `SFTP_ENABLED`, `SFTP_HOST`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK` 追従 |
 | `python3 scripts/check_comments.py --strict` | 日英 Docstring・開発時禁止表現・死にコード検出 | L376 の `missing_bilingual_files` 無視バグを修正 |
-| `python3 scripts/check_design.py` | Yumekawa トークン・`dark:`・HEX 直書き禁止検証 | 更新後 `DESIGN.md` / `design-tokens.json` (`dream-neon-*`) と同期 |
+| `python3 scripts/check_design.py` | UI デザイントークン・`dark:`・HEX 直書き禁止検証 | 更新後 `DESIGN.md` / `design-tokens.json` (`dream-neon-*`) と同期 |
 | `python3 scripts/check_spdx.py` | 全追跡ソース・スクリプトの `SPDX-License-Identifier: GPL-3.0-or-later` 検査 | 新設（Phase 1） |
 | `python3 scripts/check_i18n.py` | `data/lang/{en_US,ja_JP}.json` 完全一致・プレースホルダ一致・静的 `t()` / `i18n:` 実在検証・`i18nFallbacks.ts` 整合 | 新設（Phase 6） |
 | `python3 scripts/check_docs_sync.py --strict` | ルート・`docs/{en,ja}/` 日英ファイル対称性・相互リンク・相対リンク切れゼロ・見出し構造一致 | 新設（Phase 6） |

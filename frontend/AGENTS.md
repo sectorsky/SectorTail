@@ -7,7 +7,7 @@
 
 ---
 
-## 1. Design System & Component Constraints
+## 1. UI Design & Component Constraints
 
 - **Token Source of Truth**: Read [DESIGN.md](../DESIGN.md) and [frontend/src/app/globals.css](../frontend/src/app/globals.css) before writing UI code.
 - **No Raw Colors or Flat Elements**:

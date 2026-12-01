@@ -34,7 +34,7 @@ SectorTail では、**外部からのコード Pull Request (PR) は原則とし
 
 リポジトリ内のすべての変更は以下の自動検査に準拠する必要があります:
 - **日英コメント・SPDX ヘッダー**: 設計意図を説明する英語（`EN:`）・日本語（`JA:`）コメントと GPL-3.0-or-later ヘッダーの付与 — 詳細は [開発ガイド](docs/ja/development.md)（`scripts/check_comments.py --strict`, `scripts/check_spdx.py`）。
-- **デザインシステム**: すべての UI 変更は [DESIGN.ja.md](DESIGN.ja.md) および [docs/design-tokens.json](docs/design-tokens.json) に準拠します（`scripts/check_design.py`）。
+- **UI デザインガイドライン**: すべての UI 変更は [DESIGN.ja.md](DESIGN.ja.md) および [docs/design-tokens.json](docs/design-tokens.json) に準拠します（`scripts/check_design.py`）。
 - **i18n 対称性**: 表示文言は `data/lang/en_US.json` と `data/lang/ja_JP.json` の双方に同一キーで追加します（`scripts/check_i18n.py`）。
 - **バイリンガル文書同期**: 対訳ドキュメント変更時は日英両ファイルを構造対称のまま同時更新します（`scripts/check_docs_sync.py --strict --require-full-tree`）。
 - **ライセンス・規範**: 提案・検証の前に [テストとライセンス](docs/ja/testing-and-licensing.md) および [行動規範](CODE_OF_CONDUCT.ja.md) をご確認ください。

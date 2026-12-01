@@ -3,16 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Extended Yumekawa SVG motif geometry definitions split cleanly to satisfy modular file-size limits.
- * JA: ファイルサイズ規約に基づき分離された Yumekawa 拡張モチーフ用 SVG パス定義。
+ * EN: Extended pastel SVG motif geometry definitions split cleanly to satisfy modular file-size limits.
+ * JA: ファイルサイズ規約に基づき分離された拡張モチーフ用パステル SVG パス定義。
  */
 
 import type { ReactNode } from 'react'
 import type { YumekawaIconName } from './yumekawaPaths'
 
 /**
- * EN: Render extended Yumekawa vector geometry for management, analytics, and action motifs.
- * JA: 管理・分析・操作系モチーフの Yumekawa ベクター形状を描画します。
+ * EN: Render extended pastel vector geometry for management, analytics, and action motifs.
+ * JA: 管理・分析・操作系モチーフのパステルベクター形状を描画します。
  */
 export function renderExtraYumekawaMotif(name: YumekawaIconName, fill: string, gloss: string): ReactNode {
   switch (name) {

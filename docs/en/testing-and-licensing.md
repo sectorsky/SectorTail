@@ -23,7 +23,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 | **Bilingual Comments** | `python3 scripts/check_comments.py --strict` | Verifies `EN:`/`JA:` docstrings and blocks forbidden phase/history comments |
 | **SPDX Header Check** | `python3 scripts/check_spdx.py` | Enforces `Copyright (C) 2026 SectorSky` + `SPDX-License-Identifier: GPL-3.0-or-later` |
 | **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders |
-| **Design System Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines |
+| **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines |
 | **Bilingual Docs Check** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | Enforces EN/JA pair parity, switchers, relative links, H1/H2/fence counts |
 
 ---

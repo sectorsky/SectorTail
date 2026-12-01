@@ -10,7 +10,7 @@
   </defs>
   <rect rx="28" ry="28" x="8" y="8" width="112" height="112"
         fill="url(#bgicon-grass)" filter="url(#shadowicon-grass)"/>
-  <!-- Isometric Minecraft grass cube with twin Yumekawa sprout leaves -->
+  <!-- Isometric Minecraft grass cube with twin pastel sprout leaves -->
   <g stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
     <polygon points="64,34 94,50 64,66 34,50" fill="#B9F0C0" fill-opacity="0.9"/>
     <polygon points="34,50 64,66 64,96 34,80" fill="#FFFFFF" fill-opacity="0.28"/>

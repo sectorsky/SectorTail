@@ -7,7 +7,7 @@
 # frontend/src/app/globals.css、DESIGN.md、DESIGN.ja.md、
 # docs/design-tokens.json はトークン変更時に必ず同一変更内で同期してください。
 # ============================================================================
-name: "SectorTail — Yumekawa Design System"
+name: "SectorTail UI デザインガイドライン"
 version: "1.0.0"
 meta:
   product: "SectorTail (Minecraft サーバー統合管理プラットフォーム)"
@@ -88,7 +88,7 @@ tokens:
     custom-scrollbar: "Java 実行パス等の横長文字列を操作しやすくする 8px スクロールバー"
 ---
 
-# SectorTail デザインシステム (`DESIGN.ja.md` — ゆめかわテーマ)
+# SectorTail UI デザインガイドライン (`DESIGN.ja.md`)
 
 > **Language / 言語**: [English (DESIGN.md)](DESIGN.md) | **日本語**
 
@@ -98,7 +98,7 @@ tokens:
 
 ## 1. 概要（ブランドとスタイル）
 
-SectorTail はライトモード（「白昼の夢」）とダークモード（「トワイライトの夢」）の双方で一貫した **「ゆめかわ (Yumekawa)」** 世界観を採用しています。
+SectorTail はライトモード（「白昼の夢」）とダークモード（「トワイライトの夢」）の双方で一貫したゆめかわ調のパステルデザインを採用しています。
 
 - **ブランドパーソナリティ**: やさしく親しみやすい丸みとパステル配色により、サーバー運用の心理的ハードルを下げます。
 - **質感規定**: クレイモーフ／グロス調の立体感（微グラデーション・影・1px リング）を基本とし、完全フラットデザインは禁止します。

@@ -7,7 +7,7 @@
 
 ---
 
-## 1. デザインシステム・コンポーネント制約
+## 1. UI デザイン・コンポーネント制約
 
 - **デザインの正本**: UI コードを編集する前に必ず [DESIGN.ja.md](../DESIGN.ja.md) と [frontend/src/app/globals.css](../frontend/src/app/globals.css) を確認してください。
 - **色直書き・フラットデザインの禁止**:

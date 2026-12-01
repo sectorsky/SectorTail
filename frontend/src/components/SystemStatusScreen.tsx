@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Unified Yumekawa pastel status screen for startup health checks and server-offline / 502 recovery.
+ * EN: Unified pastel status screen for startup health checks and server-offline / 502 recovery.
  * JA: 起動時ヘルスチェック待機中およびサーバー停止 (502 等) 時に共通利用するパステル調ステータス画面。
  */
 import { useState } from 'react'

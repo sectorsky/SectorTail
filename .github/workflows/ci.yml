@@ -110,7 +110,7 @@ jobs:
           npm run build
           node scripts/validate-licenses.js
 
-      - name: Run design token linter / デザインシステム整合性リンターの実行
+      - name: Run design token linter / UI デザイントークン整合性リンターの実行
         run: python scripts/check_design.py
 
   e2e:

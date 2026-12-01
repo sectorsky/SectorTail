@@ -324,7 +324,7 @@ def render_report_pdf(
 
     # 7. フッター
     draw.line([(50, height - 50), (width - 50, height - 50)], fill=_CLR_BORDER, width=1)
-    footer_txt = f"{translate('report.footer_generated_by', lang)} SectorTail — Yumekawa Management Platform"
+    footer_txt = f"{translate('report.footer_generated_by', lang)} SectorTail"
     draw.text((50, height - 40), footer_txt, fill=_CLR_MUTED, font=f_sub)
 
     # 8. PDF バイナリとして保存

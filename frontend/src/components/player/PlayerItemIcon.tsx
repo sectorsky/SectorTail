@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Shared Minecraft item icon renderer displaying a Yumekawa three-dot placeholder while loading or generating.
+ * EN: Shared Minecraft item icon renderer displaying a pastel three-dot placeholder while loading or generating.
  * JA: アイコン生成・読み込み中に 3 点ドットのローディング表示を行い、取得完了後にドット絵アイコンへ切り替える共通コンポーネント。
  */
 

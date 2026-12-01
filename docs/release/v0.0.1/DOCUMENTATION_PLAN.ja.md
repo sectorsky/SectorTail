@@ -17,7 +17,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 1. **リポジトリ直下の入口・ガバナンス文書ペア**（英語 `*.md` と日本語 `*.ja.md`、冒頭に相互言語リンクを配置）：
    - 人間向け総合入口: `README.md` / `README.ja.md`
    - AI エージェント向け入口: `AGENTS.md` / `AGENTS.ja.md`
-   - UI デザインシステム正本: `DESIGN.md` / `DESIGN.ja.md` ＋ [`docs/design-tokens.json`](../../../docs/design-tokens.json)
+   - UI デザインガイドライン正本: `DESIGN.md` / `DESIGN.ja.md` ＋ [`docs/design-tokens.json`](../../../docs/design-tokens.json)
    - コミュニティ・セキュリティ規定: `CONTRIBUTING.md` / `CONTRIBUTING.ja.md`、`SECURITY.md` / `SECURITY.ja.md`、`CODE_OF_CONDUCT.md` / `CODE_OF_CONDUCT.ja.md`、`CHANGELOG.md` / `CHANGELOG.ja.md`、[`LICENSE`](../../../LICENSE)、`NOTICE`。
 2. **サブディレクトリ単位の AI ガイド（適用範囲限定＋上位優先明記）**：
    - `backend/AGENTS.md` / `backend/AGENTS.ja.md` — バックエンド固有規約のみ（SQLAlchemy async、`joserfc`/`argon2-cffi`、[`backend/core/logging.py`](../../../backend/core/logging.py) ロガー名前空間、`resolve_within` 境界検査、CSRF/認証、pytest）を記載。矛盾時は上位 `AGENTS.md` を最優先する旨を明記。
@@ -46,7 +46,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 - 開発環境構築（統一後 Python 3.11+、Node.js 20.9+、`.venv`、環境変数）、デバッグ方法、フロントエンド・バックエンド開発指針。
 - API・WebSocket 仕様（42 ルーター概要、`HttpOnly` Cookie + CSRF / Bearer 認証、`X-Reauth-Token`、レート制限、WS チケットプロトコル、`i18n:` エラー応答）。
 - DB・マイグレーション仕様（最終 `v0.0.1` `38` SQLAlchemy モデル／ベースライン `37`、SQLite WAL・`foreign_keys=ON`、起動時冪等マイグレーション手順）。
-- i18n 更新規約（`data/lang/{en_US,ja_JP}.json`、カスタム言語保護）、Yumekawa デザイン規約（`DESIGN.md`, `dream-neon-*`）、日英コメント・コーディング規約、テスト方針（pytest/Vitest/Playwright/独自リンタ）、依存ライセンス・SPDX 管理。
+- i18n 更新規約（`data/lang/{en_US,ja_JP}.json`、カスタム言語保護）、ゆめかわ調 UI デザイン規約（`DESIGN.md`, `dream-neon-*`）、日英コメント・コーディング規約、テスト方針（pytest/Vitest/Playwright/独自リンタ）、依存ライセンス・SPDX 管理。
 
 ### 2.3 運用・保守・リリース向け (`docs/{en,ja}/deployment.md`, `operations.md`, `updating-and-rollback.md`, `configuration.md`, `security-model.md`, `CHANGELOG.{md,ja.md}`)
 - 本番環境構築（Ubuntu `--install-systemd`・Windows・Docker・Termux Experimental・Nginx/Caddy HTTPS+WSS リバースプロキシ設定例）。
@@ -88,7 +88,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 | `AGENTS.md` | `AGENTS.ja.md` | AI エージェント・開発者 | モデル非依存の必須 13 項目・規約入口 | メンテナ／開発規約・技術基盤変更時 | Phase 7 予定 | 未確認 |
 | `backend/AGENTS.md` | `backend/AGENTS.ja.md` | バックエンド開発者・AI | FastAPI/async DB/認証/pytest 固有補足 | メンテナ／バックエンド基盤変更時 | Phase 7 予定 | 未確認 |
 | `frontend/AGENTS.md` | `frontend/AGENTS.ja.md` | フロント開発者・AI | トークン/300 行分割/CSRF/E2E 固有補足 | メンテナ／フロント基盤変更時 | Phase 7 予定 | 未確認 |
-| `DESIGN.md` | `DESIGN.ja.md` | UI 開発者・デザイナー | Yumekawa デザイン正本 (`dream-neon-*`) | UI 変更者／`globals.css` 変更時同時 | Phase 7 予定 | 未確認 |
+| `DESIGN.md` | `DESIGN.ja.md` | UI 開発者・デザイナー | UI デザインガイドライン正本 (`dream-neon-*`) | UI 変更者／`globals.css` 変更時同時 | Phase 7 予定 | 未確認 |
 | `CONTRIBUTING.md` | `CONTRIBUTING.ja.md` | 外部コントリビューター | Issue 方針・著作権方針・規約案内 | メンテナ／運営方針変更時 | Phase 7 予定 | 未確認 |
 | `SECURITY.md` | `SECURITY.ja.md` | セキュリティ報告者・利用者 | 脆弱性報告窓口・対象バージョン規定 | メンテナ／窓口・サポート方針変更時 | Phase 7 予定 | 未確認 |
 | `CODE_OF_CONDUCT.md` | `CODE_OF_CONDUCT.ja.md` | コミュニティ全般 | 行動規範・連絡窓口 | メンテナ／規範改定時 | Phase 7 予定 | 未確認 |

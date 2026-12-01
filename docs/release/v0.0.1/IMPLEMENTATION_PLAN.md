@@ -288,7 +288,7 @@ flowchart TD
 10. **Ubuntu Verification**: Validate `docker compose config`, build container image (`docker build`), verify container startup health and bind-mount persistence (or flag for CI if local daemon unavailable).
 11. **Termux Verification**: Verify non-container detection remains `false` on native Termux.
 12. **Python Tests**: Add tests for container-mode detection (update check stays active, apply/rollback safely guarded).
-13. **Frontend Lint / Typecheck / Build**: Verify `OnlineUpdateCard.tsx` and `ManualZipUpdateCard.tsx` stay <=300 lines, preserve Yumekawa tokens & `dark:` variants, and pass `tsc`/`eslint`/`check_design.py`.
+13. **Frontend Lint / Typecheck / Build**: Verify `OnlineUpdateCard.tsx` and `ManualZipUpdateCard.tsx` stay <=300 lines, preserve UI design tokens & `dark:` variants, and pass `tsc`/`eslint`/`check_design.py`.
 14. **i18n Verification**: Add container-mode update notice keys to both `ja_JP.json` and `en_US.json`.
 15. **Security Verification**: Verify runtime container runs as non-root `sectortail` user and `.dockerignore` excludes `.env`, `*.db*`, `servers/`, `backups/`, `.git`, `node_modules/`.
 16. **Documentation Update Targets**: Deferred to Phase 7 (`getting-started.md`, `deployment.md`, `updating-and-rollback.md`, `README.{md,ja.md}`).

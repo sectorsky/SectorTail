@@ -23,9 +23,10 @@
 <p align="center">
   <a href="#プロジェクト概要"><strong>概要</strong></a> ·
   <a href="#主な機能"><strong>主な機能</strong></a> ·
-  <a href="#実際のアプリ画面デザインシステム"><strong>画面プレビュー</strong></a> ·
+  <a href="#実際のアプリ画面uiデザイン"><strong>画面プレビュー</strong></a> ·
   <a href="#システム構成図"><strong>システム構成</strong></a> ·
   <a href="#インストール初期セットアップ"><strong>クイックスタート</strong></a> ·
+  <a href="#停止再起動更新ロールバック"><strong>停止・更新</strong></a> ·
   <a href="#基本的な使い方"><strong>基本的な使い方</strong></a> ·
   <a href="#ドキュメント案内"><strong>ドキュメント</strong></a> ·
   <a href="#faqサポート情報"><strong>FAQ</strong></a>
@@ -35,7 +36,7 @@
 
 ## プロジェクト概要
 
-**SectorTail** は、複数サーバーのライフサイクル制御、リアルタイム WebSocket コンソール、安全なパス境界付きファイル管理、Modrinth・CurseForge 連携、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、細粒度 RBAC を、親しみやすい **「ゆめかわ (Yumekawa)」ライト／ダーク PWA 画面** に統合した Minecraft サーバー管理コントロールパネルです。
+**SectorTail** は、複数サーバーのライフサイクル制御、リアルタイム WebSocket コンソール、安全なパス境界付きファイル管理、Modrinth・CurseForge 連携、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、細粒度 RBAC を、親しみやすい **ゆめかわ調のパステルデザイン（ライト／ダーク PWA 画面）** に統合した Minecraft サーバー管理コントロールパネルです。
 
 **Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のすべてで共通の SQLite WAL データモデルと FastAPI ＋ Next.js アーキテクチャを採用し、直感的な日常運用とセルフホスト環境向けの堅牢なセキュリティ分離を両立しています。
 
@@ -69,9 +70,9 @@
 
 ---
 
-## 実際のアプリ画面・デザインシステム
+## 実際のアプリ画面・UIデザイン
 
-SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細アニメーションで構成された **Yumekawa Design System** (`v1.0.0`) を採用しています（ライト: Daydream / ダーク: Twilight）。
+SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細アニメーションを用いた、ゆめかわ調のパステルデザイン（ライト: Daydream / ダーク: Twilight）を採用しています。
 
 - 全デザイントークンおよび `frontend/public/images/` 配下の一次創作 SVG 26 種・PNG アイコン 15 種の詳細は [DESIGN.ja.md](DESIGN.ja.md)（[English](DESIGN.md)）と [docs/design-tokens.json](docs/design-tokens.json) をご参照ください。
 - 以下の画面スクリーンショットはすべて隔離された合成デモ環境から実写撮影しています（`docs/assets/screenshots/` 配下に格納され、配布更新 ZIP からは自動除外されます）。
@@ -158,6 +159,34 @@ docker compose up -d --build
 
 ---
 
+## 停止・再起動・更新・ロールバック
+
+### 停止・再起動の方法
+
+| 導入形態 | 安全な停止方法 | 再起動 | 補足 |
+|---|---|---|---|
+| **Docker Compose** | `docker compose stop`（またはコンテナ削除を伴う `docker compose down`） | `docker compose restart` | `stop_grace_period: 90s` でワールド保存を待機。データ保持のため `-v` は付けない |
+| **Ubuntu (スーパーバイザー)** | 実行ターミナルで `Ctrl+C`（またはスーパーバイザーへ `SIGTERM`） | `bash start-ubuntu-prod.sh` を再実行 | バックエンド／フロントエンドを順次停止し PID ファイルを自動削除 |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | 常駐解除は `sudo systemctl disable --now ...` |
+| **Ubuntu (開発 `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | `bash start-ubuntu-dev.sh` を再実行 | `nohup` 起動時は `logs/server/{backend,frontend}.pid` 宛てに `kill` |
+| **Windows 10 / 11** | `start-windows-prod.bat` のコンソール画面で `Ctrl+C` | `start-windows-prod.bat` を再実行 | `taskkill /T` により子プロセス群を含め安全終了 |
+| **Android Termux** | 実行中の Termux セッションで `Ctrl+C` | `bash start-termux-prod.sh` を再実行 | `INT` / `TERM` トラップで両プロセスをクリーンアップ |
+
+> [!NOTE]
+> **稼働中 Minecraft サーバーの保護停止**: SectorTail バックエンドの終了時には `stop_managed_servers_on_shutdown()` が実行され、管理下の稼働中サーバーへ停止コマンドを送ってワールド保存・ソケット解放・DB 状態の `stopped` 更新を自動的に行います。計画メンテナンス時は事前に Web UI からサーバーを停止しておくことを推奨します。
+
+### アップデート・緊急ロールバック方法
+
+| 環境 / 方式 | アップデート手順 | ロールバック / 復旧方法 | 詳細ガイド |
+|---|---|---|---|
+| **ネイティブ環境（オンライン更新）** | 管理画面 `/admin/update` から実行（`.sha256` / `SHA256SUMS.txt` 検証後、`start-*-prod` や `systemd` 下で終了コード `42` により自動再起動） | `/admin/update` から前世代を選択するか CLI ロールバックを実行 | [更新とロールバック](docs/ja/updating-and-rollback.md) |
+| **ネイティブ環境（手動 ZIP 更新）** | `SectorTail-v<version>.zip` と `.sha256` を入手・照合後、`/admin/update` からアップロード | `bash rollback.sh`（Linux/Termux）または `rollback.bat`（Windows） | [更新とロールバック](docs/ja/updating-and-rollback.md) |
+| **Docker Compose** | ローカルビルド: `git pull && docker compose up -d --build`（独自レジストリ: `docker compose pull && docker compose up -d`） | 前バージョンの Git タグ／イメージに戻して `up -d --build`（または `up -d`） | [デプロイガイド](docs/ja/deployment.md) |
+
+計画メンテナンス時の手順、サービス登録解除、`git pull` による手動更新、`rollback.sh` / `rollback.bat` の全オプション（`--list`, `--no-db`, `--backup-id`）は [導入・初回セットアップ](docs/ja/getting-started.md#6-停止再起動アップデート方法)、[運用・保守ガイド](docs/ja/operations.md)、[更新とロールバック](docs/ja/updating-and-rollback.md) をご覧ください。
+
+---
+
 ## 基本的な使い方
 
 1. **初回ログインとパスワード更新**: `data/initial_admin_password.txt` のパスワードで `admin` ログインし、`/security` の案内に従って新パスワードを設定（任意で TOTP MFA とリカバリーコードを登録）します。
@@ -174,10 +203,10 @@ docker compose up -d --build
 
 | 対象読者 / ロール | 推奨閲覧ルート |
 |---|---|
-| **利用者 (End Users)** | [ドキュメント総合案内](docs/ja/index.md) -> [導入・初回セットアップ](docs/ja/getting-started.md) -> [ユーザーガイド](docs/ja/user-guide.md) -> [インポートとバックアップ](docs/ja/import-and-backup.md) -> [自動化と監視](docs/ja/automation-and-monitoring.md) |
-| **構築・初期設定担当者** | [導入・初回セットアップ](docs/ja/getting-started.md) -> [環境変数と設定リファレンス](docs/ja/configuration.md) -> [デプロイガイド](docs/ja/deployment.md) -> [`.env.example`](.env.example) |
+| **利用者 (End Users)** | [ドキュメント総合案内](docs/ja/index.md) -> [導入・初回セットアップ](docs/ja/getting-started.md) -> [ユーザーガイド](docs/ja/user-guide.md) -> [インポートとバックアップ](docs/ja/import-and-backup.md) -> [自動化と監視](docs/ja/automation-and-monitoring.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) |
+| **構築・初期設定担当者** | [導入・初回セットアップ](docs/ja/getting-started.md) -> [環境変数と設定リファレンス](docs/ja/configuration.md) -> [デプロイガイド](docs/ja/deployment.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [`.env.example`](.env.example) |
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
-| **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [デザインシステム](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
+| **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
 | **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 

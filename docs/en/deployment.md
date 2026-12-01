@@ -28,6 +28,24 @@ bash start-ubuntu-prod.sh --install-systemd
 
 Passing `--install-systemd` builds the frontend, templates [sectortail-backend.service](../../deploy/sectortail-backend.service) (`RestartForceExitStatus=42`) and [sectortail-frontend.service](../../deploy/sectortail-frontend.service) (`PartOf=sectortail-backend.service`) into `/etc/systemd/system/`, and enables both units via `systemctl enable --now`.
 
+### Stopping, Restarting & Unregistering on Ubuntu
+
+- **Foreground supervisor (`start-ubuntu-prod.sh`)**: Press `Ctrl+C` (or send `SIGTERM` to `startup_supervisor.py`); the supervisor waits up to `25s` for clean backend and Minecraft server shutdown, stops Next.js, and removes `sectortail.pid` / `sectortail-frontend.pid`.
+- **`systemd` service lifecycle and removal**:
+
+```bash
+# Status, logs, stop, and restart
+sudo systemctl status sectortail-backend.service sectortail-frontend.service
+sudo journalctl -u sectortail-backend.service -f
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+
+# Disable auto-start and remove unit files
+sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service
+sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service
+sudo systemctl daemon-reload
+```
+
 ---
 
 ## 2. Windows 10 / 11
@@ -49,6 +67,8 @@ start-windows-prod.bat
 New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
 ```
 
+- **Stopping & Restarting on Windows**: Press `Ctrl+C` in the running `start-windows-prod.bat` window (`startup_supervisor.py` terminates process trees cleanly via `taskkill /T`, stops managed Minecraft servers, and cleans up PID files). For `start-windows-dev.bat`, press `Ctrl+C` in both opened console windows.
+
 ---
 
 ## 3. Docker & Docker Compose (`Dockerfile` / `docker-compose.yml`)
@@ -64,6 +84,14 @@ docker compose up -d
 - **Persistent Host Bind Mounts**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` preserve DBs, worlds, Java installations, and auto-generated `data/.env`. (Container `HEALTHCHECK` probes `/api/health`.)
 - **Container Update Guard**: `SECTOR_TAIL_CONTAINER=1` blocks in-place ZIP updater endpoints (`HTTP 409`). Upgrade local-build Compose deployments with `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` when pulling from your own container registry), preserving `stop_grace_period: 90s` so worlds flush safely.
 - **Volume Ownership**: By default the image runs as `USER sectortail` (`1000:1000`). If you override `user: "0:0"` in Compose with custom `PUID` / `PGID` environment variables, `deploy/docker-entrypoint.sh` adjusts ownership cleanly and drops privileges to `sectortail` via `gosu`.
+- **Docker Lifecycle Commands (Stop, Restart & Rebuild Update)**:
+
+```bash
+docker compose stop                       # Stop container gracefully (waits up to stop_grace_period: 90s)
+docker compose restart                    # Restart running container
+docker compose down                       # Stop & remove container while preserving ./data, ./servers, ./backups
+git pull && docker compose up -d --build  # Rebuild and update local Compose deployment
+```
 
 ---
 
@@ -75,6 +103,7 @@ bash start-termux-prod.sh
 ```
 
 - Installs dependencies directly into Termux system Python from `backend/requirements-termux.txt`, installs an available OpenJDK (`openjdk-21`, `23`, `24`, or `25`) + `7zip` via `pkg`, and builds Next.js using memory webpack caching (`IS_TERMUX` in [next.config.js](../../frontend/next.config.js)).
+- **Stopping on Termux**: Press `Ctrl+C` inside the Termux session running `start-termux-prod.sh`, `start-termux.sh`, or `start-termux-dev.sh` so both backend and frontend processes terminate cleanly.
 - **Documented Termux Limitations**: Mojang Bedrock Dedicated Server binaries and Eclipse Adoptium automatic downloads are not supported on Android Termux; system `pkg` OpenJDK manages Java versions, and per-PID CPU stats can be restricted by Android SELinux policies.
 
 ---

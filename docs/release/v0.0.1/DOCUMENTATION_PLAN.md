@@ -17,7 +17,7 @@ SectorTail's documentation serves both humans and model-agnostic AI coding assis
 1. **Repository Root Entry & Governance Pairs** (`*.md` = English default, `*.ja.md` = Japanese counterpart, with bidirectional language links at the top):
    - Human Portal: `README.md` / `README.ja.md`
    - AI Coding Agent Entrypoint: `AGENTS.md` / `AGENTS.ja.md`
-   - UI Design System SSOT: `DESIGN.md` / `DESIGN.ja.md` + [`docs/design-tokens.json`](../../../docs/design-tokens.json)
+   - UI Design Guidelines SSOT: `DESIGN.md` / `DESIGN.ja.md` + [`docs/design-tokens.json`](../../../docs/design-tokens.json)
    - Community & Security Governance: `CONTRIBUTING.md` / `CONTRIBUTING.ja.md`, `SECURITY.md` / `SECURITY.ja.md`, `CODE_OF_CONDUCT.md` / `CODE_OF_CONDUCT.ja.md`, `CHANGELOG.md` / `CHANGELOG.ja.md`, plus [`LICENSE`](../../../LICENSE) and `NOTICE`.
 2. **Subdirectory AI Guides (Minimal Scope + Explicit Precedence)**:
    - `backend/AGENTS.md` / `backend/AGENTS.ja.md` — Covers only backend-specific rules (SQLAlchemy async patterns, `joserfc`/`argon2-cffi`, [`backend/core/logging.py`](../../../backend/core/logging.py) logger namespaces, path confinement `resolve_within`, CSRF/auth guards, pytest usage). Explicitly states root `AGENTS.md` takes precedence on any conflict.
@@ -46,7 +46,7 @@ Every guide below is written strictly from verified implemented behavior in `HEA
 - Development environment setup (unified Python 3.11+, Node.js 20.9+, `.venv`, env vars), debugging workflows, frontend/backend development guides.
 - REST API overview & WebSocket ticket protocol (42 routers, hybrid `HttpOnly` Cookie + CSRF / Bearer auth, `X-Reauth-Token`, rate limits, `i18n:` errors).
 - Database & migrations (`38` SQLAlchemy models in final `v0.0.1` vs `37` at baseline, SQLite WAL/`foreign_keys=ON`, idempotent `_run_migrations` steps without unused Alembic boilerplate).
-- i18n development rules (`data/lang/{en_US,ja_JP}.json`, custom language safety), Yumekawa UI design tokens (`DESIGN.md`, `dream-neon-*`), bilingual coding/commenting rules, testing policy (pytest, Vitest, Playwright, static scripts), and OSS dependency/license generation & SPDX enforcement.
+- i18n development rules (`data/lang/{en_US,ja_JP}.json`, custom language safety), pastel UI design tokens (`DESIGN.md`, `dream-neon-*`), bilingual coding/commenting rules, testing policy (pytest, Vitest, Playwright, static scripts), and OSS dependency/license generation & SPDX enforcement.
 
 ### 2.3 Operations, Maintenance & Release Guides (`docs/{en,ja}/deployment.md`, `operations.md`, `updating-and-rollback.md`, `configuration.md`, `security-model.md`, `CHANGELOG.{md,ja.md}`)
 - Production deployment across Ubuntu (`--install-systemd` & systemd units), Windows, Docker (`Dockerfile` / `docker-compose.yml`), Termux Experimental, plus Nginx/Caddy HTTPS + WebSocket Upgrade reverse proxy templates.
@@ -88,7 +88,7 @@ Every guide below is written strictly from verified implemented behavior in `HEA
 | `AGENTS.md` | `AGENTS.ja.md` | AI Coding Agents, Contributors | Model-agnostic 13-domain engineering rulebook | Maintainer / Rule, stack, or script changes | Planned (Phase 7) | Pending |
 | `backend/AGENTS.md` | `backend/AGENTS.ja.md` | Backend AI / Devs | FastAPI, async DB, auth/security, pytest rules | Maintainer / Backend architecture changes | Planned (Phase 7) | Pending |
 | `frontend/AGENTS.md` | `frontend/AGENTS.ja.md` | Frontend AI / Devs | Design tokens, 300L split, CSRF, Playwright rules | Maintainer / Frontend architecture changes | Planned (Phase 7) | Pending |
-| `DESIGN.md` | `DESIGN.ja.md` | Frontend Devs, Designers | Yumekawa Design System v1 tokens (`dream-neon-*`) | UI Author / Every `globals.css` change | Planned (Phase 7) | Pending |
+| `DESIGN.md` | `DESIGN.ja.md` | Frontend Devs, Designers | UI design guidelines & tokens (`dream-neon-*`) | UI Author / Every `globals.css` change | Planned (Phase 7) | Pending |
 | `CONTRIBUTING.md` | `CONTRIBUTING.ja.md` | External Contributors | Issue policy, copyright policy, code/doc rules | Maintainer / Governance changes | Planned (Phase 7) | Pending |
 | `SECURITY.md` | `SECURITY.ja.md` | Security Researchers, Users | Vulnerability reporting & supported versions | Maintainer / Security contact or scope change | Planned (Phase 7) | Pending |
 | `CODE_OF_CONDUCT.md` | `CODE_OF_CONDUCT.ja.md` | Community | Contributor Covenant participation standards | Maintainer / Policy update | Planned (Phase 7) | Pending |

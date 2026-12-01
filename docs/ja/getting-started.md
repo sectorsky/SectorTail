@@ -108,3 +108,46 @@ Termux 環境では `backend/requirements-termux.txt` をシステム Python へ
 | `25565+` / `19132/udp` | 管理下の Minecraft Java / Bedrock サーバーポート | 稼働する各サーバーが使用するポートのみ開放 |
 
 次のステップ: 最初のサーバーを作成する手順は [ユーザーガイド](user-guide.md)、HTTPS 本番運用の構成は [環境変数と設定リファレンス](configuration.md) と [デプロイガイド](deployment.md) に進みます。
+
+---
+
+## 6. 停止・再起動・アップデート方法
+
+### 安全な停止と再起動の手順
+
+SectorTail バックエンドは停止シグナル（`Ctrl+C` / `SIGTERM`）を受信すると `stop_managed_servers_on_shutdown` を実行し、稼働中の管理下 Minecraft サーバーを順次安全停止（ワールド保存・DB 状態 `stopped` 更新）してから終了します。計画メンテナンス時は、事前に管理画面から各サーバーを停止しておくことを推奨します。
+
+```bash
+# Docker Compose（コンテナ停止、またはホストデータを残したままコンテナ削除）
+docker compose stop
+docker compose down          # ボリューム消失を防ぐため `-v` は原則付けない
+docker compose restart
+
+# Ubuntu / Linux (start-ubuntu-prod.sh フォアグラウンド起動時)
+# 実行中のターミナルで Ctrl+C を押す（または startup_supervisor.py へ SIGTERM 送信）
+
+# Ubuntu / Linux (--install-systemd で登録した場合)
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+sudo systemctl status sectortail-backend.service sectortail-frontend.service
+
+# Ubuntu / Linux (start-ubuntu-dev.sh 開発起動時)
+tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend
+# tmux 未導入時の nohup フォールバック起動の場合:
+# kill "$(cat logs/server/backend.pid)" "$(cat logs/server/frontend.pid)"
+```
+
+```bat
+REM Windows 10 / 11 (start-windows-prod.bat): 実行中のコンソールで Ctrl+C
+REM Windows 開発起動 (start-windows-dev.bat): Backend / Frontend 両ウィンドウで Ctrl+C
+```
+
+**Android Termux**（`start-termux-prod.sh`, `start-termux.sh`, `start-termux-dev.sh`）では、稼働中の Termux セッションで `Ctrl+C` を押すとバックエンドとフロントエンドの双方が自動停止します。
+
+### アップデートとロールバック
+
+- **ネイティブ環境（オンライン / 手動 ZIP 更新）**: 管理者でログインし **`/admin/update`** から実行します（`.sha256` 検証、`data/update_backups/` への自動退避、ビルドを経て `start-*-prod` / `systemd` 下では終了コード `42` で自動再起動）。
+- **Docker Compose**: `git pull && docker compose up -d --build`（独自レジストリ利用時は `docker compose pull && docker compose up -d`）を実行します（コンテナ内の自己 ZIP 更新は保護のため `HTTP 409` で拒否）。
+- **緊急オフラインロールバック**: 起動不能時はリポジトリルートで `bash rollback.sh`（Linux / Termux）または `rollback.bat`（Windows）を実行します。
+
+詳細な手順・サービス登録解除・スナップショット指定復旧は [更新とロールバック](updating-and-rollback.md)、[デプロイガイド](deployment.md)、[運用・保守ガイド](operations.md) をご参照ください。

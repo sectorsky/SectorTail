@@ -10,8 +10,8 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 
 | Role | Entry & Core Guides |
 |---|---|
-| **End Users** | [Getting Started](getting-started.md) · [User Guide](user-guide.md) · [Import & Backup](import-and-backup.md) · [Automation & Monitoring](automation-and-monitoring.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
-| **Installers & Setup** | [Getting Started](getting-started.md) · [Configuration](configuration.md) · [Deployment](deployment.md) |
+| **End Users** | [Getting Started](getting-started.md) · [User Guide](user-guide.md) · [Import & Backup](import-and-backup.md) · [Automation & Monitoring](automation-and-monitoring.md) · [Updating & Rollback](updating-and-rollback.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
+| **Installers & Setup** | [Getting Started](getting-started.md) · [Configuration](configuration.md) · [Deployment](deployment.md) · [Updating & Rollback](updating-and-rollback.md) |
 | **Operators & Maintainers** | [Deployment](deployment.md) · [Operations](operations.md) · [Updating & Rollback](updating-and-rollback.md) · [Security Model](security-model.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](architecture.md) · [Development](development.md) · [API & WebSocket](api-and-websocket.md) · [Database](database.md) · [Configuration](configuration.md) · [Testing & Licensing](testing-and-licensing.md) |
 | **Contributors & AI Agents** | [AGENTS.md](../../AGENTS.md) · [backend/AGENTS.md](../../backend/AGENTS.md) · [frontend/AGENTS.md](../../frontend/AGENTS.md) · [DESIGN.md](../../DESIGN.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [Glossary](glossary.md) |
@@ -24,13 +24,13 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 | # | Topic | Purpose | Target Readers |
 |---|---|---|---|
 | 1 | [index.md](index.md) | Master documentation index & EN/JA sync matrix | Everyone |
-| 2 | [getting-started.md](getting-started.md) | Requirements, OS/Docker setup scripts, first-boot admin rotation | Users, Installers |
+| 2 | [getting-started.md](getting-started.md) | Requirements, install/start/stop quick steps, admin password bootstrap | Users, Installers |
 | 3 | [user-guide.md](user-guide.md) | 16 server types, live console, files, players, mods, worlds, UI/PWA | End Users |
 | 4 | [import-and-backup.md](import-and-backup.md) | 4 server import pipelines, backup profiles, 10 storage destinations, restore | Users, Operators |
 | 5 | [automation-and-monitoring.md](automation-and-monitoring.md) | Cron scheduler, dry-run, metrics, alerts, incidents, Discord/SMTP | Users, Operators |
-| 6 | [deployment.md](deployment.md) | Ubuntu systemd, Windows, Docker, Termux Experimental, Nginx/Caddy templates | Operators, Installers |
-| 7 | [operations.md](operations.md) | Daily ops, 8 log API endpoints, 7 log dirs, SFTP, SQLite care, key rotation | Operators |
-| 8 | [updating-and-rollback.md](updating-and-rollback.md) | `app-info.json` SSOT, `.sha256` + SBOM artifacts, ZIP/container updates, CLI rollback | Operators, Release Mgrs |
+| 6 | [deployment.md](deployment.md) | Ubuntu systemd, Windows, Docker, Termux stop/restart/unregister, Nginx/Caddy | Operators, Installers |
+| 7 | [operations.md](operations.md) | Service start/stop control, 8 log API endpoints, 7 log dirs, SFTP, SQLite care | Operators |
+| 8 | [updating-and-rollback.md](updating-and-rollback.md) | Step-by-step online/ZIP/Git/Docker updates, rollback, SSOT, SBOMs | Operators, Release Mgrs |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | Health gate, ports, WS polling fallback, Java, Windows/Termux FAQs | Users, Operators |
 | 10 | [architecture.md](architecture.md) | Full-stack topology, lifespan services, supervisor, 42 routers / 35 pages | Developers, AI Agents |
 | 11 | [development.md](development.md) | Dev setup, debugging, EN/JA code comments, i18n keys, design workflow | Developers, Contributors |

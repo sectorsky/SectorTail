@@ -52,7 +52,7 @@ This document is the primary repository-wide specification for contributors and 
 1. **Single Source of Truth (`data/app-info.json`)**:
    - Application name, version (`0.0.1`), copyright, and license metadata are defined solely in [data/app-info.json](data/app-info.json).
    - Never hand-edit version strings in `frontend/package.json` or `frontend/src/lib/appInfo.generated.json`. Whenever updating `data/app-info.json`, run `node frontend/scripts/sync-app-info.js` and verify with `python3 scripts/check_app_info_sync.py`.
-2. **Design System Compliance (`DESIGN.md`)**:
+2. **UI Design Guidelines Compliance (`DESIGN.md`)**:
    - Read [DESIGN.md](DESIGN.md) and [frontend/src/app/globals.css](frontend/src/app/globals.css) before changing any UI code.
    - Never hardcode raw HEX/color classes (use `@theme` tokens such as `bg-pastel-blue` / `dark:bg-dream-surface` / `text-dream-neon-pink`, or `.card-puffy` / `.btn-puffy*`; external Minecraft/Discord brand colors require explicit comment justification per [check_design.py](scripts/check_design.py)).
    - Never introduce flat elements (`rounded-xl`+ and subtle shadow/gradient required), always provide `dark:` variants, indicate disabled states via `opacity` reduction rather than flat gray fills, use `LoadingSpinner` / `.loading-dot`, and keep components under 300 lines by extracting hooks/subcomponents.

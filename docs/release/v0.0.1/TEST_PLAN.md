@@ -96,7 +96,7 @@ Every CI run (`ci.yml`), pre-release check (`release.yml`), and Phase 8 QA gate 
 | `python3 scripts/check_app_info_sync.py` | SSOT sync across `app-info.json`, `appInfo.generated.json`, `package*.json`, `manifest.json`, `pyproject.toml`, `README*`, `data/lang/*.json` (`footer`) | Enforce `footer` copyright `"© 2026 SectorSky"` check |
 | `python3 scripts/check_config.py` | Env vars alignment between `.env.example`, `backend/core/config.py`, and configuration docs | Update expectations for `SFTP_ENABLED`, `SFTP_HOST`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK` |
 | `python3 scripts/check_comments.py --strict` | EN/JA docstrings and no forbidden phase/pre-release phrasing | Fix L376 to fail when `missing_bilingual_files` is non-empty |
-| `python3 scripts/check_design.py` | Yumekawa tokens, `dark:` variants, zero disallowed inline HEX | Sync with updated `DESIGN.md` / `docs/design-tokens.json` (`dream-neon-*`) |
+| `python3 scripts/check_design.py` | UI design tokens, `dark:` variants, zero disallowed inline HEX | Sync with updated `DESIGN.md` / `docs/design-tokens.json` (`dream-neon-*`) |
 | `python3 scripts/check_spdx.py` | Every tracked source/script file carries `SPDX-License-Identifier: GPL-3.0-or-later` | New script (`Phase 1`) |
 | `python3 scripts/check_i18n.py` | `data/lang/{en_US,ja_JP}.json` leaf key & placeholder parity, zero missing static `t()` or `i18n:` keys, `i18nFallbacks.ts` parity | New script (`Phase 6`) |
 | `python3 scripts/check_docs_sync.py --strict` | Symmetry across root pairs & `docs/{en,ja}/`, mutual EN/JA links, zero broken relative links, structure parity | New script (`Phase 6`) |

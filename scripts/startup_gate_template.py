@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Self-contained bilingual Yumekawa HTML template renderer for the startup waiting server.
-JA: 起動待機サーバーが Next.js 起動前に単体配信する日英対応 Yumekawa 起動待機画面 HTML レンダラー。
+EN: Self-contained bilingual pastel HTML template renderer for the startup waiting server.
+JA: 起動待機サーバーが Next.js 起動前に単体配信する日英対応のゆめかわ調パステル起動待機画面 HTML レンダラー。
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ _PHASE_LABELS_EN: dict[str, str] = {
 
 def render_gate_html(status: dict[str, Any]) -> str:
     """
-    EN: Render a standalone Yumekawa pastel startup/health-check waiting page with auto-polling reload.
-    JA: 2 秒間隔の自動復帰ポーリングと手動再確認ボタンを備えた自己完結型 Yumekawa 起動待機 HTML を生成します。
+    EN: Render a standalone yumekawa-styled pastel startup/health-check waiting page with auto-polling reload.
+    JA: 2 秒間隔の自動復帰ポーリングと手動再確認ボタンを備えた自己完結型のゆめかわ調パステル起動待機 HTML を生成します。
     """
     phase = str(status.get("phase") or "starting")
     retry_count = int(status.get("retry_count") or 0)

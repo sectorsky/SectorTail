@@ -23,9 +23,10 @@
 <p align="center">
   <a href="#overview"><strong>Overview</strong></a> ·
   <a href="#core-capabilities"><strong>Features</strong></a> ·
-  <a href="#visual-preview--ui-design-system"><strong>Screenshots</strong></a> ·
+  <a href="#visual-preview--ui-design"><strong>Screenshots</strong></a> ·
   <a href="#system-architecture"><strong>Architecture</strong></a> ·
   <a href="#installation--initial-setup"><strong>Quick Start</strong></a> ·
+  <a href="#stopping-restarting-updating--rollback"><strong>Stop &amp; Update</strong></a> ·
   <a href="#basic-usage"><strong>Basic Usage</strong></a> ·
   <a href="#documentation-hub"><strong>Docs</strong></a> ·
   <a href="#faq--support"><strong>FAQ</strong></a>
@@ -35,7 +36,7 @@
 
 ## Overview
 
-**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live WebSocket console streaming, path-confined file management, Modrinth & CurseForge catalog browsing, multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, and fine-grained RBAC—into a cohesive **Yumekawa (Light & Dark)** PWA control panel.
+**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live WebSocket console streaming, path-confined file management, Modrinth & CurseForge catalog browsing, multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, and fine-grained RBAC—into a yumekawa-styled (dreamy pastel Light & Dark) PWA control panel.
 
 Designed to run identically with a shared SQLite WAL database model and FastAPI + Next.js stack across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**, SectorTail bridges friendly daily operation for server owners with auditable security boundaries for self-hosters.
 
@@ -69,9 +70,9 @@ Designed to run identically with a shared SQLite WAL database model and FastAPI 
 
 ---
 
-## Visual Preview & UI Design System
+## Visual Preview & UI Design
 
-SectorTail implements the **Yumekawa Design System** (`v1.0.0`) with paired Light ("Daydream") and Dark ("Twilight") palettes built on Tailwind CSS v4 tokens and Framer Motion micro-interactions.
+SectorTail adopts a yumekawa-inspired pastel design across paired Light ("Daydream") and Dark ("Twilight") themes built with Tailwind CSS v4 tokens and Framer Motion micro-interactions.
 
 - Review [DESIGN.md](DESIGN.md) ([日本語](DESIGN.ja.md)) and [docs/design-tokens.json](docs/design-tokens.json) for the complete token catalog and all 26 first-party SVGs + 15 PNG icons under `frontend/public/images/`.
 - All screenshots below are actual captures from an isolated synthetic demo environment (`docs/assets/screenshots/`, automatically excluded from compact production update ZIPs).
@@ -158,6 +159,34 @@ docker compose up -d --build
 
 ---
 
+## Stopping, Restarting, Updating & Rollback
+
+### Stopping & Restarting SectorTail
+
+| Deployment Mode | Stop Safely | Restart | Notes |
+|---|---|---|---|
+| **Docker Compose** | `docker compose stop` (or `docker compose down` without `-v`) | `docker compose restart` | `stop_grace_period: 90s` allows world saves; never pass `-v` unless intentionally removing volumes |
+| **Ubuntu (Supervisor)** | `Ctrl+C` (or `SIGTERM`) in supervisor terminal | Re-run `bash start-ubuntu-prod.sh` | Cleanly terminates backend/frontend process trees and removes PID files |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | Use `sudo systemctl disable --now ...` to unregister auto-start |
+| **Ubuntu (Dev `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | Re-run `bash start-ubuntu-dev.sh` | `nohup` fallback writes PIDs to `logs/server/{backend,frontend}.pid` |
+| **Windows 10 / 11** | `Ctrl+C` in the `start-windows-prod.bat` console window | Re-run `start-windows-prod.bat` | Supervisor terminates backend/frontend trees cleanly via `taskkill /T` |
+| **Android Termux** | `Ctrl+C` in the running Termux terminal | Re-run `bash start-termux-prod.sh` | Traps `INT`/`TERM` to clean up both backend and frontend processes |
+
+> [!NOTE]
+> **Graceful Shutdown of Running Minecraft Servers**: Stopping the SectorTail backend invokes `stop_managed_servers_on_shutdown()`, automatically stopping active managed Minecraft instances, flushing world data, and setting DB statuses to `stopped`. For planned maintenance, stopping servers from the Web UI beforehand is recommended.
+
+### Updating & Emergency Rollback
+
+| Environment / Method | How to Update | Rollback / Recovery | Guide |
+|---|---|---|---|
+| **Native OS Online Update** | Admin UI -> `/admin/update` (verifies `.sha256` / `SHA256SUMS.txt` & auto-restarts with exit code `42` under `start-*-prod` / `systemd`) | Select previous snapshot in `/admin/update` or run offline CLI | [Updating & Rollback](docs/en/updating-and-rollback.md) |
+| **Native OS Offline ZIP** | Download `SectorTail-v<version>.zip` + `.sha256`, verify checksum, upload at `/admin/update` | Run `bash rollback.sh` (Linux/Termux) or `rollback.bat` (Windows) | [Updating & Rollback](docs/en/updating-and-rollback.md) |
+| **Docker Compose** | Local build: `git pull && docker compose up -d --build` (custom registry: `docker compose pull && docker compose up -d`) | Check out previous Git tag/image and re-run `up -d --build` (or `up -d`) | [Deployment Guide](docs/en/deployment.md) |
+
+Full commands for scheduled maintenance, service unregistering, Git CLI updates, and snapshot rollback options (`--list`, `--no-db`, `--backup-id`) are covered in [Getting Started](docs/en/getting-started.md#6-stopping-restarting--updating-sectortail), [Operations & Logging](docs/en/operations.md), and [Updating & Rollback](docs/en/updating-and-rollback.md).
+
+---
+
 ## Basic Usage
 
 1. **First Login & Security Hardening**: Sign in as `admin` using `data/initial_admin_password.txt`, complete the mandatory password rotation at `/security`, and optionally enroll TOTP MFA + download recovery codes.
@@ -174,10 +203,10 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 
 | Role / Persona | Recommended Reading Sequence |
 |---|---|
-| **End Users** | [Documentation Index](docs/en/index.md) -> [Getting Started](docs/en/getting-started.md) -> [User Guide](docs/en/user-guide.md) -> [Import & Backup](docs/en/import-and-backup.md) -> [Automation & Monitoring](docs/en/automation-and-monitoring.md) |
-| **Installers & Setup** | [Getting Started](docs/en/getting-started.md) -> [Configuration Reference](docs/en/configuration.md) -> [Deployment Guide](docs/en/deployment.md) -> [`.env.example`](.env.example) |
+| **End Users** | [Documentation Index](docs/en/index.md) -> [Getting Started](docs/en/getting-started.md) -> [User Guide](docs/en/user-guide.md) -> [Import & Backup](docs/en/import-and-backup.md) -> [Automation & Monitoring](docs/en/automation-and-monitoring.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) |
+| **Installers & Setup** | [Getting Started](docs/en/getting-started.md) -> [Configuration Reference](docs/en/configuration.md) -> [Deployment Guide](docs/en/deployment.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [`.env.example`](.env.example) |
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
-| **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [Design System](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
+| **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
 | **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
 

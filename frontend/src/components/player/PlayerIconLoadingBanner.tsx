@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Compact Yumekawa progress banner shown while item icons are actively generating or streaming on cold load.
+ * EN: Compact progress banner shown while item icons are actively generating or streaming on cold load.
  * JA: 初回読み込み時などアイテムアイコン画像の生成・取得が進行中の間に表示される進捗インジケーターバナー。
  */
 

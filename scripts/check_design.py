@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: SectorTail design system consistency linter.
+EN: SectorTail UI design consistency linter.
 JA: SectorTail デザイン一貫性リンター。
 
 EN: Detects prohibited design patterns defined in DESIGN.md and AGENTS.md within frontend/src.

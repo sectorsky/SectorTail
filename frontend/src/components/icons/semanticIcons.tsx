@@ -70,8 +70,8 @@ const AUDIT_ACTION_ICON_MAP: Record<string, IconSpec> = {
 }
 
 /**
- * EN: Render a Yumekawa vector icon matched to an audit log action identifier.
- * JA: 監査ログのアクション識別子に対応する Yumekawa ベクターアイコンを描画します。
+ * EN: Render a pastel vector icon matched to an audit log action identifier.
+ * JA: 監査ログのアクション識別子に対応するパステルベクターアイコンを描画します。
  */
 export function AuditActionIcon({ action, size = 15 }: { action: string; size?: number }) {
   const norm = action.replace(/\./g, '_')
@@ -102,8 +102,8 @@ const ANALYTICS_ICON_MAP: Record<string, IconSpec> = {
 }
 
 /**
- * EN: Render a Yumekawa vector icon matched to an analytics metric or panel i18n key.
- * JA: アナリティクス指標またはパネルキーに対応する Yumekawa ベクターアイコンを描画します。
+ * EN: Render a pastel vector icon matched to an analytics metric or panel i18n key.
+ * JA: アナリティクス指標またはパネルキーに対応するパステルベクターアイコンを描画します。
  */
 export function MetricFieldIcon({ i18nKey, size = 15 }: { i18nKey: string; size?: number }) {
   const spec = ANALYTICS_ICON_MAP[i18nKey] ?? { name: 'chart', tone: 'blue' }

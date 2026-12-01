@@ -1,62 +1,68 @@
-# Updating, Packaging & Rollback Guide (`docs/en/updating-and-rollback.md`)
+# Updating, Rollback & Release Artifacts (`docs/en/updating-and-rollback.md`)
 
 > **Language / 言語**: **English** | [日本語](../ja/updating-and-rollback.md)
 
-This guide defines SectorTail's version Single Source of Truth (SSOT), release archive artifacts (ZIP, SHA-256 checksums, CycloneDX SBOMs), online/offline/container upgrade paths, protected user data boundaries, and emergency CLI rollback.
+This guide walks administrators and operators through updating SectorTail across native OS and Docker installations, recovering cleanly via Web UI or offline CLI rollback, protected user data boundaries, version SSOT maintenance, and GitHub Release artifacts.
 
 ---
 
-## 1. Version Single Source of Truth (`data/app-info.json`)
+## 1. Update Methods by Environment
 
-Application name, semantic version, copyright, and license metadata originate solely in [data/app-info.json](../../data/app-info.json). Never hand-edit version strings inside `frontend/package.json`, `frontend/package-lock.json`, `frontend/public/manifest.json`, `frontend/src/lib/appInfo.generated.json`, or `pyproject.toml`.
+| Environment | Recommended Method | How Restart & Data Protection Work |
+|---|---|---|
+| **Ubuntu / Windows / Termux (`start-*-prod` or `systemd`)** | **Online Update** (`/admin/update`) | Verifies `.sha256` / `SHA256SUMS.txt`, backs up code (`app_code.zip`) and SQLite DB (`sectortail.db.bak`) into `data/update_backups/`, applies clean sync, rebuilds if needed, and restarts cleanly via exit code `42` |
+| **Air-gapped / Restricted Native Host** | **Offline Manual ZIP Update** (`/admin/update`) | Upload `SectorTail-v<version>.zip` verified beforehand; skips `pip install` / `npm install` automatically when `requirements*.txt` and `package*.json` are unchanged |
+| **Native Git Checkout (CLI)** | **Manual `git pull` + Setup** | Stop SectorTail cleanly, pull changes, re-run OS setup (`setup-ubuntu.sh` / `setup-windows.ps1` / `setup-termux.sh`) so dependencies rebuild, and restart `start-*-prod` |
+| **Docker / Docker Compose** | **Image Rebuild / Pull** | In-app ZIP updater intentionally returns **HTTP `409`** (`SECTOR_TAIL_CONTAINER=1`); rebuild or pull updated container image instead |
+
+---
+
+## 2. Step-by-Step Update Procedures
+
+### 2.1 Native Online Update (`/admin/update`)
+
+1. Launch SectorTail with a production supervisor (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`) or `systemd` (`RestartForceExitStatus=42`) so restart exit code `42` relaunches automatically.
+2. Sign in as an administrator and open **System Update** (`/admin/update`).
+3. Click **Check for Updates** (`GET /api/system/update/check`) to query `GITHUB_REPO` releases, confirm release notes/target version, and apply (`POST /api/system/update/apply`).
+4. Before modifying files, the updater mandatorily verifies `<archive>.sha256` or `SHA256SUMS.txt` (failing closed with HTTP `400` `i18n:update.checksum_missing` if missing), snapshots active code and SQLite DB to `data/update_backups/`, stops running Minecraft servers gracefully when requested, synchronizes files, rebuilds the frontend bundle, and restarts with exit code `42`.
+
+### 2.2 Offline Manual ZIP Update (`/admin/update`)
+
+1. On an internet-connected machine, download `SectorTail-v<version>.zip` and `SectorTail-v<version>.zip.sha256`, and verify the SHA-256 checksum locally before transferring to the target host.
+2. Open `/admin/update` and upload the ZIP (`POST /api/system/update/inspect-zip` -> `POST /api/system/update/apply-zip`, default upload cap `UPDATE_MAX_ZIP_SIZE_MB=250`).
+3. SectorTail normalizes line endings and compares manifest hashes (`backend/requirements*.txt`, `frontend/package.json`, `frontend/package-lock.json`); if unchanged, `pip install` and `npm install` are skipped so offline rebuilds succeed directly.
+
+> [!IMPORTANT]
+> When upgrading offline to a release that adds **new** Python or npm dependencies, pre-populate local wheels/npm caches on a connected host beforehand; if dependency resolution fails, the updater automatically rolls back to the pre-update snapshot.
+
+### 2.3 Native Git Clone CLI Update
 
 ```bash
-# 1. Update data/app-info.json first, then synchronize generated metadata:
-node frontend/scripts/sync-app-info.js
+# Stop SectorTail cleanly first (Ctrl+C or systemctl stop ...), then update and re-sync dependencies:
+git pull --ff-only
+bash setup-ubuntu.sh            # Or: PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1 / bash setup-termux.sh
+bash start-ubuntu-prod.sh       # Or start-windows-prod.bat / bash start-termux-prod.sh
+```
 
-# 2. Verify all synced SSOT targets match cleanly (checks 10 files including package-lock.json when present; prints 9 targets):
-python3 scripts/check_app_info_sync.py
+### 2.4 Docker Compose Update (Container Mode Protection)
+
+Inside Docker containers (`SECTOR_TAIL_CONTAINER=1` or `/.dockerenv`), in-place ZIP update and rollback endpoints intentionally return **HTTP `409`** (`i18n:update.container.blocked_error`) to prevent mutating immutable image layers. Update Compose deployments safely from the host while `stop_grace_period: 90s` allows active Minecraft servers to flush worlds:
+
+```bash
+# Local build configuration (default docker-compose.yml):
+git pull --ff-only
+docker compose up -d --build
+
+# Custom container registry image configuration:
+# docker compose pull && docker compose up -d
 ```
 
 ---
 
-## 2. GitHub Releases & Supply-Chain Artifacts
+## 3. Rollback & Emergency CLI Recovery
 
-Tagged `v*.*.*` pushes run [.github/workflows/release.yml](../../.github/workflows/release.yml), verifying full test/static/license gates and publishing:
-- `SectorTail-v<version>.zip`: Clean application bundle generated via `build_release_archive` ([update_archive.py](../../backend/services/update_archive.py)) excluding tests, `AGENTS*.md`, `DESIGN*.md`, `docs/release/`, `docs/assets/screenshots/`, generated `sw*.js*`, and dev artifacts.
-- `SectorTail-v<version>.zip.sha256` & `SHA256SUMS.txt`: Verifiable cryptographic digests.
-- `SectorTail-v<version>.python.sbom.cdx.json` & `SectorTail-v<version>.node.sbom.cdx.json`: Validated CycloneDX 1.6 JSON Software Bills of Materials.
-
----
-
-## 3. Online, Offline ZIP & Container Upgrade Paths
-
-- **Online Update (`/admin/update`, `GET /api/system/update/check` -> `POST /api/system/update/apply`)**: Fetches release metadata from `GITHUB_REPO`, **mandatorily** verifies archive checksums (`<archive>.sha256` or `SHA256SUMS.txt` / `SHA256SUM.txt` — failing closed with HTTP `400` `i18n:update.checksum_missing` if missing), snapshots current application code (`app_code.zip`) plus SQLite database (`sectortail.db.bak`) into `data/update_backups/`, performs clean sync, runs smart build checks, and triggers restart exit code `42` handled by `start-*-prod` / `systemd`.
-- **Container Mode Protection (`SECTOR_TAIL_CONTAINER`)**: Inside Docker containers (`SECTOR_TAIL_CONTAINER=1` or `/.dockerenv`), in-place ZIP update and rollback endpoints intentionally return **HTTP `409`** (`i18n:update.container.blocked_error`). Upgrade local-build Compose deployments via `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` if pulling from your own container registry).
-- **Offline Manual ZIP Update (`POST /api/system/update/inspect-zip` -> `POST /api/system/update/apply-zip`)**:
-  1. Download `SectorTail-v<version>.zip` and its `.sha256` digest on an internet-connected host and verify checksum integrity before transfer.
-  2. Upload the ZIP under `/admin/update` (max size governed by `UPDATE_MAX_ZIP_SIZE_MB=250`).
-  3. SectorTail compares SHA-256 hashes of `backend/requirements*.txt` and `frontend/package*.json`: when unchanged, `pip install` and `npm install` are skipped so offline rebuilds succeed cleanly.
-
-> [!IMPORTANT]
-> If upgrading offline across versions that add **new** Python or npm dependencies, pre-populate local wheels/npm caches or prepare dependencies on a connected host beforehand; if dependency resolution fails, the updater automatically rolls back to the pre-update snapshot.
-
----
-
-## 4. Update Whitelist & Protected User Data
-
-[update_archive.py](../../backend/services/update_archive.py) validates mandatory entries (`backend/main.py`, `frontend/package.json`, `data/app-info.json`, `LICENSE`, `NOTICE`, `README.md`, `data/license/node-licenses.json`, `data/license/python-licenses.json`), rejects ZipSlip traversal, drive prefixes, and symlinks, enforces the `2 GiB` decompression cap, and isolates runtime directories cleanly:
-
-| Category | Paths | Update Behavior |
-|---|---|---|
-| **Managed Code (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **Full bundle (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/` (excluding `docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*`), plus root configs (`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE`, etc.)<br>**Stale-file pruning (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}` | Applied from validated archive; obsolete files removed cleanly only within `CLEAN_SYNC_DIRS` |
-| **Protected User & Instance Data (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `backend/{.venv,venv}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, custom `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **Never scanned into snapshots or overwritten during updates** |
-
----
-
-## 5. Emergency CLI Rollback (Offline Recovery)
-
-If an update fails to boot, restore the most recent snapshot (`data/update_backups/`, retaining recent backup generations) offline without Git using the root CLI wrappers around [scripts/rollback_update.py](../../scripts/rollback_update.py):
+- **Web UI Snapshot Rollback (`/admin/update`)**: When SectorTail is running on native OS installations, open `/admin/update`, select an available snapshot under `data/update_backups/`, and apply rollback (with an option to restore code only or code + SQLite DB).
+- **Emergency Offline CLI Rollback**: If an update fails to boot, restore any stored snapshot offline without Git using the root CLI wrappers around [scripts/rollback_update.py](../../scripts/rollback_update.py):
 
 ```bash
 # Ubuntu / Linux / Termux
@@ -71,3 +77,35 @@ REM Windows (Command Prompt)
 rollback.bat --list
 rollback.bat
 ```
+
+After CLI rollback finishes, start SectorTail normally (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, or `sudo systemctl start sectortail-backend.service sectortail-frontend.service`).
+
+---
+
+## 4. Update Whitelist & Protected User Data
+
+[update_archive.py](../../backend/services/update_archive.py) validates mandatory entries (`backend/main.py`, `frontend/package.json`, `data/app-info.json`, `LICENSE`, `NOTICE`, `README.md`, `data/license/node-licenses.json`, `data/license/python-licenses.json`), rejects ZipSlip traversal, drive prefixes, and symlinks, enforces the `2 GiB` decompression cap, and isolates runtime directories cleanly:
+
+| Category | Paths | Update Behavior |
+|---|---|---|
+| **Managed Code (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **Full bundle (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/` (excluding `docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*`), plus root configs (`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE`, etc.)<br>**Stale-file pruning (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}` | Applied from validated archive; obsolete files removed cleanly only within `CLEAN_SYNC_DIRS` |
+| **Protected User & Instance Data (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `backend/{.venv,venv}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, custom `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **Never scanned into snapshots or overwritten during updates** |
+
+---
+
+## 5. Version SSOT & GitHub Releases Artifacts
+
+Application name, semantic version, copyright, and license metadata originate solely in [data/app-info.json](../../data/app-info.json). Never hand-edit version strings inside `frontend/package.json`, `frontend/package-lock.json`, `frontend/public/manifest.json`, `frontend/src/lib/appInfo.generated.json`, or `pyproject.toml`.
+
+```bash
+# 1. Update data/app-info.json first, then synchronize generated metadata:
+node frontend/scripts/sync-app-info.js
+
+# 2. Verify all synced SSOT targets match cleanly (checks 10 files including package-lock.json when present; prints 9 targets):
+python3 scripts/check_app_info_sync.py
+```
+
+Tagged `v*.*.*` pushes run [.github/workflows/release.yml](../../.github/workflows/release.yml), verifying full test/static/license gates and publishing:
+- `SectorTail-v<version>.zip`: Clean application bundle generated via `build_release_archive` ([update_archive.py](../../backend/services/update_archive.py)) excluding tests, `AGENTS*.md`, `DESIGN*.md`, `docs/release/`, `docs/assets/screenshots/`, generated `sw*.js*`, and dev artifacts.
+- `SectorTail-v<version>.zip.sha256` & `SHA256SUMS.txt`: Verifiable cryptographic digests.
+- `SectorTail-v<version>.python.sbom.cdx.json` & `SectorTail-v<version>.node.sbom.cdx.json`: Validated CycloneDX 1.6 JSON Software Bills of Materials.

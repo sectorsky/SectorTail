@@ -10,8 +10,8 @@
 
 | 対象読者 | 推奨ガイド一覧 |
 |---|---|
-| **利用者 (End Users)** | [導入・初回セットアップ](getting-started.md) · [ユーザーガイド](user-guide.md) · [インポートとバックアップ](import-and-backup.md) · [自動化と監視](automation-and-monitoring.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
-| **構築・初期設定担当者** | [導入・初回セットアップ](getting-started.md) · [環境変数と設定リファレンス](configuration.md) · [デプロイガイド](deployment.md) |
+| **利用者 (End Users)** | [導入・初回セットアップ](getting-started.md) · [ユーザーガイド](user-guide.md) · [インポートとバックアップ](import-and-backup.md) · [自動化と監視](automation-and-monitoring.md) · [更新とロールバック](updating-and-rollback.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
+| **構築・初期設定担当者** | [導入・初回セットアップ](getting-started.md) · [環境変数と設定リファレンス](configuration.md) · [デプロイガイド](deployment.md) · [更新とロールバック](updating-and-rollback.md) |
 | **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](architecture.md) · [開発ガイド](development.md) · [API・WebSocket 仕様](api-and-websocket.md) · [データベース設計](database.md) · [環境変数と設定リファレンス](configuration.md) · [テストとライセンス](testing-and-licensing.md) |
 | **貢献者・AI エージェント** | [AGENTS.ja.md](../../AGENTS.ja.md) · [backend/AGENTS.ja.md](../../backend/AGENTS.ja.md) · [frontend/AGENTS.ja.md](../../frontend/AGENTS.ja.md) · [DESIGN.ja.md](../../DESIGN.ja.md) · [CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) · [用語集](glossary.md) |
@@ -24,13 +24,13 @@
 | # | ファイル名 | 概要 | 主な読者 |
 |---|---|---|---|
 | 1 | [index.md](index.md) | ドキュメント総合案内および日英対訳マトリクス | 全読者 |
-| 2 | [getting-started.md](getting-started.md) | システム要件、OS/Docker 導入手順、初回管理者パスワード更新 | 利用者・構築担当者 |
+| 2 | [getting-started.md](getting-started.md) | システム要件、OS/Docker 導入・起動・停止早見、初回管理者設定 | 利用者・構築担当者 |
 | 3 | [user-guide.md](user-guide.md) | 16 サーバー種別、生コンソール、ファイル、プレイヤー、Mod、ワールド、PWA | 一般利用者 |
 | 4 | [import-and-backup.md](import-and-backup.md) | 4 種のサーバーインポート、バックアッププロファイル、10 保存先、復元 | 利用者・運用担当者 |
 | 5 | [automation-and-monitoring.md](automation-and-monitoring.md) | Cron スケジューラ、Dry-run 予測、メトリクス、アラート、Discord/SMTP | 利用者・運用担当者 |
-| 6 | [deployment.md](deployment.md) | Ubuntu systemd、Windows、Docker、Termux 実験的対応、Nginx/Caddy 設定 | 運用・構築担当者 |
-| 7 | [operations.md](operations.md) | 日常運用、ログ API 8 種、7 ディレクトリ、SFTP、DB保守、鍵更新 | 運用担当者 |
-| 8 | [updating-and-rollback.md](updating-and-rollback.md) | `app-info.json` SSOT、`.sha256`/SBOM、オンライン・ZIP 更新、CLI ロールバック | 運用・リリース担当者 |
+| 6 | [deployment.md](deployment.md) | Ubuntu systemd・Windows・Docker・Termux の展開/停止/解除、Nginx/Caddy | 運用・構築担当者 |
+| 7 | [operations.md](operations.md) | 起動・停止制御、ログ API 8 種、7 ディレクトリ、SFTP、DB保守、鍵更新 | 運用担当者 |
+| 8 | [updating-and-rollback.md](updating-and-rollback.md) | 環境別アップデート手順、UI/CLI ロールバック、SSOT、`.sha256`/SBOM | 運用・リリース担当者 |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | ヘルスゲート、ポート競合、WS ポーリング、Java、Windows/Termux FAQ | 利用者・運用担当者 |
 | 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、42 ルーター / 35 画面 | 開発者・AI エージェント |
 | 11 | [development.md](development.md) | 開発環境、デバッグ、EN/JA コメント規約、i18n ルール、デザイン連携 | 開発者・貢献者 |

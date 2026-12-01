@@ -34,7 +34,7 @@ To keep licensing clear without heavyweight Contributor License Agreements (CLAs
 
 All changes inside the repository adhere to the following automated checks:
 - **Bilingual Comments & SPDX Headers**: English (`EN:`) and Japanese (`JA:`) comments explaining design intent plus GPL-3.0-or-later headers — see [Development Guide](docs/en/development.md) (`scripts/check_comments.py --strict`, `scripts/check_spdx.py`).
-- **Design System**: All UI changes follow [DESIGN.md](DESIGN.md) and [docs/design-tokens.json](docs/design-tokens.json) (`scripts/check_design.py`).
+- **UI Design Guidelines**: All UI changes follow [DESIGN.md](DESIGN.md) and [docs/design-tokens.json](docs/design-tokens.json) (`scripts/check_design.py`).
 - **i18n Parity**: User-facing strings must exist symmetrically in `data/lang/en_US.json` and `data/lang/ja_JP.json` (`scripts/check_i18n.py`).
 - **Bilingual Documentation**: Updates to paired English/Japanese documentation must update both languages together (`scripts/check_docs_sync.py --strict --require-full-tree`).
 - **Licensing & QA**: Review [Testing & Licensing](docs/en/testing-and-licensing.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before opening proposals.

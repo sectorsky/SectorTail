@@ -1,12 +1,44 @@
-# 運用・ロギング・内蔵 SFTP・データベース保守ガイド (`docs/ja/operations.md`)
+# 日常サービス制御・ロギング・内蔵 SFTP・DB保守ガイド (`docs/ja/operations.md`)
 
 > **Language / 言語**: [English](../en/operations.md) | **日本語**
 
-本ガイドでは、責務別のログディレクトリ構造、管理者向けログ API 全 8 エンドポイント、内蔵 SFTP サーバー運用、SQLite WAL 保守、および `SECRET_KEY` ローテーション時の注意点を解説します。
+本ガイドでは、SectorTail 本体の起動・安全な停止・再起動・サービス解除手順、責務別のログディレクトリ構造、管理者向けログ API 全 8 エンドポイント、内蔵 SFTP サーバー運用、SQLite WAL 保守、および `SECRET_KEY` ローテーション時の注意点を解説します。
 
 ---
 
-## 1. 責務別ロギング構成（7 サブディレクトリ）
+## 1. 日常のサービス制御（起動・停止・再起動・サービス解除）
+
+- **停止時の Minecraft サーバー自動保存停止**: FastAPI バックエンドが通常終了シグナル（`SIGINT` / `SIGTERM`）を受け取ると、[backend/main.py](../../backend/main.py) が `stop_managed_servers_on_shutdown()` を実行し、稼働中の管理下 Minecraft サーバーを並列で安全停止（ワールド保存・ソケット解放・DB 状態 `stopped` 更新）します。計画メンテナンス時は、事前に Web UI 上から各サーバーを停止しておくことを推奨します。
+- **ヘルスチェック確認**: 稼働確認には `GET /api/system/health`（スーパーバイザー・運用確認用）または `GET /api/health`（Docker `HEALTHCHECK` 用）を使用します。
+
+```bash
+# Docker Compose
+docker compose up -d                      # 起動
+docker compose stop                       # 安全停止 (stop_grace_period: 90s 待機)
+docker compose restart                    # 再起動
+docker compose down                       # コンテナ停止・削除 (./data, ./servers, ./backups は保持)
+
+# Ubuntu / Linux (systemd サービス登録時)
+sudo systemctl start sectortail-backend.service sectortail-frontend.service
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+
+# Ubuntu / Linux (スーパーバイザー / 開発 tmux 起動時)
+# start-ubuntu-prod.sh 実行中はターミナルで Ctrl+C (終了時に sectortail.pid / sectortail-frontend.pid を削除)
+# 開発 tmux セッション停止:
+tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend
+```
+
+```bat
+REM Windows 10 / 11: start-windows-prod.bat で起動し、同じコンソールで Ctrl+C により安全停止
+REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソールウィンドウで Ctrl+C
+```
+
+- **サービス登録解除と削除時のデータ保全**: `systemd` 常駐を解除する場合は `sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service && sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service && sudo systemctl daemon-reload` を実行します。ディレクトリ削除前には必ず `servers/`, `backups/`, `data/`（`data/sector_tail.db` を含む）, `.env` を必要に応じて退避してください。
+
+---
+
+## 2. 責務別ロギング構成（7 サブディレクトリ）
 
 大量のノイズ混入を避け障害調査を迅速化するため、[backend/core/logging.py](../../backend/core/logging.py) は `LOG_DIR`（既定: `logs/`）配下に関心事別サブディレクトリを自動生成します:
 
@@ -28,7 +60,7 @@
 
 ---
 
-## 2. 管理者限定ログ API リファレンス（全 8 エンドポイント）
+## 3. 管理者限定ログ API リファレンス（全 8 エンドポイント）
 
 [backend/routers/admin_logs.py](../../backend/routers/admin_logs.py) 配下の全ルートは管理者専用（`role == "admin"`）で、読取前にハンドラをフラッシュし、`slowapi` レート制限と `resolve_safe_log_path` による Symlink・パストラバーサル検証を実施します。
 
@@ -63,7 +95,7 @@ Get-Content ".\logs\app\api_$today.log" -Encoding UTF8 -Tail 50 -Wait
 
 ---
 
-## 3. 内蔵 SFTP サーバーの運用 (`SFTP_ENABLED`)
+## 4. 内蔵 SFTP サーバーの運用 (`SFTP_ENABLED`)
 
 SectorTail は AsyncSSH ベースの内蔵 SFTP デーモン（[backend/services/sftp_service.py](../../backend/services/sftp_service.py)）を備えています:
 
@@ -74,7 +106,7 @@ SectorTail は AsyncSSH ベースの内蔵 SFTP デーモン（[backend/services
 
 ---
 
-## 4. SQLite WAL の保守と `SECRET_KEY` ローテーションの注意点
+## 5. SQLite WAL の保守と `SECRET_KEY` ローテーションの注意点
 
 - **安全な DB ホットバックアップ**: SQLite は **WAL モード** で稼働するため、稼働中に単純な `cp` で `.db` 単体だけを複製すると（`-wal`/`-shm` との不整合により）破損する恐れがあります。更新時の自動退避スナップショット（`app_code.zip` ＋ `sectortail.db.bak`）と同様に SQLite オンライン `.backup` コマンドを用いて複製・検証してください:
 

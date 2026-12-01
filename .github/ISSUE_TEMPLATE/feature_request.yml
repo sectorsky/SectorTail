@@ -32,7 +32,7 @@ body:
         - "Scheduler / Metrics / Alerts / Discord / SMTP"
         - "Auth / RBAC / Security / SFTP"
         - "Docker / Cross-Platform Scripts / Updater"
-        - "UI / Yumekawa Design / i18n / Documentation"
+        - "UI / Design & Styling / i18n / Documentation"
     validations:
       required: true
   - type: textarea

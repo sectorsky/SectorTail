@@ -169,11 +169,11 @@ def test_check_docs_sync_supports_yaml_frontmatter_before_top_switcher(tmp_path:
     frontmatter = "\n".join(frontmatter_lines)
 
     (tmp_path / "DESIGN.md").write_text(
-        f"{frontmatter}\n\n# SectorTail Design System\n\n**Language**: **English** | [日本語](DESIGN.ja.md)\n\n## Colors\n",
+        f"{frontmatter}\n\n# SectorTail UI Design Guidelines\n\n**Language**: **English** | [日本語](DESIGN.ja.md)\n\n## Colors\n",
         encoding="utf-8",
     )
     (tmp_path / "DESIGN.ja.md").write_text(
-        f"{frontmatter}\n\n# SectorTail デザインシステム\n\n**Language**: [English](DESIGN.md) | **日本語**\n\n## カラー\n",
+        f"{frontmatter}\n\n# SectorTail UI デザインガイドライン\n\n**Language**: [English](DESIGN.md) | **日本語**\n\n## カラー\n",
         encoding="utf-8",
     )
 

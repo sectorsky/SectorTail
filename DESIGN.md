@@ -7,7 +7,7 @@
 # Update frontend/src/app/globals.css, DESIGN.md, DESIGN.ja.md, and
 # docs/design-tokens.json together in the same change whenever tokens change.
 # ============================================================================
-name: "SectorTail — Yumekawa Design System"
+name: "SectorTail UI Design Guidelines"
 version: "1.0.0"
 meta:
   product: "SectorTail (Integrated Minecraft Server Management Platform)"
@@ -88,7 +88,7 @@ tokens:
     custom-scrollbar: "8px scrollbar track for long horizontal values such as Java executable paths"
 ---
 
-# SectorTail Design System (`DESIGN.md` — Yumekawa Theme)
+# SectorTail UI Design Guidelines (`DESIGN.md`)
 
 > **Language / 言語**: **English** | [日本語 (DESIGN.ja.md)](DESIGN.ja.md)
 
@@ -98,7 +98,7 @@ This document defines the authoritative visual identity for **SectorTail**, kept
 
 ## 1. Overview (Brand & Style)
 
-SectorTail embraces the **Yumekawa (Dreamy Pastel)** aesthetic across both Light ("Daydream") and Dark ("Twilight") modes:
+SectorTail adopts a yumekawa-inspired (dreamy pastel) visual style across both Light ("Daydream") and Dark ("Twilight") modes:
 
 - **Brand Personality**: Gentle, playful, and approachable—softening system administration with rounded silhouettes and balanced pastel contrast.
 - **Tactile Surface Language**: Subtle 3D puffy clay/gloss depth across cards and interactive controls. Strict flat design is prohibited.

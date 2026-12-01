@@ -28,6 +28,24 @@ bash start-ubuntu-prod.sh --install-systemd
 
 `--install-systemd` を指定するとフロントエンドの本番ビルド実行後、[sectortail-backend.service](../../deploy/sectortail-backend.service)（`RestartForceExitStatus=42`）と [sectortail-frontend.service](../../deploy/sectortail-frontend.service)（`PartOf=sectortail-backend.service`）を `/etc/systemd/system/` へ配置し、`systemctl enable --now` で永続常駐させます。
 
+### Ubuntu 環境での停止・再起動・`systemd` サービス解除
+
+- **フォアグラウンドスーパーバイザー (`start-ubuntu-prod.sh`)**: ターミナル上で `Ctrl+C`（または `startup_supervisor.py` へ `SIGTERM` 送信）を実行すると、最大 `25s` 待機してバックエンドと稼働中 Minecraft サーバー・Next.js を順次停止し、`sectortail.pid` / `sectortail-frontend.pid` を削除します。
+- **`systemd` サービスの操作と解除**:
+
+```bash
+# 状態確認・ログ追跡・停止・再起動
+sudo systemctl status sectortail-backend.service sectortail-frontend.service
+sudo journalctl -u sectortail-backend.service -f
+sudo systemctl stop sectortail-backend.service sectortail-frontend.service
+sudo systemctl restart sectortail-backend.service
+
+# 自動起動の無効化およびユニットファイル削除
+sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service
+sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service
+sudo systemctl daemon-reload
+```
+
 ---
 
 ## 2. Windows 10 / 11
@@ -49,6 +67,8 @@ start-windows-prod.bat
 New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
 ```
 
+- **Windows での停止・再起動**: `start-windows-prod.bat` 実行中のコンソールウィンドウで `Ctrl+C` を押すと、`startup_supervisor.py` が `taskkill /T` で子プロセスツリーと稼働中 Minecraft サーバーを安全停止し PID ファイルを削除します（`start-windows-dev.bat` 起動時は開かれた Backend / Frontend 両ウィンドウで `Ctrl+C` を実行してください）。
+
 ---
 
 ## 3. Docker & Docker Compose (`Dockerfile` / `docker-compose.yml`)
@@ -64,6 +84,14 @@ docker compose up -d
 - **永続ボリュームマウント**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` をホストにマウントして DB、ワールドデータ、Java ランタイム、自動生成 `data/.env` を保持します（Docker `HEALTHCHECK` は `/api/health` を監視）。
 - **コンテナ更新保護**: コンテナ内では `SECTOR_TAIL_CONTAINER=1` が設定され、アプリ内の ZIP 自己更新エンドポイントは安全のため `HTTP 409` で拒否されます。同梱 `docker-compose.yml`（ローカルビルド構成）の更新は `git pull && docker compose up -d --build`（自前レジストリ利用時は `docker compose pull && docker compose up -d`）で行います（`stop_grace_period: 90s` により Minecraft ワールド保存を待機して停止します）。
 - **ボリューム権限同期**: イメージ既定では `USER sectortail`（`1000:1000`）で起動します。Compose で `user: "0:0"` を指定しつつ環境変数 `PUID` / `PGID` を与えると、`deploy/docker-entrypoint.sh` が所有権を整えた上で `gosu` により即座に非特権ユーザー `sectortail` へ降格します。
+- **Docker 停止・再起動・ビルド更新コマンド**:
+
+```bash
+docker compose stop                       # stop_grace_period: 90s の猶予で安全停止（コンテナ保持）
+docker compose restart                    # 稼働中コンテナを再起動
+docker compose down                       # ./data・./servers・./backups を保持したまま停止・コンテナ削除
+git pull && docker compose up -d --build  # ローカルビルド構成のアップデート適用
+```
 
 ---
 
@@ -75,6 +103,7 @@ bash start-termux-prod.sh
 ```
 
 - `backend/requirements-termux.txt` を Termux システム Python に導入し、`pkg` から利用可能な OpenJDK（`openjdk-21`, `23`, `24`, `25`）と `7zip` をインストールします（webpack メモリキャッシュは [next.config.js](../../frontend/next.config.js) の `IS_TERMUX` で自動適用）。
+- **Termux 環境での停止方法**: `start-termux-prod.sh`、`start-termux.sh`、`start-termux-dev.sh` を実行中の Termux セッションで `Ctrl+C` を押すと、バックエンド・フロントエンド双方が自動停止します。
 - **Termux 環境の制約**: Android Termux では Bedrock Dedicated Server および Adoptium からの Java 自動取得は非対応であり、Java は `pkg install openjdk-*` を利用します。また Android SELinux の制限によりプロセス単位 CPU 使用率の一部取得が制約される場合があります。
 
 ---

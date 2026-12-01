@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Unified Yumekawa pastel vector icon components using theme gradient CSS variables.
- * JA: テーマの CSS グラデーション変数を参照し、環境差のないパステル造形を提供する Yumekawa アイコンコンポーネント。
+ * EN: Unified pastel vector icon components using theme gradient CSS variables.
+ * JA: テーマの CSS グラデーション変数を参照し、環境差のないパステル造形を提供するゆめかわ調アイコンコンポーネント。
  */
 
 import { useId } from 'react'
@@ -31,8 +31,8 @@ export interface YumekawaIconProps {
 }
 
 /**
- * EN: Render a Yumekawa dual-tone gradient SVG icon that adapts automatically to light and dark themes.
- * JA: ライト・ダーク両テーマに追従するパステルグラデーション付き Yumekawa ベクターアイコンを描画します。
+ * EN: Render a pastel dual-tone gradient SVG icon that adapts automatically to light and dark themes.
+ * JA: ライト・ダーク両テーマに追従するゆめかわ調パステルグラデーション付きベクターアイコンを描画します。
  */
 export function YumekawaIcon({
   name,
@@ -69,7 +69,7 @@ export function YumekawaIcon({
 }
 
 /**
- * EN: Puffy rounded badge wrapper framing a Yumekawa or Lucide icon for section headings and modal titles.
+ * EN: Puffy rounded badge wrapper framing a pastel vector or Lucide icon for section headings and modal titles.
  * JA: セクション見出しやモーダルタイトル向けに、アイコンをパステル角丸タイルへ収める統一バッジラッパー。
  */
 export function YumekawaBadge({
