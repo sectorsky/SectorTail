@@ -23,6 +23,7 @@ from typing import Any
 import httpx
 import psutil
 import pytest
+import yaml
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -792,3 +793,44 @@ def test_setup_scripts_and_pyproject_version_requirements():
     assert "pydantic>=2.12.5" in termux_req
     assert 'requires-python = ">=3.11"' in pyproject
     assert 'target-version = "py311"' in pyproject
+
+
+def test_ci_workflow_and_windows_npm_ci_isolation():
+    """
+    EN: Verify CI frontend workflow and Windows bootstrap script isolate npm ci cache safely without weakening lockfile enforcement.
+    JA: CI のフロントエンドワークフローおよび Windows セットアップスクリプトが、ロックファイル検証を緩めずに npm ci キャッシュを安全に分離していることを検証する。
+    """
+    repo = Path(_REPO_ROOT)
+    ci_workflow = yaml.safe_load((repo / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    steps = ci_workflow["jobs"]["frontend"]["steps"]
+
+    setup_node_steps = [s for s in steps if str(s.get("uses", "")).startswith("actions/setup-node@")]
+    assert len(setup_node_steps) == 2
+
+    linux_node = next(s for s in setup_node_steps if "!= 'Windows'" in str(s.get("if", "")))
+    windows_node = next(s for s in setup_node_steps if "== 'Windows'" in str(s.get("if", "")))
+    assert linux_node["with"].get("cache") == "npm"
+    assert linux_node["with"].get("cache-dependency-path") == "frontend/package-lock.json"
+    assert "cache" not in windows_node["with"]
+    assert "cache-dependency-path" not in windows_node["with"]
+
+    win_install = next(
+        s
+        for s in steps
+        if s.get("working-directory") == "frontend" and "== 'Windows'" in str(s.get("if", ""))
+    )
+    win_run = str(win_install.get("run", ""))
+    assert "npm ci" in win_run
+    assert "RUNNER_TEMP" in win_run
+    assert "--cache" in win_run
+    assert "--maxsockets=4" in win_run
+    assert "robocopy" in win_run
+    assert "npm install" not in win_run
+    assert "--force" not in win_run
+
+    ps1 = (repo / "setup-windows.ps1").read_text(encoding="utf-8")
+    assert "npm ci --maxsockets=4" in ps1
+    assert "--cache" in ps1
+    assert "robocopy" in ps1
+    assert "npm install" not in ps1
+    assert "--force" not in ps1

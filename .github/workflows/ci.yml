@@ -84,21 +84,60 @@ jobs:
       - name: Check out repository / リポジトリのチェックアウト
         uses: actions/checkout@v4
 
-      - name: Set up Node.js / Node.js のセットアップ
+      # EN: Keep npm cache on Linux runners; omit shared cache on Windows to prevent NTFS cacache rename races.
+      # JA: Linux ランナーでは npm キャッシュを維持し、Windows では NTFS 上の cacache リネーム競合を防ぐため共有キャッシュを無効化する。
+      - name: Set up Node.js (Linux) / Node.js のセットアップ (Linux)
+        if: runner.os != 'Windows'
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
           cache-dependency-path: 'frontend/package-lock.json'
 
+      - name: Set up Node.js (Windows) / Node.js のセットアップ (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
       - name: Set up Python for design lint / デザイン検査用 Python のセットアップ
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install frontend dependencies / フロントエンド依存関係のインストール
+      - name: Install frontend dependencies (Linux) / フロントエンド依存関係のインストール (Linux)
+        if: runner.os != 'Windows'
         working-directory: frontend
         run: npm ci
+
+      # EN: Run strict npm ci with an isolated per-attempt RUNNER_TEMP cache, throttled sockets, and clean robocopy retry teardown on Windows.
+      # JA: Windows では各試行専用の RUNNER_TEMP キャッシュ・同時ソケット制限・robocopy クリーン再試行を用いて厳格な npm ci を実行する。
+      - name: Install frontend dependencies (Windows) / フロントエンド依存関係のインストール (Windows)
+        if: runner.os == 'Windows'
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          $maxAttempts = 3
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            $cacheDir = Join-Path $env:RUNNER_TEMP "npm-cache-node${{ matrix.node-version }}-attempt-$attempt"
+            New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+            & npm ci --cache "$cacheDir" --maxsockets=4 --no-audit --no-fund
+            if ($LASTEXITCODE -eq 0) {
+              exit 0
+            }
+            if ($attempt -lt $maxAttempts) {
+              Start-Sleep -Seconds (3 * $attempt)
+              if (Test-Path -LiteralPath 'node_modules') {
+                $emptyDir = Join-Path $env:RUNNER_TEMP "empty-nm-$attempt"
+                New-Item -ItemType Directory -Force -Path $emptyDir | Out-Null
+                robocopy "$emptyDir" "node_modules" /MIR /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+                $global:LASTEXITCODE = 0
+                Remove-Item -LiteralPath 'node_modules' -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $emptyDir -Recurse -Force -ErrorAction SilentlyContinue
+              }
+            }
+          }
+          exit 1
 
       - name: Sync app-info and run TypeScript, ESLint, Vitest, Build, License Checks / 型・静的解析・単体テスト・ビルド・ライセンス検証
         working-directory: frontend

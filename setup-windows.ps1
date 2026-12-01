@@ -35,9 +35,34 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'npm is requir
 if (-not (Test-Path '.venv\Scripts\python.exe')) { python -m venv .venv }
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+# EN: Install frontend packages with strict lockfile fidelity and isolated cache retry on NTFS lock/cacache contention.
+# JA: ロックファイル厳守の npm ci と、NTFS ロック・cacache 競合発生時の隔離キャッシュ再試行により依存関係を構築する。
 Push-Location frontend
-npm ci
-Pop-Location
+try {
+  & npm ci --maxsockets=4 --no-audit --no-fund
+  if ($LASTEXITCODE -ne 0) {
+    $emptyDir = Join-Path ([System.IO.Path]::GetTempPath()) ("sectortail-empty-" + [System.Guid]::NewGuid().ToString('N'))
+    $fallbackCache = Join-Path ([System.IO.Path]::GetTempPath()) ("sectortail-npm-cache-" + [System.Guid]::NewGuid().ToString('N'))
+    try {
+      if (Test-Path -LiteralPath 'node_modules') {
+        New-Item -ItemType Directory -Force -Path $emptyDir | Out-Null
+        robocopy "$emptyDir" "node_modules" /MIR /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+        $global:LASTEXITCODE = 0
+        Remove-Item -LiteralPath 'node_modules' -Recurse -Force -ErrorAction SilentlyContinue
+      }
+      New-Item -ItemType Directory -Force -Path $fallbackCache | Out-Null
+      & npm ci --cache "$fallbackCache" --maxsockets=4 --no-audit --no-fund
+      if ($LASTEXITCODE -ne 0) {
+        throw "npm ci failed with exit code $LASTEXITCODE"
+      }
+    } finally {
+      Remove-Item -LiteralPath $emptyDir -Recurse -Force -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $fallbackCache -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+} finally {
+  Pop-Location
+}
 
 # EN: Initialize .env configuration file on first setup with secure random SECRET_KEY.
 # JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。

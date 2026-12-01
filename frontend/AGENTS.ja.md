@@ -33,7 +33,8 @@
 
 - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集せず、必ず `node frontend/scripts/sync-app-info.js` を経由して同期します。
 - すべての `dependencies` / `devDependencies` は CI マトリックスの Node.js **20.18** / **22** および Docker ビルド環境（`node:20-bookworm-slim`）の `engines` 要件に適合させ、CommonJS 設定ファイルから ESM 専用パッケージ（`next.config.js` の `@serwist/next` 等）を読み込む場合は `async` 設定ファクトリと動的 `import()` を使用します。
-- `frontend/package.json` を変更した場合は、`npm 10`（`Node 20.18` / `22`）およびホスト環境双方で `npm ci` が通る `package-lock.json` を生成・検証し、`npm run licenses`・`node scripts/validate-licenses.js`・`npm audit --audit-level=high`（High/Critical 脆弱性 0 件）・`npm run sbom` を実行してください。UI 変更時は `python3 ../scripts/check_design.py` も実行します。
+- `frontend/package.json` や `overrides` を変更した場合は、全依存が Node.js `20.18` / `22` の `engines` 要件（`22.13+` 専用メジャー等を含めないこと）に適合することを必ず確認し、`lockfileVersion: 3` を保ったまま `package-lock.json` の差分を最小限に抑えます（新しい npm で混入する不要な `inBundle` 差分を排除）。あわせて `npm run licenses`・`node scripts/validate-licenses.js`（エラー・警告 0 件）・`npm ci`・`npm audit --audit-level=high`（High/Critical 脆弱性 0 件）・`npm run sbom` を実行し、UI 変更時は `python3 ../scripts/check_design.py` もパスさせてください。
+- Windows CI（`windows-latest`）では `actions/setup-node` の共有キャッシュを無効化し、試行毎の `RUNNER_TEMP` `--cache`・`--maxsockets=4`・クリーン `node_modules` 再試行による厳格な `npm ci` を維持します（`npm install` や `--force` への緩和は禁止）。また `npm run build` や `npm run licenses` 実行後は `git status -s` を確認し、`frontend/next-env.d.ts` や未変更の `data/license/python-licenses.json` 等の副次的差分を残さないようにします。
 
 ```bash
 # frontend/ ディレクトリから実行
