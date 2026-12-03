@@ -109,3 +109,6 @@ python3 scripts/check_app_info_sync.py
 - `SectorTail-v<version>.zip`: [update_archive.py](../../backend/services/update_archive.py) の `build_release_archive` により生成されたクリーン配布 ZIP（テストコード、`AGENTS*.md`、`DESIGN*.md`、`docs/release/`、`docs/assets/screenshots/`、生成済み `sw*.js*`、開発用一時ファイルを除外）。
 - `SectorTail-v<version>.zip.sha256` および `SHA256SUMS.txt`: 配布物の SHA-256 チェックサム。
 - `SectorTail-v<version>.python.sbom.cdx.json` および `SectorTail-v<version>.node.sbom.cdx.json`: CycloneDX 1.6 JSON 形式のソフトウェア部品表（SBOM）。
+
+> [!TIP]
+> バージョン確定時の更新・作成対象ドキュメント、GitHub Releases への公開手順、Asset の追加判断基準、リリースノートの書き方を含めたリリース作業全体は **[リリース作業ガイド](release-guide.md)** に集約しています。

@@ -3,7 +3,7 @@
 > **Language / 言語**: [English (CHANGELOG.md)](CHANGELOG.md) | **日本語**
 
 **SectorTail** における主な変更点を本ファイルに記録します。  
-形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に準拠し、バージョン番号の正本は [data/app-info.json](data/app-info.json) に従います。
+形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に準拠し、バージョン番号の正本は [data/app-info.json](data/app-info.json) に従います。GitHub Releases 公開・リリースノート整備の手順は [リリース作業ガイド](docs/ja/release-guide.md) を参照してください。
 
 ---
 

@@ -25,7 +25,7 @@ This document is the primary repository-wide specification for contributors and 
 | **Backup, Import, Scheduler, Update** | [`import-and-backup.md`](docs/en/import-and-backup.md), [`automation-and-monitoring.md`](docs/en/automation-and-monitoring.md), [`updating-and-rollback.md`](docs/en/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **UI Strings & Lang Packs** | [`Development Guide — i18n`](docs/en/development.md#internationalization-i18n), [`data/lang/en_US.json`](data/lang/en_US.json) | `check_i18n.py` |
 | **Docs & Governance** | [`Documentation Index`](docs/en/index.md), [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md), [`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`Release Guide`](docs/en/release-guide.md), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### Domain Map (13 Required Knowledge Areas)
 
@@ -43,7 +43,7 @@ This document is the primary repository-wide specification for contributors and 
 | 10 | **UI & Design Tokens** | [DESIGN.md](DESIGN.md), [docs/design-tokens.json](docs/design-tokens.json), [Globals CSS](frontend/src/app/globals.css) |
 | 11 | **Licensing & SPDX Attribution** | [Testing & Licensing](docs/en/testing-and-licensing.md), [LICENSE](LICENSE), [NOTICE](NOTICE) |
 | 12 | **Bilingual Doc Sync** | [Documentation Index](docs/en/index.md), [check_docs_sync.py](scripts/check_docs_sync.py) |
-| 13 | **Release & Update Whitelist** | [Updating & Rollback](docs/en/updating-and-rollback.md), [update_archive.py](backend/services/update_archive.py) |
+| 13 | **Release & Update Whitelist** | [Release Guide](docs/en/release-guide.md), [Updating & Rollback](docs/en/updating-and-rollback.md), [update_archive.py](backend/services/update_archive.py) |
 
 ---
 

@@ -15,11 +15,11 @@
 | **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](architecture.md) · [開発ガイド](development.md) · [API・WebSocket 仕様](api-and-websocket.md) · [データベース設計](database.md) · [環境変数と設定リファレンス](configuration.md) · [テストとライセンス](testing-and-licensing.md) |
 | **貢献者・AI エージェント** | [AGENTS.ja.md](../../AGENTS.ja.md) · [backend/AGENTS.ja.md](../../backend/AGENTS.ja.md) · [frontend/AGENTS.ja.md](../../frontend/AGENTS.ja.md) · [DESIGN.ja.md](../../DESIGN.ja.md) · [CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) · [用語集](glossary.md) |
-| **リリース・監査担当者** | [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト](../release/v0.0.1/RELEASE_CHECKLIST.ja.md) |
+| **リリース・監査担当者** | [リリース作業ガイド](release-guide.md) · [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト](../release/v0.0.1/RELEASE_CHECKLIST.ja.md) |
 
 ---
 
-## 2. 常設ガイド全 17 トピック (`docs/en/` & `docs/ja/`)
+## 2. 常設ガイド全 18 トピック (`docs/en/` & `docs/ja/`)
 
 | # | ファイル名 | 概要 | 主な読者 |
 |---|---|---|---|
@@ -40,6 +40,7 @@
 | 15 | [security-model.md](security-model.md) | 脅威モデル、RBAC/スコープ/委任、MFA、SSRF/ZipSlip/JVM/SFTP 防御 | 運用・監査・開発者 |
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest、Vitest、Playwright、静的監査 7 種、SPDX、`NOTICE`、SBOM | 開発者・QA 担当者 |
 | 17 | [glossary.md](glossary.md) | 日英統制用語集および非翻訳技術識別子一覧 | 翻訳・AI・開発者 |
+| 18 | [release-guide.md](release-guide.md) | バージョン確定から GitHub Releases 公開・アセット・リリースノート作成までの統合手順書 | リリース担当者・メンテナ |
 
 ---
 
@@ -64,6 +65,7 @@
 | [`docs/en/deployment.md`](../en/deployment.md) | [`docs/ja/deployment.md`](deployment.md) | 運用・構築担当者 | インフラ担当者 / 構成変更時 | 同期済み | 2026-11-28 |
 | [`docs/en/operations.md`](../en/operations.md) | [`docs/ja/operations.md`](operations.md) | 運用担当者 | 運用担当者 / ログ・SFTP 変更時 | 同期済み | 2026-11-28 |
 | [`docs/en/updating-and-rollback.md`](../en/updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](updating-and-rollback.md) | 運用・リリース担当者 | 更新担当者 / SSOT・ZIP 変更時 | 同期済み | 2026-11-28 |
+| [`docs/en/release-guide.md`](../en/release-guide.md) | [`docs/ja/release-guide.md`](release-guide.md) | リリース担当者・メンテナ | リリース担当者 / GitHub Releases 手順書 | 同期済み | 2026-12-02 |
 | [`docs/en/troubleshooting-and-faq.md`](../en/troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](troubleshooting-and-faq.md) | 利用者・運用担当者 | サポート担当者 / FAQ 追加時 | 同期済み | 2026-11-28 |
 | [`docs/en/architecture.md`](../en/architecture.md) | [`docs/ja/architecture.md`](architecture.md) | 開発者・AI | アーキテクト / 構造変更時 | 同期済み | 2026-11-28 |
 | [`docs/en/development.md`](../en/development.md) | [`docs/ja/development.md`](development.md) | 開発者・AI | 開発担当者 / ツール・i18n 変更時 | 同期済み | 2026-11-28 |
@@ -82,7 +84,7 @@
 | [`docs/release/v0.0.1/AUDIT_EVIDENCE.md`](../release/v0.0.1/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.1/AUDIT_EVIDENCE.ja.md) | 監査担当者 | ベースライン監査記録 | 同期済み | 2026-11-28 |
 | [`docs/release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md) | [`DOCUMENTATION_FINAL_AUDIT.ja.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.ja.md) | メンテナ・監査担当 | 最終コード照合監査報告 | 同期済み | 2026-11-28 |
 | [`docs/release/v0.0.1/README_IMPROVEMENT_REPORT.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.md) | [`README_IMPROVEMENT_REPORT.ja.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.ja.md) | メンテナ | README 改善完了報告 | 同期済み | 2026-11-28 |
-| [`docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) | [`FINAL_DOCUMENTATION_INDEX.ja.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) | 全読者・AI | 全 38 ペア総合文書索引 | 同期済み | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) | [`FINAL_DOCUMENTATION_INDEX.ja.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) | 全読者・AI | 全 39 ペア総合文書索引 | 同期済み | 2026-12-02 |
 | [`docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 | 同期済み | 2026-11-28 |
 | [`docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.md) | [`FINAL_CLEANUP_REPORT.ja.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) | メンテナ・監査担当 | 最終作業ファイル整理報告 | 同期済み | 2026-11-28 |
 

@@ -109,3 +109,6 @@ Tagged `v*.*.*` pushes run [.github/workflows/release.yml](../../.github/workflo
 - `SectorTail-v<version>.zip`: Clean application bundle generated via `build_release_archive` ([update_archive.py](../../backend/services/update_archive.py)) excluding tests, `AGENTS*.md`, `DESIGN*.md`, `docs/release/`, `docs/assets/screenshots/`, generated `sw*.js*`, and dev artifacts.
 - `SectorTail-v<version>.zip.sha256` & `SHA256SUMS.txt`: Verifiable cryptographic digests.
 - `SectorTail-v<version>.python.sbom.cdx.json` & `SectorTail-v<version>.node.sbom.cdx.json`: Validated CycloneDX 1.6 JSON Software Bills of Materials.
+
+> [!TIP]
+> For maintainers cutting a new release—including version finalization checklists, documents to update/create, GitHub Releases publishing workflow, extra-asset policy, and in-app Release Notes formatting—follow the authoritative **[Release Guide](release-guide.md)**.

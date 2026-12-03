@@ -7,11 +7,11 @@
 
 ---
 
-## 1. ドキュメント網羅性・日英対応サマリー (`2026-11-28`)
+## 1. ドキュメント網羅性・日英対応サマリー (`2026-12-02`)
 
 | 日英対応ステータス区分 | 件数 | 内訳 |
 |---|---|---|
-| **両言語が存在し、内容一致を確認済み** | **38 ペア（76 ファイル）** | ルート直下 `7` ペア ＋ サブディレクトリ `AGENTS` `2` ペア ＋ `docs/{en,ja}/` `17` ペア ＋ `docs/release/v0.0.1/` `12` ペア |
+| **両言語が存在し、内容一致を確認済み** | **39 ペア（78 ファイル）** | ルート直下 `7` ペア ＋ サブディレクトリ `AGENTS` `2` ペア ＋ `docs/{en,ja}/` `18` ペア ＋ `docs/release/v0.0.1/` `12` ペア |
 | **両言語が存在するが内容差異あり** | **0 件** | 最終監査修正により構造・記述差異ゼロを達成 |
 | **日本語版のみ** | **0 件** | すべての日本語文書に検証済み英語版が存在 |
 | **英語版のみ** | **0 件** | すべての英語文書に検証済み日本語版が存在 |
@@ -20,7 +20,7 @@
 
 ---
 
-## 2. 同期済みバイリンガル正式ドキュメント台帳（`38` ペア）
+## 2. 同期済みバイリンガル正式ドキュメント台帳（`39` ペア）
 
 ### 2.1 リポジトリルートおよびサブディレクトリガイド（`9` ペア）
 
@@ -36,7 +36,7 @@
 | [`CODE_OF_CONDUCT.md`](../../../CODE_OF_CONDUCT.md) | [`CODE_OF_CONDUCT.ja.md`](../../../CODE_OF_CONDUCT.ja.md) | コミュニティ参加者 | 内容一致確認済 | 開発・貢献＋案内 | `CONTRIBUTING` 経由 | 2026-11-28 |
 | [`CHANGELOG.md`](../../../CHANGELOG.md) | [`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md) | 利用者・運用者 | 内容一致確認済 | ドキュメント案内 | `index` 経由 | 2026-11-28 |
 
-### 2.2 トピック別常設ドキュメント（`docs/en/`・`docs/ja/`、`17` ペア）
+### 2.2 トピック別常設ドキュメント（`docs/en/`・`docs/ja/`、`18` ペア）
 
 | 英語版ファイル | 日本語版ファイル | 対象読者 | 状態 | `README` 導線 | `AGENTS` 導線 | 最終確認日 |
 |---|---|---|---|---|---|---|
@@ -48,6 +48,7 @@
 | [`docs/en/deployment.md`](../../en/deployment.md) | [`docs/ja/deployment.md`](../../ja/deployment.md) | 運用・構築担当者 | 内容一致確認済 | ドキュメント案内＋FAQ | `index` 経由 | 2026-11-28 |
 | [`docs/en/operations.md`](../../en/operations.md) | [`docs/ja/operations.md`](../../ja/operations.md) | 運用・保守担当者 | 内容一致確認済 | ドキュメント案内＋FAQ | `index` 経由 | 2026-11-28 |
 | [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) | 運用・リリース担当者 | 内容一致確認済 | ドキュメント案内 | Section 1 (`#13`) | 2026-11-28 |
+| [`docs/en/release-guide.md`](../../en/release-guide.md) | [`docs/ja/release-guide.md`](../../ja/release-guide.md) | リリース担当者・メンテナ | 内容一致確認済 | ドキュメント案内 | Section 1 (`#13`＋マップ) | 2026-12-02 |
 | [`docs/en/troubleshooting-and-faq.md`](../../en/troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](../../ja/troubleshooting-and-faq.md) | 利用者・運用者 | 内容一致確認済 | ドキュメント案内＋FAQ | `index` 経由 | 2026-11-28 |
 | [`docs/en/architecture.md`](../../en/architecture.md) | [`docs/ja/architecture.md`](../../ja/architecture.md) | 開発者・AI エージェント | 内容一致確認済 | ドキュメント案内 | Section 1 (`#1`, `#3`) | 2026-11-28 |
 | [`docs/en/development.md`](../../en/development.md) | [`docs/ja/development.md`](../../ja/development.md) | 開発者・AI エージェント | 内容一致確認済 | 開発・貢献＋案内 | Section 1 (`#6`, `#9`) | 2026-11-28 |
@@ -84,7 +85,7 @@
   - `docs/logging.md` → [`docs/en/operations.md`](../../en/operations.md) / [`docs/ja/operations.md`](../../ja/operations.md) へ統合
   - `docs/commenting.md`・`docs/commenting.en.md` → [`docs/en/development.md`](../../en/development.md) / [`docs/ja/development.md`](../../ja/development.md) へ統合
   - `docs/licensing.md`・`docs/licensing.en.md` → [`docs/en/testing-and-licensing.md`](../../en/testing-and-licensing.md) / [`docs/ja/testing-and-licensing.md`](../../ja/testing-and-licensing.md) へ統合
-  - `docs/releasing.md`・`docs/releasing.en.md` → [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) / [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) へ統合
+  - `docs/releasing.md`・`docs/releasing.en.md` → [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) / [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) および [`docs/en/release-guide.md`](../../en/release-guide.md) / [`docs/ja/release-guide.md`](../../ja/release-guide.md) へ統合
   - `frontend/public/images/README.md` → 公開アセット領域から削除し、一覧を [`DESIGN.md`](../../../DESIGN.md) / [`DESIGN.ja.md`](../../../DESIGN.ja.md) へ移設
 - **対象外・日英単一ファイル・機械可読データ**:
   - 法務・SSOT データ: [`LICENSE`](../../../LICENSE), [`NOTICE`](../../../NOTICE), [`data/app-info.json`](../../../data/app-info.json), [`docs/design-tokens.json`](../../../docs/design-tokens.json), [`data/license/node-licenses.json`](../../../data/license/node-licenses.json), [`data/license/python-licenses.json`](../../../data/license/python-licenses.json), [`.env.example`](../../../.env.example)。
@@ -97,4 +98,4 @@
 
 - **`README.md` および `README.ja.md`**: すべてのルートガバナンス文書（`CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `DESIGN`, `CHANGELOG`, `AGENTS`, `LICENSE`, `NOTICE`）、全 `docs/{en,ja}/` トピック（直接または `docs/{en,ja}/index.md` 経由）、および `FINAL_DOCUMENTATION_INDEX.{md,ja.md}` へ到達可能。
 - **`AGENTS.md` および `AGENTS.ja.md`**: 必須 13 領域、`backend/AGENTS.{md,ja.md}`、`frontend/AGENTS.{md,ja.md}`、`docs/{en,ja}/glossary.md`、および `FINAL_DOCUMENTATION_INDEX.{md,ja.md}` へ迷いなく到達可能。
-- **相互言語切替**: 全 `38` ペアすべてが先頭 25 行以内の Markdown 言語切替リンクを有し、`python3 scripts/check_docs_sync.py --strict --require-full-tree` で機械検証されています。
+- **相互言語切替**: 全 `39` ペアすべてが先頭 25 行以内の Markdown 言語切替リンクを有し、`python3 scripts/check_docs_sync.py --strict --require-full-tree` で機械検証されています。

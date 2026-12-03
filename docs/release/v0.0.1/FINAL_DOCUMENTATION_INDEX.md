@@ -7,11 +7,11 @@
 
 ---
 
-## 1. Documentation Coverage & Status Summary (`2026-11-28`)
+## 1. Documentation Coverage & Status Summary (`2026-12-02`)
 
 | Bilingual Status Category | Count | Details |
 |---|---|---|
-| **Both languages present & parity verified** | **38 pairs (76 files)** | `7` root governance/portal pairs + `2` subdirectory `AGENTS` pairs + `17` `docs/{en,ja}/` pairs + `12` `docs/release/v0.0.1/` pairs |
+| **Both languages present & parity verified** | **39 pairs (78 files)** | `7` root governance/portal pairs + `2` subdirectory `AGENTS` pairs + `18` `docs/{en,ja}/` pairs + `12` `docs/release/v0.0.1/` pairs |
 | **Both languages present with differences** | **0** | Zero structural or content divergences remaining after final audit |
 | **Japanese-only** | **0** | All Japanese docs have verified English counterparts |
 | **English-only** | **0** | All English docs have verified Japanese counterparts |
@@ -20,7 +20,7 @@
 
 ---
 
-## 2. Synchronized Bilingual Documentation Inventory (`38` Pairs)
+## 2. Synchronized Bilingual Documentation Inventory (`39` Pairs)
 
 ### 2.1 Repository Root & Subdirectory Guides (`9` Pairs)
 
@@ -36,7 +36,7 @@
 | [`CODE_OF_CONDUCT.md`](../../../CODE_OF_CONDUCT.md) | [`CODE_OF_CONDUCT.ja.md`](../../../CODE_OF_CONDUCT.ja.md) | Community Members | Parity Verified | Dev & Contributing + Hub | Linked via `CONTRIBUTING` | 2026-11-28 |
 | [`CHANGELOG.md`](../../../CHANGELOG.md) | [`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md) | Users, Operators | Parity Verified | Documentation Hub | Linked via `index` | 2026-11-28 |
 
-### 2.2 Topic Documentation (`docs/en/` & `docs/ja/`, `17` Pairs)
+### 2.2 Topic Documentation (`docs/en/` & `docs/ja/`, `18` Pairs)
 
 | English File | Japanese File | Target Audience | Status | Reachable from `README` | Reachable from `AGENTS` | Last Verified |
 |---|---|---|---|---|---|---|
@@ -48,6 +48,7 @@
 | [`docs/en/deployment.md`](../../en/deployment.md) | [`docs/ja/deployment.md`](../../ja/deployment.md) | Operators, Installers | Parity Verified | Documentation Hub + FAQ | Linked via `index` | 2026-11-28 |
 | [`docs/en/operations.md`](../../en/operations.md) | [`docs/ja/operations.md`](../../ja/operations.md) | Operators | Parity Verified | Documentation Hub + FAQ | Linked via `index` | 2026-11-28 |
 | [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) | Operators, Release Mgrs | Parity Verified | Documentation Hub | Section 1 (`#13`) | 2026-11-28 |
+| [`docs/en/release-guide.md`](../../en/release-guide.md) | [`docs/ja/release-guide.md`](../../ja/release-guide.md) | Release Mgrs, Maintainers | Parity Verified | Documentation Hub | Section 1 (`#13` + Map) | 2026-12-02 |
 | [`docs/en/troubleshooting-and-faq.md`](../../en/troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](../../ja/troubleshooting-and-faq.md) | Users, Operators | Parity Verified | Documentation Hub + FAQ | Linked via `index` | 2026-11-28 |
 | [`docs/en/architecture.md`](../../en/architecture.md) | [`docs/ja/architecture.md`](../../ja/architecture.md) | Developers, AI Agents | Parity Verified | Documentation Hub | Section 1 (`#1`, `#3`) | 2026-11-28 |
 | [`docs/en/development.md`](../../en/development.md) | [`docs/ja/development.md`](../../ja/development.md) | Developers, AI Agents | Parity Verified | Dev & Contributing + Hub | Section 1 (`#6`, `#9`) | 2026-11-28 |
@@ -84,7 +85,7 @@
   - `docs/logging.md` -> consolidated into [`docs/en/operations.md`](../../en/operations.md) / [`docs/ja/operations.md`](../../ja/operations.md)
   - `docs/commenting.md` & `docs/commenting.en.md` -> consolidated into [`docs/en/development.md`](../../en/development.md) / [`docs/ja/development.md`](../../ja/development.md)
   - `docs/licensing.md` & `docs/licensing.en.md` -> consolidated into [`docs/en/testing-and-licensing.md`](../../en/testing-and-licensing.md) / [`docs/ja/testing-and-licensing.md`](../../ja/testing-and-licensing.md)
-  - `docs/releasing.md` & `docs/releasing.en.md` -> consolidated into [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) / [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md)
+  - `docs/releasing.md` & `docs/releasing.en.md` -> consolidated into [`docs/en/updating-and-rollback.md`](../../en/updating-and-rollback.md) / [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) and [`docs/en/release-guide.md`](../../en/release-guide.md) / [`docs/ja/release-guide.md`](../../ja/release-guide.md)
   - `frontend/public/images/README.md` -> deleted from public assets; inventory integrated into [`DESIGN.md`](../../../DESIGN.md) / [`DESIGN.ja.md`](../../../DESIGN.ja.md)
 - **Out-of-Scope / Single-File Bilingual & Structured Artifacts**:
   - Legal & SSOT Metadata: [`LICENSE`](../../../LICENSE), [`NOTICE`](../../../NOTICE), [`data/app-info.json`](../../../data/app-info.json), [`docs/design-tokens.json`](../../../docs/design-tokens.json), [`data/license/node-licenses.json`](../../../data/license/node-licenses.json), [`data/license/python-licenses.json`](../../../data/license/python-licenses.json), [`.env.example`](../../../.env.example).
@@ -97,4 +98,4 @@
 
 - **`README.md` & `README.ja.md`**: Reach every root governance document (`CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `DESIGN`, `CHANGELOG`, `AGENTS`, `LICENSE`, `NOTICE`), every `docs/{en,ja}/` topic guide (direct or via `docs/{en,ja}/index.md`), and `FINAL_DOCUMENTATION_INDEX.{md,ja.md}`.
 - **`AGENTS.md` & `AGENTS.ja.md`**: Reach all 13 mandatory engineering domains, `backend/AGENTS.{md,ja.md}`, `frontend/AGENTS.{md,ja.md}`, `docs/{en,ja}/glossary.md`, and `FINAL_DOCUMENTATION_INDEX.{md,ja.md}` cleanly without circular gaps.
-- **Language Switchers**: Every single one of the `38` paired documents includes a verified top switcher link within the first 25 body lines, checked mechanically by `python3 scripts/check_docs_sync.py --strict --require-full-tree`.
+- **Language Switchers**: Every single one of the `39` paired documents includes a verified top switcher link within the first 25 body lines, checked mechanically by `python3 scripts/check_docs_sync.py --strict --require-full-tree`.

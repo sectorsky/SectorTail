@@ -3,7 +3,7 @@
 > **Language / 言語**: **English** | [日本語 (CHANGELOG.ja.md)](CHANGELOG.ja.md)
 
 All notable changes to **SectorTail** are documented in this file.  
-Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning tracked in [data/app-info.json](data/app-info.json).
+Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and semantic versioning tracked in [data/app-info.json](data/app-info.json); see [Release Guide](docs/en/release-guide.md) for the release and release-notes publishing workflow.
 
 ---
 

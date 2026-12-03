@@ -109,10 +109,10 @@ flowchart LR
 
 | Platform | Support Tier | Setup Tool | Production Entrypoint | Platform Notes & Constraints |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **Full** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` optional) | Health-gated Python supervisor, native `systemd` unit templates (`deploy/`), `p7zip-full`, full `psutil` metrics |
-| **Windows 10 / 11** | **Full** | `setup-windows.ps1` | `start-windows-prod.bat` | Native PowerShell/Batch supervisor, Win32 Job CPU/process tree management |
-| **Docker / Compose** | **Full** | `docker compose up -d --build` | Non-root container (`tini` + `deploy/docker-entrypoint.sh`) | Persistent mounts for `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/`; upgrades via `--build` (or custom registry pull) |
-| **Android Termux** | **Experimental** | `setup-termux.sh` | `start-termux-prod.sh` | Uses `backend/requirements-termux.txt`, system `pkg` OpenJDK (`21`, `23`, `24`, `25`) & `7zip`; Bedrock & Adoptium downloads unsupported; per-PID CPU metrics limited by SELinux |
+| **Ubuntu 22.04 / 24.04** | **`Full`** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` optional) | Health-gated Python supervisor, native `systemd` unit templates (`deploy/`), `p7zip-full`, full `psutil` metrics |
+| **Windows 10 / 11** | **`Full`** | `setup-windows.ps1` | `start-windows-prod.bat` | Native PowerShell/Batch supervisor, Win32 Job CPU/process tree management |
+| **Docker / Compose** | **`Full`** | `docker compose up -d --build` | Non-root container (`tini` + `deploy/docker-entrypoint.sh`) | Persistent mounts for `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/`; upgrades via `--build` (or custom registry pull) |
+| **Android Termux** | **`Experimental`** | `setup-termux.sh` | `start-termux-prod.sh` | Uses `backend/requirements-termux.txt`, system `pkg` OpenJDK (`21`, `23`, `24`, `25`) & `7zip`; Bedrock & Adoptium downloads unsupported; per-PID CPU metrics limited by SELinux |
 
 ### System Requirements
 
@@ -177,11 +177,11 @@ docker compose up -d --build
 
 ### Updating & Emergency Rollback
 
-| Environment / Method | How to Update | Rollback / Recovery | Guide |
+| Environment / Method | How to Update | Rollback / Recovery | Detailed Guide |
 |---|---|---|---|
-| **Native OS Online Update** | Admin UI -> `/admin/update` (verifies `.sha256` / `SHA256SUMS.txt` & auto-restarts with exit code `42` under `start-*-prod` / `systemd`) | Select previous snapshot in `/admin/update` or run offline CLI | [Updating & Rollback](docs/en/updating-and-rollback.md) |
-| **Native OS Offline ZIP** | Download `SectorTail-v<version>.zip` + `.sha256`, verify checksum, upload at `/admin/update` | Run `bash rollback.sh` (Linux/Termux) or `rollback.bat` (Windows) | [Updating & Rollback](docs/en/updating-and-rollback.md) |
-| **Docker Compose** | Local build: `git pull && docker compose up -d --build` (custom registry: `docker compose pull && docker compose up -d`) | Check out previous Git tag/image and re-run `up -d --build` (or `up -d`) | [Deployment Guide](docs/en/deployment.md) |
+| **Native OS Online Update** | Admin UI -> `/admin/update` (verifies `.sha256` / `SHA256SUMS.txt` & auto-restarts with exit code `42` under `start-*-prod` / `systemd`) | Select previous snapshot in `/admin/update` or run offline CLI | [Updating & Rollback](docs/en/updating-and-rollback.md)<br>`updating-and-rollback.md` |
+| **Native OS Offline ZIP** | Download `SectorTail-v<version>.zip` + `.sha256`, verify checksum, upload at `/admin/update` | Run `bash rollback.sh` (Linux/Termux) or `rollback.bat` (Windows) | [Updating & Rollback](docs/en/updating-and-rollback.md)<br>`updating-and-rollback.md` |
+| **Docker Compose** | Local build: `git pull && docker compose up -d --build` (custom registry: `docker compose pull && docker compose up -d`) | Check out previous Git tag/image and re-run `up -d --build` (or `up -d`) | [Deployment Guide](docs/en/deployment.md)<br>`deployment.md` |
 
 Full commands for scheduled maintenance, service unregistering, Git CLI updates, and snapshot rollback options (`--list`, `--no-db`, `--backup-id`) are covered in [Getting Started](docs/en/getting-started.md#6-stopping-restarting--updating-sectortail), [Operations & Logging](docs/en/operations.md), and [Updating & Rollback](docs/en/updating-and-rollback.md).
 
@@ -208,7 +208,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 

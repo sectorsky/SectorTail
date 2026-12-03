@@ -37,7 +37,7 @@ SectorTail では、**外部からのコード Pull Request (PR) は原則とし
 - **UI デザインガイドライン**: すべての UI 変更は [DESIGN.ja.md](DESIGN.ja.md) および [docs/design-tokens.json](docs/design-tokens.json) に準拠します（`scripts/check_design.py`）。
 - **i18n 対称性**: 表示文言は `data/lang/en_US.json` と `data/lang/ja_JP.json` の双方に同一キーで追加します（`scripts/check_i18n.py`）。
 - **バイリンガル文書同期**: 対訳ドキュメント変更時は日英両ファイルを構造対称のまま同時更新します（`scripts/check_docs_sync.py --strict --require-full-tree`）。
-- **ライセンス・規範**: 提案・検証の前に [テストとライセンス](docs/ja/testing-and-licensing.md) および [行動規範](CODE_OF_CONDUCT.ja.md) をご確認ください。
+- **ライセンス・リリース・規範**: 提案・検証の前に [テストとライセンス](docs/ja/testing-and-licensing.md)、[リリース作業ガイド](docs/ja/release-guide.md)、および [行動規範](CODE_OF_CONDUCT.ja.md) をご確認ください。
 
 ```bash
 ruff check backend scripts

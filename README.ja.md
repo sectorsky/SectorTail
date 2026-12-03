@@ -109,10 +109,10 @@ flowchart LR
 
 | プラットフォーム | サポート水準 | 初期構築ツール | 本番起動スクリプト / 構成 | プラットフォーム特性・制約 |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **完全対応** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` 対応) | ヘルスゲート付 Python スーパーバイザー、`deploy/` の `systemd` ユニット雛形、`p7zip-full`、全 `psutil` 指標 |
-| **Windows 10 / 11** | **完全対応** | `setup-windows.ps1` | `start-windows-prod.bat` | ネイティブ PowerShell / バッチ監視ループ、Win32 Job によるプロセスツリー管理 |
-| **Docker / Compose** | **完全対応** | `docker compose up -d --build` | 非 root コンテナ (`tini` + `deploy/docker-entrypoint.sh`) | `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/` 永続マウント。更新は `--build`（または独自レジストリ `pull`） |
-| **Android Termux** | **実験的対応** | `setup-termux.sh` | `start-termux-prod.sh` | `backend/requirements-termux.txt` と `pkg` OpenJDK（`21`, `23`, `24`, `25`）/ `7zip` を利用。Bedrock および Adoptium 自動取得は非対応。SELinux 制約により PID CPU 指標に制限あり |
+| **Ubuntu 22.04 / 24.04** | **完全対応**<br>`Full` | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` 対応) | ヘルスゲート付 Python スーパーバイザー、`deploy/` の `systemd` ユニット雛形、`p7zip-full`、全 `psutil` 指標 |
+| **Windows 10 / 11** | **完全対応**<br>`Full` | `setup-windows.ps1` | `start-windows-prod.bat` | ネイティブ PowerShell / バッチ監視ループ、Win32 Job によるプロセスツリー管理 |
+| **Docker / Compose** | **完全対応**<br>`Full` | `docker compose up -d --build` | 非 root コンテナ (`tini` + `deploy/docker-entrypoint.sh`) | `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/` 永続マウント。更新は `--build`（または独自レジストリ `pull`） |
+| **Android Termux** | **実験的対応**<br>`Experimental` | `setup-termux.sh` | `start-termux-prod.sh` | `backend/requirements-termux.txt` と `pkg` OpenJDK（`21`, `23`, `24`, `25`）/ `7zip` を利用。Bedrock および Adoptium 自動取得は非対応。SELinux 制約により PID CPU 指標に制限あり |
 
 ### 動作要件
 
@@ -179,9 +179,9 @@ docker compose up -d --build
 
 | 環境 / 方式 | アップデート手順 | ロールバック / 復旧方法 | 詳細ガイド |
 |---|---|---|---|
-| **ネイティブ環境（オンライン更新）** | 管理画面 `/admin/update` から実行（`.sha256` / `SHA256SUMS.txt` 検証後、`start-*-prod` や `systemd` 下で終了コード `42` により自動再起動） | `/admin/update` から前世代を選択するか CLI ロールバックを実行 | [更新とロールバック](docs/ja/updating-and-rollback.md) |
-| **ネイティブ環境（手動 ZIP 更新）** | `SectorTail-v<version>.zip` と `.sha256` を入手・照合後、`/admin/update` からアップロード | `bash rollback.sh`（Linux/Termux）または `rollback.bat`（Windows） | [更新とロールバック](docs/ja/updating-and-rollback.md) |
-| **Docker Compose** | ローカルビルド: `git pull && docker compose up -d --build`（独自レジストリ: `docker compose pull && docker compose up -d`） | 前バージョンの Git タグ／イメージに戻して `up -d --build`（または `up -d`） | [デプロイガイド](docs/ja/deployment.md) |
+| **ネイティブ環境（オンライン更新）** | 管理画面 `/admin/update` から実行（`.sha256` / `SHA256SUMS.txt` 検証後、`start-*-prod` や `systemd` 下で終了コード `42` により自動再起動） | `/admin/update` から前世代を選択するか CLI ロールバックを実行 | [更新とロールバック](docs/ja/updating-and-rollback.md)<br>`updating-and-rollback.md` |
+| **ネイティブ環境（手動 ZIP 更新）** | `SectorTail-v<version>.zip` と `.sha256` を入手・照合後、`/admin/update` からアップロード | `bash rollback.sh`（Linux/Termux）または `rollback.bat`（Windows） | [更新とロールバック](docs/ja/updating-and-rollback.md)<br>`updating-and-rollback.md` |
+| **Docker Compose** | ローカルビルド: `git pull && docker compose up -d --build`（独自レジストリ: `docker compose pull && docker compose up -d`） | 前バージョンの Git タグ／イメージに戻して `up -d --build`（または `up -d`） | [デプロイガイド](docs/ja/deployment.md)<br>`deployment.md` |
 
 計画メンテナンス時の手順、サービス登録解除、`git pull` による手動更新、`rollback.sh` / `rollback.bat` の全オプション（`--list`, `--no-db`, `--backup-id`）は [導入・初回セットアップ](docs/ja/getting-started.md#6-停止再起動アップデート方法)、[運用・保守ガイド](docs/ja/operations.md)、[更新とロールバック](docs/ja/updating-and-rollback.md) をご覧ください。
 
@@ -208,7 +208,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 

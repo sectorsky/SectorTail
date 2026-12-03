@@ -25,7 +25,7 @@
 | **バックアップ・インポート・監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **画面表示文言・言語パック追加** | [`開発ガイド — i18n`](docs/ja/development.md#internationalization-i18n)、[`data/lang/ja_JP.json`](data/lang/ja_JP.json) | `check_i18n.py` |
 | **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### ドメイン別ナビゲーション（必須 13 領域）
 
@@ -43,7 +43,7 @@
 | 10 | **UI・デザイン規約** | [DESIGN.ja.md](DESIGN.ja.md)、[docs/design-tokens.json](docs/design-tokens.json)、[Globals CSS](frontend/src/app/globals.css) |
 | 11 | **ライセンス・SPDX 帰属表示** | [テストとライセンス](docs/ja/testing-and-licensing.md)、[LICENSE](LICENSE)、[NOTICE](NOTICE) |
 | 12 | **日英ドキュメント同期ルール** | [ドキュメント総合案内](docs/ja/index.md)、[check_docs_sync.py](scripts/check_docs_sync.py) |
-| 13 | **リリース・更新ホワイトリスト規約** | [更新とロールバック](docs/ja/updating-and-rollback.md)、[update_archive.py](backend/services/update_archive.py) |
+| 13 | **リリース・更新ホワイトリスト規約** | [リリース作業ガイド](docs/ja/release-guide.md)、[更新とロールバック](docs/ja/updating-and-rollback.md)、[update_archive.py](backend/services/update_archive.py) |
 
 ---
 
