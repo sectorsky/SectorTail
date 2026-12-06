@@ -14,7 +14,7 @@ We enthusiastically welcome community participation through GitHub Issues:
 - **Security Reports**: **Do NOT disclose vulnerabilities in public Issues.** Follow the private disclosure instructions in [SECURITY.md](SECURITY.md).
 
 ### Maintainer & Languages
-The maintainer (**SectorSky**) is Japanese and primarily communicates in Japanese, **and Issues are welcome in any language!** For non-Japanese Issues, I will read them with translation tools and do my best to reply in your language or in English—please understand that translated phrasing outside Japanese may occasionally sound a bit unnatural.
+The maintainer (**SectorSky**) is Japanese, primarily communicates in Japanese, and is still new to GitHub and open-source repository management—**and Issues are welcome in any language!** For non-Japanese Issues, I will read them with translation tools and do my best to reply in your language or in English. Please understand that translated phrasing outside Japanese may occasionally sound a bit unnatural, and that GitHub workflows or labeling may occasionally have rough edges as I continue learning.
 
 ---
 

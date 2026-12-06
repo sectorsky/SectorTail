@@ -36,9 +36,14 @@
 
 ## プロジェクト概要
 
-**SectorTail** は、複数サーバーのライフサイクル制御、ライブコンソールとアプリ全体の共有イベント WebSocket 配信、安全なパス境界付きファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC カタログ連携、UPnP/NAT-PMP 自動ポート開放とトンネリング（`playit.gg`・`cloudflared`・`frpc`）、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、Passkeys / OIDC SSO、細粒度 RBAC を、親しみやすい **ゆめかわ調のパステルデザイン（ライト／ダーク PWA 画面）** に統合した Minecraft サーバー管理コントロールパネルです。
+**SectorTail** は、Minecraft（**Java Edition / Bedrock Edition**）のサーバー構築から日常運用までをブラウザひとつで完結できる、セルフホスト型の統合管理コントロールパネルです。
 
-**Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のすべてで共通の SQLite WAL データモデルと FastAPI ＋ Next.js アーキテクチャを採用し、直感的な日常運用とセルフホスト環境向けの堅牢なセキュリティ分離を両立しています。
+- **サーバー管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
+- **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、Cron スケジューラ、指標レポート、アラート、Discord / SMTP 通知を備えています。
+- **堅牢なセキュリティとチーム運用**: Passkeys、OIDC SSO、TOTP MFA、サーバー単位の細粒度 RBAC、操作監査ログ、内蔵 SFTP（既定ループバック）で安全に複数人運用できます。
+- **親しみやすいパステル PWA UI**: ゆめかわ調の Daydream ライト／Twilight ダークテーマと日英バイリンガル UI に対応し、PWA としても快適に扱えます。
+
+共通の FastAPI ＋ Next.js ＋ SQLite WAL 構成により、**Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のいずれでも同じ操作感で動作します。
 
 ---
 
@@ -229,10 +234,11 @@ python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scrip
 
 ## コミュニティ・Issue について
 
-作者（**SectorSky**）は日本人であり、普段は日本語でやり取りしています。
+作者（**SectorSky**）は日本人であり、普段は日本語でやり取りしています。また、**GitHub の運用についてはまだ初心者**です。
 
 - **不具合報告・機能提案などの Issue は、言語を問わず大歓迎です！** バグの報告、気づいた挙動の共有、新機能や使い勝手の改善提案など、お気軽に [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) へお寄せください。
 - **対応言語と返信について**: 日本語以外の言語で投稿された Issue も翻訳ツールを使って内容を確認し、できる限り投稿いただいた言語または英語で精一杯返信します。日本語以外の返信は翻訳ツールを活用するため、表現が少し不自然になる場合がありますのであらかじめご了承ください。
+- **GitHub 運用についてのお願い**: GitHub の操作やラベル管理・リポジトリ運用にまだ不慣れな点があるため、手続きや進行にぎこちない場面があるかもしれませんが、温かく見守っていただけると嬉しいです。
 - **コントリビュート・セキュリティ報告**: Pull Request に関する方針は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) をご覧ください。セキュリティ脆弱性は公開 Issue には投稿せず、[SECURITY.ja.md](SECURITY.ja.md) に従って非公開でご報告ください。
 
 ---

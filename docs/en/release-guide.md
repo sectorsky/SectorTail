@@ -132,6 +132,28 @@ rm -rf dist
 
 ## 4. Publishing to GitHub Releases
 
+### Branch Model (`main` & `dev`) & GitHub Desktop Workflow
+
+SectorTail uses a simple two-branch model aligned with [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml):
+- **`main` (GitHub Default Branch)**: Stable release branch. Never commit unverified work directly here; always merge from `dev` via Pull Request after CI passes, and create `vX.Y.Z` release tags on `main`.
+- **`dev`**: Day-to-day development branch. Commit and push changes here to run CI checks. Do **not** delete `dev` after merging a release Pull Request into `main`.
+
+```mermaid
+flowchart LR
+    DEV["dev (Daily commits & CI)"] --> PR["Pull Request (base: main <- compare: dev)"]
+    PR --> MAIN["main (Default stable branch)"]
+    MAIN --> TAG["Create & push tag vX.Y.Z"]
+    TAG --> REL["release.yml -> GitHub Release (5 Assets)"]
+```
+
+If you use **GitHub Desktop** together with the GitHub web UI, follow this step-by-step release sequence:
+1. **Commit & push on `dev` (GitHub Desktop)**: Confirm **Current branch** is `dev`, enter your commit summary, click **Commit to dev**, and click **Push origin**. Wait for all checks in GitHub **Actions** to turn green.
+2. **Merge `dev` into `main` (GitHub Web UI)**: Open **Pull requests -> New pull request**, set **`base: main` <- `compare: dev`**, click **Create pull request**, wait until all checks pass, and click **Merge pull request -> Confirm merge** (leave the `dev` branch intact—do not delete it).
+3. **Sync `main` locally (GitHub Desktop)**: Switch **Current branch** to `main`, click **Fetch origin**, and then click **Pull origin** so the newly merged commit appears at the top of `main`.
+4. **Create and push the `vX.Y.Z` tag (GitHub Desktop)**: Open the **History** tab on `main`, right-click the top merge commit, choose **Create Tag...**, enter `v<version>` (for example `v0.0.1`, matching `data/app-info.json`), click **Create Tag**, and click **Push origin**.
+5. **Return to `dev` (GitHub Desktop)**: Immediately switch **Current branch** back to `dev` so future work does not accidentally modify `main`.
+6. **Watch Actions & edit Release Notes (GitHub Web UI)**: Confirm **Actions -> release** completes with green checks, then follow steps 3–4 in the Automated Workflow below to polish the Release Notes and verify the **Latest** flag.
+
 ### Standard Automated Workflow (`.github/workflows/release.yml`)
 
 Pushing any annotated tag matching `v*.*.*` triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml), which validates version parity, re-runs full verification gates, packages the clean ZIP + digests + CycloneDX SBOMs, and creates the GitHub Release via `softprops/action-gh-release@v2`.

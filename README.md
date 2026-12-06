@@ -36,9 +36,14 @@
 
 ## Overview
 
-**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live console and shared realtime WebSocket streaming, path-confined file & datapack management, Modrinth / CurseForge / Hangar / SpigotMC catalog browsing, automated UPnP/NAT-PMP port mapping and tunneling (`playit.gg`, `cloudflared`, `frpc`), multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, Passkeys/OIDC SSO, and fine-grained RBAC—into a yumekawa-styled (dreamy pastel Light & Dark) PWA control panel.
+**SectorTail** is a self-hosted web control panel for managing Minecraft **Java Edition** and **Bedrock Edition** servers from your browser.
 
-Designed to run identically with a shared SQLite WAL database model and FastAPI + Next.js stack across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**, SectorTail bridges friendly daily operation for server owners with auditable security boundaries for self-hosters.
+- **All-in-One Server Operations**: Create, start, stop, and monitor **16 server types** (`Vanilla`, `Paper`, `Fabric`, `Forge`, `Bedrock`, proxies, and more) with a live WebSocket console, path-confined file & datapack manager, and Modrinth / CurseForge / Hangar / SpigotMC catalogs.
+- **Built-In Sharing, Backups & Automation**: Expose servers via UPnP / NAT-PMP or managed tunnels (`playit.gg`, `cloudflared`, `frpc`), run encrypted backups to **10 storage destinations**, and automate cron schedules, telemetry reports, alerts, and Discord / SMTP notifications.
+- **Modern Security & Team Access**: Protect your panel with Passkeys, OIDC SSO, TOTP MFA, server-scoped RBAC, audit logs, and optional loopback-bound SFTP.
+- **Friendly Pastel PWA UI**: Operate daily workflows in yumekawa-inspired Daydream Light & Twilight Dark themes with English / Japanese support and installable PWA ergonomics.
+
+Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identically across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**.
 
 ---
 
@@ -229,10 +234,11 @@ We warmly welcome bug reports, UX proposals, and design discussions via [GitHub 
 
 ## Community & Issues
 
-The maintainer (**SectorSky**) is Japanese and primarily communicates in Japanese.
+The maintainer (**SectorSky**) is Japanese, primarily communicates in Japanese, and is **still new to GitHub and open-source repository management**.
 
 - **Bug Reports & Feature Requests Are Always Very Welcome!** Feel free to open a [GitHub Issue](https://github.com/sectorsky/SectorTail/issues) in **any language**—whether you want to report a bug, share unexpected behavior, or suggest new features and UX improvements.
 - **Language & Replies**: For Issues written in languages other than Japanese, I read them with translation tools and do my best to reply in your language or in English. Because replies outside Japanese rely on translation tools, please understand that the phrasing may occasionally sound a bit unnatural.
+- **GitHub Beginner Note**: Because I am still getting used to GitHub workflows, labels, and repository operations, there may occasionally be rough edges in how Issues or releases are handled—thank you for your patience and understanding!
 - **Contributing & Security Guidelines**: External code Pull Requests are handled under the clean-room policy described in [CONTRIBUTING.md](CONTRIBUTING.md). Never post security vulnerabilities in public Issues—follow [SECURITY.md](SECURITY.md) instead.
 
 ---

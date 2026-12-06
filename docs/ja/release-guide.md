@@ -132,6 +132,28 @@ rm -rf dist
 
 ## 4. GitHub Releases への公開手順
 
+### ブランチ構成（`main` / `dev`）と GitHub Desktop での手順
+
+SectorTail は [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) のトリガー設計に合わせたシンプルな 2 ブランチ構成を採用しています:
+- **`main`（GitHub の Default Branch）**: 安定・公開専用ブランチです。直接編集せず、`dev` からの Pull Request で CI 全通過を確認してからマージし、`vX.Y.Z` リリースタグは必ず `main` 上で作成します。
+- **`dev`**: 普段の開発・修正を行うブランチです。ローカルで作業してプッシュすると CI が自動実行されます。`main` へマージしたあとも **`dev` ブランチは削除せず残してください**。
+
+```mermaid
+flowchart LR
+    DEV["dev (日常の開発・CI 確認)"] --> PR["Pull Request (base: main <- compare: dev)"]
+    PR --> MAIN["main (Default 安定ブランチ)"]
+    MAIN --> TAG["タグ vX.Y.Z を作成して Push"]
+    TAG --> REL["release.yml -> GitHub Release (5 アセット)"]
+```
+
+普段 **GitHub Desktop** と GitHub Web 画面で操作する場合は、以下の順番で安全にリリースできます:
+1. **`dev` でコミット＆プッシュ（GitHub Desktop）**: 上部の **Current branch** が `dev` であることを確認し、Summary を入力して **Commit to dev** → **Push origin** をクリックします。GitHub の **Actions** タブで全チェックが緑になるのを待ちます。
+2. **`dev` から `main` へ Pull Request を作成・マージ（GitHub Web 画面）**: **Pull requests -> New pull request** を開き、**`base: main` ← `compare: dev`** を選択して **Create pull request** を押します。全チェック通過後に **Merge pull request -> Confirm merge** を押します（完了画面の `Delete branch` は押さないでください）。
+3. **`main` を最新化（GitHub Desktop）**: **Current branch** を `main` へ切り替え、**Fetch origin** → **Pull origin** をクリックしてマージ済みコミットをローカルへ取り込みます。
+4. **`vX.Y.Z` タグを作成してプッシュ（GitHub Desktop）**: `main` のまま左ペインの **History** タブを開き、一番上のマージコミットを右クリック → **Create Tag...** を選択し、`v<version>`（例: `v0.0.1`、`data/app-info.json` と一致）を入力して **Create Tag** → 上部の **Push origin** をクリックします。
+5. **`dev` ブランチへ戻す（GitHub Desktop）**: 誤って `main` を直接編集しないよう、すぐ **Current branch** を `dev` に戻しておきます。
+6. **Actions 完了確認とリリースノート整備（GitHub Web 画面）**: **Actions -> release** が緑で完了したら、下の自動公開フロー手順 3〜4 に従ってリリースノートを整え、**Latest** 設定を確認して公開完了です。
+
 ### 標準の自動公開フロー（`.github/workflows/release.yml` 利用）
 
 `v*.*.*` 形式の注釈付きタグをプッシュすると [`.github/workflows/release.yml`](../../.github/workflows/release.yml) が自動実行され、バージョン一致検証・全ゲート再検査・配布 ZIP / `.sha256` / `SHA256SUMS.txt` / CycloneDX SBOM 2 点の生成・GitHub Release 作成（`softprops/action-gh-release@v2`）まで一括完了します。

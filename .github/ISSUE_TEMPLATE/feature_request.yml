@@ -11,8 +11,8 @@ body:
     attributes:
       value: |
         > [!NOTE]
-        > **Feature requests & ideas are always welcome in any language!** The maintainer (SectorSky) is Japanese and primarily communicates in Japanese. Non-Japanese Issues are read and answered (in your language or English) using translation tools, so phrasing outside Japanese may occasionally sound a bit unnatural.
-        > **機能提案やアイデアは言語を問わず大歓迎です！** 作者（SectorSky）は日本人であり、日本語以外の Issue は翻訳ツールを用いて可能な限り投稿言語または英語で返信します。翻訳の都合上、表現が少し不自然になる場合がありますのでご了承ください。
+        > **Feature requests & ideas are always welcome in any language!** The maintainer (SectorSky) is Japanese, primarily communicates in Japanese, and is still new to GitHub. Non-Japanese Issues are read and answered (in your language or English) using translation tools, so phrasing outside Japanese may occasionally sound a bit unnatural, and repository workflows/labels may have rough edges—thank you for your patience!
+        > **機能提案やアイデアは言語を問わず大歓迎です！** 作者（SectorSky）は日本人かつ GitHub 初心者のため、運用やラベル管理に不慣れな点があるかもしれません。日本語以外の Issue は翻訳ツールを用いて可能な限り投稿言語または英語で返信するため、表現が少し不自然になる場合がありますのでご了承ください。
   - type: textarea
     id: problem
     attributes:
