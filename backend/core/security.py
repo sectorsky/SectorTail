@@ -14,12 +14,14 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from database import get_db
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from joserfc import jwt
 from joserfc.errors import ClaimError, DecodeError, InvalidPayloadError
 from joserfc.jwk import import_key
 from joserfc.jwt import JWTClaimsRegistry
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from core.csrf import ACCESS_COOKIE_NAME
@@ -195,14 +197,13 @@ async def authenticate_token(
 
 async def get_current_user(
     request: Request,
-    token: str | None = Depends(extract_access_token),
+    token: str | None = Depends(extract_access_token),  # noqa: B008
+    db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """
     EN: FastAPI dependency resolving the authenticated user from Bearer header or HttpOnly session cookie.
     JA: Bearer ヘッダーまたは HttpOnly セッション Cookie から認証済みユーザーを解決する FastAPI 依存関数。
     """
-    from database import get_db
-
     if not token:
         # EN: Raise i18n-keyed 401 response for unauthenticated requests.
         # JA: 未認証リクエストに対してi18nキー付きの401例外を発生させる。
@@ -212,8 +213,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     allow_pending = (request.url.path.rstrip("/") or "/") in _PASSWORD_CHANGE_PENDING_PATHS
-    async for db in get_db():
-        return await authenticate_token(db, token, allow_password_change_pending=allow_pending)
+    return await authenticate_token(db, token, allow_password_change_pending=allow_pending)
 
 
 async def require_admin(current_user=Depends(get_current_user)):  # noqa: B008
@@ -236,21 +236,21 @@ def require_permission(key: str) -> Callable:
     JA: ユーザーが指定された権限キーを保持しているかを検証するFastAPI依存関数を生成して返す。
     """
 
-    async def _dep(current_user=Depends(get_current_user)):  # noqa: B008
+    async def _dep(
+        current_user=Depends(get_current_user),  # noqa: B008
+        db: AsyncSession = Depends(get_db),  # noqa: B008
+    ):
         if getattr(current_user, "role", "user") == "admin":
             return current_user
-        from database import get_db
         from services import permission_service as perms
 
-        async for db in get_db():
-            ok = await perms.user_has_permission(db, current_user, key)
-            if not ok:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"i18n:auth.permission_required?key={key}",
-                )
-            return current_user
-        raise HTTPException(status_code=500, detail="i18n:common.internal_error")
+        ok = await perms.user_has_permission(db, current_user, key)
+        if not ok:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"i18n:auth.permission_required?key={key}",
+            )
+        return current_user
 
     return _dep
 
@@ -261,22 +261,22 @@ def require_any_permission(*keys: str) -> Callable:
     JA: 指定されたグローバル権限キーのいずれか 1 つ以上を保持していることを検証する FastAPI 依存関数を返す。
     """
 
-    async def _dep(current_user=Depends(get_current_user)):  # noqa: B008
+    async def _dep(
+        current_user=Depends(get_current_user),  # noqa: B008
+        db: AsyncSession = Depends(get_db),  # noqa: B008
+    ):
         if getattr(current_user, "role", "user") == "admin":
             return current_user
-        from database import get_db
         from services import permission_service as perms
 
-        async for db in get_db():
-            for key in keys:
-                if await perms.user_has_permission(db, current_user, key):
-                    return current_user
-            joined = ",".join(keys)
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"i18n:auth.permission_required?key={joined}",
-            )
-        raise HTTPException(status_code=500, detail="i18n:common.internal_error")
+        for key in keys:
+            if await perms.user_has_permission(db, current_user, key):
+                return current_user
+        joined = ",".join(keys)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"i18n:auth.permission_required?key={joined}",
+        )
 
     return _dep
 
@@ -327,22 +327,23 @@ def require_server_permission(key: str) -> Callable:
     JA: 特定のサーバーインスタンスにスコープされた権限をロールおよびサーバースコープから検証する依存関数を返す。
     """
 
-    async def _dep(server_id: str, current_user=Depends(get_current_user)):  # noqa: B008
+    async def _dep(
+        server_id: str,
+        current_user=Depends(get_current_user),  # noqa: B008
+        db: AsyncSession = Depends(get_db),  # noqa: B008
+    ):
         if getattr(current_user, "role", "user") == "admin":
             return current_user
-        from database import get_db
         from services import permission_service as perms
 
-        async for db in get_db():
-            # EN: Evaluate server-scoped permission considering direct grants, group grants, and role scopes.
-            # JA: 個別付与/拒否、グループ権限、およびロールサーバースコープを総合評価する。
-            ok = await perms.user_has_server_permission(db, current_user, key, server_id)
-            if not ok:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"i18n:api.servers.forbidden_scope?key={key}",
-                )
-            return current_user
-        raise HTTPException(status_code=500, detail="i18n:common.internal_error")
+        # EN: Evaluate server-scoped permission considering direct grants, group grants, and role scopes.
+        # JA: 個別付与/拒否、グループ権限、およびロールサーバースコープを総合評価する。
+        ok = await perms.user_has_server_permission(db, current_user, key, server_id)
+        if not ok:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"i18n:api.servers.forbidden_scope?key={key}",
+            )
+        return current_user
 
     return _dep

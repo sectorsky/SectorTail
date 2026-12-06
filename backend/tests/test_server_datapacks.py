@@ -18,7 +18,7 @@ import pytest
 from core.security import create_access_token, get_current_user, hash_password
 from httpx import AsyncClient
 from main import app
-from models import MinecraftServer, Permission, Role, RolePermission, User, UserRole
+from models import MinecraftServer, Permission, Role, RolePermission, RoleServerScope, User, UserRole
 from routers import datapacks as datapacks_router
 from services import datapack_service
 
@@ -204,6 +204,7 @@ async def test_datapack_modrinth_install_and_live_console_rbac(
     role = Role(name="FileOnlyRole", description="file only")
     db_session.add(role)
     await db_session.flush()
+    db_session.add(RoleServerScope(role_id=role.id, allow_all=True))
     db_session.add_all(
         [
             RolePermission(role_id=role.id, permission_id=perm_read.id),
@@ -304,6 +305,11 @@ async def test_datapack_modrinth_install_and_live_console_rbac(
     prev_user_override = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: file_user
     try:
+        allowed_read = await async_client.get(
+            "/api/servers/dp-paper/datapacks",
+            headers=file_headers,
+        )
+        assert allowed_read.status_code == 200
         denied = await async_client.post(
             "/api/servers/dp-paper/datapacks/apply-live",
             json={"action": "reload"},
