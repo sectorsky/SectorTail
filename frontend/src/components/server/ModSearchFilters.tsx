@@ -10,6 +10,7 @@
 import React from 'react'
 import { Search, Check } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import type { ModProvider } from '@/types/mods'
 
 const MODRINTH_CATEGORIES = [
   'adventure',
@@ -34,8 +35,8 @@ const MODRINTH_CATEGORIES = [
 ]
 
 interface ModSearchFiltersProps {
-  provider: 'modrinth' | 'curseforge'
-  setProvider: (p: 'modrinth' | 'curseforge') => void
+  provider: ModProvider
+  setProvider: (p: ModProvider) => void
   projectType: 'auto' | 'modpack'
   setProjectType: (pt: 'auto' | 'modpack') => void
   query: string
@@ -88,56 +89,57 @@ export default function ModSearchFilters({
 
   return (
     <div className="space-y-3">
-      {/* プロバイダ & プロジェクト種別切り替え */}
+      {/* EN: Provider & project type switcher. / JA: プロバイダ・プロジェクト種別切り替え。 */}
       <div className="flex flex-col gap-2">
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className={`btn-puffy flex-1 py-1.5 font-bold text-sm transition-colors ${
-              provider === 'modrinth'
-                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
-                : 'opacity-70 text-gray-700 dark:text-gray-800'
-            }`}
-            onClick={() => setProvider('modrinth')}
-          >
-            Modrinth
-          </button>
-          <button
-            type="button"
-            className={`btn-puffy flex-1 py-1.5 font-bold text-sm transition-colors ${
-              provider === 'curseforge'
-                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
-                : 'opacity-70 text-gray-700 dark:text-gray-800'
-            }`}
-            onClick={() => setProvider('curseforge')}
-          >
-            CurseForge
-          </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          {(
+            [
+              { id: 'modrinth', label: 'Modrinth' },
+              { id: 'curseforge', label: 'CurseForge' },
+              { id: 'hangar', label: 'Hangar' },
+              { id: 'spigotmc', label: 'SpigotMC' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`btn-puffy py-1.5 px-2 font-bold text-xs transition-colors ${
+                provider === item.id
+                  ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                  : 'opacity-70 text-gray-700 dark:text-gray-800'
+              }`}
+              onClick={() => setProvider(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
-              projectType === 'auto'
-                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
-                : 'opacity-70 text-gray-700 dark:text-gray-800'
-            }`}
-            onClick={() => setProjectType('auto')}
-          >
-            {t('api.mods.toggle_mod')}
-          </button>
-          <button
-            type="button"
-            className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
-              projectType === 'modpack'
-                ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
-                : 'opacity-70 text-gray-700 dark:text-gray-800'
-            }`}
-            onClick={() => setProjectType('modpack')}
-          >
-            {t('api.mods.toggle_modpack')}
-          </button>
-        </div>
+        {(provider === 'modrinth' || provider === 'curseforge') && (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
+                projectType === 'auto'
+                  ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                  : 'opacity-70 text-gray-700 dark:text-gray-800'
+              }`}
+              onClick={() => setProjectType('auto')}
+            >
+              {t('api.mods.toggle_mod')}
+            </button>
+            <button
+              type="button"
+              className={`btn-puffy flex-1 py-1 text-xs font-bold transition-colors ${
+                projectType === 'modpack'
+                  ? 'text-gray-900 dark:text-dream-bg ring-2 ring-blue-500/40 dark:ring-dream-neon-blue/60'
+                  : 'opacity-70 text-gray-700 dark:text-gray-800'
+              }`}
+              onClick={() => setProjectType('modpack')}
+            >
+              {t('api.mods.toggle_modpack')}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 検索入力 & 実行ボタン */}

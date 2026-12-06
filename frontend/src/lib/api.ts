@@ -1614,3 +1614,5 @@ export const dashboardApi = {
 }
 
 export default api
+export { networkApi } from '@/lib/api/network'
+export { eventsApi, buildEventsWsUrl } from '@/lib/api/events'

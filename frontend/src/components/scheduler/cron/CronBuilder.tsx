@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import { schedulerApi } from '@/lib/api'
+import { translateI18nText } from '@/lib/utils'
 import {
   buildCronFromFields,
   parseCronToFields,
@@ -188,12 +189,12 @@ export default function CronBuilder({
           </code>
           {!validation.ok && (
             <span className="text-xs text-red-500">
-              {t('scheduler.cron_invalid', { reason: validation.reason || '' })}
+              {t('scheduler.cron_invalid', { reason: translateI18nText(validation.reason, t, '') })}
             </span>
           )}
           {preview && preview.valid === false && validation.ok && (
             <span className="text-xs text-amber-500">
-              {t('scheduler.cron_warning', { reason: preview.reason || '' })}
+              {t('scheduler.cron_warning', { reason: translateI18nText(preview.reason, t, '') })}
             </span>
           )}
         </div>

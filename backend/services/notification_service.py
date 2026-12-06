@@ -74,6 +74,18 @@ class NotificationService:
         db.add(notif)
         await db.commit()
         await db.refresh(notif)
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "notifications",
+                "notification.upserted",
+                server_id=notif.server_id,
+                target_user_id=notif.user_id,
+                payload={"id": notif.id, "type": notif.type, "status": notif.status, "progress": notif.progress},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return notif
 
     @staticmethod
@@ -181,5 +193,21 @@ class NotificationService:
             try:
                 await db.execute(update(Notification).where(Notification.id == id).values(**values))
                 await db.commit()
+                try:
+                    from services.event_bus import event_bus
+
+                    event_bus.publish_sync(
+                        "notifications",
+                        "notification.upserted",
+                        payload={
+                            "id": id,
+                            "status": values.get("status"),
+                            "progress": values.get("progress"),
+                        },
+                        throttle_key=f"notif:{id}" if values.get("status") not in ("success", "failed", "cancelled") else None,
+                        throttle_seconds=0.25 if values.get("status") not in ("success", "failed", "cancelled") else 0.0,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             except (OSError, ValueError) as exc:
                 logger.exception("Failed to update notification %s: %s", id, exc)

@@ -21,6 +21,7 @@ import { useAppSettings } from '@/contexts/SettingsContext'
 import { useNotificationActions } from '@/hooks/useNotificationActions'
 import { notificationApi, serverApi } from '@/lib/api'
 import { markAllNotificationsRead, markNotificationRead } from '@/lib/notificationStore'
+import { translateKeySafe } from '@/lib/utils'
 
 const NOTIFICATION_TYPES = [
   'backup', 'restore', 'schedule', 'schedule_confirmation', 'schedule_suppressed',
@@ -140,7 +141,7 @@ export default function NotificationsPage() {
           </div>
           <select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 px-3.5 py-2.5 text-sm focus:border-pastel-blue focus:outline-none lg:col-span-3 dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_types')}</option>
-            {NOTIFICATION_TYPES.map((tp) => <option key={tp} value={tp}>{t(`notifications.type_${tp}`)}</option>)}
+            {NOTIFICATION_TYPES.map((tp) => <option key={tp} value={tp}>{translateKeySafe(t, `notifications.type_${tp}`, tp)}</option>)}
           </select>
           <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 px-3.5 py-2.5 text-sm focus:border-pastel-blue focus:outline-none lg:col-span-2 dark:border-dream-border dark:bg-dream-surface dark:text-white">
             <option value="">{t('notifications.filter_all_status')}</option>

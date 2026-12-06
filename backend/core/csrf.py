@@ -30,6 +30,10 @@ _CSRF_EXEMPT_PATHS = frozenset(
         "/api/auth/mfa/bootstrap",
         "/api/auth/mfa/skip",
         "/api/auth/mfa/dismiss",
+        "/api/auth/passkeys/login/options",
+        "/api/auth/passkeys/login/verify",
+        "/api/auth/passkeys/mfa/options",
+        "/api/auth/passkeys/mfa/verify",
         "/api/system/client-logs",
     }
 )

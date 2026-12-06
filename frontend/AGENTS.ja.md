@@ -23,8 +23,10 @@
 
 - **日英 i18n 同期**: UI テキストをハードコードせず `data/lang/en_US.json` と `data/lang/ja_JP.json` の両方へ同一キーを追加して `t('key')` で参照し、`frontend/src/contexts/i18nFallbacks.ts` も同期した上で `python3 scripts/check_i18n.py` をパスさせます。
 - **ロガー利用**: アプリケーション内で直接 `console.*` を呼び出さず `@/lib/logger` を使用します。想定される 404（未設定アイコン等）には `suppressErrorStatuses: [404]` や `skipErrorLog: true` を指定します。
-- **認証・キャッシュ・PWA**:
+- **認証・リアルタイム・キャッシュ・PWA**:
   - [frontend/src/lib/api.ts](../frontend/src/lib/api.ts) の `withCredentials: true` および `X-CSRF-Token` / `X-Reauth-Token` 付与機構を維持します。`NEXT_PUBLIC_*` に機密値を含めることは厳禁です。
+  - コンソール以外のリアルタイム更新は必ず `RealtimeContext`（`WS /api/events/ws` ＋ HTTP ポーリング自動フォールバック）経由で購読し、コンポーネント個別の新規 WebSocket 接続を増やさないでください。
+  - 単体テストは `src/__tests__/**/*.test.{ts,tsx}` として配置し、`vi.mock` 内の共有関数は `vi.hoisted(...)` で安定化してください。
   - [next.config.js](next.config.js) の `Cache-Control: no-store, must-revalidate` を維持し、Service Worker 管理は `@serwist/next`（`src/app/sw.ts`）に統一して手動 `navigator.serviceWorker.register` を行いません。
 
 ---

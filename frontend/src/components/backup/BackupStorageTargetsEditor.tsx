@@ -29,6 +29,7 @@ import {
 } from '@/types'
 import { backupApi, backupDestApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage, translateI18nText } from '@/lib/utils'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import AuthStateBadge, {
   ConnectionResultBadge,
@@ -356,19 +357,20 @@ export default function BackupStorageTargetsEditor({
         message: string
         auth_state?: BackupDestinationAuthState
       }
+      const localizedMsg = translateI18nText(payload.message, t)
       applyTargetPatch(target.id, {
         auth_state: payload.auth_state || (payload.success ? 'authenticated' : 'error'),
         last_test_status: payload.success ? 'success' : 'failure',
-        last_test_message: payload.message,
+        last_test_message: localizedMsg,
         last_test_at: new Date().toISOString(),
       })
       if (payload.success) {
-        toast.success(t('backup.destination.connectOk', { message: payload.message }))
+        toast.success(t('backup.destination.connectOk', { message: localizedMsg }))
       } else {
-        toast.error(t('backup.destination.connectFail', { message: payload.message }))
+        toast.error(t('backup.destination.connectFail', { message: localizedMsg }))
       }
     } catch (exc: any) {
-      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.testFailed')
+      const msg = extractErrorMessage(exc, t('backup.destination.testFailed'), t)
       applyTargetPatch(target.id, {
         auth_state: 'error',
         last_test_status: 'failure',
@@ -387,7 +389,7 @@ export default function BackupStorageTargetsEditor({
       await backupDestApi.uploadTo(serverId, profileId, target.id, file)
       toast.success(t('backup.destination.uploadTestOk'))
     } catch (exc: any) {
-      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.testFailed')
+      const msg = extractErrorMessage(exc, t('backup.destination.testFailed'), t)
       toast.error(t('backup.destination.uploadTestFail', { message: msg }))
     } finally {
       setUploadingId(null)
@@ -487,7 +489,7 @@ export default function BackupStorageTargetsEditor({
       }
       toast.success(t('backup.destination.oauthSuccess'))
     } catch (exc: any) {
-      const msg = exc?.response?.data?.detail || exc?.message || t('backup.destination.oauthFailed')
+      const msg = extractErrorMessage(exc, t('backup.destination.oauthFailed'), t)
       applyTargetPatch(target.id, { auth_state: 'error', last_test_message: msg })
       toast.error(msg)
     } finally {
@@ -549,7 +551,7 @@ export default function BackupStorageTargetsEditor({
       )
       toast.success(t('backup.destination.tokenRefreshed'))
     } catch (exc: any) {
-      toast.error(exc?.response?.data?.detail || exc?.message || t('backup.destination.tokenRefreshFailed'))
+      toast.error(extractErrorMessage(exc, t('backup.destination.tokenRefreshFailed'), t))
     } finally {
       setOauthingId(null)
     }
@@ -610,7 +612,7 @@ export default function BackupStorageTargetsEditor({
                 <AuthStateBadge state={target.auth_state} />
                 <ConnectionResultBadge
                   status={target.last_test_status}
-                  message={target.last_test_message}
+                  message={translateI18nText(target.last_test_message, t)}
                 />
               </div>
               <div className="flex items-center gap-1">
@@ -824,7 +826,7 @@ export default function BackupStorageTargetsEditor({
 
                 {target.last_test_message && (
                   <span className="ml-auto max-w-xs truncate text-[11px] text-gray-400">
-                    {target.last_test_message}
+                    {translateI18nText(target.last_test_message, t)}
                   </span>
                 )}
               </div>

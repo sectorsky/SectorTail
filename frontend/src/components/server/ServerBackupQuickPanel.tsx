@@ -43,7 +43,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
       setProfiles(response.data)
       setShowModal(true)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.load_error')))
+      toast.error(extractErrorMessage(error, t('backup.load_error'), t))
     } finally {
       setCreatingBackup(false)
     }
@@ -56,7 +56,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
       toast.success(t('server_detail.backup_started'))
       setShowModal(false)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.create_error')))
+      toast.error(extractErrorMessage(error, t('backup.create_error'), t))
     }
   }
 

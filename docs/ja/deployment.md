@@ -81,7 +81,7 @@ New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol T
 docker compose up -d
 ```
 
-- **永続ボリュームマウント**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` をホストにマウントして DB、ワールドデータ、Java ランタイム、自動生成 `data/.env` を保持します（Docker `HEALTHCHECK` は `/api/health` を監視）。
+- **永続ボリュームマウント**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` をホストにマウントして DB、ワールドデータ、Java ランタイム、マネージドトンネル資材（`data/tunnels/`）、自動生成 `data/.env` を保持します（Docker `HEALTHCHECK` は `/api/health` を監視。UPnP/NAT-PMP 自動検出を使う場合は Docker で `--network host` が必要ですが、`playit.gg`・`cloudflared`・`frpc` トンネルは通常のブリッジネットワーク上で動作します）。
 - **コンテナ更新保護**: コンテナ内では `SECTOR_TAIL_CONTAINER=1` が設定され、アプリ内の ZIP 自己更新エンドポイントは安全のため `HTTP 409` で拒否されます。同梱 `docker-compose.yml`（ローカルビルド構成）の更新は `git pull && docker compose up -d --build`（自前レジストリ利用時は `docker compose pull && docker compose up -d`）で行います（`stop_grace_period: 90s` により Minecraft ワールド保存を待機して停止します）。
 - **ボリューム権限同期**: イメージ既定では `USER sectortail`（`1000:1000`）で起動します。Compose で `user: "0:0"` を指定しつつ環境変数 `PUID` / `PGID` を与えると、`deploy/docker-entrypoint.sh` が所有権を整えた上で `gosu` により即座に非特権ユーザー `sectortail` へ降格します。
 - **Docker 停止・再起動・ビルド更新コマンド**:
@@ -110,7 +110,7 @@ bash start-termux-prod.sh
 
 ## 5. 本番 HTTPS + WebSocket リバースプロキシ構成例
 
-インターネット公開時は平文 HTTP やバックエンド直ポートを直接公開せず、TLS 終端＋WebSocket Upgrade（`/api/console/.../ws`）対応のリバースプロキシを前面に配置してください。同時に `.env` の `PROXY_TRUSTED_HOSTS=127.0.0.1,::1`（プロキシの実 IP）、`COOKIE_SECURE_MODE=auto`（または `true`）、および正確な `CORS_ORIGINS=https://panel.example.com` を設定します。
+インターネット公開時は平文 HTTP やバックエンド直ポートを直接公開せず、TLS 終端＋WebSocket Upgrade（`/api/console/.../ws` および `/api/events/ws`）対応のリバースプロキシを前面に配置してください。同時に `.env` の `PROXY_TRUSTED_HOSTS=127.0.0.1,::1`（プロキシの実 IP）、`COOKIE_SECURE_MODE=auto`（または `true`）、および正確な `CORS_ORIGINS=https://panel.example.com` を設定します（Passkeys 利用時は `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` も公開ドメインに合わせてください）。
 
 ### Nginx 設定例
 
@@ -129,8 +129,8 @@ server {
 
     client_max_body_size 1024M;
 
-    # コンソール WebSocket 通信を FastAPI バックエンドへ直接転送
-    location ~ ^/api/console/[^/]+/ws$ {
+    # コンソールおよび共有イベントバス WebSocket 通信を FastAPI バックエンドへ直接転送
+    location ~ ^/api/(console/[^/]+|events)/ws$ {
         proxy_pass http://127.0.0.1:11443;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -159,12 +159,12 @@ server {
 
 ```caddyfile
 panel.example.com {
-    @console_ws {
-        path_regexp ^/api/console/[^/]+/ws$
+    @sectortail_ws {
+        path_regexp ^/api/(console/[^/]+|events)/ws$
     }
-    reverse_proxy @console_ws 127.0.0.1:11443
+    reverse_proxy @sectortail_ws 127.0.0.1:11443
     reverse_proxy 127.0.0.1:3000
 }
 ```
 
-Caddy は TLS 証明書の自動管理、`X-Forwarded-Proto` / `X-Forwarded-For` ヘッダー付与、および `@console_ws` に対する WebSocket Upgrade を標準で処理します。
+Caddy は TLS 証明書の自動管理、`X-Forwarded-Proto` / `X-Forwarded-For` ヘッダー付与、および `@sectortail_ws` に対する WebSocket Upgrade を標準で処理します。

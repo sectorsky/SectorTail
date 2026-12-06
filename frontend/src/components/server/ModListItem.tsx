@@ -19,6 +19,7 @@ import {
   FileCode,
   RotateCcw,
   DownloadCloud,
+  ExternalLink,
 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { formatBytes } from '@/lib/utils'
@@ -159,14 +160,28 @@ export default function ModListItem({
 
       <div className="flex w-full flex-shrink-0 items-center justify-end gap-1 border-t border-pastel-blue/20 pt-2 dark:border-dream-border md:w-44 md:border-t-0 md:pt-0">
         {updateInfo?.status === 'update_available' && canWrite && (
-          <button
-            type="button"
-            onClick={onUpdate}
-            className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
-            title={t('api.mods.update_btn')}
-          >
-            <DownloadCloud size={18} />
-          </button>
+          updateInfo.external_only ? (
+            /^https?:\/\//i.test(String(updateInfo.website_url || '')) && (
+              <a
+                href={updateInfo.website_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
+                title={t('mods.open_official_page')}
+              >
+                <ExternalLink size={18} />
+              </a>
+            )
+          ) : (
+            <button
+              type="button"
+              onClick={onUpdate}
+              className="btn-puffy p-2 text-rose-700 dark:text-rose-900"
+              title={t('api.mods.update_btn')}
+            >
+              <DownloadCloud size={18} />
+            </button>
+          )
         )}
         {mod.status === 'old' && canWrite && (
           <button

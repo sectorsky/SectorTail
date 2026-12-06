@@ -42,16 +42,18 @@ REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソー�
 
 大量のノイズ混入を避け障害調査を迅速化するため、[backend/core/logging.py](../../backend/core/logging.py) は `LOG_DIR`（既定: `logs/`）配下に関心事別サブディレクトリを自動生成します:
 
-| パス / パターン | 出力元ロガー | 主な記録対象 |
-|---|---|---|
-| `logs/app/api_YYYY-MM-DD.log` | `app.*`, `__name__`, 統合済 `uvicorn.*` / `fastapi` | Web API リクエスト、起動・停止ライフサイクル、認証認可処理 |
-| `logs/client/frontend_YYYY-MM-DD.log` | `client.*` (`POST /api/system/client-logs`) | ブラウザ側 `@/lib/logger` の `ERROR` / `FATAL` および React クラッシュ情報 |
-| `logs/tasks/scheduler_YYYY-MM-DD.log` | `tasks.scheduler`, `tasks.metrics` | Cron スケジューラ実行、リソース指標収集、日次ロールアップ・整理 |
-| `logs/tasks/backup_YYYY-MM-DD.log` | `tasks.backup` | バックアップ実行、クラウド／リモート転送、リストア、世代削除 |
-| `logs/audit/operations_YYYY-MM-DD.log` | `audit.operations` (`audit_service.record`) | SQLite `audit_logs` 保存と同期して出力される 1 行操作証跡 (`[AUDIT] action=...`) |
-| `logs/instances/<server_id>.log` | `MinecraftProcess._read_output` (`backend/services/minecraft.py`) | Minecraft サーバー子プロセスの標準出力／標準エラー出力（システムロガーへ混入させない） |
-| `logs/server/nextjs.log` | 起動スクリプト群 (`start-*`, `run-next.js`) | Next.js のビルド・SSR・サーバープロセス出力 |
-| `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `archive_and_cleanup_logs` | 前日以前のログを自動圧縮した月次保管庫（`LOG_RETENTION_DAYS` 超過分を自動削除） |
+| パス / パターン | 出力元サービス / プロセス | 出力元ロガー | 主な記録対象 |
+|---|---|---|---|
+| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, 統合済 `uvicorn.*` / `fastapi` | Web API リクエスト、起動・停止ライフサイクル、認証認可処理 |
+| `logs/client/frontend_YYYY-MM-DD.log` | ブラウザ（クライアント）→ `sectortail-backend` | `client.*` (`POST /api/system/client-logs`) | ブラウザ側 `@/lib/logger` の `ERROR` / `FATAL` および React クラッシュ情報 |
+| `logs/tasks/scheduler_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.scheduler`, `tasks.metrics` | Cron スケジューラ実行、リソース指標収集、日次ロールアップ・整理 |
+| `logs/tasks/backup_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.backup` | バックアップ実行、クラウド／リモート転送、リストア、世代削除 |
+| `logs/audit/operations_YYYY-MM-DD.log` | `sectortail-backend` | `audit.operations` (`audit_service.record`) | SQLite `audit_logs` 保存と同期して出力される 1 行操作証跡 (`[AUDIT] action=...`) |
+| `logs/instances/<server_id>.log` | Minecraft サーバー | `MinecraftProcess._read_output` (`backend/services/minecraft.py`) | Minecraft サーバー子プロセスの標準出力／標準エラー出力（システムロガーへ混入させない） |
+| `logs/server/nextjs.log` | `sectortail-frontend` | 起動スクリプト群 (`start-*`, `run-next.js`) | Next.js のビルド・SSR・サーバープロセス出力 |
+| `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `sectortail-backend`（アーカイブ） | `archive_and_cleanup_logs` | 前日以前のログを自動圧縮した月次保管庫（`LOG_RETENTION_DAYS` 超過分を自動削除） |
+
+- **`sectortail-backend` と `sectortail-frontend` の対応整理**: `/admin/logs` および `logs/` 配下において、**`sectortail-backend`** が出力する Web API・スケジューラ・監査ログは `app/`、`tasks/`、`audit/` に記録され、**`sectortail-frontend`**（Next.js 本番サーバー）の出力は `server/nextjs.log`、ブラウザ側のエラーは `client/` に分離されています。systemd 運用時は `journalctl -u sectortail-backend.service` と `journalctl -u sectortail-frontend.service` からも各サービスの標準出力・エラーを確認できます。
 
 ### ログレベル制御・動的更新・機密マスク
 - **5 段階の大文字ログレベル**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (既定値), `DEBUG`。

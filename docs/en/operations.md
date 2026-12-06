@@ -42,16 +42,18 @@ REM Development (start-windows-dev.bat): press Ctrl+C in both Backend & Frontend
 
 To isolate high-frequency output cleanly and accelerate incident triage, [backend/core/logging.py](../../backend/core/logging.py) partitions logs under `LOG_DIR` (default: `logs/`) by concern:
 
-| Subdirectory / Path Pattern | Logger / Producer | Purpose |
-|---|---|---|
-| `logs/app/api_YYYY-MM-DD.log` | `app.*`, `__name__`, unified `uvicorn.*` / `fastapi` | Web API requests, startup/shutdown lifecycle, auth flows |
-| `logs/client/frontend_YYYY-MM-DD.log` | `client.*` (`POST /api/system/client-logs`) | Browser `@/lib/logger` `ERROR`/`FATAL` events & React crashes |
-| `logs/tasks/scheduler_YYYY-MM-DD.log` | `tasks.scheduler`, `tasks.metrics` | Cron scheduler jobs, metric polling, rollups, cleanup |
-| `logs/tasks/backup_YYYY-MM-DD.log` | `tasks.backup` | Backup execution, storage adapters, restores, retention |
-| `logs/audit/operations_YYYY-MM-DD.log` | `audit.operations` (`audit_service.record`) | Single-line synchronous audit trail (`[AUDIT] action=...`) mirrored from `audit_logs` DB table |
-| `logs/instances/<server_id>.log` | `MinecraftProcess._read_output` (`backend/services/minecraft.py`) | Isolated Minecraft server child stdout/stderr (never mixed into system loggers) |
-| `logs/server/nextjs.log` | Startup launchers (`start-*`, `run-next.js`) | Next.js build, SSR, and frontend server output |
-| `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `archive_and_cleanup_logs` | Daily compressed archives rotated automatically & pruned after `LOG_RETENTION_DAYS` |
+| Subdirectory / Path Pattern | Service / Process | Logger / Producer | Purpose |
+|---|---|---|---|
+| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, unified `uvicorn.*` / `fastapi` | Web API requests, startup/shutdown lifecycle, auth flows |
+| `logs/client/frontend_YYYY-MM-DD.log` | Browser (Client) -> `sectortail-backend` | `client.*` (`POST /api/system/client-logs`) | Browser `@/lib/logger` `ERROR`/`FATAL` events & React crashes |
+| `logs/tasks/scheduler_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.scheduler`, `tasks.metrics` | Cron scheduler jobs, metric polling, rollups, cleanup |
+| `logs/tasks/backup_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.backup` | Backup execution, storage adapters, restores, retention |
+| `logs/audit/operations_YYYY-MM-DD.log` | `sectortail-backend` | `audit.operations` (`audit_service.record`) | Single-line synchronous audit trail (`[AUDIT] action=...`) mirrored from `audit_logs` DB table |
+| `logs/instances/<server_id>.log` | Minecraft Server | `MinecraftProcess._read_output` (`backend/services/minecraft.py`) | Isolated Minecraft server child stdout/stderr (never mixed into system loggers) |
+| `logs/server/nextjs.log` | `sectortail-frontend` | Startup launchers (`start-*`, `run-next.js`) | Next.js build, SSR, and frontend server output |
+| `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `sectortail-backend` (Archiver) | `archive_and_cleanup_logs` | Daily compressed archives rotated automatically & pruned after `LOG_RETENTION_DAYS` |
+
+- **`sectortail-backend` vs. `sectortail-frontend` Mapping**: In `/admin/logs` and `logs/`, runtime Python API/scheduler/audit logs from **`sectortail-backend`** live in `app/`, `tasks/`, and `audit/`; production Next.js server logs from **`sectortail-frontend`** live in `server/nextjs.log`; browser client errors live in `client/`. On systemd deployments, stdout/stderr of each unit is also captured by `journalctl -u sectortail-backend.service` and `journalctl -u sectortail-frontend.service`.
 
 ### Log Levels, Runtime Updates & Secret Masking
 - **5 Standard Uppercase Levels**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (default), and `DEBUG`.

@@ -253,6 +253,7 @@ export interface MinecraftServer {
   cpu_quota_percent?: number | null
   level_seed?: string | null
   maintenance_mode?: boolean
+  upnp_enabled?: boolean
   sort_order?: number
   tags?: string[]
 }

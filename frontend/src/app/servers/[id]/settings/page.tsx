@@ -19,6 +19,7 @@ import ServerWorldManagementCard from '@/components/server/ServerWorldManagement
 import ServerGeneralSettingsTab from '@/components/server/settings/ServerGeneralSettingsTab'
 import ServerIntegrationsSettingsTab from '@/components/server/settings/ServerIntegrationsSettingsTab'
 import ServerMaintenanceSettingsTab from '@/components/server/settings/ServerMaintenanceSettingsTab'
+import ServerNetworkExposureCard from '@/components/server/ServerNetworkExposureCard'
 import ServerRuntimeSettingsTab from '@/components/server/settings/ServerRuntimeSettingsTab'
 import ServerSettingsTabBar from '@/components/server/settings/ServerSettingsTabBar'
 import { useI18n } from '@/contexts/I18nContext'
@@ -152,23 +153,30 @@ function ServerSettingsContent() {
           )}
 
           {activeTab === 'integrations' && (
-            <ServerIntegrationsSettingsTab
-              server={server}
-              form={form}
-              savedServerType={settings.savedServerType}
-              rconPasswordSet={settings.rconPasswordSet}
-              rconRegenerating={settings.rconRegenerating}
-              webhookTesting={settings.webhookTesting}
-              canUpdateServer={settings.canUpdateServer}
-              canManageDiscord={settings.canManageDiscord}
-              isDirty={settings.dirtyMap.integrations}
-              saving={settings.savingTab === 'integrations'}
-              onChangeForm={settings.updateForm}
-              onRegenerateRcon={() => void settings.regenerateRcon()}
-              onTestWebhook={() => void settings.testWebhook()}
-              onSave={() => void settings.saveTab('integrations')}
-              onDiscard={() => settings.discardTab('integrations')}
-            />
+            <>
+              <ServerIntegrationsSettingsTab
+                server={server}
+                form={form}
+                savedServerType={settings.savedServerType}
+                rconPasswordSet={settings.rconPasswordSet}
+                rconRegenerating={settings.rconRegenerating}
+                webhookTesting={settings.webhookTesting}
+                canUpdateServer={settings.canUpdateServer}
+                canManageDiscord={settings.canManageDiscord}
+                isDirty={settings.dirtyMap.integrations}
+                saving={settings.savingTab === 'integrations'}
+                onChangeForm={settings.updateForm}
+                onRegenerateRcon={() => void settings.regenerateRcon()}
+                onTestWebhook={() => void settings.testWebhook()}
+                onSave={() => void settings.saveTab('integrations')}
+                onDiscard={() => settings.discardTab('integrations')}
+              />
+              <ServerNetworkExposureCard
+                serverId={serverId}
+                server={server}
+                canWriteSettings={settings.canWriteSettings}
+              />
+            </>
           )}
 
           {activeTab === 'maintenance' && (

@@ -20,7 +20,13 @@ This glossary standardizes English and Japanese terminology across documentation
 | **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `SchedulerProfile` for schedules) |
 | **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for cron triggers, scheduler flows, or alert rules |
 | **Clean Sync** | クリーン同期 | Controlled update synchronization updating managed code dirs without touching protected user directories |
-| **HTTP Polling Fallback** | HTTP ポーリングフォールバック | Automatic console switch to REST log polling when WebSocket upgrades are unavailable |
+| **HTTP Polling Fallback** | HTTP ポーリングフォールバック | Automatic UI switch to REST polling when console or shared event WebSocket upgrades are unavailable |
+| **Passkey / WebAuthn** | パスキー / WebAuthn | FIDO2 / WebAuthn credential registered in `user_passkeys` for passwordless sign-in, MFA, and step-up reauth |
+| **OIDC / OAuth2 SSO** | OIDC / OAuth2 SSO ログイン | User sign-in integration via external `sso_providers` (isolated from backup storage OAuth secrets) |
+| **Datapack** | データパック | World-scoped `.zip` mechanic extension under `<world_dir>/datapacks/` validated via `pack.mcmeta` |
+| **UPnP / NAT-PMP / PCP** | UPnP / NAT-PMP / PCP ポート開放 | Automatic RFC 1918 LAN router port forwarding (`ServerPortMapping`) with lease renewal |
+| **Tunnel Endpoint** | トンネルエンドポイント | Managed external proxy (`playit.gg`, `cloudflared`, `frpc`) supervised via `TunnelEndpoint` and `data/tunnels/` |
+| **Realtime Event Bus** | 共有リアルタイムイベントバス | Shared single-tab `WS /api/events/ws` channel pushing notifications, task status, alerts, and metrics |
 | **Custom Language Pack** | カスタム言語パック | User-added JSON files under `data/lang/` outside built-in `en_US.json` / `ja_JP.json` |
 
 ---
@@ -29,7 +35,7 @@ This glossary standardizes English and Japanese terminology across documentation
 
 Keep the following exact tokens untranslated across English and Japanese docs, error references, and UI helpers:
 
-- **Environment Variables**: `APP_HOST`, `APP_PORT`, `FRONTEND_HOST`, `FRONTEND_PORT`, `APP_DEBUG`, `SECRET_KEY`, `PROXY_TRUSTED_HOSTS`, `COOKIE_SECURE_MODE`, `CORS_ORIGINS`, `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK`, `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT`, `SECTOR_TAIL_CONTAINER`, `LOG_LEVEL`, `NEXT_PUBLIC_LOG_LEVEL`.
+- **Environment Variables & Protected Dirs**: `APP_HOST`, `APP_PORT`, `FRONTEND_HOST`, `FRONTEND_PORT`, `APP_DEBUG`, `SECRET_KEY`, `PROXY_TRUSTED_HOSTS`, `COOKIE_SECURE_MODE`, `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME`, `WEBAUTHN_ORIGINS`, `CORS_ORIGINS`, `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK`, `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT`, `SECTOR_TAIL_CONTAINER`, `LOG_LEVEL`, `NEXT_PUBLIC_LOG_LEVEL`, `data/tunnels/`.
 - **Headers, Cookies & Status Codes**: `st_access_token`, `st_csrf_token`, `X-CSRF-Token`, `X-Reauth-Token`, `i18n:` prefix, exit code `42`, HTTP `409`.
 - **CLI Scripts & Checkers**: `setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `rollback.sh`, `rollback.bat`, `scripts/check_docs_sync.py`, `scripts/check_comments.py`, `scripts/check_spdx.py`, `scripts/check_i18n.py`, `scripts/check_design.py`, `scripts/check_config.py`, `scripts/check_app_info_sync.py`.
 - **UI Design Token & Utility Classes**: `.card-puffy`, `.btn-puffy`, `.btn-puffy-pink`, `.btn-puffy-danger`, `.btn-puffy-green`, `.btn-puffy-violet`, `.btn-puffy-dark`, `.status-dot`, `.loading-dot`, `.custom-scrollbar`, `bg-gradient-dark`, `dream-neon-pink`, `dream-neon-blue`, `dream-neon-purple`, `dream-neon-green`, `dream-neon-yellow`.

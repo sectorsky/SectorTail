@@ -6,9 +6,11 @@
  * EN: Two-factor authentication (TOTP) step form extracted from login view.
  * JA: ログイン画面から分離された 2 要素認証 (TOTP) 第 2 段階認証フォームコンポーネント。
  */
+import { KeyRound } from 'lucide-react'
 import { motion } from 'framer-motion'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import MfaQrSecretBox from '@/components/security/MfaQrSecretBox'
+import { isWebAuthnSupported } from '@/lib/webauthnClient'
 
 interface MfaStepFormProps {
   t: (key: string, params?: Record<string, string | number>) => string
@@ -19,8 +21,11 @@ interface MfaStepFormProps {
   mfaSetupLoading: boolean
   mfaDismiss: boolean
   setMfaDismiss: (val: boolean) => void
+  hasPasskeys?: boolean
+  hasTotp?: boolean
   submitting: boolean
   onSubmit: (e: React.FormEvent) => void
+  onPasskeyVerify?: () => void
   onSkip: () => void
   onCancel: () => void
 }
@@ -38,12 +43,16 @@ export default function MfaStepForm({
   mfaSetupLoading,
   mfaDismiss,
   setMfaDismiss,
+  hasPasskeys = false,
+  hasTotp = true,
   submitting,
   onSubmit,
+  onPasskeyVerify,
   onSkip,
   onCancel,
 }: MfaStepFormProps) {
   const isSetupMode = Boolean(mfaSetup || mfaSetupLoading)
+  const canPasskey = Boolean(!isSetupMode && hasPasskeys && onPasskeyVerify && isWebAuthnSupported())
 
   const headerTitle = t(
     mfaSuggested
@@ -149,10 +158,33 @@ export default function MfaStepForm({
     <form onSubmit={onSubmit} className="space-y-5">
       <div>
         <p className="mb-2 text-sm font-bold text-gray-600 dark:text-gray-300">{headerTitle}</p>
-        <p className="mb-3 text-xs text-gray-400">{headerDesc}</p>
-        {codeFieldBlock}
+        <p className="mb-3 text-xs text-gray-400">
+          {hasTotp ? headerDesc : t('auth.passkey.second_factor_only_desc')}
+        </p>
+        {canPasskey && (
+          <button
+            type="button"
+            onClick={onPasskeyVerify}
+            disabled={submitting}
+            className="mb-4 w-full btn-puffy btn-puffy-green py-3 px-4 rounded-2xl text-sm font-black text-gray-700 dark:text-gray-900 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <KeyRound size={17} />
+            <span>{submitting ? t('mfa.verifying') : t('auth.passkey.verify_second_factor_btn')}</span>
+          </button>
+        )}
+        {hasTotp && codeFieldBlock}
       </div>
-      {actionButtonsBlock}
+      {hasTotp ? (
+        actionButtonsBlock
+      ) : (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="w-full py-1 text-xs font-bold text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+        >
+          {t('mfa.back_to_login')}
+        </button>
+      )}
     </form>
   )
 }

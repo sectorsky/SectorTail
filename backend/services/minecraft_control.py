@@ -403,6 +403,21 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("server_start: DB status update failed: %s", exc)
+        if getattr(server, "upnp_enabled", False):
+            from services import port_mapping_manager
+
+            port_mapping_manager.schedule_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": server.status, "name": server.name},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -449,6 +464,20 @@ async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
 
     if ok:
         await _persist_stopped_status(db, server, "server_stop")
+        from services import port_mapping_manager
+
+        port_mapping_manager.schedule_release_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": "stopped", "name": getattr(server, "name", "")},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -557,6 +586,21 @@ async def _execute_restart_workflow(
             await db.commit()
         except Exception as exc:  # noqa: BLE001
             logger.warning("%s: DB status update failed: %s", action_label, exc)
+        if getattr(server, "upnp_enabled", False):
+            from services import port_mapping_manager
+
+            port_mapping_manager.schedule_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": server.status, "name": server.name},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -611,6 +655,20 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
         return ServerControlResult(ok=False, message="force_kill_failed", detail=detail)
 
     await _persist_stopped_status(db, server, "server_force_stop")
+    from services import port_mapping_manager
+
+    port_mapping_manager.schedule_release_server_mappings(str(server.id))
+    try:
+        from services.event_bus import event_bus
+
+        event_bus.publish_sync(
+            "server_status",
+            "server.status_changed",
+            server_id=str(server.id),
+            payload={"status": "stopped", "name": getattr(server, "name", ""), "reason": "force_kill"},
+        )
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from services.discord_service import get_discord_service
 

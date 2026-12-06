@@ -44,9 +44,11 @@ from routers import (  # noqa: E402
     backup,
     console,
     dashboard,
+    datapacks,
     delegation,
     discord_bot,
     discord_credentials,
+    events,
     files,
     groups,
     import_local,
@@ -72,6 +74,21 @@ from routers.i18n import router as i18n_router  # noqa: E402
 from routers.licenses import (  # noqa: E402
     router as licenses_router,
 )
+from routers.network import (  # noqa: E402
+    router as network_router,
+)
+from routers.network import (  # noqa: E402
+    server_network_router,
+)
+from routers.passkeys import (  # noqa: E402
+    admin_webauthn_router as passkeys_admin_webauthn_router,
+)
+from routers.passkeys import (  # noqa: E402
+    auth_router as passkeys_auth_router,
+)
+from routers.passkeys import (  # noqa: E402
+    security_router as passkeys_security_router,
+)
 from routers.player_item_icons import router as player_item_icons_router  # noqa: E402
 from routers.server_mods import router as server_mods_router  # noqa: E402
 from routers.server_mods_search import router as server_mods_search_router  # noqa: E402
@@ -79,6 +96,15 @@ from routers.server_mods_updates import router as server_mods_updates_router  # 
 from routers.server_scope import router as server_scope_router  # noqa: E402
 from routers.server_tags import router as server_tags_router  # noqa: E402
 from routers.settings import router as settings_router  # noqa: E402
+from routers.sso import (  # noqa: E402
+    admin_router as sso_admin_router,
+)
+from routers.sso import (  # noqa: E402
+    auth_router as sso_auth_router,
+)
+from routers.sso import (  # noqa: E402
+    security_router as sso_security_router,
+)
 from routers.system import router as system_router  # noqa: E402
 from routers.tasks import router as tasks_router  # noqa: E402
 from routers.users_me import me_router as users_me_router  # noqa: E402
@@ -366,6 +392,14 @@ async def lifespan(app: FastAPI):
 
     ItemIconQueue.start_worker()
 
+    # EN: Start UPnP/NAT-PMP lease renewal background loop and opt-in panel/tunnel auto-start tasks.
+    # JA: UPnP/NAT-PMP 定期リース更新ループおよび任意設定済みパネル開放・自動起動トンネルを開始する。
+    from services import port_mapping_manager, tunnel_manager
+
+    network_lease_task = asyncio.create_task(port_mapping_manager.lease_renewal_loop())
+    network_panel_sync_task = asyncio.create_task(port_mapping_manager.sync_panel_upnp())
+    tunnel_auto_start_task = asyncio.create_task(tunnel_manager.auto_start_tunnels())
+
     mark_ready()
     logger.info("SectorTail Backend ready!")
     yield
@@ -378,6 +412,28 @@ async def lifespan(app: FastAPI):
         await stop_managed_servers_on_shutdown()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to stop managed servers cleanly during shutdown: %s", exc)
+    network_lease_task.cancel()
+    network_panel_sync_task.cancel()
+    tunnel_auto_start_task.cancel()
+    for _ntask in (network_lease_task, network_panel_sync_task, tunnel_auto_start_task):
+        try:
+            await _ntask
+        except asyncio.CancelledError:
+            pass
+    try:
+        from services.event_bus import event_bus
+
+        await event_bus.close_all()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to close realtime event bus cleanly during shutdown: %s", exc)
+    try:
+        await port_mapping_manager.shutdown_all_mappings()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to release UPnP mappings during shutdown: %s", exc)
+    try:
+        await tunnel_manager.stop_all_tunnels()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to stop active tunnels during shutdown: %s", exc)
     await ItemIconQueue.stop_worker()
     from services.alert_service import stop_alert_engine
 
@@ -467,7 +523,14 @@ async def add_security_headers(request: Request, call_next):
     path = request.url.path.rstrip("/") or "/"
     # EN: Prevent intermediate proxies or browsers from caching sensitive authentication or security payloads.
     # JA: 認証状態やセキュリティ設定のレスポンスがブラウザや中継プロキシにキャッシュされないよう no-store を付与する。
-    if path == "/api/auth" or path.startswith("/api/auth/") or path == "/api/security" or path.startswith("/api/security/"):
+    if (
+        path == "/api/auth"
+        or path.startswith("/api/auth/")
+        or path == "/api/security"
+        or path.startswith("/api/security/")
+        or path == "/api/admin/sso"
+        or path.startswith("/api/admin/sso/")
+    ):
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("Pragma", "no-cache")
     if settings.APP_DEBUG and path in {"/api/docs", "/api/redoc"}:
@@ -499,6 +562,8 @@ app.add_middleware(
 
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(passkeys_auth_router, prefix="/api/auth/passkeys", tags=["passkeys"])
+app.include_router(sso_auth_router, prefix="/api/auth/sso", tags=["sso"])
 # EN: Mount users_me_router before users.router to avoid path matching shadowing.
 # JA: users_me_router は users.router より先に登録する (先勝ちマッチ回避)。
 app.include_router(users_me_router, prefix="/api/users", tags=["users"])
@@ -507,6 +572,10 @@ app.include_router(roles.router, prefix="/api/roles", tags=["roles"])
 app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
 app.include_router(delegation.router, prefix="/api/delegation", tags=["delegation"])
 app.include_router(security.router, prefix="/api/security", tags=["security"])
+app.include_router(passkeys_security_router, prefix="/api/security/passkeys", tags=["passkeys"])
+app.include_router(passkeys_admin_webauthn_router, prefix="/api/security/webauthn", tags=["webauthn"])
+app.include_router(sso_security_router, prefix="/api/security/sso", tags=["sso"])
+app.include_router(sso_admin_router, prefix="/api/admin/sso", tags=["sso-admin"])
 # EN: Mount server_tags_router before servers.router because it defines /api/servers/tags.
 # JA: server_tags_router は /api/servers/tags を持つため、servers.router より先に登録する。
 app.include_router(server_tags_router, prefix="/api/servers", tags=["server-tags"])
@@ -514,6 +583,9 @@ app.include_router(servers.router, prefix="/api/servers", tags=["servers"])
 app.include_router(server_mods_router, prefix="/api/servers", tags=["server-mods"])
 app.include_router(server_mods_search_router, prefix="/api/servers", tags=["server-mods-search"])
 app.include_router(server_mods_updates_router, prefix="/api/servers", tags=["server-mods-updates"])
+app.include_router(datapacks.router, prefix="/api/servers", tags=["server-datapacks"])
+app.include_router(server_network_router, prefix="/api/servers", tags=["server-network"])
+app.include_router(network_router, prefix="/api/network", tags=["network"])
 app.include_router(console.router, prefix="/api/console", tags=["console"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
 app.include_router(backup.router, prefix="/api/backup", tags=["backup"])
@@ -544,6 +616,7 @@ app.include_router(audit.router, prefix="/api/audit", tags=["audit"])
 app.include_router(admin_logs_router, prefix="/api/admin/logs", tags=["admin-logs"])
 app.include_router(transfer.router, prefix="/api/transfer", tags=["transfer"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(events.router, prefix="/api/events", tags=["events"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(system_router, prefix="/api/system", tags=["system"])

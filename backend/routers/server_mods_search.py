@@ -23,6 +23,7 @@ from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services import catalog_providers
 from services.mod_destination import (
     classify_artifact_subdir,
     get_artifact_search_dirs,
@@ -48,10 +49,20 @@ _CURSEFORGE_ID_RE = re.compile(r"^\d{1,12}$")
 
 def _validate_upstream_id(provider: str, raw_id: str) -> str:
     """
-    EN: Validate Modrinth or CurseForge identifier strictly before interpolating into upstream API URLs.
-    JA: 外部 API URL へ組み込む前に Modrinth / CurseForge 識別子を厳格に検証する。
+    EN: Validate upstream provider identifier strictly before interpolating into upstream API URLs.
+    JA: 外部 API URL へ組み込む前に Modrinth / CurseForge / Hangar / SpigotMC 識別子を厳格に検証する。
     """
     cleaned = str(raw_id or "").strip()
+    if provider == "hangar":
+        try:
+            return catalog_providers.validate_hangar_slug(cleaned)
+        except ValueError:
+            raise HTTPException(400, detail="i18n:api.mods.invalid_identifier") from None
+    if provider == "spigotmc":
+        try:
+            return catalog_providers.validate_spigot_id(cleaned)
+        except ValueError:
+            raise HTTPException(400, detail="i18n:api.mods.invalid_identifier") from None
     pattern = _MODRINTH_ID_RE if provider == "modrinth" else _CURSEFORGE_ID_RE
     if not pattern.match(cleaned):
         raise HTTPException(400, detail="i18n:api.mods.invalid_identifier")
@@ -293,6 +304,44 @@ async def search_mods(
             "server_type": st,
         }
 
+    elif provider == "hangar":
+        try:
+            res = await catalog_providers.search_hangar(
+                query_str,
+                server_type=st,
+                version=version,
+                sort=sort,
+                limit=limit,
+                offset=offset,
+            )
+        except httpx.HTTPError as e:
+            logger.warning(f"Hangar search request failed: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
+        return {
+            "hits": res["hits"],
+            "total": res["total"],
+            "mc_version": mc_version,
+            "server_type": st,
+        }
+
+    elif provider == "spigotmc":
+        try:
+            res = await catalog_providers.search_spigotmc(
+                query_str,
+                sort=sort,
+                limit=limit,
+                offset=offset,
+            )
+        except httpx.HTTPError as e:
+            logger.warning(f"SpigotMC search request failed: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
+        return {
+            "hits": res["hits"],
+            "total": res["total"],
+            "mc_version": mc_version,
+            "server_type": st,
+        }
+
     raise HTTPException(400, detail="i18n:api.mods.unknown_provider")
 
 
@@ -442,6 +491,26 @@ async def get_mod_details(
                 for v in versions
             ],
         }
+
+    elif provider == "hangar":
+        project_id = _validate_upstream_id("hangar", project_id)
+        try:
+            return await catalog_providers.get_hangar_details(
+                project_id,
+                server_type=st,
+                mc_version=mc_version,
+            )
+        except httpx.HTTPError as e:
+            logger.warning(f"Hangar project details failed for {project_id}: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
+
+    elif provider == "spigotmc":
+        project_id = _validate_upstream_id("spigotmc", project_id)
+        try:
+            return await catalog_providers.get_spigotmc_details(project_id)
+        except httpx.HTTPError as e:
+            logger.warning(f"SpigotMC project details failed for {project_id}: {e}")
+            raise HTTPException(502, detail="i18n:api.mods.upstream_error") from None
 
     raise HTTPException(400, detail="i18n:api.mods.unknown_provider")
 
@@ -604,6 +673,14 @@ async def resolve_dependencies(
                                     if sub.get("relationType") in (2, 3):
                                         queue.append((sub, depth + 1))
 
+    elif provider == "hangar":
+        resolved = await catalog_providers.resolve_hangar_dependencies(
+            dependencies,
+            server_type=st,
+            mc_version=mc_version,
+            installed_names=installed_names,
+        )
+
     return {"resolved": resolved}
 
 
@@ -624,6 +701,9 @@ async def install_mod(
     file_url = body.get("file_url")
     filename = body.get("filename")
     provider = body.get("provider", "modrinth")
+
+    if body.get("external_only"):
+        raise HTTPException(400, detail="i18n:api.mods.external_download_unsupported")
 
     if not file_url or not filename:
         raise HTTPException(400, detail="i18n:api.mods.file_url_required")
@@ -663,12 +743,17 @@ async def install_mod(
     # Path traversal check
     final_path = safe_join(dest_dir, filename)
     resolve_ctx = {
+        "server_id": server_id,
         "server_type": server.server_type or "",
         "server_directory": server.directory,
         "filename": os.path.basename(final_path),
         "project_type": project_type,
         "loaders": loaders,
         "explicit_target": explicit_target,
+        "provider": provider,
+        "project_id": body.get("project_id"),
+        "version_id": body.get("version_id"),
+        "version_number": body.get("version_number"),
     }
 
     await _alertevt.emit_event(
@@ -754,6 +839,15 @@ async def _download_and_install_mod(
         # EN: Atomically replace the final destination once download and classification finish.
         # JA: ダウンロードと配置先解決の完了後に一時ファイルを最終配置先へアトミックに配置する。
         os.replace(part_path, target_final)
+        if resolve_ctx and resolve_ctx.get("provider") in ("hangar", "spigotmc"):
+            catalog_providers.record_artifact_provenance(
+                str(resolve_ctx.get("server_id") or ""),
+                os.path.basename(target_final),
+                provider=str(resolve_ctx.get("provider")),
+                project_id=resolve_ctx.get("project_id"),
+                version_id=resolve_ctx.get("version_id"),
+                version_number=resolve_ctx.get("version_number"),
+            )
         if task_id:
             TaskManager.done(task_id, "i18n:api.mods.task_download_complete")
     except Exception as e:  # noqa: BLE001

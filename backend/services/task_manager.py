@@ -73,6 +73,7 @@ class TaskManager:
             detail=detail,
         )
         cls._tasks[task.id] = task
+        cls._publish_task_event(task, throttle=False)
         return task
 
     @classmethod
@@ -82,6 +83,7 @@ class TaskManager:
             task.progress = max(0, min(100, progress))
             if detail:
                 task.detail = detail
+            cls._publish_task_event(task, throttle=task.progress < 100)
 
     @classmethod
     def done(cls, task_id: str, detail: str = "done") -> None:
@@ -90,6 +92,7 @@ class TaskManager:
             task.progress = 100
             task.status = "done"
             task.detail = detail
+            cls._publish_task_event(task, throttle=False)
         cls._gc()
 
     @classmethod
@@ -98,7 +101,30 @@ class TaskManager:
         if task:
             task.status = "error"
             task.detail = detail
+            cls._publish_task_event(task, throttle=False)
         cls._gc()
+
+    @classmethod
+    def _publish_task_event(cls, task: BgTask, *, throttle: bool) -> None:
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "notifications",
+                "task.progress",
+                server_id=task.server_id,
+                payload={
+                    "id": task.id,
+                    "type": task.type,
+                    "status": task.status,
+                    "progress": task.progress,
+                    "detail": task.detail,
+                },
+                throttle_key=f"task:{task.id}" if throttle else None,
+                throttle_seconds=0.25 if throttle else 0.0,
+            )
+        except Exception:  # noqa: BLE001
+            pass
 
     @classmethod
     def get(cls, task_id: str) -> Optional[BgTask]:

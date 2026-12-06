@@ -163,6 +163,17 @@ async def emit_event(
             try:
                 db.add(row)
                 await db.commit()
+                try:
+                    from services.event_bus import event_bus
+
+                    event_bus.publish_sync(
+                        "dashboard_alerts",
+                        "dashboard.summary",
+                        server_id=server_id,
+                        payload={"event_type": event_type[:32], "label": str(label or "")[:256]},
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             except IntegrityError:
                 # (server_id, event_type, occurred_at) 一意制約違反 = 重複イベント。
                 await db.rollback()

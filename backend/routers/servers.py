@@ -1716,6 +1716,7 @@ async def create_server(
         discord_auto_start_mode=(getattr(payload, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
         discord_chat_relay_enabled=bool(getattr(payload, "discord_chat_relay_enabled", True)),
         discord_allowed_role_ids=(getattr(payload, "discord_allowed_role_ids", "") or "").strip(),
+        upnp_enabled=bool(getattr(payload, "upnp_enabled", False)),
         directory=server_dir,
         status="stopped",
         # RCON 設定。パスワードは sync_server_properties 側で
@@ -2750,9 +2751,24 @@ async def delete_server(
     )
     # EN: Explicitly delete related metrics records lacking ORM cascades to avoid orphaned rows across all SQLite configurations.
     # JA: SQLite環境での孤児行残留を防ぐため、ORMリレーション未定義のメトリクス関連レコードを明示的に削除する（冪等）。
-    from models import ImportSession, MetricRollup, Notification, PlayerSessionHash, ServerMetric, ServerMetricEvent
+    from models import (
+        ImportSession,
+        MetricRollup,
+        Notification,
+        PlayerSessionHash,
+        ServerMetric,
+        ServerMetricEvent,
+        ServerPortMapping,
+        TunnelEndpoint,
+    )
+    from services import port_mapping_manager, tunnel_manager
     from sqlalchemy import delete as _sql_delete
     from sqlalchemy import update as _sql_update
+
+    await tunnel_manager.stop_tunnels_for_server(server_id, db=db)
+    await port_mapping_manager.release_server_mappings(server_id, db=db)
+    await db.execute(_sql_delete(ServerPortMapping).where(ServerPortMapping.server_id == server_id))
+    await db.execute(_sql_delete(TunnelEndpoint).where(TunnelEndpoint.server_id == server_id))
 
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
@@ -2974,6 +2990,21 @@ async def start_server(
             server_id=str(server.id),
             label=server.name,
         )
+        if getattr(server, "upnp_enabled", False):
+            from services import port_mapping_manager
+
+            port_mapping_manager.schedule_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": server.status, "name": server.name},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -3035,6 +3066,20 @@ async def stop_server(
             server_id=str(server.id),
             label=server.name,
         )
+        from services import port_mapping_manager
+
+        port_mapping_manager.schedule_release_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": "stopped", "name": server.name},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -3139,6 +3184,21 @@ async def restart_server(
             server_id=str(server.id),
             label=server.name,
         )
+        if getattr(server, "upnp_enabled", False):
+            from services import port_mapping_manager
+
+            port_mapping_manager.schedule_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": server.status, "name": server.name},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 
@@ -3245,6 +3305,20 @@ async def force_kill_server(
             label=server.name,
             detail={"reason": "force_kill"},
         )
+        from services import port_mapping_manager
+
+        port_mapping_manager.schedule_release_server_mappings(str(server.id))
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "server_status",
+                "server.status_changed",
+                server_id=str(server.id),
+                payload={"status": "stopped", "name": server.name, "reason": "force_kill"},
+            )
+        except Exception:  # noqa: BLE001
+            pass
         try:
             from services.discord_service import get_discord_service
 

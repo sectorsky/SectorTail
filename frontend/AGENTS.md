@@ -23,8 +23,10 @@
 
 - **Bilingual UI Dictionary**: Never hardcode user-visible labels; add identical keys to both `data/lang/en_US.json` and `data/lang/ja_JP.json`, use `t('key')`, keep `frontend/src/contexts/i18nFallbacks.ts` synchronized, and run `python3 scripts/check_i18n.py`.
 - **Logger Usage**: Always log via `@/lib/logger` (`debug`, `info`, `warn`, `error`, `fatal`), never direct `console.*` calls in application components. Suppress expected 404 checks using `suppressErrorStatuses: [404]` or `skipErrorLog: true`.
-- **Auth, Cache & PWA**:
+- **Auth, Realtime, Cache & PWA**:
   - Keep `withCredentials: true` and automatic `X-CSRF-Token` / `X-Reauth-Token` attachment via [frontend/src/lib/api.ts](../frontend/src/lib/api.ts). Never store session secrets inside `NEXT_PUBLIC_*` variables.
+  - Route non-console realtime subscriptions through `RealtimeContext` (`WS /api/events/ws` with silent HTTP polling fallback; never create extra per-widget WebSockets).
+  - Write unit tests matching `src/__tests__/**/*.test.{ts,tsx}` (hoisting stable `vi.mock` callbacks via `vi.hoisted(...)`).
   - Keep Next.js 16 `Cache-Control: no-store, must-revalidate` configured in [next.config.js](next.config.js), and manage service worker generation solely through `@serwist/next` (`src/app/sw.ts`) without manual `navigator.serviceWorker.register` calls.
 
 ---

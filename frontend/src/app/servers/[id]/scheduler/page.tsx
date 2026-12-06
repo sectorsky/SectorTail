@@ -28,7 +28,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { schedulerApi, backupApi, serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
-import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
+import { extractErrorMessage, langToBcp47, translateKeySafe } from '@/lib/utils'
 import type { SchedulerConfirmationItem } from '@/types'
 
 /**
@@ -166,7 +166,7 @@ export default function ServerSchedulerPage() {
       const res = await schedulerApi.runNow(id)
       const outcome = res?.data
       if (outcome?.status === 'awaiting_confirmation') toast.success(t('scheduler.confirmation_requested'))
-      else if (outcome?.status === 'suppressed' && outcome?.reason) toast(t(`scheduler.suppressed_reason_${outcome.reason}`))
+      else if (outcome?.status === 'suppressed' && outcome?.reason) toast(translateKeySafe(t, `scheduler.suppressed_reason_${outcome.reason}`, String(outcome.reason)))
       else toast.success(t('scheduler.run_now_queued'))
       setRunNowTarget(null)
       setTimeout(() => { void load() }, 600)

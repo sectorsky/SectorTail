@@ -2,18 +2,19 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time console WebSockets via FastAPI across **42 router modules** (`41` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **44 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **47 router modules** (`46` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **54 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (44 Mounts)
+## 1. Router Mount Inventory (54 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
-| **Auth, Users & Security** | `/api/auth`, `/api/users`, `/api/security` | `auth`, `users_me`, `users`, `security` |
+| **Auth, Passkeys, SSO & Security** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys` (3 mounts), `sso` (3 mounts), `users_me`, `users`, `security` |
 | **RBAC, Groups & Delegation** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **Servers, Mods & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `player_item_icons` |
-| **Console, Files, Transfer & SFTP** | `/api/console`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
+| **Servers, Mods, Datapacks & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `player_item_icons` |
+| **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
+| **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts) |
 | **Scheduler, Metrics, Reports & Alerts** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler`, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
@@ -26,22 +27,22 @@ SectorTail exposes REST APIs and real-time console WebSockets via FastAPI across
 SectorTail supports dual-mode authentication (`HttpOnly` cookies for browsers and `Authorization: Bearer <jwt>` for non-browser CLI/automation clients):
 
 - **Browser Cookie + Double-Submit CSRF**:
-  - `POST /api/auth/login` (`OAuth2PasswordRequestForm` form-encoded; `/api/auth/mfa/verify` and `/api/auth/mfa/bootstrap` for TOTP/setup) sets `st_access_token` (`HttpOnly`, `SameSite=Lax`, conditional `Secure`) and JS-readable `st_csrf_token`.
+  - `POST /api/auth/login` (`OAuth2PasswordRequestForm` form-encoded; `/api/auth/mfa/verify`, `/api/auth/mfa/bootstrap`, `/api/auth/passkeys/{login,mfa}/*`, and `/api/auth/sso/{slug}/authorize` + `/api/auth/sso/exchange`) sets `st_access_token` (`HttpOnly`, `SameSite=Lax`, conditional `Secure`) and JS-readable `st_csrf_token`.
   - Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) authenticated via cookies (except CSRF-exempt login/auth/error-log endpoints) requires a matching `X-CSRF-Token` header checked with constant-time comparison (`CSRFMiddleware`), plus Origin/Referer checks against trusted hosts and `CORS_ORIGINS`.
 - **Mandatory Initial Rotation Gate**: Accounts with `must_change_password=true` (created on bootstrap) are blocked from general management APIs until password change completes (`POST /api/users/me/password`, `/api/auth/me`, and `/api/auth/logout` remain accessible).
-- **Step-Up Re-Authentication (`X-Reauth-Token`)**: High-privilege endpoints (`POST/DELETE /api/settings/oauth-clients`, `POST /api/system/update/{apply,apply-zip,rollback}`, `DELETE /api/servers/{id}`, `POST /api/servers/{id}/{rcon/regenerate,force-kill}`, `DELETE /api/users/{id}`, `POST /api/users/{id}/mfa/force-reset`, backup profile command hooks, alert incident `execute`/`approve`, and `POST /api/security/sessions/revoke-all`) issue short-lived tokens (`REAUTH_TOKEN_TTL_MINUTES=5`) via `POST /api/security/reauth` and verify `X-Reauth-Token` on retry. *(Self-service `POST /api/security/mfa/disable` verifies password + TOTP code directly in the request body instead of `X-Reauth-Token`.)*
+- **Step-Up Re-Authentication (`X-Reauth-Token`)**: High-privilege endpoints (`POST/DELETE /api/settings/oauth-clients`, `POST/PUT/DELETE /api/admin/sso/providers*`, `POST /api/network/binaries/{provider}/install`, `POST/PUT/DELETE /api/network/tunnels*`, `POST /api/system/update/{apply,apply-zip,rollback}`, `DELETE /api/servers/{id}`, `POST /api/servers/{id}/{rcon/regenerate,force-kill}`, `DELETE /api/users/{id}`, `POST /api/users/{id}/mfa/force-reset`, backup profile command hooks, alert incident `execute`/`approve`, and `POST /api/security/sessions/revoke-all`) issue short-lived tokens (`REAUTH_TOKEN_TTL_MINUTES=5`) via `POST /api/security/reauth` or `POST /api/security/passkeys/reauth/verify` and verify `X-Reauth-Token` on retry. *(Self-service `POST /api/security/mfa/disable` verifies password + TOTP code directly in the request body instead of `X-Reauth-Token`.)*
 
 ---
 
-## 3. Single-Use WebSocket Console Protocol
+## 3. Single-Use WebSocket Console & Shared Event Bus Protocols
 
-Console streaming authenticates securely without placing persistent JWTs inside query strings or cookies alone:
+Both live console streaming and application-wide realtime updates authenticate via single-use 30-second tickets (`ws_ticket_service`) without exposing persistent JWTs in URL query strings:
 
-1. **Ticket Issuance**: Authenticated browser client calls `POST /api/console/{server_id}/ws-ticket` (enforcing `server.console.read` / server-scope authorization) and receives a short-lived single-use ticket (`ws_ticket_service`, 30s TTL).
-2. **WebSocket Handshake & Wire Messages**: Browser opens `WS /api/console/{server_id}/ws?ticket=<ticket>`. The backend consumes the ticket once, validates `Origin` (`is_allowed_origin`), streams JSON frames (`{"type": "history", "messages": [...]}` -> `{"type": "log", "message": "..."}` / `{"type": "server_stopped"}`), and accepts client `{"type": "command", "command": "..."}` only when `server.console.write` is granted (returning `{"type": "error", ...}` otherwise). Close codes use `4001` (invalid auth/ticket), `4003` (disallowed origin / missing `server.console.read` / `must_change_password`), and `4004` (server not running).
-3. **Graceful Polling Fallback**: When a network intermediary drops WebSocket upgrades (common on misconfigured reverse proxies), the UI automatically falls back to `GET /api/console/{server_id}/logs` polling and posts commands via `POST /api/console/{server_id}/command`.
-
-No other WebSocket channels exist in `v0.0.1`.
+1. **Live Server Console (`WS /api/console/{server_id}/ws?ticket=<ticket>`)**:
+   - Browser calls `POST /api/console/{server_id}/ws-ticket` (`server.console.read` + server scope), connects with `Origin` validation (`is_allowed_origin`), receives `{"type": "history", "messages": [...]}` / `{"type": "log", "message": "..."}` / `{"type": "server_stopped"}`, and may send `{"type": "command", "command": "..."}` when `server.console.write` is granted (close codes `4001`, `4003`, `4004`). Automatically degrades to `GET /api/console/{server_id}/logs` + `POST /api/console/{server_id}/command` if WS upgrades fail.
+2. **Shared Application Realtime Event Bus (`WS /api/events/ws?ticket=<ticket>`)**:
+   - Browser calls `POST /api/events/ws-ticket` (requires active authenticated session without `must_change_password`), connects once per tab via `RealtimeContext`, and sends JSON `{"type": "subscribe", "channels": [...]}` / `{"type": "unsubscribe", ...}` or `{"type": "ping"}` across 4 channels: `notifications`, `tasks_lifecycle`, `dashboard_alerts`, and `metrics`.
+   - Server streams JSON envelopes (`{"type": "event", "channel": "...", "event": "...", "server_id": "...|null", "ts": "...", "data": {...}}`) filtered per-user by RBAC and `RoleServerScope`, re-checking token revocation and `user.is_active` every heartbeat interval (`4001` close on revocation). Automatically degrades silently to HTTP polling when WebSocket upgrades are unavailable.
 
 ---
 

@@ -38,6 +38,8 @@ export interface AuthUser {
   mfa_setup_dismissed?: boolean
   /** EN: Remaining count of unused one-time MFA recovery codes. JA: 未使用の MFA ワンタイムリカバリーコード残数。 */
   mfa_recovery_codes_remaining?: number
+  /** EN: Number of enrolled WebAuthn passkeys for this user. JA: このユーザーに登録されている WebAuthn パスキー件数。 */
+  passkey_count?: number
   /** EN: Whether the initial default administrator password is still in use. JA: 初期管理者パスワードがそのまま使用されているかを示す警告フラグ。 */
   default_password_active?: boolean
   /** EN: Whether user must rotate password before accessing standard features. JA: 通常機能を利用する前にパスワード変更が必須であるかを示す強制変更フラグ。 */
@@ -139,6 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? 'MFA_SUGGESTED'
           : 'MFA_REQUIRED'
       err.mfaToken = data.mfa_token
+      err.hasPasskeys = Boolean(data.has_passkeys)
+      err.hasTotp = data.has_totp !== false
       throw err
     }
     const meRes = await authApi.me()

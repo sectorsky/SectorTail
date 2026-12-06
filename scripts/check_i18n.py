@@ -240,6 +240,154 @@ def _scan_frontend_static_keys(frontend_src: Path, valid_keys: set[str], root: P
     return sorted(set(errors))
 
 
+DYNAMIC_T_TEMPLATE_RE = re.compile(r"\bt\s*\(\s*`([^`]*)`")
+RAW_LAST_ERROR_JSX_RE = re.compile(r"\{\s*[a-zA-Z_][a-zA-Z0-9_?.]*\.last_error\s*\}")
+RAW_LAST_ERROR_TOAST_RE = re.compile(r"\btoast(?:\.(?:error|success))?\(\s*[a-zA-Z_][a-zA-Z0-9_?.]*\.last_error\b")
+EXTRACT_ERR_CALL_RE = re.compile(r"\bextractErrorMessage\s*\(")
+
+
+def _count_call_arguments(text: str, open_paren_idx: int) -> int:
+    """
+    EN: Count top-level comma-separated arguments inside a balanced function call expression.
+    JA: 括弧・文字列リテラルを考慮しながら関数呼び出しの最上位引数の個数を数える。
+    """
+    n = len(text)
+    paren_depth = 0
+    bracket_depth = 0
+    brace_depth = 0
+    in_quote: str | None = None
+    arg_count = 1
+    has_non_ws = False
+    i = open_paren_idx
+
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+
+        if ch in ("'", '"', "`"):
+            in_quote = ch
+            has_non_ws = True
+        elif ch == "(":
+            paren_depth += 1
+            if paren_depth > 1:
+                has_non_ws = True
+        elif ch == ")":
+            paren_depth -= 1
+            if paren_depth == 0:
+                return arg_count if has_non_ws else 0
+            has_non_ws = True
+        elif ch == "[":
+            bracket_depth += 1
+            has_non_ws = True
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+            has_non_ws = True
+        elif ch == "{":
+            brace_depth += 1
+            has_non_ws = True
+        elif ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+            has_non_ws = True
+        elif ch == "," and paren_depth == 1 and bracket_depth == 0 and brace_depth == 0:
+            arg_count += 1
+        elif not ch.isspace() and paren_depth >= 1:
+            has_non_ws = True
+        i += 1
+    return arg_count
+
+
+def _scan_frontend_extract_error_t_arg(src_dir: Path, root: Path) -> list[str]:
+    """
+    EN: Verify every UI call to extractErrorMessage passes the third translator argument `t`.
+    JA: フロントエンド上の extractErrorMessage 呼び出しが第3引数の翻訳関数 `t` を渡しているか検査する。
+    """
+    errors: list[str] = []
+    if not src_dir.is_dir():
+        return errors
+    for path in sorted(src_dir.rglob("*.ts*")):
+        if "__tests__" in path.parts:
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel == "frontend/src/lib/utils.ts":
+            continue
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        cleaned = _strip_ts_comments_preserving_strings(raw)
+        for match in EXTRACT_ERR_CALL_RE.finditer(cleaned):
+            # Ignore function definitions and imports when scanning invocations.
+            prefix = cleaned[max(0, match.start() - 20):match.start()]
+            if "function " in prefix or "import " in prefix:
+                continue
+            open_idx = match.end() - 1
+            if _count_call_arguments(cleaned, open_idx) < 3:
+                line_no = cleaned[:match.start()].count("\n") + 1
+                errors.append(
+                    f"[frontend extractErrorMessage] missing 3rd translator arg `t` in {rel}:{line_no}"
+                )
+    return sorted(set(errors))
+
+
+def _scan_frontend_raw_error_exposure(src_dir: Path, root: Path) -> list[str]:
+    """
+    EN: Flag direct JSX or toast rendering of `.last_error` values not wrapped with translateI18nText.
+    JA: translateI18nText を通さず `.last_error` を JSX や toast へ直接描画する箇所を検出する。
+    """
+    errors: list[str] = []
+    if not src_dir.is_dir():
+        return errors
+    for path in sorted(src_dir.rglob("*.ts*")):
+        if "__tests__" in path.parts:
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel == "frontend/src/lib/utils.ts" or rel.startswith("frontend/src/lib/api"):
+            continue
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        cleaned = _strip_ts_comments_preserving_strings(raw)
+        for pat in (RAW_LAST_ERROR_JSX_RE, RAW_LAST_ERROR_TOAST_RE):
+            for match in pat.finditer(cleaned):
+                line_no = cleaned[:match.start()].count("\n") + 1
+                errors.append(
+                    f"[frontend raw error] direct .last_error rendering without translateI18nText in {rel}:{line_no}"
+                )
+    return sorted(set(errors))
+
+
+def _scan_dynamic_key_templates(src_dir: Path, valid_keys: set[str], root: Path) -> list[str]:
+    """
+    EN: Ensure dynamic template literals passed to `t(...)` match at least one defined dictionary key.
+    JA: `t(...)` に渡される動的テンプレート文字列が辞書内の実在キーに1件以上一致するか検査する。
+    """
+    errors: list[str] = []
+    if not src_dir.is_dir() or not valid_keys:
+        return errors
+    interp_re = re.compile(r"\$\{[^}]+\}")
+    for path in sorted(src_dir.rglob("*.ts*")):
+        if "__tests__" in path.parts:
+            continue
+        rel = path.relative_to(root).as_posix()
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        cleaned = _strip_ts_comments_preserving_strings(raw)
+        for match in DYNAMIC_T_TEMPLATE_RE.finditer(cleaned):
+            tmpl = match.group(1)
+            if "${" not in tmpl:
+                continue
+            parts = interp_re.split(tmpl)
+            regex_src = "^" + "[A-Za-z0-9_.-]+".join(re.escape(p) for p in parts) + "$"
+            compiled = re.compile(regex_src)
+            if not any(compiled.match(k) for k in valid_keys):
+                line_no = cleaned[:match.start()].count("\n") + 1
+                errors.append(
+                    f"[frontend dynamic i18n] template `{tmpl}` matches 0 keys in {rel}:{line_no}"
+                )
+    return sorted(set(errors))
+
+
 def _scan_backend_static_keys(backend_dir: Path, valid_keys: set[str], root: Path) -> list[str]:
     """
     EN: Check static `i18n:<key>` strings under backend/ (excluding tests) against loaded translation keys.
@@ -334,7 +482,11 @@ def run_checks(root: Path) -> tuple[list[str], dict[str, int]]:
             errors.append(f"[fallback parse] failed to inspect i18nFallbacks.ts: {exc}")
 
     common_keys = en_keys & ja_keys
-    errors.extend(_scan_frontend_static_keys(root / "frontend" / "src", common_keys, root))
+    src_dir = root / "frontend" / "src"
+    errors.extend(_scan_frontend_static_keys(src_dir, common_keys, root))
+    errors.extend(_scan_frontend_extract_error_t_arg(src_dir, root))
+    errors.extend(_scan_frontend_raw_error_exposure(src_dir, root))
+    errors.extend(_scan_dynamic_key_templates(src_dir, common_keys, root))
     errors.extend(_scan_backend_static_keys(root / "backend", common_keys, root))
 
     stats = {

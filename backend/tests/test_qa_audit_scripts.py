@@ -203,3 +203,34 @@ def test_validate_licenses_gpl3_compatibility_rules():
         "MIT AND ISC": "compatible",
         "LGPL-2.1-only": "incompatible",
     }
+
+
+def test_check_i18n_detects_missing_extract_error_t_raw_last_error_and_zero_match_template(tmp_path: Path):
+    """
+    EN: Verify check_i18n catches extractErrorMessage calls without `t`, raw `.last_error` rendering, and unmatched dynamic templates.
+    JA: check_i18n が `t` 欠落の extractErrorMessage、生の `.last_error` 描画、および0件一致動的テンプレートを検出することを検証する。
+    """
+    (tmp_path / "data" / "lang").mkdir(parents=True)
+    (tmp_path / "frontend" / "src").mkdir(parents=True)
+    (tmp_path / "backend").mkdir(parents=True)
+
+    sample_dict = {"common": {"error": "Error", "fallback": "Fallback"}}
+    (tmp_path / "data" / "lang" / "en_US.json").write_text(json.dumps(sample_dict), encoding="utf-8")
+    (tmp_path / "data" / "lang" / "ja_JP.json").write_text(json.dumps(sample_dict), encoding="utf-8")
+
+    (tmp_path / "frontend" / "src" / "bad.tsx").write_text(
+        "const a = extractErrorMessage(err, t('common.error'))\n"
+        "const b = () => {\n"
+        "  toast.error(resp.last_error || t('common.fallback'))\n"
+        "  return <div>{status.last_error}{t(`unknown.dynamic_${x}`)}</div>\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    errors, _stats = check_i18n.run_checks(tmp_path)
+    joined = "\n".join(errors)
+    assert "missing 3rd translator arg `t` in frontend/src/bad.tsx:1" in joined
+    assert "direct .last_error rendering without translateI18nText in frontend/src/bad.tsx:3" in joined
+    assert "direct .last_error rendering without translateI18nText in frontend/src/bad.tsx:4" in joined
+    assert "template `unknown.dynamic_${x}` matches 0 keys in frontend/src/bad.tsx:4" in joined
+

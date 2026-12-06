@@ -6,6 +6,8 @@
  * JA: MinecraftサーバーのMod、プラグイン、依存関係、および更新状態に関する型定義。
  */
 
+export type ModProvider = 'modrinth' | 'curseforge' | 'hangar' | 'spigotmc'
+
 export interface ModFileItem {
   url?: string | null
   filename: string
@@ -38,12 +40,13 @@ export interface ModVersionItem {
   loaders?: string[]
   date_published?: string
   dependencies?: any[]
+  external_only?: boolean
   files?: ModFileItem[]
 }
 
 export interface ModDetailData {
   id: string
-  provider: 'modrinth' | 'curseforge'
+  provider: ModProvider
   project_type?: string
   title: string
   description?: string
@@ -54,12 +57,14 @@ export interface ModDetailData {
   website_url?: string
   client_side?: string
   server_side?: string
+  external_only?: boolean
+  premium?: boolean
   versions: ModVersionItem[]
 }
 
 export interface ModHitItem {
   id: string
-  provider: 'modrinth' | 'curseforge'
+  provider: ModProvider
   project_type?: string
   slug?: string
   title: string
@@ -69,6 +74,8 @@ export interface ModHitItem {
   icon_url?: string
   supported_versions?: string[]
   loaders?: string[]
+  external_only?: boolean
+  premium?: boolean
 }
 
 export interface InstalledMod {
@@ -90,6 +97,8 @@ export interface UpdateInfo {
   file_url?: string
   new_filename?: string
   provider?: string
+  external_only?: boolean
+  website_url?: string
 }
 
 export type ModInstallTaskStatus = 'running' | 'done' | 'error'

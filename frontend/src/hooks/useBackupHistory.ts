@@ -86,7 +86,7 @@ export function useBackupHistory(serverId: string): UseBackupHistoryResult {
         consecutiveFailureRef.current === 1 ||
         consecutiveFailureRef.current % TOAST_REMINDER_EVERY === 0
       if (shouldNotify) {
-        const detail = extractErrorMessage(err, t('backup.load_error'))
+        const detail = extractErrorMessage(err, t('backup.load_error'), t)
         toast.error(detail || t('backup.load_error'), {
           id: LOAD_ERROR_TOAST_ID,
           duration: 4000,

@@ -82,7 +82,7 @@ export default function ModInstallConfirmDialog({
                 className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-100"
               >
                 <ExternalLink size={14} />
-                {t('api.mods.open_in_curseforge')}
+                {modDetails?.provider === 'curseforge' ? t('api.mods.open_in_curseforge') : t('mods.open_official_page')}
               </a>
             )}
           </div>

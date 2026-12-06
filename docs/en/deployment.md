@@ -81,7 +81,7 @@ New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol T
 docker compose up -d
 ```
 
-- **Persistent Host Bind Mounts**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` preserve DBs, worlds, Java installations, and auto-generated `data/.env`. (Container `HEALTHCHECK` probes `/api/health`.)
+- **Persistent Host Bind Mounts**: `./data`, `./servers`, `./backups`, `./logs`, `./java_runtimes` preserve DBs, worlds, Java installations, managed tunnel binaries/configs (`data/tunnels/`), and auto-generated `data/.env`. (Container `HEALTHCHECK` probes `/api/health`; note that UPnP/NAT-PMP router discovery requires `--network host` when running in Docker, whereas `playit.gg`, `cloudflared`, and `frpc` tunnels work inside standard bridge networking.)
 - **Container Update Guard**: `SECTOR_TAIL_CONTAINER=1` blocks in-place ZIP updater endpoints (`HTTP 409`). Upgrade local-build Compose deployments with `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` when pulling from your own container registry), preserving `stop_grace_period: 90s` so worlds flush safely.
 - **Volume Ownership**: By default the image runs as `USER sectortail` (`1000:1000`). If you override `user: "0:0"` in Compose with custom `PUID` / `PGID` environment variables, `deploy/docker-entrypoint.sh` adjusts ownership cleanly and drops privileges to `sectortail` via `gosu`.
 - **Docker Lifecycle Commands (Stop, Restart & Rebuild Update)**:
@@ -110,7 +110,7 @@ bash start-termux-prod.sh
 
 ## 5. Production HTTPS + WebSocket Reverse Proxy Templates
 
-Never expose plain HTTP or direct backend ports directly over the public internet. Configure TLS termination with WebSocket upgrades for `/api/console/.../ws`, set `PROXY_TRUSTED_HOSTS=127.0.0.1,::1` (or your proxy IP), `COOKIE_SECURE_MODE=auto` (or `true`), and exact `CORS_ORIGINS=https://panel.example.com` inside `.env`.
+Never expose plain HTTP or direct backend ports directly over the public internet. Configure TLS termination with WebSocket upgrades for `/api/console/.../ws` and `/api/events/ws`, set `PROXY_TRUSTED_HOSTS=127.0.0.1,::1` (or your proxy IP), `COOKIE_SECURE_MODE=auto` (or `true`), and exact `CORS_ORIGINS=https://panel.example.com` inside `.env` (align `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS` with your HTTPS origin if using Passkeys).
 
 ### Nginx Template
 
@@ -129,8 +129,8 @@ server {
 
     client_max_body_size 1024M;
 
-    # WebSocket console traffic directly to FastAPI backend
-    location ~ ^/api/console/[^/]+/ws$ {
+    # WebSocket console & shared event bus traffic directly to FastAPI backend
+    location ~ ^/api/(console/[^/]+|events)/ws$ {
         proxy_pass http://127.0.0.1:11443;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -159,12 +159,12 @@ server {
 
 ```caddyfile
 panel.example.com {
-    @console_ws {
-        path_regexp ^/api/console/[^/]+/ws$
+    @sectortail_ws {
+        path_regexp ^/api/(console/[^/]+|events)/ws$
     }
-    reverse_proxy @console_ws 127.0.0.1:11443
+    reverse_proxy @sectortail_ws 127.0.0.1:11443
     reverse_proxy 127.0.0.1:3000
 }
 ```
 
-Caddy automatically negotiates TLS certificates, forwards `X-Forwarded-Proto` / `X-Forwarded-For`, and supports WebSocket upgrades cleanly on `@console_ws`.
+Caddy automatically negotiates TLS certificates, forwards `X-Forwarded-Proto` / `X-Forwarded-For`, and supports WebSocket upgrades cleanly on `@sectortail_ws`.

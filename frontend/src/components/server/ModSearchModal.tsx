@@ -108,7 +108,7 @@ export default function ModSearchModal({
     if (!modDetails) return ''
     try {
       const sanitizeConfig = { ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i }
-      if (provider === 'curseforge') {
+      if (provider === 'curseforge' || provider === 'spigotmc') {
         const raw = modDetails.body || modDetails.description || ''
         return DOMPurify.sanitize(raw, sanitizeConfig)
       } else {

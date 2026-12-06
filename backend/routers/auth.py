@@ -24,7 +24,7 @@ from core.security import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from models import User
+from models import User, UserPasskey
 from schemas import (
     MfaBootstrapRequest,
     MfaDismissRequest,
@@ -47,7 +47,7 @@ from services.login_lockout_service import (
 from services.login_lockout_service import (
     record_login_failure_db as _record_login_failure_db,
 )
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
@@ -239,19 +239,33 @@ async def login(
         )
     await _clear_login_failures_db(db, username, client_ip)
 
-    # EN: MFA challenge evaluation follows per-user policy (mfa_policy: required / optional / disabled).
-    # JA: MFA判定はユーザー単位の運用ポリシー (mfa_policy: 必須 / 任意 / 不要) に従って評価される。
+    # EN: MFA challenge evaluation follows per-user policy and enrolled passkeys.
+    # JA: ユーザーごとの MFA 運用区分および登録済みパスキー有無に従って認証段階を評価する。
+    passkey_count = int(
+        (await db.execute(select(func.count(UserPasskey.id)).where(UserPasskey.user_id == user.id))).scalar_one()
+        or 0
+    )
     if user.mfa_enabled:
         await db.commit()
         return {
             "mfa_required": True,
             "mfa_token": mfa_service.create_mfa_pending_token(user.username),
+            "has_totp": True,
+            "has_passkeys": passkey_count > 0,
         }
     mfa_policy = getattr(user, "mfa_policy", "") or "optional"
     # EN: Complete login directly when optional MFA setup prompt has been dismissed (re-enabling remains available in security settings).
     # JA: MFA設定案内を次回から表示しない設定にしている場合は、そのままログインを完了する (セキュリティ設定から再度設定可能)。
     dismissed = bool(getattr(user, "mfa_setup_dismissed", False))
     if mfa_policy == "required":
+        if passkey_count > 0:
+            await db.commit()
+            return {
+                "mfa_required": True,
+                "mfa_token": mfa_service.create_mfa_pending_token(user.username),
+                "has_totp": False,
+                "has_passkeys": True,
+            }
         await db.commit()
         return {
             "mfa_setup_required": True,
@@ -259,7 +273,7 @@ async def login(
             "mfa_policy": mfa_policy,
             "mfa_setup_dismissed": dismissed,
         }
-    if mfa_policy == "optional":
+    if mfa_policy == "optional" and passkey_count == 0:
         # EN: Defer optional MFA enrollment prompt when mandatory password rotation is pending so the user reaches /security first.
         # JA: パスワード強制変更待ちのユーザーは初回パスワード変更（/security）を優先するため、任意のMFA案内をスキップしてセッションを発行する。
         if dismissed or bool(getattr(user, "must_change_password", False)):
@@ -452,6 +466,11 @@ async def me(
     if not default_password_active and current_user.username == "admin":
         default_password_active = verify_password("admin", current_user.hashed_password)
 
+    passkey_count = int(
+        (await db.execute(select(func.count(UserPasskey.id)).where(UserPasskey.user_id == current_user.id))).scalar_one()
+        or 0
+    )
+
     return {
         "id": current_user.id,
         "username": current_user.username,
@@ -463,11 +482,12 @@ async def me(
         "language_preference": current_user.language_preference or "",
         "must_change_password": must_change_password,
         "default_password_active": default_password_active,
-        # EN: User MFA status and requirement flag / JA: ユーザーのMFA状態および必須フラグ
+        # EN: User MFA status, passkey count, and requirement flag / JA: ユーザーのMFA状態・パスキー件数および必須フラグ
         "mfa_enabled": bool(getattr(current_user, "mfa_enabled", False)),
         "mfa_required": (
             (getattr(current_user, "mfa_policy", "") or "optional") == "required"
             and not getattr(current_user, "mfa_enabled", False)
+            and passkey_count == 0
         ),
         "mfa_policy": getattr(current_user, "mfa_policy", "") or "optional",
         # EN: State of login MFA prompt dismissal preference / JA: ログイン時MFA案内の非表示設定の現在値
@@ -475,6 +495,7 @@ async def me(
         "mfa_recovery_codes_remaining": mfa_service.count_remaining_recovery_codes(
             getattr(current_user, "mfa_recovery_codes_json", "[]") or "[]"
         ),
+        "passkey_count": passkey_count,
         # 割り当てられているロールと合算した permission key の配列。
         # フロントの useAuth() から参照して UI 表示制御に使う。
         "roles": [RoleBrief.model_validate(r).model_dump() for r in roles],

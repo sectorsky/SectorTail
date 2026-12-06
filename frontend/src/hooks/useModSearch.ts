@@ -13,7 +13,7 @@ import { buildCsrfHeaders, getApiBase } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage, extractFetchError } from '@/lib/utils'
 import { dispatchModTaskStarted, readTaskIdFromResponse } from '@/lib/modTasks'
-import { ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
+import { ModProvider, ModHitItem, ModDetailData, ModVersionItem, DependencyItem } from '@/types/mods'
 import { useModVersions } from '@/hooks/useModVersions'
 
 export function useModSearch(
@@ -24,8 +24,14 @@ export function useModSearch(
 ) {
   const { t } = useI18n()
 
-  const [provider, setProvider] = useState<'modrinth' | 'curseforge'>('modrinth')
+  const [provider, setProviderState] = useState<ModProvider>('modrinth')
   const [projectType, setProjectType] = useState<'auto' | 'modpack'>('auto')
+  const setProvider = useCallback((next: ModProvider) => {
+    setProviderState(next)
+    if (next === 'hangar' || next === 'spigotmc') {
+      setProjectType('auto')
+    }
+  }, [])
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [hits, setHits] = useState<ModHitItem[]>([])
@@ -124,7 +130,7 @@ export function useModSearch(
       setDepSelection({})
       if (projectType === 'modpack') return
       const hasDeps = Boolean(targetVersion.dependencies?.length)
-      if (!hasDeps && provider !== 'curseforge') return
+      if (!hasDeps && provider !== 'curseforge' && provider !== 'hangar') return
       setResolvingDeps(true)
       try {
         const res = await fetch(
@@ -183,6 +189,9 @@ export function useModSearch(
             file_url,
             filename,
             provider,
+            project_id: modDetails?.id,
+            version_id: confirmVersion.id,
+            version_number: confirmVersion.version_number || confirmVersion.name,
             project_type: modDetails?.project_type,
             loaders: confirmVersion.loaders,
           }),

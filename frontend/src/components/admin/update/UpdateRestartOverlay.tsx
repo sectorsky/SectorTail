@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { PuffySpinnerVisual } from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
+import { translateI18nText } from '@/lib/utils'
 import type { ExecutionPhase } from '@/hooks/useSystemUpdateExecution'
 import type { SystemUpdateJobStatus } from '@/types'
 
@@ -118,7 +119,7 @@ export default function UpdateRestartOverlay({
 
                 {job?.error && (
                   <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-dream-bg p-3.5 font-mono text-xs text-red-300">
-                    {job.error}
+                    {translateI18nText(job.error, t)}
                   </pre>
                 )}
 

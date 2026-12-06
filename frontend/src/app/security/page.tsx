@@ -9,9 +9,11 @@
 
 import AppLayout from '@/components/layout/AppLayout'
 import MfaSetupCard from '@/components/security/MfaSetupCard'
+import PasskeyManagerCard from '@/components/security/PasskeyManagerCard'
 import PasswordChangeCard from '@/components/security/PasswordChangeCard'
 import PersonalAccountToolsCard from '@/components/security/PersonalAccountToolsCard'
 import PersonalSessionsCard from '@/components/security/PersonalSessionsCard'
+import SsoLinksCard from '@/components/security/SsoLinksCard'
 import { useI18n } from '@/contexts/I18nContext'
 
 export default function PersonalSecurityPage() {
@@ -36,6 +38,8 @@ export default function PersonalSecurityPage() {
         </div>
 
         <MfaSetupCard />
+        <PasskeyManagerCard />
+        <SsoLinksCard />
         <PersonalSessionsCard />
       </div>
     </AppLayout>

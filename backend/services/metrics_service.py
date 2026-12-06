@@ -502,6 +502,17 @@ class MetricsCollector:
                         tr.record_event(server_id, "player.last_left")
                     if prev_num != player_count:
                         tr.record_event(server_id, "player.count_change")
+                        try:
+                            from services.event_bus import event_bus
+
+                            event_bus.publish_sync(
+                                "server_status",
+                                "server.players_changed",
+                                server_id=server_id,
+                                payload={"player_count": player_count},
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
                 _LATEST_METRICS[f"__prev_players_{server_id}"] = {"count": player_count}
             except Exception:  # noqa: BLE001
                 pass
@@ -513,6 +524,23 @@ class MetricsCollector:
             try:
                 db.add(metric)
                 await db.commit()
+                try:
+                    from services.event_bus import event_bus
+
+                    event_bus.publish_sync(
+                        "metrics",
+                        "metrics.sample",
+                        server_id=server_id,
+                        payload={
+                            "cpu_percent": metric.cpu_percent,
+                            "memory_mb": metric.memory_mb,
+                            "player_count": player_count,
+                            "tps": metric.tps,
+                            "sampled_at": sampled_at.isoformat(),
+                        },
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             except IntegrityError:
                 await db.rollback()
                 logger.debug(

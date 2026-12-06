@@ -69,7 +69,7 @@
    - モジュール先頭・クラス・主要関数・重要インラインコメントは英語（`EN:`）と日本語（`JA:`）を併記し、処理の理由（Why）を現在形で記述します。作業時の仮番号、過去比較表現、コメントアウトされた死にコードは一切残しません（`python3 scripts/check_comments.py --strict`）。
 6. **クロスプラットフォーム互換性と更新ホワイトリスト保護**:
    - **Ubuntu / Linux**・**Windows 10/11**・**Docker**・**Android Termux（実験的対応）** の動作互換性を維持し、ポートやディレクトリは `.env` / `backend/core/config.py` から解決します。
-   - `servers/`、`backups/`、`data/java/`、`java_runtimes/`、`.env`、`.venv/`、`node_modules/` をリリース／更新アーカイブの同期対象（`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`）に絶対に含めず、[update_archive.py](backend/services/update_archive.py) の `RELEASE_EXCLUDED_REL_*` および `PROTECTED_REL_*` 保護を維持します。
+   - `servers/`、`backups/`、`data/java/`、`data/tunnels/`、`java_runtimes/`、`.env`、`.venv/`、`node_modules/` をリリース／更新アーカイブの同期対象（`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`）に絶対に含めず、[update_archive.py](backend/services/update_archive.py) の `RELEASE_EXCLUDED_REL_*` および `PROTECTED_REL_*` 保護を維持します。
 7. **バイリンガル文書の同時更新**:
    - 対訳管理対象の英語・日本語ドキュメントを編集する際は、相手側言語（`*.ja.md` / `docs/ja/*.md` 等）も同一変更内で構造整合性を保って更新します（`python3 scripts/check_docs_sync.py --strict --require-full-tree`）。
 8. **既存機能・動作互換性の保護**:

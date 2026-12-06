@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useRealtime } from '@/contexts/RealtimeContext'
 import api, { isBackgroundNetworkError, isDocumentHidden } from '@/lib/api'
 
 export interface BgTask {
@@ -27,8 +28,10 @@ export interface BgTask {
  * JA: タブ可視時に 2 秒間隔で GET /tasks/ をポーリングし、task-started イベントにも即時追従する。
  */
 export function useTaskPoller() {
+  const { connected, subscribe } = useRealtime()
   const [tasks, setTasks] = useState<BgTask[]>([])
   const inFlightRef = useRef(false)
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const poll = useCallback(async () => {
     if (isDocumentHidden() || inFlightRef.current) return
@@ -47,14 +50,15 @@ export function useTaskPoller() {
   }, [])
 
   useEffect(() => {
+    const intervalMs = connected ? 15000 : 2000
     void poll()
-    let timer = setInterval(poll, 2000)
+    let timer = setInterval(poll, intervalMs)
 
     const handleVisibilityChange = () => {
       if (!isDocumentHidden()) {
         clearInterval(timer)
         void poll()
-        timer = setInterval(poll, 2000)
+        timer = setInterval(poll, intervalMs)
       }
     }
 
@@ -64,15 +68,29 @@ export function useTaskPoller() {
       setTimeout(() => { void poll() }, 1500)
     }
 
+    const unsubscribe = subscribe('notifications', (ev) => {
+      if (ev.event !== 'task.progress') return
+      if (debounceTimerRef.current) return
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null
+        void poll()
+      }, 250)
+    })
+
     window.addEventListener('task-started', handleTaskStarted)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
       clearInterval(timer)
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
+      unsubscribe()
       window.removeEventListener('task-started', handleTaskStarted)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [poll])
+  }, [connected, poll, subscribe])
 
   return { tasks, runningCount: tasks.filter((t) => t.status === 'running').length }
 }

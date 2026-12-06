@@ -12,10 +12,11 @@ import { Archive, Download, Eye, FileText, RefreshCw, SlidersHorizontal } from '
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AdminLogPreviewPanel, { AdminLogSettingsModal } from '@/components/logs/AdminLogPreviewPanel'
+import AdminLogSourceBadge from '@/components/logs/AdminLogSourceBadge'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { ADMIN_LOG_CATEGORIES, useAdminLogs } from '@/hooks/useAdminLogs'
-import { cn, formatBytes } from '@/lib/utils'
+import { cn, formatBytes, translateKeySafe } from '@/lib/utils'
 
 export default function AdminLogsPage() {
   const { t } = useI18n()
@@ -56,11 +57,9 @@ export default function AdminLogsPage() {
     copyVisibleLines,
   } = useAdminLogs(t)
 
-  const localizeCategory = (rawCat: string): string => {
-    const key = `admin_logs.cat_${rawCat}`
-    const label = t(key)
-    return label === key ? rawCat : label
-  }
+  const localizeCategory = (rawCat: string): string =>
+    translateKeySafe(t, `admin_logs.cat_${rawCat}`, rawCat)
+  const activeHint = translateKeySafe(t, `admin_logs.cat_hint_${category}`, '')
 
   return (
     <AppLayout title={t('admin_logs.title')} adminOnly maxWidth="wide">
@@ -120,11 +119,17 @@ export default function AdminLogsPage() {
                     : 'border-pastel-blue/25 bg-white/80 text-gray-600 hover:border-pastel-blue/60 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300',
                 )}
               >
-                {t(`admin_logs.cat_${cat}`)}
+                {translateKeySafe(t, `admin_logs.cat_${cat}`, cat)}
               </button>
             )
           })}
         </div>
+
+        {activeHint && (
+          <p className="shrink-0 rounded-2xl border border-pastel-blue/25 bg-white/75 px-3.5 py-2 text-xs font-semibold text-gray-600 dark:border-dream-border dark:bg-dream-surface/70 dark:text-gray-300">
+            {activeHint}
+          </p>
+        )}
 
         <div className="grid grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-12">
           <section className="card-puffy flex flex-col overflow-hidden xl:col-span-4 xl:h-full xl:min-h-0">
@@ -170,6 +175,7 @@ export default function AdminLogsPage() {
                               {isZip && <Archive size={10} />}
                               <span>{localizeCategory(item.category)}</span>
                             </span>
+                            <AdminLogSourceBadge category={item.category} filename={item.filename} t={t} />
                             <span className="font-semibold text-gray-600 dark:text-gray-300">
                               {formatBytes(item.size_bytes)}
                             </span>

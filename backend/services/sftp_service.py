@@ -963,14 +963,15 @@ sftp_router = APIRouter()
 async def sftp_status(*, request: Request, current_user: AdminUser):
     service = getattr(request.app.state, "sftp", None)
     if service is None:
+        enabled = bool(getattr(settings, "SFTP_ENABLED", False))
         return {
             "running": False,
             "port": settings.SFTP_PORT,
             "host": settings.SFTP_HOST,
             "host_keys_loaded": False,
-            "last_error": "i18n:sftp.not_initialised",
+            "last_error": "i18n:sftp.disabled" if not enabled else "i18n:sftp.not_initialised",
             "started_at": None,
-            "enabled": bool(getattr(settings, "SFTP_ENABLED", False)),
+            "enabled": enabled,
         }
     return service.status()
 
@@ -979,6 +980,12 @@ async def sftp_status(*, request: Request, current_user: AdminUser):
 async def restart_sftp(*, request: Request, current_user: AdminUser):
     service = getattr(request.app.state, "sftp", None)
     if service is None:
-        return {"success": False, "running": False, "enabled": bool(getattr(settings, "SFTP_ENABLED", False))}
+        enabled = bool(getattr(settings, "SFTP_ENABLED", False))
+        return {
+            "success": False,
+            "running": False,
+            "enabled": enabled,
+            "last_error": "i18n:sftp.disabled" if not enabled else "i18n:sftp.not_initialised",
+        }
     success = await service.restart()
     return {"success": success, **service.status()}

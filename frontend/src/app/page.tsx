@@ -9,8 +9,9 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { DoorOpen, Eye, EyeOff, Info } from 'lucide-react'
+import LoginAlternativeMethods from '@/components/auth/LoginAlternativeMethods'
 import MfaStepForm from '@/components/auth/MfaStepForm'
-import { useLoginAuth } from '@/components/auth/useLoginAuth'
+import { getSafeNextUrl, useLoginAuth } from '@/components/auth/useLoginAuth'
 import AboutAppModal from '@/components/about/AboutAppModal'
 import LanguageSelector from '@/components/LanguageSelector'
 import RecoveryCodesModal from '@/components/security/RecoveryCodesModal'
@@ -39,9 +40,13 @@ export default function LoginPage() {
     mfaSuggested,
     mfaDismiss,
     setMfaDismiss,
+    mfaHasPasskeys,
+    mfaHasTotp,
     recoveryCodes,
     handleSubmit,
     handleMfaSubmit,
+    handlePasskeyMfaVerify,
+    handleAlternativeSignedIn,
     handleMfaSkip,
     resetMfaFlow,
     completeRecoveryView,
@@ -125,68 +130,78 @@ export default function LoginPage() {
               mfaSetupLoading={mfaSetupLoading}
               mfaDismiss={mfaDismiss}
               setMfaDismiss={setMfaDismiss}
+              hasPasskeys={mfaHasPasskeys}
+              hasTotp={mfaHasTotp}
               submitting={submitting}
               onSubmit={handleMfaSubmit}
+              onPasskeyVerify={handlePasskeyMfaVerify}
               onSkip={handleMfaSkip}
               onCancel={resetMfaFlow}
             />
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                  {t('login.username')}
-                </label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={t('login.username_placeholder')}
-                  required
-                  autoComplete="username"
-                  className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
-                  {t('login.password')}
-                </label>
-                <div className="relative">
+            <>
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div>
+                  <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
+                    {t('login.username')}
+                  </label>
                   <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={t('login.username_placeholder')}
                     required
-                    autoComplete="current-password"
-                    className="w-full pl-4 pr-11 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
+                    autoComplete="username"
+                    className="w-full px-4 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((p) => !p)}
-                    aria-label={showPassword ? t('login.hide_password') : t('login.show_password')}
-                    title={showPassword ? t('login.hide_password') : t('login.show_password')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
                 </div>
-              </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-600 dark:text-gray-300 mb-2">
+                    {t('login.password')}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                      autoComplete="current-password"
+                      className="w-full pl-4 pr-11 py-3 rounded-2xl border-2 border-pastel-blue/50 bg-white/80 text-gray-800 dark:bg-dream-surface dark:border-dream-border dark:text-white focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue font-semibold transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((p) => !p)}
+                      aria-label={showPassword ? t('login.hide_password') : t('login.show_password')}
+                      title={showPassword ? t('login.hide_password') : t('login.show_password')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors"
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
 
-              <motion.button
-                type="submit"
+                <motion.button
+                  type="submit"
+                  disabled={submitting}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {submitting ? t('login.submitting') : (
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <DoorOpen size={20} strokeWidth={2.5} />
+                      {t('login.submit_btn')}
+                    </span>
+                  )}
+                </motion.button>
+              </form>
+              <LoginAlternativeMethods
+                nextPath={getSafeNextUrl()}
                 disabled={submitting}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="w-full btn-puffy py-4 text-lg text-gray-700 font-black rounded-2xl disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {submitting ? t('login.submitting') : (
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <DoorOpen size={20} strokeWidth={2.5} />
-                    {t('login.submit_btn')}
-                  </span>
-                )}
-              </motion.button>
-            </form>
+                onSignedIn={handleAlternativeSignedIn}
+              />
+            </>
           )}
 
           <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border text-center">

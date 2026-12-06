@@ -10,6 +10,7 @@
 import { Archive, Copy, Download, FileText, RefreshCw, Search, X } from 'lucide-react'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import AdminLogSourceBadge from '@/components/logs/AdminLogSourceBadge'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   AUTO_REFRESH_OPTIONS,
@@ -101,6 +102,9 @@ export default function AdminLogPreviewPanel({
                 <h2 className="truncate text-sm font-black text-gray-800 dark:text-white">
                   {selectedFile ? selectedFile.filename : t('admin_logs.preview_title')}
                 </h2>
+                {selectedFile && (
+                  <AdminLogSourceBadge category={selectedFile.category} filename={selectedFile.filename} t={t} />
+                )}
                 {isZip && (
                   <span className="rounded-full bg-pastel-pink/35 px-2 py-0.5 text-[10px] font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
                     {t('admin_logs.archive_badge')}

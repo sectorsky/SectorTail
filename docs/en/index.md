@@ -25,17 +25,17 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 |---|---|---|---|
 | 1 | [index.md](index.md) | Master documentation index & EN/JA sync matrix | Everyone |
 | 2 | [getting-started.md](getting-started.md) | Requirements, install/start/stop quick steps, admin password bootstrap | Users, Installers |
-| 3 | [user-guide.md](user-guide.md) | 16 server types, live console, files, players, mods, worlds, UI/PWA | End Users |
+| 3 | [user-guide.md](user-guide.md) | 16 server types, live console/events, files, players, mods/datapacks, UPnP/tunnels, Passkeys/SSO | End Users |
 | 4 | [import-and-backup.md](import-and-backup.md) | 4 server import pipelines, backup profiles, 10 storage destinations, restore | Users, Operators |
 | 5 | [automation-and-monitoring.md](automation-and-monitoring.md) | Cron scheduler, dry-run, metrics, alerts, incidents, Discord/SMTP | Users, Operators |
 | 6 | [deployment.md](deployment.md) | Ubuntu systemd, Windows, Docker, Termux stop/restart/unregister, Nginx/Caddy | Operators, Installers |
 | 7 | [operations.md](operations.md) | Service start/stop control, 8 log API endpoints, 7 log dirs, SFTP, SQLite care | Operators |
 | 8 | [updating-and-rollback.md](updating-and-rollback.md) | Step-by-step online/ZIP/Git/Docker updates, rollback, SSOT, SBOMs | Operators, Release Mgrs |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | Health gate, ports, WS polling fallback, Java, Windows/Termux FAQs | Users, Operators |
-| 10 | [architecture.md](architecture.md) | Full-stack topology, lifespan services, supervisor, 42 routers / 35 pages | Developers, AI Agents |
+| 10 | [architecture.md](architecture.md) | Full-stack topology, lifespan services, supervisor, 47 routers / 37 pages | Developers, AI Agents |
 | 11 | [development.md](development.md) | Dev setup, debugging, EN/JA code comments, i18n keys, design workflow | Developers, Contributors |
-| 12 | [api-and-websocket.md](api-and-websocket.md) | 42 routers (44 mounts), cookies/CSRF/reauth, WS ticket flow, errors | Developers |
-| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`, all 38 ORM models, startup migrations | Developers |
+| 12 | [api-and-websocket.md](api-and-websocket.md) | 47 routers (54 mounts), cookies/CSRF/reauth/SSO/Passkeys, console & event WS | Developers |
+| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`, all 43 ORM models, startup migrations | Developers |
 | 14 | [configuration.md](configuration.md) | Complete `.env` / `Settings` reference, precedence, `check_config.py` | Installers, Operators, Devs |
 | 15 | [security-model.md](security-model.md) | Threat model, RBAC/scope/delegation, MFA, SSRF/ZipSlip/JVM/SFTP guards | Operators, Security, Devs |
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest, Vitest, Playwright, 7 static checks, SPDX, `NOTICE`, SBOMs | Developers, QA |

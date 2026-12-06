@@ -113,6 +113,35 @@ function startSameOriginProxy(proxyPort, frontendPort, backendPort) {
       })
       clientReq.pipe(proxyReq)
     })
+    // EN: Forward /api/* WebSocket upgrades directly to the FastAPI backend so /api/events/ws and console WS connect same-origin.
+    // JA: /api/* 宛ての WebSocket Upgrade を FastAPI へ透過転送し、/api/events/ws やコンソール WS の同一オリジン接続を検証する。
+    server.on('upgrade', (req, clientSocket, head) => {
+      const urlPath = req.url || '/'
+      const isApi = urlPath === '/api' || urlPath.startsWith('/api/')
+      if (!isApi) {
+        clientSocket.destroy()
+        return
+      }
+      const upstream = net.connect(backendPort, '127.0.0.1', () => {
+        let rawRequest = `${req.method || 'GET'} ${urlPath} HTTP/${req.httpVersion || '1.1'}\r\n`
+        for (let i = 0; i < req.rawHeaders.length; i += 2) {
+          rawRequest += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`
+        }
+        rawRequest += '\r\n'
+        upstream.write(rawRequest)
+        if (head && head.length > 0) {
+          upstream.write(head)
+        }
+        upstream.pipe(clientSocket)
+        clientSocket.pipe(upstream)
+      })
+      const cleanup = () => {
+        upstream.destroy()
+        clientSocket.destroy()
+      }
+      upstream.on('error', cleanup)
+      clientSocket.on('error', cleanup)
+    })
     server.on('error', reject)
     server.listen(proxyPort, '127.0.0.1', () => resolve(server))
   })

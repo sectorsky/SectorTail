@@ -9,6 +9,7 @@
 
 import type { MetricsSummaryResponse } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
+import { translateKeySafe } from '@/lib/utils'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
@@ -119,7 +120,11 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
           {up.availability_percent == null ? (
             <div className="text-sm font-semibold text-amber-500">
               {t('analytics.uptime_unavailable', {
-                reason: t(`analytics.uptime_reason_${up.unavailable_reason ?? 'insufficient_data'}`),
+                reason: translateKeySafe(
+                  t,
+                  `analytics.uptime_reason_${up.unavailable_reason ?? 'insufficient_data'}`,
+                  up.unavailable_reason || t('analytics.uptime_reason_insufficient_data'),
+                ),
               })}
             </div>
           ) : (

@@ -25,6 +25,7 @@ export interface EnvEntry {
 
 export interface SftpStatusInfo {
   running: boolean
+  enabled?: boolean
   host: string
   port: number
   host_keys_loaded: boolean

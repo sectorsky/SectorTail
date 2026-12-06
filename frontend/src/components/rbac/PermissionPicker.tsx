@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react'
 import { Search, Server, SlidersHorizontal, Code2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { isServerScopedPermission } from '@/lib/permissions'
+import { translateKeySafe } from '@/lib/utils'
 import type { Permission } from '@/types'
 
 /**
@@ -21,9 +22,7 @@ export function getPermissionLabel(
   description: string | undefined | null,
   t: (k: string) => string,
 ): string {
-  const translated = t(`perm_desc.${key}`)
-  if (translated !== `perm_desc.${key}`) return translated
-  return description || key
+  return translateKeySafe(t, `perm_desc.${key}`, description || key)
 }
 
 interface PermissionPickerProps {
@@ -103,8 +102,7 @@ export default function PermissionPicker({
         <p className="text-xs text-gray-400">{t('roles.no_permissions')}</p>
       ) : (
         groups.map(([resource, perms]) => {
-          const groupTitle = t(`roles.resource_group.${resource}`)
-          const displayGroup = groupTitle !== `roles.resource_group.${resource}` ? groupTitle : resource
+          const displayGroup = translateKeySafe(t, `roles.resource_group.${resource}`, resource)
           const keysInGroup = perms.map(p => p.key)
           const allSelected =
             mode === 'multi' && keysInGroup.every(k => forceAllChecked || Boolean(selectedKeys?.has(k)))

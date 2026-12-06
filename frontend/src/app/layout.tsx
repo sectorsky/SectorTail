@@ -19,6 +19,7 @@ import StartupHealthGate from '@/components/StartupHealthGate'
 import SwCleanup from '@/components/SwCleanup'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { I18nProvider } from '@/contexts/I18nContext'
+import { RealtimeProvider } from '@/contexts/RealtimeContext'
 import { SettingsProvider } from '@/contexts/SettingsContext'
 import { appInfo } from '@/lib/appInfo'
 
@@ -185,11 +186,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SwCleanup />
           <AuthProvider>
             <SettingsProvider>
-              <StartupHealthGate>
-                <Suspense fallback={<PageSkeleton />}>
-                  {children}
-                </Suspense>
-              </StartupHealthGate>
+              <RealtimeProvider>
+                <StartupHealthGate>
+                  <Suspense fallback={<PageSkeleton />}>
+                    {children}
+                  </Suspense>
+                </StartupHealthGate>
+              </RealtimeProvider>
               <Toaster
                 position="top-right"
                 toastOptions={{

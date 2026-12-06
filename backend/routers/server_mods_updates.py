@@ -23,6 +23,7 @@ from core.security import require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from models import MinecraftServer, User
 from services import alert_events as _alertevt
+from services import catalog_providers
 from services.mod_destination import (
     find_existing_artifact,
     get_artifact_search_dirs,
@@ -182,6 +183,17 @@ async def check_server_mods_updates(
         for fname in filenames:
             updates[fname] = {"status": "check_failed"}
 
+    # 2. Check Hangar / SpigotMC catalog updates for files not resolved on Modrinth.
+    # EN: Query catalog provenance fallback strictly for files without Modrinth hash matches.
+    # JA: Modrinth ハッシュ照合で解決しなかったファイルのみカタログ由来メタデータ経由で更新確認を行う。
+    unknown_files = [fn for fn in filenames if fn not in updates]
+    if unknown_files:
+        try:
+            catalog_hits = await catalog_providers.check_catalog_updates(server, unknown_files)
+            updates.update(catalog_hits)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Catalog fallback update check failed: %s", exc)
+
     # Fill remaining as unknown (not on modrinth)
     for fname in filenames:
         if fname not in updates:
@@ -274,6 +286,16 @@ async def update_server_mod(
         )
         # 3. Rename .part to .jar
         os.rename(part_path, new_path)
+
+        if body.get("provider") in ("hangar", "spigotmc") and body.get("project_id"):
+            catalog_providers.record_artifact_provenance(
+                server_id,
+                os.path.basename(new_path),
+                provider=str(body.get("provider")),
+                project_id=str(body.get("project_id")),
+                version_id=body.get("version_id"),
+                version_number=body.get("version"),
+            )
 
         # Emit audit
         await _alertevt.emit_event(

@@ -24,6 +24,7 @@ import {
 import toast from 'react-hot-toast'
 
 import { backupDestApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
 import { BackupStorageType, BackupStorageTarget, BrowseResult, RemoteEntry } from '@/types'
 import { canBrowseDestination, isOAuthType, SECRET_MASK } from '@/lib/authState'
 import { useI18n } from '@/contexts/I18nContext'
@@ -211,7 +212,7 @@ export default function DestinationBrowserModal({
       } catch (exc: any) {
         const raw = exc?.response?.data?.detail || exc?.message || t('backup.destination.browserFetchFail')
         const key = humanizeBackendErrorKey(String(raw), storageType)
-        setError(key ? t(key) : String(raw))
+        setError(key ? t(key) : extractErrorMessage(exc, t('backup.destination.browserFetchFail'), t))
         setData({ current: targetPath, parent: null, entries: [] })
       } finally {
         setLoading(false)

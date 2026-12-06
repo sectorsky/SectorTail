@@ -11,6 +11,8 @@ import { ArrowRight, KeyRound } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import AdminMfaPolicyCard from '@/components/security/AdminMfaPolicyCard'
 import AdminSessionsCard from '@/components/security/AdminSessionsCard'
+import AdminSsoProvidersCard from '@/components/security/AdminSsoProvidersCard'
+import AdminWebAuthnSettingsCard from '@/components/security/AdminWebAuthnSettingsCard'
 import { useI18n } from '@/contexts/I18nContext'
 
 /**
@@ -48,6 +50,9 @@ export default function AdminSecurityPage() {
             <AdminSessionsCard />
           </div>
         </div>
+
+        <AdminWebAuthnSettingsCard />
+        <AdminSsoProvidersCard />
       </div>
     </AppLayout>
   )

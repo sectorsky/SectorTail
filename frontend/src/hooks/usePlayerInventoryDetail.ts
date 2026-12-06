@@ -96,7 +96,7 @@ export function usePlayerInventoryDetail({
           errObj?.code === 'ERR_CANCELED' ||
           errObj?.name === 'AbortError'
         if (canceled || requestIdRef.current !== requestId) return
-        toast.error(extractErrorMessage(err, tRef.current('common.error')))
+        toast.error(extractErrorMessage(err, tRef.current('common.error'), tRef.current))
       } finally {
         if (!controller.signal.aborted && requestIdRef.current === requestId) {
           setLoading(false)

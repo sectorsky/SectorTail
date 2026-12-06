@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { metricsApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { translateI18nText, translateKeySafe } from '@/lib/utils'
 import type { Forecast } from '@/types'
 
 const METRICS = ['disk_free_mb', 'disk_used_percent', 'world_size_mb', 'memory_mb', 'player_count'] as const
@@ -48,11 +49,7 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
   }, [serverId, metric, days, historyDays, thresholdInput])
 
   const statusText = data && data.status !== 'ok'
-    ? (() => {
-        const key = `analytics.forecast_status_${data.status}`
-        const translated = t(key)
-        return translated !== key ? translated : t('analytics.forecast_status_unknown')
-      })()
+    ? translateKeySafe(t, `analytics.forecast_status_${data.status}`, t('analytics.forecast_status_unknown'))
     : ''
 
   return (
@@ -95,7 +92,7 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
       </div>
       {failed && <p className="text-xs text-red-500 font-semibold">{t('analytics.error_generic')}</p>}
       {data && data.status !== 'ok' && (
-        <p className="text-xs text-amber-500 font-semibold">{statusText}{data.reason ? ` (${data.reason})` : ''}</p>
+        <p className="text-xs text-amber-500 font-semibold">{statusText}{data.reason ? ` (${translateI18nText(data.reason, t)})` : ''}</p>
       )}
       {data?.status === 'ok' && data.prediction && (
         <div className="text-xs space-y-1 font-semibold text-gray-700 dark:text-gray-200">
@@ -115,7 +112,7 @@ export default function ForecastCard({ serverId }: { serverId: string }) {
                 ? t('analytics.forecast_days_until', { threshold: data.threshold, days: data.days_until_threshold })
                 : t('analytics.forecast_threshold_unreachable', {
                     threshold: data.threshold,
-                    reason: data.threshold_reason || data.threshold_status || '-',
+                    reason: translateI18nText(data.threshold_reason || data.threshold_status || '-', t),
                   })}
             </p>
           )}

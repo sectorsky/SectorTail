@@ -13,6 +13,9 @@ We enthusiastically welcome community participation through GitHub Issues:
 - **Feature Requests & UX Proposals**: Suggest workflow improvements, server edition enhancements, or UI ergonomics.
 - **Security Reports**: **Do NOT disclose vulnerabilities in public Issues.** Follow the private disclosure instructions in [SECURITY.md](SECURITY.md).
 
+### Maintainer & Languages
+The maintainer (**SectorSky**) is Japanese and primarily communicates in Japanese, **and Issues are welcome in any language!** For non-Japanese Issues, I will read them with translation tools and do my best to reply in your language or in English—please understand that translated phrasing outside Japanese may occasionally sound a bit unnatural.
+
 ---
 
 ## 2. Pull Request & Clean-Room Policy

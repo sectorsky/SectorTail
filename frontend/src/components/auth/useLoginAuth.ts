@@ -13,7 +13,9 @@ import toast from 'react-hot-toast'
 import { useAuth, type AuthUser } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { authApi } from '@/lib/api'
+import { passkeysApi } from '@/lib/api/passkeys'
 import { extractErrorMessage } from '@/lib/utils'
+import { getPasskeyAssertion } from '@/lib/webauthnClient'
 
 /**
  * EN: Read `?next=` query parameter and restrict redirect targets strictly to internal relative paths.
@@ -31,7 +33,7 @@ export function getSafeNextUrl(): string {
  * JA: ログイン入力状態、2 要素認証チャレンジ、および認証後の安全なリダイレクト遷移を管理する。
  */
 export function useLoginAuth() {
-  const { login, loginWithMfa, skipMfa, user, isLoading, setUser } = useAuth()
+  const { login, loginWithMfa, skipMfa, refreshUser, user, isLoading, setUser } = useAuth()
   const { t, lang, applyLang, availableLanguages } = useI18n()
   const router = useRouter()
 
@@ -46,6 +48,9 @@ export function useLoginAuth() {
   const [mfaSetupLoading, setMfaSetupLoading] = useState(false)
   const [mfaSuggested, setMfaSuggested] = useState(false)
   const [mfaDismiss, setMfaDismiss] = useState(false)
+  const [mfaHasPasskeys, setMfaHasPasskeys] = useState(false)
+  const [mfaHasTotp, setMfaHasTotp] = useState(true)
+  const [ssoNextPath, setSsoNextPath] = useState<string | null>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [postLoginTarget, setPostLoginTarget] = useState<string | null>(null)
   const pendingAuthUserRef = useRef<AuthUser | null>(null)
@@ -53,8 +58,8 @@ export function useLoginAuth() {
 
   const resolvePostLoginUrl = useCallback(
     (targetUser?: AuthUser | null) =>
-      targetUser?.must_change_password ? '/security' : getSafeNextUrl(),
-    [],
+      targetUser?.must_change_password ? '/security' : (ssoNextPath || getSafeNextUrl()),
+    [ssoNextPath],
   )
 
   // EN: Guard against duplicate post-login transitions across handlers and auth-state effects.
@@ -84,13 +89,50 @@ export function useLoginAuth() {
     navigateToDestination(user.must_change_password ? '/security' : getSafeNextUrl())
   }, [mounted, user, isLoading, recoveryCodes, navigateToDestination])
 
-  const resetMfaFlow = () => {
+  const resetMfaFlow = useCallback(() => {
     setMfaToken(null)
     setMfaCode('')
     setMfaSetup(null)
     setMfaSuggested(false)
     setMfaDismiss(false)
-  }
+    setMfaHasPasskeys(false)
+    setMfaHasTotp(true)
+    setSsoNextPath(null)
+  }, [])
+
+  // EN: Hydrate pending local MFA continuation state when returning from external SSO callback.
+  // JA: 外部 SSO コールバック後にローカル MFA 継続が必要な場合、保存されたペンディング状態を復元する。
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const raw = window.sessionStorage.getItem('st_sso_mfa_pending')
+    if (!raw) return
+    window.sessionStorage.removeItem('st_sso_mfa_pending')
+    try {
+      const parsed = JSON.parse(raw)
+      if (!parsed?.token) return
+      setMfaToken(String(parsed.token))
+      setMfaSuggested(parsed.mode === 'MFA_SUGGESTED')
+      setMfaHasPasskeys(Boolean(parsed.hasPasskeys))
+      setMfaHasTotp(parsed.hasTotp !== false)
+      if (typeof parsed.nextPath === 'string' && parsed.nextPath.startsWith('/') && !parsed.nextPath.startsWith('//')) {
+        setSsoNextPath(parsed.nextPath)
+      }
+      if (parsed.mode === 'MFA_SETUP_REQUIRED' || parsed.mode === 'MFA_SUGGESTED') {
+        setMfaSetupLoading(true)
+        authApi
+          .mfaBootstrap(String(parsed.token))
+          .then((res) => setMfaSetup(res.data))
+          .catch((be: unknown) => {
+            toast.error(extractErrorMessage(be, t('mfa.setup_load_error'), t))
+            resetMfaFlow()
+          })
+          .finally(() => setMfaSetupLoading(false))
+      }
+    } catch {
+      // EN: Ignore malformed transient SSO MFA state stored in sessionStorage.
+      // JA: sessionStorage 内の不正な一時 SSO MFA ステートは無視して通常フォームを維持する。
+    }
+  }, [resetMfaFlow, t])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -104,6 +146,8 @@ export function useLoginAuth() {
         setMfaToken(err.mfaToken)
         setMfaSuggested(err.code === 'MFA_SUGGESTED')
         setMfaDismiss(false)
+        setMfaHasPasskeys(Boolean(err.hasPasskeys))
+        setMfaHasTotp(err.hasTotp !== false)
         if (err.code === 'MFA_SETUP_REQUIRED' || err.code === 'MFA_SUGGESTED') {
           setMfaSetupLoading(true)
           try {
@@ -129,6 +173,34 @@ export function useLoginAuth() {
       setSubmitting(false)
     }
   }
+
+  const handlePasskeyMfaVerify = async () => {
+    if (!mfaToken || submitting) return
+    setSubmitting(true)
+    try {
+      const optsRes = await passkeysApi.mfaOptions(mfaToken)
+      const assertion = await getPasskeyAssertion(optsRes.data.options)
+      await passkeysApi.mfaVerify(mfaToken, optsRes.data.challenge_id, assertion)
+      const signedInUser = await refreshUser()
+      toast.success(t('login.success'))
+      navigateToDestination(resolvePostLoginUrl(signedInUser))
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError' || err?.message === 'WEBAUTHN_CANCELLED') {
+        toast(t('auth.passkey.cancelled'))
+      } else {
+        toast.error(extractErrorMessage(err, t('auth.passkey.login_failed'), t))
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleAlternativeSignedIn = useCallback(
+    (signedInUser: AuthUser) => {
+      navigateToDestination(resolvePostLoginUrl(signedInUser))
+    },
+    [navigateToDestination, resolvePostLoginUrl],
+  )
 
   const handleMfaSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -201,9 +273,13 @@ export function useLoginAuth() {
     mfaSuggested,
     mfaDismiss,
     setMfaDismiss,
+    mfaHasPasskeys,
+    mfaHasTotp,
     recoveryCodes,
     handleSubmit,
     handleMfaSubmit,
+    handlePasskeyMfaVerify,
+    handleAlternativeSignedIn,
     handleMfaSkip,
     resetMfaFlow,
     completeRecoveryView,

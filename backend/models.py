@@ -238,6 +238,9 @@ class MinecraftServer(Base):
     rcon_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     rcon_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rcon_password: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    # EN: Opt-in automatic LAN router port forwarding via UPnP / NAT-PMP / PCP for game ports.
+    # JA: ゲームポート向けに UPnP / NAT-PMP / PCP でルーター開放を自動試行するオプトインフラグ。
+    upnp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # EN: Last known OS process ID and creation timestamp for safe orphan recovery after abrupt shutdowns.
     # JA: 異常終了後の安全な孤立プロセス回収に用いる直近稼働時の OS プロセス ID および生成時刻。
     last_pid: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
@@ -1181,3 +1184,160 @@ class ImportTask(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     session = relationship("ImportSession", back_populates="tasks")
+
+
+# ────────────────────────────────────────────────────────────
+# EN: Passkeys (WebAuthn) and User Login OAuth/OIDC SSO models.
+# JA: Passkeys (WebAuthn) およびユーザーログイン用 OAuth/OIDC SSO モデル。
+# ────────────────────────────────────────────────────────────
+class UserPasskey(Base):
+    """
+    EN: WebAuthn public-key credential bound to a user account for passwordless, MFA, and reauth flows.
+    JA: パスワードレスログイン・MFA・再認証に利用するユーザーアカウント紐付け済み WebAuthn 公開鍵クレデンシャル。
+    """
+
+    __tablename__ = "user_passkeys"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    credential_id: Mapped[str] = mapped_column(String(512), unique=True, index=True)
+    public_key_cose: Mapped[str] = mapped_column(Text)
+    cose_alg: Mapped[int] = mapped_column(Integer)
+    sign_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    transports: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    aaguid: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    backup_eligible: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    backup_state: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    label: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+
+
+class SsoProvider(Base):
+    """
+    EN: Configured OIDC/OAuth2 identity provider for user panel authentication (separate from backup OAuth).
+    JA: パネルユーザーログイン用 OIDC/OAuth2 アイデンティティプロバイダ設定（クラウドバックアップ用 OAuth とは独立）。
+    """
+
+    __tablename__ = "sso_providers"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    slug: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    display_name: Mapped[str] = mapped_column(String(128))
+    preset: Mapped[str] = mapped_column(String(32), default="oidc", server_default="oidc")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1", index=True)
+    issuer_url: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    authorization_endpoint: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    token_endpoint: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    userinfo_endpoint: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    jwks_uri: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    client_id: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    client_secret_encrypted: Mapped[str] = mapped_column(Text, default="", server_default="")
+    scopes: Mapped[str] = mapped_column(String(512), default="openid profile email", server_default="openid profile email")
+    pkce_required: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    jit_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    jit_default_role: Mapped[str] = mapped_column(String(64), default="viewer", server_default="viewer")
+    jit_require_approval: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    trust_idp_mfa: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    allow_private_idp_hosts: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    display_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class UserSsoLink(Base):
+    """
+    EN: Explicit binding between an external SSO provider subject identifier and a local User account.
+    JA: 外部 SSO プロバイダの subject 識別子とローカルユーザーアカウント間の明示的な紐付けレコード。
+    """
+
+    __tablename__ = "user_sso_links"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "subject", name="uq_user_sso_provider_subject"),
+        UniqueConstraint("user_id", "provider_id", name="uq_user_sso_user_provider"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    provider_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("sso_providers.id", ondelete="CASCADE"),
+        index=True,
+    )
+    subject: Mapped[str] = mapped_column(String(256))
+    provider_username: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    provider_email: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User")
+    provider = relationship("SsoProvider")
+
+
+class ServerPortMapping(Base):
+    """
+    EN: Tracks router port forwarding leases (UPnP IGD, NAT-PMP, or PCP) associated with a server instance.
+    JA: サーバーインスタンスに紐づくルーターポート開放リース（UPnP IGD・NAT-PMP・PCP）の状態を記録するモデル。
+    """
+
+    __tablename__ = "server_port_mappings"
+    __table_args__ = (
+        UniqueConstraint("server_id", "protocol", "internal_port", name="uq_server_port_mapping"),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    server_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        index=True,
+    )
+    protocol: Mapped[str] = mapped_column(String(8))
+    internal_port: Mapped[int] = mapped_column(Integer)
+    external_port: Mapped[int] = mapped_column(Integer)
+    mechanism: Mapped[str] = mapped_column(String(16), default="upnp", server_default="upnp")
+    gateway_ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    external_ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(32), default="active", server_default="active")
+    lease_seconds: Mapped[int] = mapped_column(Integer, default=3600, server_default="3600")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    server = relationship("MinecraftServer")
+
+
+class TunnelEndpoint(Base):
+    """
+    EN: Managed external tunnel endpoint configuration and runtime state (playit.gg, cloudflared, or frpc).
+    JA: 外部公開トンネルエンドポイント（playit.gg・cloudflared・frpc）の設定および実行状態管理モデル。
+    """
+
+    __tablename__ = "tunnel_endpoints"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(128))
+    provider: Mapped[str] = mapped_column(String(32))
+    target_type: Mapped[str] = mapped_column(String(16), default="server", server_default="server")
+    server_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("minecraft_servers.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    protocol: Mapped[str] = mapped_column(String(16), default="tcp", server_default="tcp")
+    local_port: Mapped[int] = mapped_column(Integer)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", index=True)
+    auto_start: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    config_encrypted: Mapped[str] = mapped_column(Text, default="", server_default="")
+    public_address: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(32), default="stopped", server_default="stopped")
+    last_error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    server = relationship("MinecraftServer")

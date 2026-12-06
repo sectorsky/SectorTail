@@ -54,7 +54,8 @@
     "open_menu": "Open navigation menu",
     "admin_group_operations": "Operations",
     "admin_group_access": "Access Control (RBAC)",
-    "admin_group_audit": "Audit & Logs"
+    "admin_group_audit": "Audit & Logs",
+    "network": "Network & Tunnels"
   },
   "common": {
     "download": "Download",
@@ -1220,7 +1221,8 @@
     "pu_unconsented_desc": "Consent to the privacy policy is required before displaying unique user and retention analytics.",
     "sensitivity_high": "High",
     "sensitivity_low": "Low",
-    "sensitivity_medium": "Medium"
+    "sensitivity_medium": "Medium",
+    "uptime_reason_no_data": "No uptime data recorded"
   },
   "settings": {
     "title": "Settings",
@@ -1319,7 +1321,9 @@
     "jmx_url_label": "JMX / Jolokia Endpoint URL",
     "retention_run_btn": "Run Retention Cleanup Now",
     "retention_run_confirm": "Purge expired raw metrics and analytics rollup rows now? This action cannot be undone.",
-    "retention_run_success": "Retention cleanup completed ({count} rows purged)"
+    "retention_run_success": "Retention cleanup completed ({count} rows purged)",
+    "sftp_disabled_badge": "Disabled",
+    "sftp_disabled_hint": "Embedded SFTP is disabled by configuration. Set SFTP_ENABLED=true in .env and restart SectorTail to enable it."
   },
   "login": {
     "title": "Welcome back!",
@@ -1555,7 +1559,8 @@
         "ftps": "FTPS",
         "sftp": "SFTP",
         "smb": "SMB / CIFS",
-        "cifs": "SMB / CIFS"
+        "cifs": "SMB / CIFS",
+        "webdav": "WebDAV"
       },
       "rootDisplayLabel": "Destination (display path)",
       "rootDisplayHint": "Human-readable folder name inside My Drive",
@@ -3827,7 +3832,12 @@
     "type_mod": "Mod",
     "type_plugin": "Plugin",
     "install_btn": "Install",
-    "type_modpack": "Modpack"
+    "type_modpack": "Modpack",
+    "tab_mods_plugins": "Mods / Plugins",
+    "paid_badge": "Paid",
+    "external_badge": "External",
+    "external_only_notice": "This plugin cannot be downloaded directly here because it is paid or hosted on an external site. Open the official resource page to purchase or download the JAR manually.",
+    "open_official_page": "Open Official Page"
   },
   "footer": "© 2026 SectorSky",
   "tasks": {
@@ -3975,7 +3985,10 @@
     "unread": "Unread",
     "read": "Read",
     "show_raw_detail": "Details (JSON)",
-    "hide_raw_detail": "Hide Details"
+    "hide_raw_detail": "Hide Details",
+    "type_system_update": "System Update",
+    "type_system_rollback": "System Rollback",
+    "type_transfer": "File Transfer"
   },
   "server_detail": {
     "title": "Server Detail",
@@ -4085,7 +4098,20 @@
     "start_disabled_jar": "Download or prepare the server JAR/runtime below before starting.",
     "start_disabled_task": "Wait for the active download or installation task to finish before starting.",
     "advanced_telemetry_title": "Advanced JVM & World Telemetry",
-    "advanced_telemetry_desc": "Inspect heap allocation, GC pause duration, and loaded world chunks/entities"
+    "advanced_telemetry_desc": "Inspect heap allocation, GC pause duration, and loaded world chunks/entities",
+    "network": {
+      "title": "Network Exposure & UPnP",
+      "subtitle": "Automatic LAN router UPnP / NAT-PMP port mapping for game ports and linked external tunnels.",
+      "manage_admin": "Admin Network Console",
+      "upnp_toggle": "Automatically open game ports via UPnP / NAT-PMP when server starts",
+      "sync_btn": "Sync Now",
+      "synced_msg": "Router port mapping state synchronized.",
+      "mappings_title": "Port Mappings",
+      "linked_tunnels": "Linked Tunnels",
+      "status_active": "Active",
+      "status_failed": "Failed",
+      "status_released": "Released"
+    }
   },
   "server_tags": {
     "title": "Tag Management",
@@ -4884,7 +4910,8 @@
       "bulk_upload_failed": "Failed to upload {count} file(s)",
       "download_too_large": "Download file exceeds the maximum allowed size",
       "invalid_identifier": "Invalid mod or project identifier",
-      "too_many_redirects": "Too many redirects while downloading file"
+      "too_many_redirects": "Too many redirects while downloading file",
+      "external_download_unsupported": "This resource is paid or hosted externally and cannot be downloaded directly. Please download it from the official page and upload the JAR manually."
     },
     "settings": {
       "unknown_key": "Unknown setting key: {key}",
@@ -4945,6 +4972,91 @@
     },
     "storage": {
       "unsafe_endpoint_url": "Endpoint URL is blocked for security reasons"
+    },
+    "passkeys": {
+      "insecure_origin": "WebAuthn requires an HTTPS or localhost origin matching the RP ID.",
+      "invalid_challenge": "Passkey challenge is invalid or expired. Please try again.",
+      "invalid_response": "Malformed WebAuthn response payload.",
+      "origin_mismatch": "WebAuthn origin verification failed.",
+      "rp_id_mismatch": "WebAuthn Relying Party ID verification failed.",
+      "user_presence_required": "User presence check is required.",
+      "user_verification_required": "User verification (PIN or biometrics) is required.",
+      "unsupported_key": "Unsupported passkey public key format.",
+      "unsupported_algorithm": "Unsupported passkey signature algorithm.",
+      "sign_count_invalid": "Passkey signature counter anomaly detected.",
+      "invalid_signature": "Passkey cryptographic signature verification failed.",
+      "credential_not_found": "Registered passkey credential was not found.",
+      "none_registered": "No passkeys are registered for this account.",
+      "already_registered": "This passkey credential is already registered.",
+      "not_found": "Passkey not found.",
+      "label_required": "Passkey label is required.",
+      "cannot_delete_last_mfa": "Cannot delete your last passkey while MFA is required and TOTP is not enabled.",
+      "deleted": "Passkey removed."
+    },
+    "sso": {
+      "invalid_slug": "Provider slug must use lowercase letters, numbers, '-' or '_' (2-64 chars).",
+      "invalid_idp_url": "Invalid Identity Provider endpoint URL.",
+      "https_required": "HTTPS is required for Identity Provider URLs.",
+      "forbidden_idp_host": "Identity Provider host IP or hostname is blocked by SSRF policy.",
+      "idp_unreachable": "Unable to resolve Identity Provider host.",
+      "discovery_failed": "Failed to fetch or validate OIDC discovery metadata.",
+      "invalid_redirect_uri": "Invalid SSO callback redirect URI.",
+      "invalid_state": "SSO authentication state is invalid or expired.",
+      "jwks_fetch_failed": "Failed to retrieve provider JWKS keys.",
+      "invalid_id_token": "OIDC ID token verification failed.",
+      "nonce_mismatch": "OIDC ID token nonce mismatch.",
+      "token_exchange_failed": "Authorization code token exchange failed.",
+      "userinfo_failed": "Failed to retrieve user profile from Identity Provider.",
+      "missing_subject": "Identity Provider response did not include a subject identifier.",
+      "endpoints_required": "Authorization and Token endpoints are required.",
+      "jwks_required": "JWKS URI is required for OIDC/Google providers.",
+      "provider_not_found": "SSO provider not found or disabled.",
+      "already_linked_other_user": "This external account is already linked to another user.",
+      "provider_already_linked": "Another identity from this provider is already linked to your account.",
+      "account_not_linked": "No SectorTail account is linked to this SSO identity. Sign in with password first and link it under Security Settings.",
+      "account_disabled": "This user account is disabled.",
+      "pending_approval": "Account provisioned and awaiting administrator activation.",
+      "link_not_found": "SSO link not found.",
+      "unlinked": "SSO link removed.",
+      "slug_exists": "An SSO provider with this slug already exists.",
+      "provider_deleted": "SSO provider deleted."
+    },
+    "datapacks": {
+      "invalid_level_name": "Invalid world level-name configured in server.properties.",
+      "invalid_pack_mcmeta": "pack.mcmeta is missing or invalid JSON.",
+      "invalid_zip": "Uploaded file is not a valid ZIP archive.",
+      "archive_unsafe": "Archive contains unsafe paths or symbolic links.",
+      "archive_too_large": "Datapack archive exceeds the maximum uncompressed size limit.",
+      "invalid_name": "Invalid datapack name.",
+      "unsupported_server_type": "Datapacks are not supported on Proxy or Bedrock servers.",
+      "not_found": "Datapack not found.",
+      "target_exists": "A datapack with that target name already exists.",
+      "invalid_action": "Unsupported live datapack action.",
+      "zip_only": "Only .zip datapack archives are supported.",
+      "uploaded": "Datapack uploaded.",
+      "toggled": "Datapack status updated.",
+      "deleted": "Datapack deleted.",
+      "installed": "Installed datapack: {name}",
+      "server_not_running": "Server is not currently running.",
+      "command_dispatch_failed": "Failed to send datapack command to the running console.",
+      "live_applied": "Dispatched live datapack command."
+    },
+    "network": {
+      "invalid_gateway_url": "Rejected unsafe non-LAN router gateway URL.",
+      "invalid_gateway_xml": "Router returned invalid or unsafe XML payload.",
+      "invalid_provider": "Unsupported tunnel provider.",
+      "binary_checksum_mismatch": "Downloaded tunnel binary failed SHA-256 verification and was discarded.",
+      "binary_platform_unsupported": "Automatic binary download is not supported for this OS/architecture.",
+      "binary_download_failed": "Failed to download tunnel binary.",
+      "binary_not_found": "Tunnel binary is not installed on host PATH or data/tunnels/bin.",
+      "invalid_tunnel_config": "Tunnel configuration contains invalid or unsafe values.",
+      "tunnel_not_found": "Tunnel endpoint not found.",
+      "tunnel_start_failed": "Failed to start tunnel subprocess.",
+      "tunnel_deleted": "Tunnel endpoint deleted."
+    },
+    "events": {
+      "ticket_failed": "Failed to obtain realtime event WebSocket ticket.",
+      "unauthorized": "Unauthorized realtime event stream access."
     }
   },
   "auth": {
@@ -4967,7 +5079,25 @@
     "password_change_required_title": "Password Change Required",
     "password_change_required_desc": "For security reasons, you must replace the initial bootstrap or reset password before using SectorTail. Enter the one-time password written during setup and choose a strong password (at least 12 characters with letters and digits).",
     "csrf_invalid": "Security verification failed (CSRF token missing or invalid). Please reload the page and try again.",
-    "forbidden": "You do not have permission to perform this action"
+    "forbidden": "You do not have permission to perform this action",
+    "passkey": {
+      "login_btn": "Sign in with Passkey",
+      "authenticating": "Verifying passkey...",
+      "login_failed": "Passkey verification failed.",
+      "cancelled": "Passkey prompt was cancelled.",
+      "verify_second_factor_btn": "Verify with Passkey",
+      "second_factor_only_desc": "Verify your enrolled passkey to complete sign-in."
+    },
+    "sso": {
+      "or_continue_with": "or continue with",
+      "sign_in_with": "Sign in with {provider}",
+      "redirecting": "Redirecting to provider...",
+      "authorize_failed": "Failed to initiate SSO sign-in.",
+      "completing": "Completing SSO sign-in...",
+      "callback_error_title": "SSO Sign-in Failed",
+      "missing_callback_params": "Missing authorization code or state parameter.",
+      "exchange_failed": "Failed to verify SSO authorization callback."
+    }
   },
   "roles": {
     "title": "Role Management",
@@ -5137,7 +5267,8 @@
     "server.metrics.export": "Export server metrics (CSV/JSON)",
     "server.metrics.compare": "Compare metrics across multiple servers",
     "server.metrics.write": "Register metric change events (chart markers)",
-    "metrics.view.share": "Share saved analytics views"
+    "metrics.view.share": "Share saved analytics views",
+    "server.metrics.read": "View server performance metrics and analytics"
   },
   "players_api.whitelist_updated": "Whitelist updated",
   "players_api.banned": "Player banned",
@@ -5421,7 +5552,9 @@
     "confirm_button": "Authenticate and continue",
     "verifying": "Verifying...",
     "failed": "Re-authentication failed",
-    "invalid_credentials": "Re-authentication failed"
+    "invalid_credentials": "Re-authentication failed",
+    "passkey_btn": "Verify with Passkey",
+    "or_password": "or password"
   },
   "sessions": {
     "title": "Active Sessions",
@@ -5480,7 +5613,43 @@
     "mfa_overview_desc": "Inspect MFA enrollment status across accounts and enforce per-user MFA policies.",
     "mfa_enabled_ratio": "MFA Enabled: {enabled}/{total} ({rate}%)",
     "mfa_required_compliance": "Required Policy Compliant: {done}/{total}",
-    "mfa_search_user": "Search by username or display name..."
+    "mfa_search_user": "Search by username or display name...",
+    "passkeys": {
+      "title": "Passkeys / WebAuthn",
+      "desc": "Register security keys or device biometrics for passwordless sign-in, MFA, and privileged reauthentication.",
+      "count_badge": "{count} registered",
+      "password_change_required": "Complete your mandatory password change before registering a passkey.",
+      "unsupported_context": "WebAuthn requires HTTPS or localhost in a supported browser.",
+      "label_placeholder": "Passkey name (e.g. MacBook Touch ID / YubiKey)",
+      "register_btn": "Register Passkey",
+      "register_success": "Passkey registered.",
+      "register_error": "Failed to register passkey.",
+      "load_error": "Failed to load passkeys.",
+      "empty": "No passkeys registered yet.",
+      "meta_dates": "Added: {created} · Last used: {lastUsed}",
+      "never_used": "Never",
+      "rename_success": "Passkey label updated.",
+      "rename_error": "Failed to rename passkey.",
+      "delete_confirm_title": "Remove Passkey",
+      "delete_confirm_desc": "Remove passkey \"{name}\"? You will no longer be able to sign in with it.",
+      "delete_success": "Passkey removed.",
+      "delete_error": "Failed to remove passkey."
+    },
+    "sso": {
+      "title": "Connected SSO Accounts",
+      "desc": "Explicitly link external OIDC / OAuth2 identity providers to this account for one-click sign-in.",
+      "load_error": "Failed to load SSO links.",
+      "linked_badge": "Linked",
+      "not_linked_badge": "Not linked",
+      "link_btn": "Link account",
+      "unlink_btn": "Unlink",
+      "link_success": "External SSO account linked.",
+      "link_error": "Failed to start SSO account linking.",
+      "unlink_confirm_title": "Unlink SSO Account",
+      "unlink_confirm_desc": "Unlink \"{name}\" from your account?",
+      "unlink_success": "External SSO account unlinked.",
+      "unlink_error": "Failed to unlink SSO account."
+    }
   },
   "players_api.ban_not_supported_bedrock": "The standard BAN command is not supported on Bedrock Edition. Please edit permissions.json or use an external tool.",
   "java": {
@@ -5823,7 +5992,10 @@
     "silenced_toast": "Alert rule silenced",
     "silenced_until_badge": "Silenced until {time}",
     "unsilence_btn": "Unsilence",
-    "unsilenced_toast": "Alert rule unsilenced"
+    "unsilenced_toast": "Alert rule unsilenced",
+    "eval_insufficient_data": "Insufficient Data",
+    "eval_invalid_operator": "Invalid Operator",
+    "eval_skipped_schedule": "Skipped (Outside Schedule)"
   },
   "export": {
     "file_stem": "metrics",
@@ -6058,7 +6230,9 @@
     "folder_selection_unsupported": "Folder selection is not supported in this browser",
     "optional": "Optional",
     "local_abs_path": "Source Directory (Absolute Path)",
-    "local_directory_admin_hint": "Import directly from an absolute directory path on the host machine (Administrator only)."
+    "local_directory_admin_hint": "Import directly from an absolute directory path on the host machine (Administrator only).",
+    "local_mode_orphan": "Orphan Server (under SERVERS_DIR)",
+    "local_mode_directory": "Local Directory Path (Admin)"
   },
   "notif": {
     "import_completed": "Server import completed ({name} / port {port})",
@@ -6584,12 +6758,26 @@
     "settings_saved": "Log settings saved and applied",
     "settings_save_failed": "Failed to save log settings",
     "cat_all": "All",
-    "cat_app": "App",
-    "cat_client": "Client",
-    "cat_tasks": "Tasks",
-    "cat_audit": "Audit",
-    "cat_instances": "Instances",
-    "cat_archive": "Archive",
+    "cat_app": "Backend API (app)",
+    "cat_client": "Browser UI (client)",
+    "cat_tasks": "Backend Tasks (tasks)",
+    "cat_audit": "Audit (audit)",
+    "cat_server": "Frontend Server (server)",
+    "cat_instances": "MC Servers (instances)",
+    "cat_archive": "Archive (archive)",
+    "source_backend": "sectortail-backend",
+    "source_frontend": "sectortail-frontend",
+    "source_browser": "Browser UI",
+    "source_minecraft": "Minecraft Server",
+    "source_archive": "Archive",
+    "cat_hint_all": "Service mapping — sectortail-backend: app / tasks / audit · sectortail-frontend: server (nextjs.log) · Browser UI: client · Minecraft: instances",
+    "cat_hint_app": "sectortail-backend — FastAPI / Uvicorn HTTP API, authentication, and backend lifecycle logs (logs/app/api_*.log).",
+    "cat_hint_server": "sectortail-frontend — Next.js production server, SSR, and startup launcher logs (logs/server/nextjs.log).",
+    "cat_hint_client": "Browser UI — Client-side ERROR/FATAL events and React crash reports sent from browsers (logs/client/frontend_*.log).",
+    "cat_hint_tasks": "sectortail-backend — Background scheduler, metrics collection, and backup/restore worker logs (logs/tasks/*.log).",
+    "cat_hint_audit": "sectortail-backend — Operation audit trail mirrored synchronously from the audit database (logs/audit/operations_*.log).",
+    "cat_hint_instances": "Minecraft Servers — Isolated stdout/stderr per Minecraft server instance (logs/instances/<server_id>.log).",
+    "cat_hint_archive": "Monthly Archives — Daily logs from previous days compressed into monthly ZIP archives (logs/archive/YYYY-MM/*.zip).",
     "col_file": "File / Category",
     "col_category": "Category",
     "col_size": "Size",
@@ -6712,5 +6900,164 @@
     "save_and_next": "Save & Continue",
     "skip_step": "Skip This Step",
     "skip_all": "Set Up Later"
+  },
+  "admin": {
+    "webauthn": {
+      "title": "Passkeys / WebAuthn Settings",
+      "desc": "Configure Relying Party identity and origin enforcement. Leave blank to auto-derive from HTTPS/localhost Host.",
+      "rp_id_label": "Relying Party ID (domain)",
+      "rp_name_label": "Relying Party Display Name",
+      "origins_label": "Allowed Origins (comma-separated)",
+      "require_uv_label": "Require User Verification (PIN / biometrics) for passkey assertions",
+      "effective_hint": "Effective: rpId={rpId} / origins={origins}",
+      "load_error": "Failed to load WebAuthn settings.",
+      "save_success": "WebAuthn settings saved.",
+      "save_error": "Failed to save WebAuthn settings."
+    },
+    "sso": {
+      "title": "SSO / OIDC Login Providers",
+      "desc": "Configure OIDC, Google, GitHub, or Discord providers for user sign-in (isolated from cloud backup OAuth).",
+      "add_btn": "Add Provider",
+      "callback_url_label": "Callback URL (Redirect URI)",
+      "copy_btn": "Copy",
+      "load_error": "Failed to load SSO providers.",
+      "empty": "No SSO providers configured yet.",
+      "status_enabled": "Enabled",
+      "status_disabled": "Disabled",
+      "delete_confirm_title": "Delete SSO Provider",
+      "delete_confirm_desc": "Delete provider \"{name}\" and all user links associated with it?",
+      "delete_success": "SSO provider deleted.",
+      "delete_error": "Failed to delete SSO provider.",
+      "edit_title": "Edit SSO Provider",
+      "add_title": "Add SSO Provider",
+      "preset_label": "Provider Preset",
+      "preset_oidc": "Generic OIDC",
+      "slug_label": "Identifier Slug",
+      "display_name_label": "Display Name",
+      "issuer_label": "Issuer URL",
+      "discover_btn": "Discover OIDC",
+      "discover_success": "OIDC endpoints populated from discovery document.",
+      "discover_error": "Failed to discover OIDC endpoints.",
+      "auth_endpoint_label": "Authorization Endpoint",
+      "token_endpoint_label": "Token Endpoint",
+      "userinfo_endpoint_label": "UserInfo Endpoint (optional)",
+      "jwks_uri_label": "JWKS URI",
+      "client_id_label": "Client ID",
+      "client_secret_label": "Client Secret",
+      "secret_saved_hint": "saved; leave blank to keep",
+      "scopes_label": "Scopes",
+      "jit_role_label": "JIT Default Role",
+      "enabled_label": "Enable this SSO provider",
+      "pkce_label": "Enforce PKCE (S256)",
+      "jit_enabled_label": "Auto-create accounts on first SSO login (JIT)",
+      "jit_approval_label": "Require admin activation for JIT accounts",
+      "trust_idp_mfa_label": "Trust IdP MFA (skip local MFA prompt after SSO)",
+      "allow_private_label": "Allow private LAN IdP hosts (self-hosted IdP)",
+      "save_success": "SSO provider saved.",
+      "save_error": "Failed to save SSO provider."
+    }
+  },
+  "datapacks": {
+    "tab_label": "Datapacks",
+    "world_badge": "World: {level}",
+    "upload_zip": "Upload (.zip)",
+    "search_modrinth": "Add from Modrinth",
+    "reload_live_btn": "Live Reload",
+    "empty": "No datapacks installed in this world yet.",
+    "unsupported_title": "Datapacks are not supported on this server type",
+    "unsupported_desc": "Datapacks apply to Java Edition worlds only.",
+    "upload_success": "Datapack uploaded.",
+    "toggle_success": "Datapack status updated.",
+    "delete_success": "Datapack deleted.",
+    "install_success": "Datapack installed.",
+    "live_apply_success": "Datapack command sent to running console.",
+    "live_modal_title": "Apply Changes to Running Server?",
+    "live_modal_desc": "The server is currently running. Run the live datapack command now or leave it for the next restart.",
+    "live_apply_now_btn": "Run Live Command Now",
+    "live_defer_btn": "Apply on Next Restart",
+    "search_title": "Modrinth Data Packs",
+    "search_placeholder": "Search Modrinth Data Packs...",
+    "filter_mc_version": "Filter by Minecraft {version}",
+    "no_zip_file": "No .zip datapack file found for this version.",
+    "install_btn": "Install",
+    "delete_confirm_title": "Delete Datapack?",
+    "delete_confirm_desc": "Are you sure you want to delete {name}? This action cannot be undone."
+  },
+  "network": {
+    "diag": {
+      "title": "Gateway & Port Diagnostics",
+      "subtitle": "Check LAN router UPnP / NAT-PMP availability, CGNAT status, and environment constraints.",
+      "recheck_btn": "Re-check",
+      "upnp_status": "UPnP IGD",
+      "natpmp_status": "NAT-PMP / PCP",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "gateway_lan": "Gateway / LAN IP",
+      "external_ip": "External IP",
+      "guidance_docker_bridge": "Docker Bridge networking blocks LAN SSDP multicast. Use host networking, manual container port publishing, or an outbound tunnel.",
+      "guidance_termux": "Android Termux / mobile carrier networks are commonly behind CGNAT. Prefer outbound tunnels such as playit.gg or frpc.",
+      "guidance_cgnat": "Router WAN IP falls inside private or CGNAT (100.64.0.0/10) space. Direct router port forwarding will not be reachable from the internet; use a tunnel instead.",
+      "guidance_no_upnp": "No UPnP IGD or NAT-PMP responder detected on LAN. Enable UPnP on your router, configure manual port forwarding, or use an outbound tunnel."
+    },
+    "upnp": {
+      "panel_toggle": "Expose management panel port via UPnP (optional)",
+      "lease_seconds": "Lease (sec)",
+      "settings_saved": "Network UPnP settings saved."
+    },
+    "tunnels": {
+      "binaries_title": "Tunnel Binaries",
+      "binaries_desc": "Detected host PATH binaries or SHA-256 verified downloads managed under data/tunnels/bin/.",
+      "source_system_path": "Host PATH",
+      "source_managed": "Managed",
+      "source_missing": "Not Installed",
+      "official_docs": "Official Docs",
+      "install_binary": "Install",
+      "reinstall_binary": "Update",
+      "binary_installed": "Installed {provider} binary with verified SHA-256.",
+      "note_termux_pkg": "Auto-download unavailable on Termux; install via pkg install or external package.",
+      "note_unsupported_arch": "Prebuilt binary auto-download is unsupported for this CPU architecture.",
+      "list_title": "Managed Tunnel Endpoints",
+      "list_desc": "Expose Minecraft servers or the management panel through playit.gg, cloudflared, or frpc without router configuration.",
+      "add_btn": "Add Tunnel",
+      "empty": "No tunnel endpoints configured yet.",
+      "created_msg": "Tunnel endpoint created.",
+      "updated_msg": "Tunnel endpoint updated.",
+      "deleted_msg": "Tunnel endpoint deleted.",
+      "started_msg": "Tunnel started.",
+      "stopped_msg": "Tunnel stopped.",
+      "copied_address": "Public address copied to clipboard.",
+      "status_running": "Running",
+      "status_stopped": "Stopped",
+      "status_error": "Error",
+      "secret_configured": "Secret Configured",
+      "target_server": "Minecraft Server",
+      "target_panel": "Web Panel",
+      "auto_start_badge": "Auto-start",
+      "start_btn": "Start",
+      "stop_btn": "Stop",
+      "create_title": "Add Tunnel Endpoint",
+      "edit_title": "Edit Tunnel Endpoint",
+      "delete_title": "Delete Tunnel Endpoint?",
+      "delete_desc": "Stop and delete tunnel endpoint \"{name}\"?",
+      "field_name": "Display Name",
+      "field_provider": "Provider",
+      "field_target": "Target",
+      "field_protocol": "Protocol",
+      "field_local_port": "Local Port",
+      "field_frp_addr": "FRP Server Host",
+      "field_frp_port": "FRP Server Port",
+      "field_remote_port": "Remote Port",
+      "field_cf_hostname": "Hostname (optional)",
+      "field_secret": "Secret / Auth Token (optional)",
+      "secret_keep_placeholder": "Leave blank to keep existing secret",
+      "field_auto_start": "Auto-start when backend launches"
+    }
+  },
+  "realtime": {
+    "status": {
+      "connected": "Realtime Connected",
+      "connecting": "Connecting Realtime...",
+      "polling": "HTTP Polling"
+    }
   }
 }

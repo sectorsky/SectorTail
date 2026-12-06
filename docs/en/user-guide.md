@@ -13,8 +13,8 @@ From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with a
 | Category | Type Identifier | Notes |
 |---|---|---|
 | **Official** | `vanilla`, `bedrock` | Mojang Java Edition & Bedrock Dedicated Server (Bedrock unsupported on Android Termux) |
-| **Mod** | `forge`, `neoforge`, `fabric` | Installer automation + CurseForge/Modrinth mod discovery & updates |
-| **Plugin** | `paper`, `purpur`, `folia` | High-performance Bukkit/Paper/Folia runtimes (`plugins/` destination routing) |
+| **Mod** | `forge`, `neoforge`, `fabric` | Installer automation + Modrinth/CurseForge mod & datapack workflows |
+| **Plugin** | `paper`, `purpur`, `folia` | High-performance Bukkit/Paper/Folia runtimes (`plugins/` routing + Hangar/SpigotMC catalogs) |
 | **Proxy** | `velocity`, `bungeecord`, `waterdogpe`, `viaproxy` | Network routing proxies (world reset & world operations disabled since proxies host no worlds) |
 | **Crossplay** | `geyser_standalone`, `bedrock_connect`, `mc_xbox_broadcast` | Standalone Geyser bridge & Bedrock/Xbox LAN/console broadcast helpers |
 | **Hybrid** | `youer` | Hybrid Forge + Paper runtime supporting dual mod/plugin ecosystems |
@@ -24,39 +24,42 @@ From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with a
 
 ---
 
-## 2. Live Console, Commands & Logs
+## 2. Live Console, Commands & Realtime Event Updates
 
 Open `/servers/[id]/console` or `/servers/[id]/logs` to observe and control running instances:
 
 - **Single-Use Ticket WebSocket Streaming**: The browser obtains a short-lived ticket via `POST /api/console/{server_id}/ws-ticket` and establishes `WS /api/console/{server_id}/ws?ticket=...` over the same origin by default (`NEXT_PUBLIC_WS_URL` or `NEXT_PUBLIC_API_URL` may target direct port `11443`).
-- **Automatic HTTP Polling Fallback**: If WebSocket upgrading (`Upgrade` headers) or configured WS connectivity fails in your network path, SectorTail transparently falls back to HTTP log polling so control remains uninterrupted.
+- **Shared Realtime Event Bus (`/api/events/ws`)**: Authenticated dashboard, notification bell, background task progress, alert incident, and server/host metrics views subscribe over one shared WebSocket connection (`POST /api/events/ws-ticket` -> `WS /api/events/ws?ticket=...`) for instant state updates without opening extra per-panel sockets.
+- **Automatic HTTP Polling Fallback**: If WebSocket upgrading (`Upgrade` headers) or configured WS connectivity fails in your network path, both the live console and the shared event bus transparently degrade to HTTP polling so operation remains uninterrupted.
 - **Stopped-Server Inspection**: Stopped Java servers display trailing lines from `latest.log`; Bedrock servers report live stream status explicitly when file logging is unavailable.
 - **Dedicated Instance Logs**: Server stdout/stderr are stored cleanly under `logs/instances/<server_id>.log` without polluting system API logs.
 
 ---
 
-## 3. Server Settings, Worlds & File Manager
+## 3. Server Settings, Network Exposure, Worlds & File Manager
 
-Inside `/servers/[id]/settings` and `/servers/[id]/files`:
+Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 
 - **`server.properties` & Startup Parameters**: Edit server ports, difficulty, MOTD (with Minecraft color preview), memory limits (`-Xms`/`-Xmx`), validated custom JVM flags, and crash auto-restart rules.
+- **Network Exposure & Tunneling (`/servers/[id]/settings` & `/admin/network`)**: Enable per-server automated **UPnP / NAT-PMP / PCP** port mapping with periodic lease renewal and gateway/CGNAT diagnostics, or configure managed **external tunnels** (`playit.gg`, Cloudflare `cloudflared` Quick/Token, and FRP `frpc`) using official GitHub release binaries downloaded with mandatory SHA-256 verification into `data/tunnels/bin/` (protected by `X-Reauth-Token`).
 - **File Manager**: Browse, preview, edit UTF-8 text files, upload files, move/rename/copy/delete entries, compress `.zip` / `.tar.gz` archives or extract `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` archives (with ZipSlip, symlink, and decompression-size guards), download single files via short-lived one-time tickets (`POST /api/files/{server_id}/download-ticket`), or run `POST /api/files/{server_id}/batch-download` direct streaming. All operations remain strictly confined within the instance directory (`resolve_within`).
 - **Cross-Server File Transfer**: Transfer worlds, configs, or jars cleanly between SectorTail servers under `/files` (`/api/transfer/...`).
 - **World / Dimension Management**: Perform safe dimension resets (Overworld / Nether / End depending on edition) or import/export world ZIP packages while the server is stopped.
 
 ---
 
-## 4. Players, 3D Item Previews & Mods / Plugins
+## 4. Players, 3D Item Previews, Mods / Plugins & Datapacks
 
 - **Player Management (`/servers/[id]/players`)**: Inspect active players, issue kicks, manage whitelist/allowlist, operators (`ops`), and bans/unbans. Offline changes serialize atomically into server JSON configuration files.
 - **3D Item & Inventory Rendering**: Supported player/inventory views query localized assets (`/api/assets`, `/api/servers/{id}/players/...`) to render Minecraft blocks and items visually.
-- **Mods, Plugins & Modpacks (`/servers/[id]/mods`)**: Search **Modrinth** and **CurseForge** (when `CURSEFORGE_API_KEY` is configured), install compatible builds into `mods/` or `plugins/` automatically by server category, install supported modpacks with SSRF allowlist, download size caps, ZipSlip/symlink, and launch-script guards, and track/apply available updates (using SHA-1 hash matching on Modrinth update queries).
+- **Mods, Plugins & Modpacks (`/servers/[id]/mods`)**: Search **Modrinth**, **CurseForge** (when `CURSEFORGE_API_KEY` is configured), **Hangar** (PaperMC / Velocity / Waterfall plugins), and **SpigotMC** (Spiget resources), install compatible builds into `mods/` or `plugins/` automatically by server category, install supported modpacks with SSRF allowlist, download size caps, ZipSlip/symlink, and launch-script guards, and track/apply available updates (using SHA-1 hash matching on Modrinth update queries).
+- **Dedicated Datapacks Management (`/servers/[id]/mods` -> Datapacks Tab)**: Manage world datapacks cleanly in `<world_dir>/datapacks/`: inspect `pack.mcmeta` pack format/descriptions, upload `.zip` datapacks, search and install datapacks directly from Modrinth, toggle `.disabled` state safely, delete datapacks, and optionally trigger live `/reload` on running servers via confirmation modal.
 
 ---
 
-## 5. Personal Security, UI Themes & PWA / i18n
+## 5. Personal Security, Passkeys, SSO, UI Themes & PWA / i18n
 
-- **Personal Security (`/security`)**: Change passwords, configure TOTP Authenticator MFA (`otpauth://`), regenerate or verify recovery codes, and inspect/revoke active browser sessions.
+- **Personal Security (`/security`) & Admin Policy (`/admin/security`)**: Change passwords, configure **Passkeys / WebAuthn** credentials for passwordless sign-in, MFA step-up, and high-risk re-authentication, link/unlink external **OIDC / OAuth2 SSO** accounts (`Admin` configures providers with OIDC Discovery + PKCE S256 on `/admin/security`, cleanly isolated from backup OAuth secrets), configure TOTP Authenticator MFA (`otpauth://`), regenerate or verify recovery codes, and inspect/revoke active browser sessions.
 - **Themes & Accessibility**: Toggle Light ("Daydream") and Dark ("Twilight") modes cleanly from the header; respects `prefers-reduced-motion`.
 - **PWA Installation**: Install SectorTail as a Progressive Web App (`@serwist/next` with `~offline` fallback route) from Chromium/Edge/Safari over `localhost` or HTTPS.
 - **Multilingual Support (`en_US` & `ja_JP`)**: Switch UI language in user/global settings. Administrators or translators adding custom language JSONs under `data/lang/*.json` retain them cleanly across software updates.
@@ -66,11 +69,10 @@ Inside `/servers/[id]/settings` and `/servers/[id]/files`:
 <a id="known-limitations--roadmap"></a>
 ## 6. Known Limitations & Roadmap
 
-The following capabilities are **not included in SectorTail v0.0.1** and remain under evaluation for future releases:
+The following platform and operational boundaries apply in **SectorTail v0.0.1**:
 
-- **Passkeys / WebAuthn authentication** (v0.0.1 uses password + TOTP MFA + recovery codes).
-- **User OAuth / OIDC SSO login** (OAuth 2.0 integrations in v0.0.1 are dedicated solely to cloud backup providers such as Google Drive, OneDrive, and Dropbox).
-- **Automated UPnP / NAT-PMP port forwarding or tunneling** (configure router/firewall port forwarding or reverse proxies manually).
-- **Hangar and SpigotMC direct catalog providers** (v0.0.1 integrates Modrinth and CurseForge).
-- **Dedicated Datapacks management UI** (manage datapacks inside `world/datapacks/` via File Manager for now).
-- **Real-time WebSocket channels outside server consoles** (dashboard/notifications/metrics update via reactive polling/fetching).
+- **Passkeys / WebAuthn Context**: WebAuthn browser APIs require HTTPS (or `localhost` / `127.0.0.1`); configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGINS` (or `/admin/security`) to match your public HTTPS domain when terminating TLS behind a reverse proxy.
+- **UPnP / NAT-PMP / PCP Availability**: Router auto-port-mapping requires a UPnP IGD or NAT-PMP/PCP-enabled LAN gateway without CGNAT or double-NAT (and inside Docker requires `--network host` for SSDP multicast discovery). When unavailable, use built-in **Tunneling** (`playit.gg`, `cloudflared`, `frpc`) on `/admin/network`.
+- **CurseForge Catalog Key**: Browsing and installing from CurseForge requires configuring an optional `CURSEFORGE_API_KEY`; Modrinth, Hangar, and SpigotMC work out of the box without API keys.
+- **Android Termux (`Experimental`) Constraints**: Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg` OpenJDK manages Java), and per-PID CPU stats may be restricted by Android SELinux.
+- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.1`.

@@ -63,7 +63,9 @@ export default function ModDetailView({
 
   const renderVersionAction = (v: ModVersionItem) => {
     const primaryFile = v.files?.find((f) => f.primary) || v.files?.[0]
-    const isDownloadable = primaryFile ? primaryFile.downloadable !== false && Boolean(primaryFile.url) : false
+    const isDownloadable = primaryFile
+      ? primaryFile.downloadable !== false && Boolean(primaryFile.url) && !v.external_only && !modDetails?.external_only
+      : false
 
     if (isDownloadable) {
       return (
@@ -89,7 +91,7 @@ export default function ModDetailView({
           target="_blank"
           rel="noreferrer noopener"
           className="btn-puffy p-2 text-rose-700 dark:text-rose-900 hover:opacity-90 rounded-xl transition-colors flex-shrink-0 ml-2 inline-flex items-center"
-          title={t('api.mods.open_in_curseforge')}
+          title={modDetails?.provider === 'curseforge' ? t('api.mods.open_in_curseforge') : t('mods.open_official_page')}
         >
           <ExternalLink size={18} />
         </a>
@@ -123,15 +125,46 @@ export default function ModDetailView({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="text-base sm:text-xl font-black text-gray-800 dark:text-gray-100 truncate">
-                {modDetails.title}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-xl font-black text-gray-800 dark:text-gray-100 truncate">
+                  {modDetails.title}
+                </h2>
+                {modDetails.premium && (
+                  <span className="rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-dream-neon-yellow px-2 py-0.5 text-[10px] font-black uppercase">
+                    {t('mods.paid_badge')}
+                  </span>
+                )}
+                {modDetails.external_only && (
+                  <span className="rounded-full bg-pastel-pink/25 text-rose-700 dark:bg-rose-500/20 dark:text-dream-neon-pink px-2 py-0.5 text-[10px] font-black uppercase">
+                    {t('mods.external_badge')}
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 {modDetails.author && `${t('api.mods.by_author', { author: modDetails.author })} • `}
                 {modDetails.downloads !== undefined && `${modDetails.downloads.toLocaleString()} DL`}
               </p>
             </div>
           </div>
+
+          {modDetails.external_only && (
+            <div className="rounded-2xl border border-amber-300/60 bg-amber-50/80 dark:border-amber-700/40 dark:bg-amber-900/20 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-amber-800 dark:text-dream-neon-yellow">
+                {t('mods.external_only_notice')}
+              </span>
+              {modDetails.website_url && /^https?:\/\//i.test(modDetails.website_url.trim()) && (
+                <a
+                  href={modDetails.website_url.trim()}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="btn-puffy inline-flex items-center gap-1 px-3 py-1 text-xs font-black text-gray-800"
+                >
+                  <ExternalLink size={13} />
+                  <span>{t('mods.open_official_page')}</span>
+                </a>
+              )}
+            </div>
+          )}
 
           <div
             className="prose dark:prose-invert max-w-none text-xs sm:text-sm bg-white dark:bg-dream-surface p-3.5 sm:p-4 rounded-2xl border border-pastel-blue/20 dark:border-dream-border max-h-56 md:max-h-64 overflow-y-auto flex-shrink-0"

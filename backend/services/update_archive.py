@@ -231,6 +231,7 @@ PROTECTED_REL_PATHS: frozenset[str] = frozenset(
 
 PROTECTED_REL_PREFIXES: tuple[str, ...] = (
     "data/java/",
+    "data/tunnels/",
     "java_runtimes/",
     "data/update_backups/",
     "data/update_staging/",

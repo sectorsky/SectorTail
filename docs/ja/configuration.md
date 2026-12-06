@@ -31,6 +31,7 @@
 | `COOKIE_SECURE_MODE` | `auto` | セッション Cookie の `Secure` 属性方針（`auto` / `true` / `false`） |
 | `HSTS_ENABLED` / `HSTS_MAX_AGE` | `true` / `31536000` | HTTPS 接続時への `Strict-Transport-Security` ヘッダー付与（`HSTS_MAX_AGE >= 0`） |
 | `MFA_ISSUER_NAME` / `MFA_PENDING_TOKEN_TTL_MINUTES` / `REAUTH_TOKEN_TTL_MINUTES` | `SectorTail` / `5` / `5` | TOTP 発行者名および一時トークン／再認証トークン有効分数（`> 0`） |
+| `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` / `WEBAUTHN_ORIGINS` | `""` / `SectorTail` / `""` | 任意の Passkeys/WebAuthn RP ID、表示名、カンマ区切り許可オリジン一覧（空時は `AppSetting` またはリクエストホストから安全に自動解決） |
 | `GRANT_EXPIRY_CHECK_INTERVAL_SECONDS` / `GRANT_EXPIRY_NOTIFY_MINUTES` | `60` / `60` | 期限付き権限の失効チェック間隔（秒）と事前通知閾値（分、いずれも `> 0`） |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/sector_tail.db` | DB 接続先 URI（`sqlite:///` および `sqlite+pysqlite:///` は自動正規化、`.env.example` は `sqlite:///./data/sector_tail.db`） |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000,http://localhost:11443` | 明示的カンマ区切り許可オリジン（ワイルドカード `*` はエラー、`127.0.0.1:11443` は既定値に含まれない） |
@@ -58,7 +59,7 @@
 | `NEXT_ALLOWED_ORIGINS` | `next.config.js` | `localhost,127.0.0.1` | 許可開発オリジン（実行時に RFC1918 LAN ワイルドカードおよび `CORS_ORIGINS` ホスト名を暗黙許可） |
 | `NEXT_PUBLIC_LOG_LEVEL` | `@/lib/logger` | `INFO` | クライアント出力閾値（`ERROR`/`FATAL` は `/api/system/client-logs` へ集約送信） |
 | `NEXT_PUBLIC_API_URL` | `next.config.js` / `api.ts` | `""` (プロキシ済み `/api` -> `http://localhost:11443`) | 分離ホスト構成時の明示的 API オリジン（末尾に `/api` を付けない） |
-| `NEXT_PUBLIC_WS_URL` | `api.ts` / コンソール | `""` (同一オリジン WS) | 同一オリジン既定を上書きする明示的 WebSocket オリジン |
+| `NEXT_PUBLIC_WS_URL` | `api.ts` / コンソール / `RealtimeContext` | `""` (同一オリジン WS) | コンソールおよび `/api/events/ws` の同一オリジン既定を上書きする明示的 WebSocket オリジン |
 
 ### コンテナおよび起動スクリプト運用変数
 

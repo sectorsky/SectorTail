@@ -54,7 +54,8 @@
     "open_menu": "メニューを開く",
     "admin_group_operations": "システム運用",
     "admin_group_access": "アクセス制御 (RBAC)",
-    "admin_group_audit": "監査・ログ"
+    "admin_group_audit": "監査・ログ",
+    "network": "ネットワーク・公開"
   },
   "common": {
     "download": "ダウンロード",
@@ -1220,7 +1221,8 @@
     "pu_unconsented_desc": "ユニークユーザー数やリピート率などの行動分析を表示するには、プライバシー保護ポリシーへの同意が必要です。",
     "sensitivity_high": "高 (敏感)",
     "sensitivity_low": "低 (緩やか)",
-    "sensitivity_medium": "中 (標準)"
+    "sensitivity_medium": "中 (標準)",
+    "uptime_reason_no_data": "稼働サンプルデータがありません"
   },
   "settings": {
     "title": "全体設定",
@@ -1319,7 +1321,9 @@
     "jmx_url_label": "JMX / Jolokia エンドポイント URL",
     "retention_run_btn": "保持ポリシーを今すぐ実行",
     "retention_run_confirm": "期限切れのメトリクス・行動分析ロールアップデータを今すぐ削除しますか？この操作は取り消せません。",
-    "retention_run_success": "期限切れデータの削除を完了しました ({count} 件削除)"
+    "retention_run_success": "期限切れデータの削除を完了しました ({count} 件削除)",
+    "sftp_disabled_badge": "無効",
+    "sftp_disabled_hint": "組み込み SFTP サーバーは設定により無効化されています。有効化するには .env で SFTP_ENABLED=true を設定し、SectorTail を再起動してください。"
   },
   "login": {
     "title": "おかえりなさい！",
@@ -1555,7 +1559,8 @@
         "ftps": "FTPS",
         "sftp": "SFTP",
         "smb": "SMB / CIFS",
-        "cifs": "SMB / CIFS"
+        "cifs": "SMB / CIFS",
+        "webdav": "WebDAV"
       },
       "rootDisplayLabel": "保存先 (表示パス)",
       "rootDisplayHint": "My Drive 配下のフォルダ名を表示します",
@@ -3827,7 +3832,12 @@
     "type_mod": "Mod",
     "type_plugin": "プラグイン",
     "install_btn": "インストール",
-    "type_modpack": "Modpack"
+    "type_modpack": "Modpack",
+    "tab_mods_plugins": "MOD・プラグイン",
+    "paid_badge": "有料",
+    "external_badge": "外部サイト",
+    "external_only_notice": "このプラグインは有料または外部サイトで配布されているため直接ダウンロードできません。公式ページを開いて手動で購入・ダウンロードしてください。",
+    "open_official_page": "公式ページを開く"
   },
   "footer": "© 2026 SectorSky",
   "tasks": {
@@ -3975,7 +3985,10 @@
     "unread": "未読",
     "read": "既読",
     "show_raw_detail": "詳細データ (JSON)",
-    "hide_raw_detail": "詳細データを閉じる"
+    "hide_raw_detail": "詳細データを閉じる",
+    "type_system_update": "システム更新",
+    "type_system_rollback": "システムロールバック",
+    "type_transfer": "ファイル転送"
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -4085,7 +4098,20 @@
     "start_disabled_jar": "サーバー本体ファイルが未準備のため起動できません。下のダウンロードボタンから取得してください。",
     "start_disabled_task": "サーバーのダウンロードまたはインストール処理が完了するまでお待ちください。",
     "advanced_telemetry_title": "高度な JVM / ワールドテレメトリ",
-    "advanced_telemetry_desc": "ヒープメモリ、GC 停止時間、ロード済みチャンク・エンティティ数の詳細グラフを表示"
+    "advanced_telemetry_desc": "ヒープメモリ、GC 停止時間、ロード済みチャンク・エンティティ数の詳細グラフを表示",
+    "network": {
+      "title": "ネットワーク公開・UPnP",
+      "subtitle": "サーバー起動時のゲームポート自動 UPnP / NAT-PMP 開放および紐付け済みトンネルの状態を表示します。",
+      "manage_admin": "管理者ネットワーク設定",
+      "upnp_toggle": "サーバー起動時にゲームポートを UPnP / NAT-PMP で自動開放する",
+      "sync_btn": "今すぐ同期",
+      "synced_msg": "ルーターポート開放状態を同期しました。",
+      "mappings_title": "ポート開放状況",
+      "linked_tunnels": "紐付け済みトンネル",
+      "status_active": "開放中",
+      "status_failed": "失敗",
+      "status_released": "解放済み"
+    }
   },
   "server_tags": {
     "title": "タグ管理",
@@ -4884,7 +4910,8 @@
       "bulk_upload_failed": "{count} 件のファイルのアップロードに失敗しました",
       "download_too_large": "ダウンロード対象ファイルが許可サイズ上限を超えています",
       "invalid_identifier": "不正な Mod またはプロジェクト ID です",
-      "too_many_redirects": "ファイルのダウンロード中にリダイレクト回数が上限を超えました"
+      "too_many_redirects": "ファイルのダウンロード中にリダイレクト回数が上限を超えました",
+      "external_download_unsupported": "このリソースは有料または外部配布のため直接ダウンロードできません。公式ページから取得して手動でアップロードしてください。"
     },
     "oauth": {
       "invalid_provider": "不明な OAuth プロバイダです",
@@ -4945,6 +4972,91 @@
     },
     "storage": {
       "unsafe_endpoint_url": "セキュリティ上の理由により、このエンドポイント URL への接続は許可されていません"
+    },
+    "passkeys": {
+      "insecure_origin": "WebAuthn の利用には RP ID に一致する HTTPS または localhost オリジンが必要です。",
+      "invalid_challenge": "パスキー検証チャレンジが無効または期限切れです。もう一度お試しください。",
+      "invalid_response": "WebAuthn レスポンスデータの形式が不正です。",
+      "origin_mismatch": "WebAuthn オリジン検証に失敗しました。",
+      "rp_id_mismatch": "WebAuthn Relying Party ID の検証に失敗しました。",
+      "user_presence_required": "ユーザー操作確認（User Presence）が必要です。",
+      "user_verification_required": "PIN または生体認証によるユーザー本人確認（UV）が必要です。",
+      "unsupported_key": "サポートされていないパスキー公開鍵形式です。",
+      "unsupported_algorithm": "サポートされていないパスキー署名アルゴリズムです。",
+      "sign_count_invalid": "パスキーの署名カウンター異常が検出されました。",
+      "invalid_signature": "パスキーの暗号署名検証に失敗しました。",
+      "credential_not_found": "登録済みのパスキークレデンシャルが見つかりません。",
+      "none_registered": "このアカウントにはパスキーが登録されていません。",
+      "already_registered": "このパスキーは既に登録されています。",
+      "not_found": "指定されたパスキーが見つかりません。",
+      "label_required": "パスキーの表示名を入力してください。",
+      "cannot_delete_last_mfa": "MFA が必須かつ TOTP が未設定のため、最後のパスキーは削除できません。",
+      "deleted": "パスキーを削除しました。"
+    },
+    "sso": {
+      "invalid_slug": "識別スラッグは 2〜64 文字の小文字英数字・'-'・'_' で入力してください。",
+      "invalid_idp_url": "ID プロバイダのエンドポイント URL が不正です。",
+      "https_required": "ID プロバイダの URL には HTTPS が必須です。",
+      "forbidden_idp_host": "ID プロバイダのホストまたは IP は SSRF ポリシーによりブロックされました。",
+      "idp_unreachable": "ID プロバイダのホスト名を名前解決できません。",
+      "discovery_failed": "OIDC ディスカバリーメタデータの取得または検証に失敗しました。",
+      "invalid_redirect_uri": "SSO コールバックのリダイレクト URI が不正です。",
+      "invalid_state": "SSO 認証ステートが無効または期限切れです。",
+      "jwks_fetch_failed": "プロバイダの JWKS 公開鍵の取得に失敗しました。",
+      "invalid_id_token": "OIDC ID トークンの検証に失敗しました。",
+      "nonce_mismatch": "OIDC ID トークンの nonce が一致しません。",
+      "token_exchange_failed": "認可コードのトークン交換に失敗しました。",
+      "userinfo_failed": "ID プロバイダからユーザープロファイルの取得に失敗しました。",
+      "missing_subject": "ID プロバイダの応答に subject 識別子が含まれていません。",
+      "endpoints_required": "認可エンドポイントおよびトークンエンドポイントの指定が必須です。",
+      "jwks_required": "OIDC / Google プロバイダでは JWKS URI の指定が必須です。",
+      "provider_not_found": "指定された SSO プロバイダが見つからないか無効です。",
+      "already_linked_other_user": "この外部アカウントは既に別のユーザーへ紐付けられています。",
+      "provider_already_linked": "このプロバイダの別アカウントが既に現在のユーザーへ紐付けられています。",
+      "account_not_linked": "この SSO アカウントに紐付けられた SectorTail ユーザーが見つかりません。パスワードでログイン後、セキュリティ設定からアカウント連携を行ってください。",
+      "account_disabled": "このユーザーアカウントは無効化されています。",
+      "pending_approval": "アカウントが自動作成されました。管理者による有効化をお待ちください。",
+      "link_not_found": "指定された SSO 連携が見つかりません。",
+      "unlinked": "SSO アカウントの連携を解除しました。",
+      "slug_exists": "同じ識別スラッグの SSO プロバイダが既に存在します。",
+      "provider_deleted": "SSO プロバイダを削除しました。"
+    },
+    "datapacks": {
+      "invalid_level_name": "server.properties の level-name に不正なパス文字が含まれています。",
+      "invalid_pack_mcmeta": "pack.mcmeta が見つからないか JSON 形式が不正です。",
+      "invalid_zip": "有効な ZIP アーカイブではありません。",
+      "archive_unsafe": "アーカイブ内に不正なパスまたはシンボリックリンクが含まれています。",
+      "archive_too_large": "データパックの展開後サイズが上限を超えています。",
+      "invalid_name": "不正なデータパック名です。",
+      "unsupported_server_type": "プロキシまたは統合版 (Bedrock) サーバーではデータパックを利用できません。",
+      "not_found": "指定されたデータパックが見つかりません。",
+      "target_exists": "切替先のファイル名が既に存在します。",
+      "invalid_action": "未対応のライブ操作アクションです。",
+      "zip_only": ".zip 形式のデータパックのみアップロードできます。",
+      "uploaded": "データパックをアップロードしました。",
+      "toggled": "データパックの有効・無効を切り替えました。",
+      "deleted": "データパックを削除しました。",
+      "installed": "データパック {name} を導入しました。",
+      "server_not_running": "サーバーは現在起動していません。",
+      "command_dispatch_failed": "稼働中コンソールへのデータパックコマンド送信に失敗しました。",
+      "live_applied": "稼働中コンソールへデータパックコマンドを送信しました。"
+    },
+    "network": {
+      "invalid_gateway_url": "LAN 外を指す危険または不正なルーターゲートウェイ URL を拒否しました。",
+      "invalid_gateway_xml": "ルーター応答 XML が不正または危険な記述を含んでいるため拒否しました。",
+      "invalid_provider": "未対応のトンネルプロバイダです。",
+      "binary_checksum_mismatch": "取得したトンネルバイナリの SHA-256 検証に失敗したため破棄しました。",
+      "binary_platform_unsupported": "現在の OS / アーキテクチャではバイナリ自動導入に対応していません。",
+      "binary_download_failed": "トンネルバイナリのダウンロードに失敗しました。",
+      "binary_not_found": "ホスト PATH または data/tunnels/bin にトンネルバイナリが見つかりません。",
+      "invalid_tunnel_config": "トンネル設定に不正な文字または範囲外の値が含まれています。",
+      "tunnel_not_found": "指定されたトンネルエンドポイントが見つかりません。",
+      "tunnel_start_failed": "トンネルサブプロセスの起動に失敗しました。",
+      "tunnel_deleted": "トンネルエンドポイントを削除しました。"
+    },
+    "events": {
+      "ticket_failed": "リアルタイムイベント用 WebSocket チケットの取得に失敗しました。",
+      "unauthorized": "リアルタイムイベントストリームへのアクセス権限がありません。"
     }
   },
   "auth": {
@@ -4967,7 +5079,25 @@
     "password_change_required_title": "初期パスワードの変更が必要です",
     "password_change_required_desc": "セキュリティ保護のため、初期またはリセット済みパスワードを変更するまで機能を利用できません。セットアップ時に出力されたパスワードを入力し、12文字以上（英字・数字混在）の新しいパスワードを設定してください。",
     "csrf_invalid": "セキュリティ検証に失敗しました (CSRF トークンが不足または無効です)。ページを再読み込みして再試行してください。",
-    "forbidden": "この操作を実行する権限がありません"
+    "forbidden": "この操作を実行する権限がありません",
+    "passkey": {
+      "login_btn": "パスキーでサインイン",
+      "authenticating": "パスキーを確認中...",
+      "login_failed": "パスキー認証に失敗しました。",
+      "cancelled": "パスキー認証がキャンセルされました。",
+      "verify_second_factor_btn": "パスキーで確認",
+      "second_factor_only_desc": "ログインを完了するため登録済みパスキーで本人確認を行ってください。"
+    },
+    "sso": {
+      "or_continue_with": "または外部連携でサインイン",
+      "sign_in_with": "{provider} でサインイン",
+      "redirecting": "認証先へリダイレクト中...",
+      "authorize_failed": "SSO 認証の開始に失敗しました。",
+      "completing": "SSO ログイン処理を完了中...",
+      "callback_error_title": "SSO サインインに失敗しました",
+      "missing_callback_params": "認可コードまたは state パラメータが不足しています。",
+      "exchange_failed": "SSO コールバックの検証に失敗しました。"
+    }
   },
   "roles": {
     "title": "ロール管理",
@@ -5137,7 +5267,8 @@
     "server.metrics.export": "サーバーのメトリクスのエクスポート (CSV/JSON)",
     "server.metrics.compare": "複数サーバーのメトリクス比較分析",
     "server.metrics.write": "メトリクス変更イベント (グラフマーカー) の登録",
-    "metrics.view.share": "分析画面の保存済みビューの共有"
+    "metrics.view.share": "分析画面の保存済みビューの共有",
+    "server.metrics.read": "サーバーのメトリクス（分析）閲覧"
   },
   "players_api.whitelist_updated": "ホワイトリストを更新しました",
   "players_api.banned": "プレイヤーをBANしました",
@@ -5421,7 +5552,9 @@
     "confirm_button": "認証して続行",
     "verifying": "確認中...",
     "failed": "再認証に失敗しました",
-    "invalid_credentials": "再認証に失敗しました"
+    "invalid_credentials": "再認証に失敗しました",
+    "passkey_btn": "パスキーで再認証",
+    "or_password": "またはパスワードで認証"
   },
   "sessions": {
     "title": "アクティブセッション",
@@ -5480,7 +5613,43 @@
     "mfa_overview_desc": "ユーザーごとの MFA 登録状態を確認し、運用区分（必須 / 任意 / 不要）を管理します。",
     "mfa_enabled_ratio": "MFA 有効化: {enabled}/{total} 名 ({rate}%)",
     "mfa_required_compliance": "必須対象 登録済み: {done}/{total} 名",
-    "mfa_search_user": "ユーザー名または表示名で検索..."
+    "mfa_search_user": "ユーザー名または表示名で検索...",
+    "passkeys": {
+      "title": "パスキー / WebAuthn",
+      "desc": "生体認証やセキュリティキーを登録し、パスワードレスログイン・第2要素 MFA・特権操作の再認証に利用します。",
+      "count_badge": "{count} 件登録済み",
+      "password_change_required": "パスキーを登録する前に初回パスワード変更を完了してください。",
+      "unsupported_context": "WebAuthn の利用には対応ブラウザおよび HTTPS（または localhost）接続が必要です。",
+      "label_placeholder": "パスキー名（例: MacBook Touch ID / YubiKey）",
+      "register_btn": "パスキーを登録",
+      "register_success": "パスキーを登録しました。",
+      "register_error": "パスキーの登録に失敗しました。",
+      "load_error": "パスキー一覧の取得に失敗しました。",
+      "empty": "登録済みのパスキーはまだありません。",
+      "meta_dates": "登録日: {created} ・ 最終利用: {lastUsed}",
+      "never_used": "未使用",
+      "rename_success": "パスキー名を更新しました。",
+      "rename_error": "パスキー名の更新に失敗しました。",
+      "delete_confirm_title": "パスキーの削除",
+      "delete_confirm_desc": "パスキー「{name}」を削除しますか？削除後はこのキーでのサインインができなくなります。",
+      "delete_success": "パスキーを削除しました。",
+      "delete_error": "パスキーの削除に失敗しました。"
+    },
+    "sso": {
+      "title": "外部 SSO アカウント連携",
+      "desc": "外部の OIDC / OAuth2 プロバイダを現在のアカウントへ明示的に紐付け、ワンクリックログインを可能にします。",
+      "load_error": "SSO 連携状態の取得に失敗しました。",
+      "linked_badge": "連携済み",
+      "not_linked_badge": "未連携",
+      "link_btn": "連携する",
+      "unlink_btn": "連携解除",
+      "link_success": "外部 SSO アカウントを連携しました。",
+      "link_error": "SSO アカウント連携の開始に失敗しました。",
+      "unlink_confirm_title": "SSO 連携の解除",
+      "unlink_confirm_desc": "「{name}」とのアカウント連携を解除しますか？",
+      "unlink_success": "外部 SSO アカウントの連携を解除しました。",
+      "unlink_error": "SSO アカウントの連携解除に失敗しました。"
+    }
   },
   "players_api.ban_not_supported_bedrock": "統合版 (Bedrock) では標準の BAN コマンドをサポートしていないため実行できません。permissions.json の編集や外部ツールをご利用ください。",
   "java": {
@@ -5823,7 +5992,10 @@
     "silenced_toast": "アラートルールをサイレンス (一時停止) しました",
     "silenced_until_badge": "サイレンス中 ({time} まで)",
     "unsilence_btn": "サイレンス解除",
-    "unsilenced_toast": "アラートルールのサイレンスを解除しました"
+    "unsilenced_toast": "アラートルールのサイレンスを解除しました",
+    "eval_insufficient_data": "データ不足",
+    "eval_invalid_operator": "不正な演算子",
+    "eval_skipped_schedule": "スケジュール対象外のためスキップ"
   },
   "export": {
     "file_stem": "メトリクス",
@@ -6058,7 +6230,9 @@
     "folder_selection_unsupported": "このブラウザではフォルダ選択に対応していません",
     "optional": "任意",
     "local_abs_path": "インポート元ディレクトリ (絶対パス)",
-    "local_directory_admin_hint": "サーバーホスト上の任意の絶対パスから取り込みます (管理者専用・既存フォルダ移動または登録)。"
+    "local_directory_admin_hint": "サーバーホスト上の任意の絶対パスから取り込みます (管理者専用・既存フォルダ移動または登録)。",
+    "local_mode_orphan": "孤立サーバー（SERVERS_DIR 配下）",
+    "local_mode_directory": "ローカルディレクトリ指定（管理者）"
   },
   "notif": {
     "import_completed": "サーバーのインポートが完了しました ({name} / ポート {port})",
@@ -6584,12 +6758,26 @@
     "settings_saved": "ログ設定を保存し、即時反映しました",
     "settings_save_failed": "ログ設定の保存に失敗しました",
     "cat_all": "すべて",
-    "cat_app": "アプリ (app)",
-    "cat_client": "クライアント (client)",
-    "cat_tasks": "タスク (tasks)",
+    "cat_app": "バックエンド API (app)",
+    "cat_client": "ブラウザ (client)",
+    "cat_tasks": "バックエンド タスク (tasks)",
     "cat_audit": "監査 (audit)",
-    "cat_instances": "サーバー (instances)",
+    "cat_server": "フロントエンド サーバー (server)",
+    "cat_instances": "MC サーバー (instances)",
     "cat_archive": "アーカイブ (archive)",
+    "source_backend": "sectortail-backend",
+    "source_frontend": "sectortail-frontend",
+    "source_browser": "ブラウザ UI",
+    "source_minecraft": "Minecraft サーバー",
+    "source_archive": "アーカイブ",
+    "cat_hint_all": "出力元ガイド — sectortail-backend: app / tasks / audit ・ sectortail-frontend: server (nextjs.log) ・ ブラウザ UI: client ・ Minecraft: instances",
+    "cat_hint_app": "sectortail-backend — FastAPI / Uvicorn の Web API、認証、バックエンド起動・停止ログ（logs/app/api_*.log）。",
+    "cat_hint_server": "sectortail-frontend — Next.js 本番サーバー、SSR、および起動スクリプト出力（logs/server/nextjs.log）。",
+    "cat_hint_client": "ブラウザ UI — ブラウザ側から送信された ERROR/FATAL および React クラッシュ情報（logs/client/frontend_*.log）。",
+    "cat_hint_tasks": "sectortail-backend — スケジューラ、メトリクス収集、バックアップ／リストア処理のバックグラウンドログ（logs/tasks/*.log）。",
+    "cat_hint_audit": "sectortail-backend — 監査ログ DB と同期出力される操作証跡（logs/audit/operations_*.log）。",
+    "cat_hint_instances": "Minecraft サーバー — 各 Minecraft サーバー子プロセスの標準出力／標準エラー（logs/instances/<server_id>.log）。",
+    "cat_hint_archive": "月別アーカイブ — 前日以前のログを月ごとに ZIP 圧縮保管したアーカイブ（logs/archive/YYYY-MM/*.zip）。",
     "col_file": "ファイル名 / カテゴリ",
     "col_category": "カテゴリ",
     "col_size": "サイズ",
@@ -6712,5 +6900,164 @@
     "save_and_next": "保存して次へ",
     "skip_step": "この手順をスキップ",
     "skip_all": "あとで設定する"
+  },
+  "admin": {
+    "webauthn": {
+      "title": "パスキー / WebAuthn 設定",
+      "desc": "Relying Party ID や許可オリジンを設定します。空欄の場合は HTTPS / localhost のホスト情報から自動導出します。",
+      "rp_id_label": "Relying Party ID（ドメイン）",
+      "rp_name_label": "Relying Party 表示名",
+      "origins_label": "許可オリジン（カンマ区切り）",
+      "require_uv_label": "パスキー検証時にユーザー本人確認（PIN / 生体認証）を必須にする",
+      "effective_hint": "現在の実効値: rpId={rpId} / origins={origins}",
+      "load_error": "WebAuthn 設定の取得に失敗しました。",
+      "save_success": "WebAuthn 設定を保存しました。",
+      "save_error": "WebAuthn 設定の保存に失敗しました。"
+    },
+    "sso": {
+      "title": "SSO / OIDC ログインプロバイダ管理",
+      "desc": "ユーザーログイン用の OIDC・Google・GitHub・Discord プロバイダを設定します（クラウドバックアップ用 OAuth とは独立）。",
+      "add_btn": "プロバイダ追加",
+      "callback_url_label": "コールバック URL (Redirect URI)",
+      "copy_btn": "コピー",
+      "load_error": "SSO プロバイダ一覧の取得に失敗しました。",
+      "empty": "SSO プロバイダはまだ登録されていません。",
+      "status_enabled": "有効",
+      "status_disabled": "無効",
+      "delete_confirm_title": "SSO プロバイダの削除",
+      "delete_confirm_desc": "プロバイダ「{name}」と紐付くユーザー連携をすべて削除しますか？",
+      "delete_success": "SSO プロバイダを削除しました。",
+      "delete_error": "SSO プロバイダの削除に失敗しました。",
+      "edit_title": "SSO プロバイダを編集",
+      "add_title": "SSO プロバイダを追加",
+      "preset_label": "プロバイダ種別",
+      "preset_oidc": "汎用 OIDC",
+      "slug_label": "識別スラッグ",
+      "display_name_label": "表示名",
+      "issuer_label": "Issuer URL",
+      "discover_btn": "OIDC 自動取得",
+      "discover_success": "OIDC ディスカバリー情報からエンドポイントを自動入力しました。",
+      "discover_error": "OIDC ディスカバリー情報の取得に失敗しました。",
+      "auth_endpoint_label": "認可エンドポイント",
+      "token_endpoint_label": "トークンエンドポイント",
+      "userinfo_endpoint_label": "UserInfo エンドポイント（任意）",
+      "jwks_uri_label": "JWKS URI",
+      "client_id_label": "Client ID",
+      "client_secret_label": "Client Secret",
+      "secret_saved_hint": "保存済み・変更時のみ入力",
+      "scopes_label": "スコープ",
+      "jit_role_label": "JIT 初回作成時の既定ロール",
+      "enabled_label": "この SSO プロバイダを有効にする",
+      "pkce_label": "PKCE (S256) を強制する",
+      "jit_enabled_label": "初回 SSO ログイン時にアカウントを自動作成する (JIT)",
+      "jit_approval_label": "JIT 作成アカウントを管理者承認待ち（無効状態）で作成する",
+      "trust_idp_mfa_label": "IdP 側の MFA を信頼する（SSO 後のローカル MFA 要求を省略）",
+      "allow_private_label": "プライベート LAN 上の IdP ホストを許可する（セルフホスト IdP 用）",
+      "save_success": "SSO プロバイダを保存しました。",
+      "save_error": "SSO プロバイダの保存に失敗しました。"
+    }
+  },
+  "datapacks": {
+    "tab_label": "データパック",
+    "world_badge": "ワールド: {level}",
+    "upload_zip": "アップロード (.zip)",
+    "search_modrinth": "Modrinth から追加",
+    "reload_live_btn": "ライブ再読込",
+    "empty": "このワールドにはまだデータパックがありません。",
+    "unsupported_title": "このサーバー種別ではデータパックを使用できません",
+    "unsupported_desc": "データパックは Java Edition ワールド専用の機能です。",
+    "upload_success": "データパックをアップロードしました。",
+    "toggle_success": "データパックの有効/無効を切り替えました。",
+    "delete_success": "データパックを削除しました。",
+    "install_success": "データパックを導入しました。",
+    "live_apply_success": "稼働中サーバーコンソールへデータパックコマンドを送信しました。",
+    "live_modal_title": "稼働中サーバーへ即時反映しますか？",
+    "live_modal_desc": "サーバーは現在稼働中です。コンソールコマンドで今すぐ反映するか、次回再起動時まで保留するかを選択してください。",
+    "live_apply_now_btn": "今すぐライブ反映",
+    "live_defer_btn": "次回再起動時に反映",
+    "search_title": "Modrinth データパック検索",
+    "search_placeholder": "Modrinth データパックを検索...",
+    "filter_mc_version": "Minecraft {version} 対応のみ表示",
+    "no_zip_file": "このバージョンには .zip 形式のデータパックファイルが見つかりませんでした。",
+    "install_btn": "導入",
+    "delete_confirm_title": "データパックを削除しますか？",
+    "delete_confirm_desc": "{name} を削除してもよろしいですか？この操作は元に戻せません。"
+  },
+  "network": {
+    "diag": {
+      "title": "ゲートウェイ・ポート開放診断",
+      "subtitle": "LAN ルーターの UPnP / NAT-PMP 対応状況、CGNAT 疑い、実行環境制約を確認します。",
+      "recheck_btn": "再診断",
+      "upnp_status": "UPnP IGD",
+      "natpmp_status": "NAT-PMP / PCP",
+      "available": "利用可能",
+      "unavailable": "未検出",
+      "gateway_lan": "GW / LAN IP",
+      "external_ip": "外部 IP",
+      "guidance_docker_bridge": "Docker Bridge モードでは LAN SSDP マルチキャストが届きません。network_mode: host・手動ポート公開・または外部トンネルをご利用ください。",
+      "guidance_termux": "Android Termux / モバイル回線は CGNAT 環境である可能性が高く、playit.gg や frpc などの外部トンネル推奨です。",
+      "guidance_cgnat": "ルーター WAN IP がプライベートまたは CGNAT (100.64.0.0/10) 範囲のため、ルーター開放のみでは外部から到達できません。外部トンネルをご利用ください。",
+      "guidance_no_upnp": "LAN 上に UPnP IGD / NAT-PMP 対応ルーターが見つかりません。ルーター設定で有効化するか、手動ポート開放・外部トンネルをご利用ください。"
+    },
+    "upnp": {
+      "panel_toggle": "管理パネルポートを UPnP で自動開放する (任意)",
+      "lease_seconds": "リース秒数",
+      "settings_saved": "ネットワーク UPnP 設定を保存しました。"
+    },
+    "tunnels": {
+      "binaries_title": "トンネル実行バイナリ",
+      "binaries_desc": "ホスト PATH 検出または SHA-256 検証付きで data/tunnels/bin/ へ導入されたバイナリを管理します。",
+      "source_system_path": "システム PATH",
+      "source_managed": "導入済み",
+      "source_missing": "未導入",
+      "official_docs": "公式ドキュメント",
+      "install_binary": "導入",
+      "reinstall_binary": "更新",
+      "binary_installed": "{provider} バイナリを SHA-256 検証付きで導入しました。",
+      "note_termux_pkg": "Termux では自動ダウンロード非対応のため pkg install 等で手動導入してください。",
+      "note_unsupported_arch": "この CPU アーキテクチャ向けの自動バイナリ導入は未対応です。",
+      "list_title": "登録済みトンネルエンドポイント",
+      "list_desc": "ルーター開放なしで playit.gg・cloudflared・frpc 経由のサーバーまたはパネル公開を制御します。",
+      "add_btn": "トンネル追加",
+      "empty": "トンネルエンドポイントはまだ登録されていません。",
+      "created_msg": "トンネルエンドポイントを作成しました。",
+      "updated_msg": "トンネルエンドポイントを更新しました。",
+      "deleted_msg": "トンネルエンドポイントを削除しました。",
+      "started_msg": "トンネルを起動しました。",
+      "stopped_msg": "トンネルを停止しました。",
+      "copied_address": "公開アドレスをクリップボードにコピーしました。",
+      "status_running": "稼働中",
+      "status_stopped": "停止中",
+      "status_error": "エラー",
+      "secret_configured": "シークレット設定済み",
+      "target_server": "Minecraft サーバー",
+      "target_panel": "Web 管理パネル",
+      "auto_start_badge": "自動起動",
+      "start_btn": "起動",
+      "stop_btn": "停止",
+      "create_title": "トンネルエンドポイント追加",
+      "edit_title": "トンネルエンドポイント編集",
+      "delete_title": "トンネルエンドポイントを削除しますか？",
+      "delete_desc": "トンネルエンドポイント「{name}」を停止して削除してもよろしいですか？",
+      "field_name": "表示名",
+      "field_provider": "プロバイダ",
+      "field_target": "公開対象",
+      "field_protocol": "プロトコル",
+      "field_local_port": "ローカルポート",
+      "field_frp_addr": "FRP サーバーホスト",
+      "field_frp_port": "FRP サーバーポート",
+      "field_remote_port": "リモート公開ポート",
+      "field_cf_hostname": "ホスト名 (任意)",
+      "field_secret": "シークレット / 認証トークン (任意)",
+      "secret_keep_placeholder": "空欄のままにすると既存値を保持します",
+      "field_auto_start": "バックエンド起動時に自動起動する"
+    }
+  },
+  "realtime": {
+    "status": {
+      "connected": "リアルタイム同期接続中",
+      "connecting": "リアルタイム同期へ接続中...",
+      "polling": "ポーリング同期中"
+    }
   }
 }

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
+import { useRealtime } from '@/contexts/RealtimeContext'
 import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, schedulerApi, serverApi } from '@/lib/api'
 import { buildPresetDraftLayout, moveEnabledWidget, reorderEnabledWidgets } from '@/lib/dashboardLayoutUtils'
 import { extractErrorMessage } from '@/lib/utils'
@@ -42,6 +43,7 @@ interface UseDashboardOptions {
  * JA: ダッシュボード配置の保存・自動更新間隔設定・並べ替え編集およびクイック操作の実行状態を提供するフック。
  */
 export function useDashboard({ t }: UseDashboardOptions) {
+  const { connected, subscribe } = useRealtime()
   const [layout, setLayout] = useState<DashboardLayoutItem[]>([])
   const [catalog, setCatalog] = useState<DashboardCatalogItem[]>([])
   const [presets, setPresets] = useState<DashboardPresetId[]>(['cockpit', 'monitoring', 'minimal', 'all'])
@@ -123,8 +125,25 @@ export function useDashboard({ t }: UseDashboardOptions) {
 
   useEffect(() => {
     if (refreshIntervalSec <= 0) return
-    const ms = refreshIntervalSec * 1000
+    // EN: Stretch HTTP polling cadence to a 60s safety sync while WebSocket push is active.
+    // JA: WebSocket 接続中は HTTP ポーリングを 60 秒以上のセーフティ再同期へ緩和し、切断時は通常周期に戻す。
+    const baseMs = refreshIntervalSec * 1000
+    const ms = connected ? Math.max(baseMs, 60000) : baseMs
     let timer = setInterval(() => { void loadOverview(enabledIdsRef.current, true) }, ms)
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+
+    const triggerDebouncedRefresh = () => {
+      if (debounceTimer) return
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null
+        void loadOverview(enabledIdsRef.current, true)
+      }, 500)
+    }
+
+    const unsubStatus = subscribe('server_status', triggerDebouncedRefresh)
+    const unsubAlerts = subscribe('dashboard_alerts', triggerDebouncedRefresh)
+    const unsubMetrics = subscribe('metrics', triggerDebouncedRefresh)
+
     const onVis = () => {
       if (!isDocumentHidden()) {
         clearInterval(timer)
@@ -133,8 +152,15 @@ export function useDashboard({ t }: UseDashboardOptions) {
       }
     }
     document.addEventListener('visibilitychange', onVis)
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVis) }
-  }, [refreshIntervalSec, loadOverview])
+    return () => {
+      clearInterval(timer)
+      if (debounceTimer) clearTimeout(debounceTimer)
+      unsubStatus()
+      unsubAlerts()
+      unsubMetrics()
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [connected, refreshIntervalSec, loadOverview, subscribe])
 
   const setRefreshIntervalSec = useCallback((sec: DashboardRefreshInterval) => {
     setRefreshIntervalSecState(sec)

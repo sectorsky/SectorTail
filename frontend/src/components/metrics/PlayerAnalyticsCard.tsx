@@ -9,6 +9,7 @@
 
 import type { PlayerAnalysis } from '@/types'
 import { formatDuration } from '@/lib/metricsFormat'
+import { translateKeySafe } from '@/lib/utils'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 /**
@@ -40,7 +41,9 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
       </h3>
       {data.unavailable_reason ? (
         <div className="py-6 text-center text-sm text-amber-500 font-semibold">
-          {t('analytics.player_analysis_unavailable', { reason: t(`analytics.pa_reason_${data.unavailable_reason}`) })}
+          {t('analytics.player_analysis_unavailable', {
+            reason: translateKeySafe(t, `analytics.pa_reason_${data.unavailable_reason}`, data.unavailable_reason),
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">

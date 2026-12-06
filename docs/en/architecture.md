@@ -13,13 +13,14 @@ flowchart LR
     Browser["Browser / Serwist PWA"] -->|"Same-Origin HTTP + Default WS (/api/*)"| Frontend["Next.js 16 Frontend (Port 3000)"]
     Frontend -->|"HTTP & WS Rewrite Proxy"| Backend["FastAPI / Uvicorn (Port 11443)"]
     Browser -.->|"Optional Direct WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (38 Models)"]
+    Backend --> SQLite["SQLite WAL (43 Models)"]
     Backend --> MC["Managed Minecraft Processes (16 Types)"]
     Backend --> SFTP["Optional Embedded SFTP (Port 2222 / Loopback Default)"]
+    Backend --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
     Backend --> Storage["10 Backup Storage Adapters"]
 ```
 
-- **Unified Request Boundary**: Browsers communicate by default with same-origin port `3000` (`FRONTEND_PORT`) for both HTTP and console WebSockets (`getWsBase()` defaults to `window.location.host` unless `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` is set). [next.config.js](../../frontend/next.config.js) rewrites `/api/*` requests to `http://localhost:11443` (`APP_PORT`), eliminating cross-origin cookie headaches in LAN and reverse-proxy setups.
+- **Unified Request Boundary**: Browsers communicate by default with same-origin port `3000` (`FRONTEND_PORT`) for HTTP, console WebSockets, and the shared realtime event bus (`/api/events/ws`) (`getWsBase()` defaults to `window.location.host` unless `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` is set). [next.config.js](../../frontend/next.config.js) rewrites `/api/*` requests to `http://localhost:11443` (`APP_PORT`), eliminating cross-origin cookie headaches in LAN and reverse-proxy setups.
 - **Process Supervision**: Production launchers (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`) delegate process orchestration to [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py), which enforces `/api/system/health` readiness (while `Dockerfile` `HEALTHCHECK` probes `/api/health`) and coordinates zero-manual restarts after updates (backend exit status `42`).
 
 ---
@@ -30,22 +31,22 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # Config SSOT, Argon2/joserfc auth, CSRF middleware, rate limiter, logging
-│   ├── routers/       # 41 HTTP/WS router modules (+ sftp_router = 42 routers / 44 mounts)
-│   ├── services/      # Business logic (Minecraft lifecycle, backups, imports, scheduler, SFTP, updater)
+│   ├── routers/       # 46 HTTP/WS router modules (+ sftp_router = 47 routers / 54 mounts)
+│   ├── services/      # Business logic (MC lifecycle, Passkeys/SSO, UPnP/tunnels, event bus, backups, SFTP, updater)
 │   ├── tests/         # Pytest unit and integration test suite
 │   ├── main.py        # FastAPI entrypoint, middleware stack, lifespan worker orchestration
-│   ├── models.py      # 38 SQLAlchemy ORM models
+│   ├── models.py      # 43 SQLAlchemy ORM models
 │   ├── database.py    # Async SQLite engine, WAL pragmas, idempotent startup migrations
 │   └── requirements*.txt
 ├── frontend/
 │   ├── public/images/ # 26 first-party SVGs + 15 PWA PNG icons
 │   ├── scripts/       # app-info SSOT sync, next runner, third-party license generator/validator
 │   ├── src/
-│   │   ├── app/       # 35 App Router pages + @serwist/next service worker source
+│   │   ├── app/       # 37 App Router pages + @serwist/next service worker source
 │   │   ├── components/# Pastel UI components
-│   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext
-│   │   ├── hooks/     # 46 hook/helper modules for domain state
-│   │   └── lib/       # Axios CSRF/reauth API client, logger, design/server type tokens
+│   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext, RealtimeContext
+│   │   ├── hooks/     # 47 hook/helper modules for domain state
+│   │   └── lib/       # Axios CSRF/reauth API client, WebAuthn helper, logger, design/server tokens
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache
 ├── data/              # app-info.json SSOT, en_US/ja_JP language packs, license JSONs, allowlist defaults
@@ -73,12 +74,13 @@ During `lifespan` startup, FastAPI initializes the database schema, seeds permis
 - Resumable import session recovery & garbage collector (`import_session_service.gc_loop`)
 - `DiscordService` auto-start coordinator & optional AsyncSSH `SFTPService` daemon
 - Queued 3D item icon worker (`ItemIconQueue`)
+- `PortMappingManager` (UPnP/NAT-PMP/PCP lease renewal & panel exposure sync), `TunnelManager` (`playit.gg`/`cloudflared`/`frpc` supervised runtime), and `event_bus` clean shutdown
 
 ---
 
 ## 4. Frontend Runtime & Shared State
 
-- **Routing**: `35` App Router pages under `frontend/src/app/`, including dynamic per-server consoles, files, players, mods, backups, schedulers, global admin panels (`/admin/*`), alerts/incidents, analytics, `/security`, and offline fallback (`~offline`).
-- **Contexts & Theme State**: `AuthContext` exposes session state (`user.must_change_password`), while `/security` redirect enforcement is carried out across `AppLayout.tsx`, `useLoginAuth.ts`, and `api.ts`; `I18nContext` loads dictionaries + `i18nFallbacks.ts`; `SettingsContext` manages global settings & timezone formatting (`formatDateTZ`), while Light/Dark theme state is managed via `localStorage('theme')` + `theme-change` events in `layout.tsx`, `ThemeToggle.tsx`, and `Header.tsx`.
+- **Routing**: `37` App Router pages under `frontend/src/app/`, including dynamic per-server consoles, files, players, mods/datapacks, backups, schedulers, SSO callback (`/auth/sso/callback`), global admin panels (`/admin/*` including `/admin/network`), alerts/incidents, analytics, `/security`, and offline fallback (`~offline`).
+- **Contexts & Theme State**: `AuthContext` exposes session state (`user.must_change_password`), while `/security` redirect enforcement is carried out across `AppLayout.tsx`, `useLoginAuth.ts`, and `api.ts`; `RealtimeContext` maintains the shared single-connection `WS /api/events/ws` subscription with automatic HTTP polling fallback; `I18nContext` loads dictionaries + `i18nFallbacks.ts`; `SettingsContext` manages global settings & timezone formatting (`formatDateTZ`), while Light/Dark theme state is managed via `localStorage('theme')` + `theme-change` events in `layout.tsx`, `ThemeToggle.tsx`, and `Header.tsx`.
 - **HTTP Transport ([frontend/src/lib/api.ts](../../frontend/src/lib/api.ts))**: Axios configured with `withCredentials: true`, automatic `X-CSRF-Token` extraction from cookies on state-changing requests, step-up `X-Reauth-Token` retry modal integration (`withReauth()`), and `@/lib/logger` aggregation to `POST /api/system/client-logs`.
 - **Cache & PWA**: `no-store, must-revalidate` enforced on HTML/API responses alongside `@serwist/next` service worker asset precaching in production builds.

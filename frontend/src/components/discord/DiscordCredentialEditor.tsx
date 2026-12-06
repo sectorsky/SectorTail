@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
+import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
 const INPUT_CLS =
@@ -103,7 +104,7 @@ export default function DiscordCredentialEditor({
         is_enabled: isEnabled,
       })
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || t('common.error'))
+      setError(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setSubmitting(false)
     }

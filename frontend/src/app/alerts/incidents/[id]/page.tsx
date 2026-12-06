@@ -21,7 +21,7 @@ import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
-import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
+import { extractErrorMessage, langToBcp47, translateKeySafe } from '@/lib/utils'
 import { PERM } from '@/lib/permissions'
 
 export default function AlertIncidentDetailPage() {
@@ -177,7 +177,7 @@ export default function AlertIncidentDetailPage() {
                 <div><dt className="text-xs font-black text-gray-400">{t('alerts.value')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.fire_value ?? '—'}</dd></div>
                 <div><dt className="text-xs font-black text-gray-400">{t('alerts.notify_count')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.notify_count}</dd></div>
                 <div><dt className="text-xs font-black text-gray-400">{t('alerts.rule_label')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.rule_name || incident.rule_id || '—'}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.eval_status')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.detail?.eval_status ? t(`alerts.eval_${incident.detail.eval_status}`) : '—'}</dd></div>
+                <div><dt className="text-xs font-black text-gray-400">{t('alerts.eval_status')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.detail?.eval_status ? translateKeySafe(t, `alerts.eval_${incident.detail.eval_status}`, String(incident.detail.eval_status)) : '—'}</dd></div>
               </dl>
               {incident.server_id && (
                 <Link href={`/analytics?server=${incident.server_id}`} className="mt-3 inline-block text-sm font-bold text-blue-500 hover:underline dark:text-dream-neon-blue">

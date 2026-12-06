@@ -63,7 +63,7 @@ SectorTail ships built-in dictionaries at [en_US.json](../../data/lang/en_US.jso
 - **No Hardcoded UI Copy**: Add identical dot-separated keys to both `data/lang/en_US.json` and `data/lang/ja_JP.json` simultaneously and reference them via `t('section.key')`.
 - **Backend Translatable Errors**: Return structured `i18n:` keys (with parameter payloads where needed) so the frontend translates messages accurately for each user's selected locale (`language_preference`).
 - **Custom User Language Safety**: Only `en_US.json` and `ja_JP.json` are managed built-ins (`BUILTIN_LANG_FILES`). Avoid assumptions that assume only two JSON files exist under `data/lang/`.
-- **Automated Parity Gate**: Verify key symmetry, placeholder consistency, and code key usage before finishing work:
+- **Automated Parity & Leak Gate**: Verify key symmetry, placeholder consistency, fallback parity, static/dynamic code key usage, `extractErrorMessage(..., t)` translator arguments, and localized `.last_error` rendering before finishing work:
 
 ```bash
 python3 scripts/check_i18n.py

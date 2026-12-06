@@ -18,15 +18,16 @@ SectorTail は **SQLite** を非同期 SQLAlchemy 2.x と `aiosqlite` 経由で�
 
 ---
 
-## 2. 全 38 ORM モデル一覧 (`backend/models.py`)
+## 2. 全 43 ORM モデル一覧 (`backend/models.py`)
 
-[backend/models.py](../../backend/models.py) に定義された 38 個のエンティティ一覧です:
+[backend/models.py](../../backend/models.py) に定義された 43 個のエンティティ一覧です:
 
 | ドメイン | ORM クラス名 (`テーブル名`) | 件数 |
 |---|---|---|
-| **認証・セッション・ロックアウト** | `User` (`users`), `UserSession` (`user_sessions`), `LoginLockout` (`login_lockouts`) | 3 |
+| **認証・セッション・Passkeys・SSO・ロックアウト** | `User` (`users`), `UserSession` (`user_sessions`), `LoginLockout` (`login_lockouts`), `UserPasskey` (`user_passkeys`), `SsoProvider` (`sso_providers`), `UserSsoLink` (`user_sso_links`) | 6 |
 | **RBAC・グループ・権限委任** | `Role` (`roles`), `Permission` (`permissions`), `RolePermission` (`role_permissions`), `UserRole` (`user_roles`), `RoleServerScope` (`role_server_scopes`), `UserPermissionGrant` (`user_permission_grants`), `Usergroup` (`usergroups`), `GroupMember` (`group_members`), `GroupRole` (`group_roles`), `GroupPermissionGrant` (`group_permission_grants`), `DelegationRule` (`delegation_rules`) | 11 |
 | **Minecraft サーバー・タグ** | `MinecraftServer` (`minecraft_servers`), `ServerTag` (`server_tags`) | 2 |
+| **ネットワーク公開・トンネリング** | `ServerPortMapping` (`server_port_mappings`), `TunnelEndpoint` (`tunnel_endpoints`) | 2 |
 | **外部サービス暗号化資格情報** | `DiscordCredentialSet` (`discord_credential_sets`), `OAuthClientSecret` (`oauth_client_secrets`) | 2 |
 | **バックアップ** | `BackupProfile` (`backup_profiles`), `Backup` (`backups`) | 2 |
 | **スケジューラ・自動化** | `SchedulerProfile` (`scheduler_profiles`), `SchedulerConfirmation` (`scheduler_confirmations`), `SchedulerExecutionLog` (`scheduler_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
@@ -35,14 +36,14 @@ SectorTail は **SQLite** を非同期 SQLAlchemy 2.x と `aiosqlite` 経由で�
 | **サーバーインポート基盤** | `ImportSession` (`import_sessions`), `ImportTask` (`import_tasks`) | 2 |
 | **通知・システム設定・監査ログ** | `Notification` (`notifications`), `NotificationRead` (`notification_reads`), `AuditLog` (`audit_logs`), `AppSetting` (`app_settings`) | 4 |
 
-**合計**: **38 SQLAlchemy ORM モデル**。
+**合計**: **43 SQLAlchemy ORM モデル**。
 
 ---
 
 ## 3. 冪等な起動時マイグレーション方式
 
 セルフホスト利用者が手動マイグレーション用 CLI を実行し忘れる事故を防ぐため、起動時 `init_db()` 内で `Base.metadata.create_all` に続けて増分・冪等な `_run_migrations` を自動実行します:
-- 新規カラムやインデックスの追加（`must_change_password` / `mfa_last_used_step` に対する `_ensure_column` の既存スキーマ検査および `_run_migrations` 内の冪等な `ALTER TABLE` / `CREATE INDEX` / 整合性補正）を既存 DB を壊さず安全に適用します。
+- 新規カラムやインデックスの追加（`must_change_password` / `mfa_last_used_step` / `minecraft_servers.upnp_enabled` に対する `_ensure_column` の既存スキーマ検査および `_run_migrations` 内の冪等な `ALTER TABLE` / `CREATE INDEX` / 整合性補正）と `AppSetting` 構成キー（`webauthn.*`, `network.upnp_auto_enabled`）を既存 DB を壊さず安全に適用します。
 - 続けて標準権限・ロールおよび初回管理者ブートストラップが冪等に投入されます。
 
 ---

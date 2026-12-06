@@ -20,7 +20,13 @@
 | **Backup Profile** | バックアッププロファイル | 世代数・暗号化・保存先順序・優先度を定義したバックアップ設定単位（定期実行は `SchedulerProfile` と連携） |
 | **Dry-Run Simulator** | Dry-run シミュレータ | 副作用を起こさずに Cron 予定やスケジューラ／アラート挙動を事前予測する機構 |
 | **Clean Sync** | クリーン同期 | 保護対象ユーザーデータを除外したまま管理コード群のみを安全に同期更新する方式 |
-| **HTTP Polling Fallback** | HTTP ポーリングフォールバック | WebSocket Upgrade 不可環境で自動的に REST ログ取得へ切り替わるコンソール継続動作 |
+| **HTTP Polling Fallback** | HTTP ポーリングフォールバック | コンソールや共有イベント WebSocket の Upgrade 不可環境で自動的に REST ポーリングへ切り替わる継続動作 |
+| **Passkey / WebAuthn** | パスキー / WebAuthn | パスワードレスログイン・MFA・ステップアップ再認証用に `user_passkeys` へ登録する FIDO2 資格情報 |
+| **OIDC / OAuth2 SSO** | OIDC / OAuth2 SSO ログイン | 外部 `sso_providers` によるユーザー認証連携（バックアップ保存先 OAuth 資格情報とは分離） |
+| **Datapack** | データパック | `<world_dir>/datapacks/` 配下に配置し `pack.mcmeta` を検証して管理するワールド拡張 `.zip` |
+| **UPnP / NAT-PMP / PCP** | UPnP / NAT-PMP / PCP ポート開放 | リース自動更新付き RFC 1918 LAN ルーター自動ポート開放機構（`ServerPortMapping`） |
+| **Tunnel Endpoint** | トンネルエンドポイント | `TunnelEndpoint` と `data/tunnels/` で管理される外部公開プロキシ（`playit.gg`, `cloudflared`, `frpc`） |
+| **Realtime Event Bus** | 共有リアルタイムイベントバス | 通知・タスク状態・アラート・指標を単一接続で配信する `WS /api/events/ws` チャネル群 |
 | **Custom Language Pack** | カスタム言語パック | 標準の `en_US.json` / `ja_JP.json` 以外にユーザーが `data/lang/` へ追加配置した翻訳 JSON |
 
 ---
@@ -29,7 +35,7 @@
 
 以下の技術識別子は英語・日本語いずれの文書でもカタカナ化や意訳を行わず、正確な綴りをそのまま維持します:
 
-- **環境変数キー**: `APP_HOST`, `APP_PORT`, `FRONTEND_HOST`, `FRONTEND_PORT`, `APP_DEBUG`, `SECRET_KEY`, `PROXY_TRUSTED_HOSTS`, `COOKIE_SECURE_MODE`, `CORS_ORIGINS`, `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK`, `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT`, `SECTOR_TAIL_CONTAINER`, `LOG_LEVEL`, `NEXT_PUBLIC_LOG_LEVEL`。
+- **環境変数キー・保護ディレクトリ**: `APP_HOST`, `APP_PORT`, `FRONTEND_HOST`, `FRONTEND_PORT`, `APP_DEBUG`, `SECRET_KEY`, `PROXY_TRUSTED_HOSTS`, `COOKIE_SECURE_MODE`, `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME`, `WEBAUTHN_ORIGINS`, `CORS_ORIGINS`, `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `BACKUP_ALLOWED_LOCAL_ROOTS`, `BACKUP_ALLOW_PRIVATE_NETWORK`, `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT`, `SECTOR_TAIL_CONTAINER`, `LOG_LEVEL`, `NEXT_PUBLIC_LOG_LEVEL`, `data/tunnels/`。
 - **HTTP ヘッダー・Cookie・終了コード**: `st_access_token`, `st_csrf_token`, `X-CSRF-Token`, `X-Reauth-Token`, `i18n:` プレフィックス、終了コード `42`、HTTP `409`。
 - **CLI スクリプト・監査チェッカー**: `setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `rollback.sh`, `rollback.bat`, `scripts/check_docs_sync.py`, `scripts/check_comments.py`, `scripts/check_spdx.py`, `scripts/check_i18n.py`, `scripts/check_design.py`, `scripts/check_config.py`, `scripts/check_app_info_sync.py`。
 - **UI デザイントークン・共通クラス**: `.card-puffy`, `.btn-puffy`, `.btn-puffy-pink`, `.btn-puffy-danger`, `.btn-puffy-green`, `.btn-puffy-violet`, `.btn-puffy-dark`, `.status-dot`, `.loading-dot`, `.custom-scrollbar`, `bg-gradient-dark`, `dream-neon-pink`, `dream-neon-blue`, `dream-neon-purple`, `dream-neon-green`, `dream-neon-yellow`。

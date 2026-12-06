@@ -17,7 +17,7 @@ import {
   SETTINGS_INPUT_CLS,
   SETTINGS_PINK_INPUT_CLS,
 } from '@/lib/serverSettings'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, translateI18nText } from '@/lib/utils'
 import { DiscordBotStatus } from '@/types'
 
 interface Props {
@@ -135,7 +135,7 @@ export default function ServerDiscordSettingsSection({
 
       {botStatus?.status === 'error' && botStatus.last_error && (
         <div className="p-3 rounded-2xl border border-red-200 dark:border-red-700/40 bg-red-50 dark:bg-red-900/20 text-xs font-semibold text-red-700 dark:text-red-300">
-          {botStatus.last_error}
+          {translateI18nText(botStatus.last_error, t)}
         </div>
       )}
 

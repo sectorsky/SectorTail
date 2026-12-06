@@ -12,7 +12,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { DESIGN_HEX } from '@/lib/designTokens'
 import { formatCount, formatMb, formatMs } from '@/lib/metricsFormat'
-import { langToBcp47 } from '@/lib/utils'
+import { langToBcp47, translateKeySafe } from '@/lib/utils'
 import type { Metric, MetricsCapabilities } from '@/types'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import { MetricFieldIcon } from '@/components/icons/semanticIcons'
@@ -73,8 +73,8 @@ export default function JvmWorldPanel({ data, caps, t, height = 220 }: Props) {
   const reasonText = (c?: Cap): string => {
     if (!c) return t('analytics.not_measured')
     if (c.supported) return ''
-    const base = c.reason ? t(`analytics.cap_reason_${c.reason}`) : t('analytics.not_supported')
-    const note = c.note ? ` (${t(`analytics.cap_note_${c.note}`)})` : ''
+    const base = c.reason ? translateKeySafe(t, `analytics.cap_reason_${c.reason}`, c.reason) : t('analytics.not_supported')
+    const note = c.note ? ` (${translateKeySafe(t, `analytics.cap_note_${c.note}`, c.note)})` : ''
     return `${base}${note}`
   }
   const notMeasured = t('analytics.not_measured')

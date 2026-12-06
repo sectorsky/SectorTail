@@ -16,7 +16,7 @@ from core.security import (
     verify_password,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request
-from models import User
+from models import User, UserPasskey
 from schemas import (
     AdminSessionOut,
     MfaConfirmRequest,
@@ -30,7 +30,7 @@ from schemas import (
 )
 from services import audit_service, mfa_service, session_registry
 from services import security_notification_service as secnotify
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
@@ -54,6 +54,7 @@ async def _get_user(db: AsyncSession, current_user) -> User:
 async def mfa_status(
     *,
     current_user: CurrentUser,
+    db: DbSession,
 ):
     """
     EN: Retrieve current user's MFA enrollment status and applied policy mode.
@@ -61,9 +62,13 @@ async def mfa_status(
     """
     policy = getattr(current_user, "mfa_policy", "") or "optional"
     enabled = bool(getattr(current_user, "mfa_enabled", False))
+    passkey_count = int(
+        (await db.execute(select(func.count(UserPasskey.id)).where(UserPasskey.user_id == current_user.id))).scalar_one()
+        or 0
+    )
     return MfaStatusOut(
         enabled=enabled,
-        required=policy == "required" and not enabled,
+        required=policy == "required" and not enabled and passkey_count == 0,
         policy=policy,
         # EN: Track user opt-out state for login MFA setup prompt reminders.
         # JA: ログイン時 MFA セットアップ案内スキップ選択の現在値（設定画面チェックボックス用）。
@@ -71,6 +76,7 @@ async def mfa_status(
         recovery_codes_remaining=mfa_service.count_remaining_recovery_codes(
             getattr(current_user, "mfa_recovery_codes_json", "[]") or "[]"
         ),
+        passkey_count=passkey_count,
     )
 
 
@@ -99,16 +105,22 @@ async def mfa_setup_dismissed(
             detail={"from": old, "to": payload.dismissed},
         )
         await db.commit()
+    passkey_count = int(
+        (await db.execute(select(func.count(UserPasskey.id)).where(UserPasskey.user_id == user.id))).scalar_one() or 0
+    )
     return MfaStatusOut(
         enabled=bool(getattr(user, "mfa_enabled", False)),
         required=(
-            (getattr(user, "mfa_policy", "") or "optional") == "required" and not getattr(user, "mfa_enabled", False)
+            (getattr(user, "mfa_policy", "") or "optional") == "required"
+            and not getattr(user, "mfa_enabled", False)
+            and passkey_count == 0
         ),
         policy=getattr(user, "mfa_policy", "") or "optional",
         setup_dismissed=bool(user.mfa_setup_dismissed),
         recovery_codes_remaining=mfa_service.count_remaining_recovery_codes(
             getattr(user, "mfa_recovery_codes_json", "[]") or "[]"
         ),
+        passkey_count=passkey_count,
     )
 
 

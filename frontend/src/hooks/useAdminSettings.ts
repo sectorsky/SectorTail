@@ -16,7 +16,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { languageApi, settingsApi, sftpApi, userApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, translateI18nText } from '@/lib/utils'
 import {
   computeSettingsDiff,
   DEFAULT_ADMIN_SETTINGS,
@@ -201,9 +201,9 @@ export function useAdminSettings() {
       setSftpStatus(response.data)
       setConfirmSftpRestart(false)
       if (response.data.success) toast.success(t('settings.sftp_restart_success'))
-      else toast.error(response.data.last_error || t('settings.sftp_restart_failed'))
-    } catch {
-      toast.error(t('settings.sftp_restart_failed'))
+      else toast.error(translateI18nText(response.data.last_error, t, t('settings.sftp_restart_failed')))
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('settings.sftp_restart_failed'), t))
     } finally {
       setSftpRestarting(false)
     }

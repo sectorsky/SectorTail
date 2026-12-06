@@ -60,9 +60,19 @@ function builtinLookup(key: string, params: Record<string, string | number>): st
   } catch { /* noop */ }
   const dict: LangData = isJa ? BUILTIN_FALLBACK_JA : BUILTIN_FALLBACK_EN
   let cur: any = dict
-  for (const part of key.split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined
-    cur = cur[part]
+  if (typeof cur[key] === 'string') {
+    cur = cur[key]
+  } else {
+    const parts = key.split('.')
+    for (let i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== 'object') return undefined
+      const remaining = parts.slice(i).join('.')
+      if (typeof cur[remaining] === 'string') {
+        cur = cur[remaining]
+        break
+      }
+      cur = cur[parts[i]]
+    }
   }
   if (typeof cur !== 'string') return undefined
   return cur.replace(/\{(\w+)\}/g, (_: string, k: string) =>
@@ -139,6 +149,39 @@ export function langToBcp47(lang: string | undefined | null): string {
 
 type TranslatorFn = (key: string, params?: Record<string, string | number>) => string
 
+// EN: Module-level reference to the active I18nProvider translator so non-hook utilities avoid raw i18n key leaks.
+// JA: フック外ユーティリティでもロード済み全辞書を参照し生キー露出を防ぐためのアクティブ翻訳関数参照。
+let activeTranslator: TranslatorFn | null = null
+
+/**
+ * EN: Register the latest active I18nProvider translation function for non-hook fallback resolution.
+ * JA: フック外のフォールバック翻訳解決用に I18nProvider の最新翻訳関数を登録する。
+ */
+export function registerActiveTranslator(fn: TranslatorFn | null): void {
+  activeTranslator = fn
+}
+
+/**
+ * EN: Safely translate a dotted i18n key, returning fallback instead of leaking raw dotted keys when missing.
+ * JA: ドット区切りの i18n キーを安全に翻訳し、未定義時は生キーを露出させずフォールバック文字列を返す。
+ */
+export function translateKeySafe(
+  t: TranslatorFn | undefined,
+  key: string,
+  fallback: string,
+  params?: Record<string, string | number>,
+): string {
+  const tryTranslate = (fn?: TranslatorFn | null): string | undefined => {
+    if (!fn) return undefined
+    const translated = fn(key, params)
+    if (translated && translated !== key) return translated
+    return undefined
+  }
+  const resolved = tryTranslate(t) ?? tryTranslate(activeTranslator) ?? builtinLookup(key, params ?? {})
+  if (resolved && resolved !== key) return resolved
+  return fallback
+}
+
 /**
  * EN: Error wrapper carrying a pre-localized user-facing API message.
  * JA: 事前ローカライズ済みの API エラーメッセージを保持するエラークラス。
@@ -175,14 +218,16 @@ export function translateI18nText(
       /* noop */
     }
   }
-  if (t) {
-    const translated = t(key, params)
+  const tryFn = (fn?: TranslatorFn | null): string | undefined => {
+    if (!fn) return undefined
+    const translated = fn(key, params)
     // EN: Guard against missing keys where t() returns the raw key string.
     // JA: 辞書未登録キーがキー名そのまま返されるのを防ぐため一致時はフォールバックへ回す。
     if (translated && translated !== key) return translated
+    return undefined
   }
-  const builtin = builtinLookup(key, params)
-  if (builtin && builtin !== key) return builtin
+  const resolved = tryFn(t) ?? tryFn(activeTranslator) ?? builtinLookup(key, params)
+  if (resolved && resolved !== key) return resolved
   return fallback ?? key
 }
 
@@ -195,22 +240,26 @@ export function extractErrorMessage(
   fallback: string,
   t?: TranslatorFn,
 ): string {
+  const tr = t ?? activeTranslator ?? undefined
   if (e instanceof LocalizedApiError && e.message) {
-    return translateI18nText(e.message, t, fallback)
+    return translateI18nText(e.message, tr, fallback)
   }
   const detail = e?.response?.data?.detail
   if (Array.isArray(detail)) {
     return detail.map((d: any) => d.msg || JSON.stringify(d)).join(', ')
   }
   if (detail && typeof detail === 'object' && detail.i18n_key) {
-    if (t) return `${t(detail.i18n_key, detail.params)} (${detail.code})`
-    return `${detail.i18n_key} (${detail.code})`
+    const translated = translateKeySafe(tr, String(detail.i18n_key), fallback, detail.params)
+    return detail.code ? `${translated} (${detail.code})` : translated
   }
   if (typeof detail === 'string') {
     if (detail.startsWith('i18n:')) {
-      return translateI18nText(detail, t, fallback)
+      return translateI18nText(detail, tr, fallback)
     }
     return detail
+  }
+  if (typeof e?.message === 'string' && e.message.startsWith('i18n:')) {
+    return translateI18nText(e.message, tr, fallback)
   }
   return fallback
 }

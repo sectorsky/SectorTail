@@ -76,6 +76,23 @@ class AuditAction:
     MFA_RECOVERY_USED = "mfa.recovery.used"
     MFA_RECOVERY_REGENERATE = "mfa.recovery.regenerate"
 
+    # EN: Passkeys / WebAuthn and user login OIDC/OAuth2 SSO actions.
+    # JA: Passkeys / WebAuthn およびユーザーログイン用 OIDC/OAuth2 SSO の監査アクション。
+    PASSKEY_REGISTER = "passkey.register"
+    PASSKEY_RENAME = "passkey.rename"
+    PASSKEY_DELETE = "passkey.delete"
+    PASSKEY_LOGIN_SUCCESS = "passkey.login.success"
+    PASSKEY_LOGIN_FAILED = "passkey.login.failed"
+    WEBAUTHN_SETTINGS_UPDATE = "webauthn.settings.update"
+    SSO_PROVIDER_CREATE = "sso.provider.create"
+    SSO_PROVIDER_UPDATE = "sso.provider.update"
+    SSO_PROVIDER_DELETE = "sso.provider.delete"
+    SSO_LINK = "sso.link"
+    SSO_UNLINK = "sso.unlink"
+    SSO_LOGIN_SUCCESS = "sso.login.success"
+    SSO_LOGIN_FAILED = "sso.login.failed"
+    SSO_JIT_PROVISION = "sso.jit_provision"
+
     # ユーザー
     USER_CREATE = "user.create"
     USER_UPDATE = "user.update"
@@ -194,6 +211,12 @@ class AuditAction:
     MOD_DISABLE = "mod.disable"
     MOD_DELETE = "mod.delete"
     MOD_UPLOAD = "mod.upload"
+    DATAPACK_UPLOAD = "datapack.upload"
+    DATAPACK_ENABLE = "datapack.enable"
+    DATAPACK_DISABLE = "datapack.disable"
+    DATAPACK_DELETE = "datapack.delete"
+    DATAPACK_INSTALL = "datapack.install"
+    DATAPACK_APPLY_LIVE = "datapack.apply_live"
 
     # ファイル操作
     FILE_WRITE = "file.write"
@@ -211,6 +234,17 @@ class AuditAction:
     SYSTEM_ROLLBACK_START = "system.rollback.start"
     SYSTEM_ROLLBACK_COMPLETED = "system.rollback.completed"
     SYSTEM_ROLLBACK_FAILED = "system.rollback.failed"
+
+    # EN: Network port mapping and tunnel management audit actions.
+    # JA: ネットワークポート開放および外部トンネル管理の監査アクション定数。
+    NETWORK_SETTINGS_UPDATE = "network.settings.update"
+    NETWORK_UPNP_SYNC = "network.upnp.sync"
+    TUNNEL_BINARY_INSTALL = "network.tunnel.binary_install"
+    TUNNEL_CREATE = "network.tunnel.create"
+    TUNNEL_UPDATE = "network.tunnel.update"
+    TUNNEL_DELETE = "network.tunnel.delete"
+    TUNNEL_START = "network.tunnel.start"
+    TUNNEL_STOP = "network.tunnel.stop"
 
 
 # EN: High-risk audit actions triggering real-time security notifications to administrators.
@@ -241,6 +275,12 @@ HIGH_RISK_ACTIONS = frozenset(
         AuditAction.SYSTEM_ROLLBACK_START,
         AuditAction.SYSTEM_ROLLBACK_COMPLETED,
         AuditAction.SYSTEM_ROLLBACK_FAILED,
+        AuditAction.PASSKEY_DELETE,
+        AuditAction.WEBAUTHN_SETTINGS_UPDATE,
+        AuditAction.SSO_PROVIDER_CREATE,
+        AuditAction.SSO_PROVIDER_UPDATE,
+        AuditAction.SSO_PROVIDER_DELETE,
+        AuditAction.SSO_LOGIN_FAILED,
     }
 )
 

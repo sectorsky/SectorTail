@@ -69,7 +69,7 @@ This document is the primary repository-wide specification for contributors and 
    - Write docstrings and non-obvious inline comments in both `EN:` and `JA:`, explaining **why** rather than syntax restatement. Never leave work-phase numbers, pre-release changelog phrasing, or commented-out dead code (`python3 scripts/check_comments.py --strict`).
 6. **Cross-Platform & Update Whitelist Protection**:
    - Preserve runtime compatibility across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**. Read ports and runtime paths from `.env` / `backend/core/config.py`.
-   - Never add `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `.env`, `.venv/`, or `node_modules/` to release/update archive sync paths (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`), and preserve `RELEASE_EXCLUDED_REL_*` / `PROTECTED_REL_*` definitions in [update_archive.py](backend/services/update_archive.py).
+   - Never add `servers/`, `backups/`, `data/java/`, `data/tunnels/`, `java_runtimes/`, `.env`, `.venv/`, or `node_modules/` to release/update archive sync paths (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`), and preserve `RELEASE_EXCLUDED_REL_*` / `PROTECTED_REL_*` definitions in [update_archive.py](backend/services/update_archive.py).
 7. **Synchronized Bilingual Documentation**:
    - Modifying any paired English document requires updating its Japanese counterpart (`*.ja.md` or `docs/ja/*.md`) with matching structure in the same change set (`python3 scripts/check_docs_sync.py --strict --require-full-tree`).
 8. **Existing-Feature & Compatibility Preservation**:

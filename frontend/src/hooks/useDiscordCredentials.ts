@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { discordCredentialsApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
 export function useDiscordCredentials(scope: 'global' | 'server', serverId?: string | null) {
@@ -110,8 +111,7 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
       setShowEditor(false)
       void load()
     } catch (e: unknown) {
-      const errObj = e as { response?: { data?: { detail?: string } } }
-      toast.error(String(errObj?.response?.data?.detail || t('common.error')))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
       throw e
     }
   }
@@ -145,8 +145,7 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
       setShowInherit(false)
       void load()
     } catch (e: unknown) {
-      const errObj = e as { response?: { data?: { detail?: string } } }
-      toast.error(errObj?.response?.data?.detail || t('common.error'))
+      toast.error(extractErrorMessage(e, t('common.error'), t))
       throw e
     }
   }

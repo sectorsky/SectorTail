@@ -5,14 +5,16 @@
  * EN: Unit tests for i18n decoding, placeholder interpolation, error extraction, and fallback symmetry.
  * JA: `i18n:` メッセージ復元、変数補間、エラーメッセージ抽出、および日英フォールバック辞書対称性の単体テスト。
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { BUILTIN_FALLBACK_EN, BUILTIN_FALLBACK_JA, type LangData } from '@/contexts/i18nFallbacks'
 import {
   LocalizedApiError,
   extractErrorMessage,
   formatUptime,
   langToBcp47,
+  registerActiveTranslator,
   translateI18nText,
+  translateKeySafe,
 } from '@/lib/utils'
 
 function flattenLeafKeys(obj: LangData, prefix = ''): string[] {
@@ -29,6 +31,10 @@ function flattenLeafKeys(obj: LangData, prefix = ''): string[] {
 }
 
 describe('i18n utilities & fallback dictionaries', () => {
+  afterEach(() => {
+    registerActiveTranslator(null)
+  })
+
   it('keeps BUILTIN_FALLBACK_JA and BUILTIN_FALLBACK_EN keys synchronized', () => {
     const jaKeys = flattenLeafKeys(BUILTIN_FALLBACK_JA)
     const enKeys = flattenLeafKeys(BUILTIN_FALLBACK_EN)
@@ -89,5 +95,32 @@ describe('i18n utilities & fallback dictionaries', () => {
     expect(formatUptime(90060, mockT)).toBe('uptime.days_hours(d=1,h=1)')
     expect(formatUptime(3900, mockT)).toBe('uptime.hours_mins(h=1,m=5)')
     expect(formatUptime(120, mockT)).toBe('uptime.mins(m=2)')
+  })
+
+  it('uses registered active translator and safe fallback lookup without leaking raw keys', () => {
+    const activeDict: Record<string, string> = {
+      'sftp.disabled': 'SFTP server is disabled (custom pack)',
+      'backup.destination.typeLabels.webdav': 'WebDAV (Active)',
+    }
+    registerActiveTranslator((k) => activeDict[k] ?? k)
+
+    expect(translateI18nText('i18n:sftp.disabled')).toBe('SFTP server is disabled (custom pack)')
+    expect(
+      extractErrorMessage({ response: { data: { detail: 'i18n:sftp.disabled' } } }, 'fallback'),
+    ).toBe('SFTP server is disabled (custom pack)')
+    expect(extractErrorMessage(new Error('i18n:sftp.disabled'), 'fallback')).toBe(
+      'SFTP server is disabled (custom pack)',
+    )
+    expect(
+      extractErrorMessage(
+        { response: { data: { detail: { i18n_key: 'sftp.disabled', fallback: 'Backup' } } } },
+        'fallback',
+      ),
+    ).toBe('SFTP server is disabled (custom pack)')
+
+    expect(translateKeySafe((k) => activeDict[k] ?? k, 'backup.destination.typeLabels.webdav', 'WebDAV')).toBe(
+      'WebDAV (Active)',
+    )
+    expect(translateKeySafe((k) => k, 'missing.enum.key', 'Readable Default')).toBe('Readable Default')
   })
 })

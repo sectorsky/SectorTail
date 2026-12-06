@@ -36,7 +36,7 @@
 
 ## Overview
 
-**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live WebSocket console streaming, path-confined file management, Modrinth & CurseForge catalog browsing, multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, and fine-grained RBAC—into a yumekawa-styled (dreamy pastel Light & Dark) PWA control panel.
+**SectorTail** unifies multi-server Minecraft administration—lifecycle orchestration, live console and shared realtime WebSocket streaming, path-confined file & datapack management, Modrinth / CurseForge / Hangar / SpigotMC catalog browsing, automated UPnP/NAT-PMP port mapping and tunneling (`playit.gg`, `cloudflared`, `frpc`), multi-destination encrypted backups, server import pipelines, cron automation, telemetry & PDF reports, alert rules, Discord/SMTP notifications, Passkeys/OIDC SSO, and fine-grained RBAC—into a yumekawa-styled (dreamy pastel Light & Dark) PWA control panel.
 
 Designed to run identically with a shared SQLite WAL database model and FastAPI + Next.js stack across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**, SectorTail bridges friendly daily operation for server owners with auditable security boundaries for self-hosters.
 
@@ -47,11 +47,11 @@ Designed to run identically with a shared SQLite WAL database model and FastAPI 
 | Domain | Verified `v0.0.1` Capabilities |
 |---|---|
 | **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
-| **Live Console & File Operations** | Single-use ticket WebSocket streaming (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, and world/dimension reset & ZIP transfer |
-| **Players, Catalogs & 3D Assets** | Online/offline player inspection, whitelist/allowlist/ops/bans (atomic JSON writes when stopped), Modrinth & CurseForge search/install/updates, and isometric 3D item/inventory visual previews |
+| **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
+| **Players, Catalogs, Datapacks & 3D Assets** | Online/offline player inspection, whitelist/allowlist/ops/bans (atomic JSON writes when stopped), **Modrinth / CurseForge / Hangar / SpigotMC** search/install/updates, dedicated **Datapacks** UI (`world/datapacks/` upload, Modrinth install, `.disabled` toggle, live `/reload`), and isometric 3D item/inventory visual previews |
 | **Backups & Server Import** | **10 storage destinations** (`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`), `STENC1` AES-256-GCM encryption, preview/restore, and **4 import flows** (`archive`, `folder`, `directory`, `orphan`) with resumable chunks |
-| **Automation, Telemetry & Alerts** | Multi-action cron scheduler (with next-run evaluation & confirmation gates), CPU/RAM/disk/player metrics with `5m`/`1h`/`1d` rollups, alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
-| **Security, RBAC & Embedded SFTP** | Argon2id (`argon2-cffi`), JWT (`joserfc`), `HttpOnly` cookie + CSRF (`X-CSRF-Token`), forced random first-boot admin password change, TOTP MFA + recovery codes, step-up re-auth (`X-Reauth-Token`), scoped RBAC/delegation, audit logs, and optional loopback-default embedded SFTP |
+| **Automation, Telemetry & Alerts** | Multi-action cron scheduler (with next-run evaluation & confirmation gates), CPU/RAM/disk/player metrics pushed via shared event bus (`5m`/`1h`/`1d` rollups), alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
+| **Security, Passkeys, SSO, RBAC & SFTP** | Argon2id (`argon2-cffi`), JWT (`joserfc`), `HttpOnly` cookie + CSRF (`X-CSRF-Token`), forced random first-boot admin password change, **Passkeys / WebAuthn**, **User Login OIDC/OAuth2 SSO** (isolated from backup OAuth), TOTP MFA + recovery codes, step-up re-auth (`X-Reauth-Token`), scoped RBAC/delegation, audit logs, and optional loopback-default embedded SFTP |
 | **UI, PWA & Operations** | Next.js 16 App Router PWA (`@serwist/next`), Daydream Light & Twilight Dark themes, bilingual UI (`en_US` / `ja_JP`) + custom language pack preservation, health-gated startup supervisor, `.sha256`-verified updates, and offline CLI rollback |
 
 ### Supported Server Types (16 Total)
@@ -59,14 +59,14 @@ Designed to run identically with a shared SQLite WAL database model and FastAPI 
 | Category | Supported Server Software | Primary Notes |
 |---|---|---|
 | **Official** | `vanilla`, `bedrock` | Vanilla Java JARs and Bedrock Dedicated Server (`bedrock` unsupported on Android Termux) |
-| **Mod** | `forge`, `neoforge`, `fabric` | Automated installer execution, Modrinth/CurseForge mod workflows |
-| **Plugin** | `paper`, `purpur`, `folia` | High-performance & regionized paper-fork plugin servers |
+| **Mod** | `forge`, `neoforge`, `fabric` | Automated installer execution, Modrinth/CurseForge mod & datapack workflows |
+| **Plugin** | `paper`, `purpur`, `folia` | High-performance & regionized paper-fork plugin servers (Modrinth/Hangar/SpigotMC) |
 | **Proxy** | `velocity`, `bungeecord`, `waterdogpe`, `viaproxy` | Java & Bedrock network proxies (non-gameplay world servers) |
 | **Crossplay** | `geyser_standalone`, `bedrock_connect`, `mc_xbox_broadcast` | Standalone Geyser bridge & Bedrock console/Xbox broadcast utilities |
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Known Limitations (`v0.0.1`)**: Passkeys / WebAuthn, user OAuth SSO login (OAuth is used strictly for encrypted remote backup storage credentials), built-in UPnP/NAT-PMP or tunnel proxying, Hangar / SpigotMC catalog providers, Datapacks management UI, and WebSocket push channels outside the server console are **not included in v0.0.1**. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for details.
+> **Platform & Environment Notes (`v0.0.1`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 
@@ -94,14 +94,15 @@ flowchart LR
     User["Browser / PWA"] -->|"HTTP & Default Same-Origin WS (/api/* Proxy + Cookie/CSRF)"| Next["Next.js Frontend (Port 3000)"]
     User -.->|"Optional Direct WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI Backend (Port 11443)"]
     Next -->|"Proxy /api/*"| API
-    API --> DB["SQLite WAL (38 ORM Models)"]
+    API --> DB["SQLite WAL (43 ORM Models)"]
     API --> MC["Minecraft Java & Bedrock Processes (16 Types)"]
     API --> SFTP["Embedded SFTP (Optional / Port 2222 / Default OFF)"]
+    API --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
     API --> Backup["10 Storage Targets (Local, S3, GDrive, OneDrive, Dropbox, FTP/FTPS, SFTP, SMB, WebDAV)"]
 ```
 
-- **Unified Same-Origin Proxy (Default)**: Next.js (`FRONTEND_PORT=3000`) serves the UI and rewrites `/api/*` requests—including console WebSocket upgrades (`WS /api/console/{server_id}/ws?ticket=...`) when `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` are unset—to FastAPI (`APP_PORT=11443`).
-- **Automatic Polling Fallback & Optional Direct WS**: If a reverse proxy does not forward WebSocket upgrades, the console seamlessly degrades to HTTP log polling; setting `NEXT_PUBLIC_WS_URL` (or `NEXT_PUBLIC_API_URL`) routes WebSocket clients directly to port `11443` or an explicit WS endpoint.
+- **Unified Same-Origin Proxy (Default)**: Next.js (`FRONTEND_PORT=3000`) serves the UI and rewrites `/api/*` requests—including console WebSocket upgrades (`WS /api/console/{server_id}/ws?ticket=...`) and shared realtime event upgrades (`WS /api/events/ws?ticket=...`) when `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` are unset—to FastAPI (`APP_PORT=11443`).
+- **Automatic Polling Fallback & Optional Direct WS**: If a reverse proxy does not forward WebSocket upgrades, both the console and the shared realtime event bus seamlessly degrade to HTTP polling; setting `NEXT_PUBLIC_WS_URL` (or `NEXT_PUBLIC_API_URL`) routes WebSocket clients directly to port `11443` or an explicit WS endpoint.
 
 ---
 
@@ -226,6 +227,16 @@ We warmly welcome bug reports, UX proposals, and design discussions via [GitHub 
 
 ---
 
+## Community & Issues
+
+The maintainer (**SectorSky**) is Japanese and primarily communicates in Japanese.
+
+- **Bug Reports & Feature Requests Are Always Very Welcome!** Feel free to open a [GitHub Issue](https://github.com/sectorsky/SectorTail/issues) in **any language**—whether you want to report a bug, share unexpected behavior, or suggest new features and UX improvements.
+- **Language & Replies**: For Issues written in languages other than Japanese, I read them with translation tools and do my best to reply in your language or in English. Because replies outside Japanese rely on translation tools, please understand that the phrasing may occasionally sound a bit unnatural.
+- **Contributing & Security Guidelines**: External code Pull Requests are handled under the clean-room policy described in [CONTRIBUTING.md](CONTRIBUTING.md). Never post security vulnerabilities in public Issues—follow [SECURITY.md](SECURITY.md) instead.
+
+---
+
 ## Security Reporting
 
 Please **do NOT disclose potential security vulnerabilities in public Issues, Discussions, or Pull Requests**.  
@@ -249,7 +260,7 @@ Report security findings privately via GitHub **Security -> Advisories -> Report
 ## FAQ & Support
 
 - **Where is the initial admin password stored?** Check `data/initial_admin_password.txt` (or initial startup logs). Once you change the password on `/security`, the file is removed automatically.
-- **Why does the console say it switched to polling mode?** When a reverse proxy terminates HTTP(S) on port `3000` (or `80`/`443`) without forwarding `Upgrade` / `Connection` WebSocket headers to `/api/console/{server_id}/ws`, SectorTail automatically falls back to HTTP polling. Configure Nginx or Caddy using [Deployment Guide](docs/en/deployment.md).
+- **Why does the console or live panel say it switched to polling mode?** When a reverse proxy terminates HTTP(S) on port `3000` (or `80`/`443`) without forwarding `Upgrade` / `Connection` WebSocket headers to `/api/console/{server_id}/ws` and `/api/events/ws`, SectorTail automatically falls back to HTTP polling. Configure Nginx or Caddy using [Deployment Guide](docs/en/deployment.md).
 - **Why is my custom local backup path rejected?** For path traversal protection, local backups permit `BACKUP_DIR` plus explicit directories listed in `BACKUP_ALLOWED_LOCAL_ROOTS` in `.env`.
 - **What happens if I rotate `SECRET_KEY`?** Changing `SECRET_KEY` invalidates active JWT sessions and renders existing encrypted database values (OAuth backup secrets, Discord Bot/webhook credentials, RCON passwords, SMTP passwords, backup encryption passwords, TOTP secrets) unreadable until reconfigured; follow [Operations & Logging](docs/en/operations.md).
 

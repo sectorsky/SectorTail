@@ -347,10 +347,12 @@ class ServerCreate(BaseModel):
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
     java_version: Optional[str] = None
+    upnp_enabled: Optional[bool] = None
     level_seed: Optional[str] = None
     memory_max_mb: Optional[int] = Field(default=None, ge=128, le=1048576)
     cpu_quota_percent: Optional[int] = Field(default=None, ge=10, le=1600)
     maintenance_mode: bool = False
+    upnp_enabled: bool = False
     dynmap_url: str = ""
     discord_channel_id: str = ""
     discord_bot_token: str = ""
@@ -359,6 +361,7 @@ class ServerCreate(BaseModel):
     discord_chat_relay_enabled: bool = True
     discord_allowed_role_ids: str = ""
     eula_accepted: bool = False
+    upnp_enabled: bool = False
 
 
 class ServerUpdate(BaseModel):
@@ -404,6 +407,7 @@ class ServerUpdate(BaseModel):
     rcon_enabled: Optional[bool] = None
     rcon_port: Optional[int] = Field(default=None, ge=1, le=65535)
     java_version: Optional[str] = None
+    upnp_enabled: Optional[bool] = None
 
 
 class ServerOut(BaseModel):
@@ -449,6 +453,7 @@ class ServerOut(BaseModel):
     discord_allowed_role_ids: str = ""
     discord_bot_token_set: bool = False
     maintenance_mode: bool = False
+    upnp_enabled: bool = False
     dynmap_url: str
     created_at: datetime
     bedrock_version: Optional[str] = None
@@ -1805,6 +1810,9 @@ class MfaStatusOut(BaseModel):
     # EN: Count of unused one-time MFA recovery codes remaining for this user.
     # JA: 未使用のまま残っている使い捨て MFA リカバリコード件数。
     recovery_codes_remaining: int = 0
+    # EN: Number of WebAuthn passkeys registered for this user.
+    # JA: このユーザーに登録されている WebAuthn パスキー件数。
+    passkey_count: int = 0
 
 
 class MfaSetupDismissedRequest(BaseModel):

@@ -14,6 +14,7 @@ const POLL_INTERVAL_RUNNING = 1500
 //  アイドル間隔を 5000ms → 3000ms に短縮 (タスク反映遅延の改善。
 // サーバー負荷への配慮として 3000ms 未満にはしない。バックオフ上限 60s は維持)
 const POLL_INTERVAL_IDLE = 3000
+const POLL_INTERVAL_REALTIME_SAFETY = 30000
 //  連続失敗時の指数バックオフ (上限 60 秒)
 const BACKOFF_STEPS_MS = [5000, 10000, 30000, 60000]
 const FAILURE_TOAST_THRESHOLD = 5
@@ -33,6 +34,19 @@ let timer: ReturnType<typeof setTimeout> | null = null
 let queuedImmediate = false
 // システム更新の再起動待機中は不要なネットワークエラーを防ぐため一時停止する
 let pausedForRestart = false
+let realtimeConnected = false
+
+/**
+ * EN: Adjust notification polling cadence between WebSocket-backed safety sync and active HTTP polling fallback.
+ * JA: WebSocket 接続状態に応じて通知ポーリング周期（長周期セーフティ同期 ⇔ 通常ポーリング）を切り替える。
+ */
+export function setRealtimeNotificationsConnected(connected: boolean): void {
+  if (realtimeConnected === connected) return
+  realtimeConnected = connected
+  if (started && !stopped && !pausedForRestart && !inFlight) {
+    scheduleNext()
+  }
+}
 
 export function pauseNotificationPolling(): void {
   pausedForRestart = true
@@ -98,6 +112,9 @@ function dispatchCompletionEvents(prev: NotificationItem[], next: NotificationIt
 function currentInterval(): number {
   if (consecutiveFailures > 0) {
     return BACKOFF_STEPS_MS[Math.min(consecutiveFailures - 1, BACKOFF_STEPS_MS.length - 1)]
+  }
+  if (realtimeConnected) {
+    return POLL_INTERVAL_REALTIME_SAFETY
   }
   return hasRunning ? POLL_INTERVAL_RUNNING : POLL_INTERVAL_IDLE
 }

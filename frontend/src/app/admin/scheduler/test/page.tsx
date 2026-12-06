@@ -33,7 +33,7 @@ function AdminSchedulerTestContent() {
 
   const handleRunError = useCallback(
     (err: unknown) => {
-      toast.error(extractErrorMessage(err, t('scheduler.test_console.run_failed')))
+      toast.error(extractErrorMessage(err, t('scheduler.test_console.run_failed'), t))
     },
     [t],
   )

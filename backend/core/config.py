@@ -139,11 +139,14 @@ class Settings(BaseSettings):
     # JA: ProxyHeadersMiddleware の信頼ホスト (X-Forwarded-* を解釈するプロキシのIPをカンマ区切りで指定)。
     PROXY_TRUSTED_HOSTS: str = "127.0.0.1,::1"
 
-    # EN: MFA (TOTP), reauthentication, and grant expiration settings.
-    # JA: MFA (TOTP)、再認証、および期限付き権限の自動失効設定。
+    # EN: MFA (TOTP), WebAuthn, reauthentication, and grant expiration settings.
+    # JA: MFA (TOTP)、WebAuthn、再認証、および期限付き権限の自動失効設定。
     MFA_ISSUER_NAME: str = APP_NAME
     MFA_PENDING_TOKEN_TTL_MINUTES: int = 5
     REAUTH_TOKEN_TTL_MINUTES: int = 5
+    WEBAUTHN_RP_ID: str = ""
+    WEBAUTHN_RP_NAME: str = APP_NAME
+    WEBAUTHN_ORIGINS: str = ""
     GRANT_EXPIRY_CHECK_INTERVAL_SECONDS: int = 60
     GRANT_EXPIRY_NOTIFY_MINUTES: int = 60
 

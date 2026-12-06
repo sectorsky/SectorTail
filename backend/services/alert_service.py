@@ -475,6 +475,22 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
                 incident_id=inc_id,
             )
             await _add_entry(db, inc_id, "notify", detail={"kind": "resolve", "results": results})
+            try:
+                from services.event_bus import event_bus
+
+                event_bus.publish_sync(
+                    "dashboard_alerts",
+                    "alert.incident",
+                    server_id=server_id,
+                    payload={
+                        "incident_id": inc_id,
+                        "status": "resolved",
+                        "severity": rule.severity,
+                        "metric": rule.metric,
+                    },
+                )
+            except Exception:  # noqa: BLE001
+                pass
         elif breaching:
             # 再通知 (通知嵐防止: 再通知間隔 + 最大通知数)。
             last = _utc(open_incident.last_notified_at)
@@ -573,6 +589,22 @@ async def _evaluate_pair(db, rule: Any, server_id: str, server_name: str, interv
     results = await _notify(rule, server_name, server_id, "fire", current_value, now, incident_id=inc_id)
     await _add_entry(db, inc_id, "notify", detail={"kind": "fire", "results": results})
     await db.commit()
+    try:
+        from services.event_bus import event_bus
+
+        event_bus.publish_sync(
+            "dashboard_alerts",
+            "alert.incident",
+            server_id=server_id,
+            payload={
+                "incident_id": inc_id,
+                "status": "open",
+                "severity": rule.severity,
+                "metric": rule.metric,
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
     await _run_auto_action(db, rule, incident, server_name)
 
 

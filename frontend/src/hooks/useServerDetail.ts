@@ -6,9 +6,10 @@
  * EN: Custom hook managing server overview data, telemetry polling, EULA/JAR setup, and lifecycle actions.
  * JA: サーバー詳細情報・テレメトリの動的ポーリング、EULA/JAR 準備、およびライフサイクル操作を管理するフック。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useRealtime } from '@/contexts/RealtimeContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
@@ -26,6 +27,7 @@ const NORMAL_POLL_MS = 10000
  */
 export function useServerDetail(serverId: string) {
   const { t, lang } = useI18n()
+  const { connected, subscribe } = useRealtime()
   const locale = langToBcp47(lang)
   const { timezone } = useAppSettings()
 
@@ -105,24 +107,56 @@ export function useServerDetail(serverId: string) {
       }
     }
     void pollTasks()
-    const timer = setInterval(() => void pollTasks(), 2000)
-    return () => clearInterval(timer)
-  }, [serverId])
+    const timer = setInterval(() => void pollTasks(), connected ? 15000 : 2000)
+    const unsubTasks = subscribe('notifications', (ev) => {
+      if (ev.event === 'task.progress' && (!ev.server_id || ev.server_id === serverId)) {
+        void pollTasks()
+      }
+    })
+    return () => {
+      clearInterval(timer)
+      unsubTasks()
+    }
+  }, [connected, serverId, subscribe])
 
   const pollInterval = actionLoading !== null || server?.status === 'starting' || server?.status === 'stopping' ? FAST_POLL_MS : NORMAL_POLL_MS
+  const wsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     void loadServer(false)
     void loadMetrics()
     void loadBackups()
     void loadLiveStatus()
+    const effectiveInterval = connected ? Math.max(pollInterval, 30000) : pollInterval
     const timer = setInterval(() => {
       void loadServer(true)
       void loadMetrics(true)
       void loadLiveStatus()
-    }, pollInterval)
-    return () => clearInterval(timer)
-  }, [loadBackups, loadLiveStatus, loadMetrics, loadServer, pollInterval])
+    }, effectiveInterval)
+
+    const onRealtimeMatch = (ev: { server_id: string | null }) => {
+      if (ev.server_id && ev.server_id !== serverId) return
+      if (wsDebounceRef.current) return
+      wsDebounceRef.current = setTimeout(() => {
+        wsDebounceRef.current = null
+        void loadServer(true)
+        void loadMetrics(true)
+        void loadLiveStatus()
+      }, 500)
+    }
+
+    const unsubStatus = subscribe('server_status', onRealtimeMatch)
+    const unsubMetrics = subscribe('metrics', onRealtimeMatch)
+    return () => {
+      clearInterval(timer)
+      if (wsDebounceRef.current) {
+        clearTimeout(wsDebounceRef.current)
+        wsDebounceRef.current = null
+      }
+      unsubStatus()
+      unsubMetrics()
+    }
+  }, [connected, loadBackups, loadLiveStatus, loadMetrics, loadServer, pollInterval, serverId, subscribe])
 
   useEffect(() => {
     const tick = setInterval(() => {

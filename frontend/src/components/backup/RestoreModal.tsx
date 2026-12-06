@@ -675,8 +675,12 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
         // JA: バックエンドの i18n キーまたは HTTP ステータスからローカライズ済みプレビューエラーを判定する。
         const key = detectPreviewErrorKey(err)
         setPreviewErrorKey(key)
-        const translated = t(key)
-        setPreviewError(translated || extractErrorMessage(err, t('backup.preview_source_error')))
+        const detail = err?.response?.data?.detail
+        const msg =
+          typeof detail === 'string' && detail.startsWith('i18n:')
+            ? extractErrorMessage(err, t('backup.preview_source_error'), t)
+            : t(key)
+        setPreviewError(msg || extractErrorMessage(err, t('backup.preview_source_error'), t))
 
         // 「missing」を確認できたら、選んでいる source の available も false に倒す
         if (key === 'backup.preview_source_missing') {
@@ -782,7 +786,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
       if (typeof reason === 'string' && reason.includes('restore_needs_stop_confirmation')) {
         setStopConfirm({ message: t('backup.stop_confirm_message') })
       } else {
-        toast.error(extractErrorMessage(err, t('backup.restore_error')))
+        toast.error(extractErrorMessage(err, t('backup.restore_error'), t))
       }
     } finally {
       setSubmitting(false)

@@ -31,6 +31,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 | `COOKIE_SECURE_MODE` | `auto` | Auth cookie `Secure` flag (`auto`, `true`, `false`) |
 | `HSTS_ENABLED` / `HSTS_MAX_AGE` | `true` / `31536000` | Emit `Strict-Transport-Security` header on HTTPS requests (`HSTS_MAX_AGE >= 0`) |
 | `MFA_ISSUER_NAME` / `MFA_PENDING_TOKEN_TTL_MINUTES` / `REAUTH_TOKEN_TTL_MINUTES` | `SectorTail` / `5` / `5` | TOTP issuer label and temporary token TTLs (minutes, `> 0`) |
+| `WEBAUTHN_RP_ID` / `WEBAUTHN_RP_NAME` / `WEBAUTHN_ORIGINS` | `""` / `SectorTail` / `""` | Optional Passkeys/WebAuthn RP ID, display name, and comma-separated allowed origins (empty RP ID/origins safely resolve via `AppSetting` or request origin) |
 | `GRANT_EXPIRY_CHECK_INTERVAL_SECONDS` / `GRANT_EXPIRY_NOTIFY_MINUTES` | `60` / `60` | Temporary permission grant expiry polling interval and advance notification window (`> 0`) |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./data/sector_tail.db` | DB URI (`sqlite:///` & `sqlite+pysqlite:///` normalized to `sqlite+aiosqlite:///`; `.env.example` uses `sqlite:///./data/sector_tail.db`) |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000,http://localhost:11443` | Explicit comma-separated allowed origins (wildcard `*` forbidden; `127.0.0.1:11443` not included by default) |
@@ -58,7 +59,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 | `NEXT_ALLOWED_ORIGINS` | `next.config.js` | `localhost,127.0.0.1` | Comma-separated dev allowed origins (implicitly adds RFC1918 LAN wildcards & `CORS_ORIGINS` hostnames) |
 | `NEXT_PUBLIC_LOG_LEVEL` | `@/lib/logger` | `INFO` | Browser log level (`ERROR`/`FATAL` report to `/api/system/client-logs`) |
 | `NEXT_PUBLIC_API_URL` | `next.config.js` / `api.ts` | `""` (proxied `/api` -> `http://localhost:11443`) | Optional explicit origin for split-host deployments (no `/api` suffix) |
-| `NEXT_PUBLIC_WS_URL` | `api.ts` / console | `""` (same-origin WS) | Optional explicit WebSocket origin overriding same-origin default |
+| `NEXT_PUBLIC_WS_URL` | `api.ts` / console / `RealtimeContext` | `""` (same-origin WS) | Optional explicit WebSocket origin for console & `/api/events/ws` overriding same-origin default |
 
 ### Container & Launcher Operational Variables
 

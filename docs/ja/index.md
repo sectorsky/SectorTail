@@ -25,17 +25,17 @@
 |---|---|---|---|
 | 1 | [index.md](index.md) | ドキュメント総合案内および日英対訳マトリクス | 全読者 |
 | 2 | [getting-started.md](getting-started.md) | システム要件、OS/Docker 導入・起動・停止早見、初回管理者設定 | 利用者・構築担当者 |
-| 3 | [user-guide.md](user-guide.md) | 16 サーバー種別、生コンソール、ファイル、プレイヤー、Mod、ワールド、PWA | 一般利用者 |
+| 3 | [user-guide.md](user-guide.md) | 16 サーバー種別、コンソール・イベント WS、ファイル、Mod/データパック、UPnP/トンネル、Passkeys/SSO | 一般利用者 |
 | 4 | [import-and-backup.md](import-and-backup.md) | 4 種のサーバーインポート、バックアッププロファイル、10 保存先、復元 | 利用者・運用担当者 |
 | 5 | [automation-and-monitoring.md](automation-and-monitoring.md) | Cron スケジューラ、Dry-run 予測、メトリクス、アラート、Discord/SMTP | 利用者・運用担当者 |
 | 6 | [deployment.md](deployment.md) | Ubuntu systemd・Windows・Docker・Termux の展開/停止/解除、Nginx/Caddy | 運用・構築担当者 |
 | 7 | [operations.md](operations.md) | 起動・停止制御、ログ API 8 種、7 ディレクトリ、SFTP、DB保守、鍵更新 | 運用担当者 |
 | 8 | [updating-and-rollback.md](updating-and-rollback.md) | 環境別アップデート手順、UI/CLI ロールバック、SSOT、`.sha256`/SBOM | 運用・リリース担当者 |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | ヘルスゲート、ポート競合、WS ポーリング、Java、Windows/Termux FAQ | 利用者・運用担当者 |
-| 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、42 ルーター / 35 画面 | 開発者・AI エージェント |
+| 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、47 ルーター / 37 画面 | 開発者・AI エージェント |
 | 11 | [development.md](development.md) | 開発環境、デバッグ、EN/JA コメント規約、i18n ルール、デザイン連携 | 開発者・貢献者 |
-| 12 | [api-and-websocket.md](api-and-websocket.md) | 42 ルーター（44 マウント）、Cookie/CSRF/再認証、WS チケット手順 | 開発者 |
-| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`、全 38 ORM モデル一覧、起動時マイグレーション | 開発者 |
+| 12 | [api-and-websocket.md](api-and-websocket.md) | 47 ルーター（54 マウント）、Cookie/CSRF/再認証/SSO/Passkeys、WS 仕様 | 開発者 |
+| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`、全 43 ORM モデル一覧、起動時マイグレーション | 開発者 |
 | 14 | [configuration.md](configuration.md) | `.env` / `Settings` 全項目、評価優先順位、`check_config.py` | 構築・運用・開発者 |
 | 15 | [security-model.md](security-model.md) | 脅威モデル、RBAC/スコープ/委任、MFA、SSRF/ZipSlip/JVM/SFTP 防御 | 運用・監査・開発者 |
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest、Vitest、Playwright、静的監査 7 種、SPDX、`NOTICE`、SBOM | 開発者・QA 担当者 |

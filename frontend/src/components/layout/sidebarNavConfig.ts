@@ -30,6 +30,7 @@ import {
   Archive,
   Sliders,
   Activity,
+  Globe,
 } from 'lucide-react'
 import { JavaCupIcon } from '@/components/icons/JavaCupIcon'
 
@@ -93,6 +94,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { href: '/admin/java', labelKey: 'nav.java', icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
       { href: '/admin/scheduler', labelKey: 'nav.scheduler', icon: Calendar, adminOnly: true, requiredPermission: 'menu.scheduler.read' },
+      { href: '/admin/network', labelKey: 'nav.network', icon: Globe, adminOnly: true },
       { href: '/admin/settings', labelKey: 'nav.settings', icon: Settings, adminOnly: true, requiredPermission: 'menu.settings.read' },
       { href: '/admin/update', labelKey: 'nav.system_update', icon: ArrowUpCircle, adminOnly: true, showUpdateBadge: true },
     ],

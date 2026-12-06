@@ -21,6 +21,7 @@ import WebDavForm from '@/components/backup/destination/WebDavForm'
 import { BackupDestinationAuthState, BackupStorageType } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
 import { SECRET_MASK, type OAuthVaultClientInfo } from '@/lib/authState'
+import { translateKeySafe } from '@/lib/utils'
 
 export const INPUT =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
@@ -771,7 +772,7 @@ export const STORAGE_TYPE_LABELS: Record<string, string> = {
 export function useStorageTypeLabel() {
   const { t } = useI18n()
   return (type: BackupStorageType): string =>
-    t(`backup.destination.typeLabels.${type}`) || STORAGE_TYPE_LABELS[type] || type
+    translateKeySafe(t, `backup.destination.typeLabels.${type}`, STORAGE_TYPE_LABELS[type] || type)
 }
 
 export const ALL_STORAGE_TYPES: BackupStorageType[] = [

@@ -20,9 +20,9 @@ Use this reference to diagnose common startup, reverse-proxy, Java, storage, Win
 
 ## 2. Reverse Proxy, WebSocket & Cookie Issues
 
-### Console Switches to "HTTP Polling Mode"
-- **Cause**: The browser cannot upgrade `WS /api/console/{server_id}/ws?ticket=...`—commonly because an external reverse proxy forwards only plain HTTP without WebSocket `Upgrade`/`Connection` headers, or because explicit `NEXT_PUBLIC_WS_URL`/`NEXT_PUBLIC_API_URL` points to port `11443` while firewall rules block it. (Without overrides, browsers connect same-origin via Next.js `/api/*` rewrites.)
-- **Resolution**: Configure WebSocket `Upgrade` / `Connection` forwarding for `/api/console/[^/]+/ws` using the Nginx or Caddy templates in [Deployment](deployment.md), or open TCP port `11443` if you explicitly opt into direct backend WebSocket routing.
+### Console or Live Panel Switches to "HTTP Polling Mode"
+- **Cause**: The browser cannot upgrade `WS /api/console/{server_id}/ws?ticket=...` or `WS /api/events/ws?ticket=...`—commonly because an external reverse proxy forwards only plain HTTP without WebSocket `Upgrade`/`Connection` headers, or because explicit `NEXT_PUBLIC_WS_URL`/`NEXT_PUBLIC_API_URL` points to port `11443` while firewall rules block it. (Without overrides, browsers connect same-origin via Next.js `/api/*` rewrites.)
+- **Resolution**: Configure WebSocket `Upgrade` / `Connection` forwarding for `/api/(console/[^/]+|events)/ws` using the Nginx or Caddy templates in [Deployment](deployment.md), or open TCP port `11443` if you explicitly opt into direct backend WebSocket routing.
 
 ### Login Loop Behind HTTPS Reverse Proxy (CSRF or Cookie Rejection)
 - **Cause**: `COOKIE_SECURE_MODE=true` is enabled on plain HTTP `localhost`, or the reverse proxy strips `X-Forwarded-Proto` while `PROXY_TRUSTED_HOSTS` does not list the proxy IP.

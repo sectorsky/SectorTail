@@ -20,7 +20,9 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 - **パスワードハッシュと署名暗号**: パスワードは **Argon2id**（`argon2-cffi`）、JWT は **`joserfc`**（`HS256`/`HS384`/`HS512`）を使用します。本番モード（`APP_DEBUG=false`）では脆弱または既定プレースホルダーの `SECRET_KEY` での起動を拒否します（`validate_runtime_security`）。
 - **初回管理者ランダムパスワード**: DB 初回作成時は `admin` に高エントロピーなランダムパスワードを発行して `data/initial_admin_password.txt`（権限 `0600`）へ保存し、`/security` で変更するまで（`must_change_password=true`）一般管理 API および SFTP ログインをロックします。
 - **MFA とリカバリーコード**: `/api/security/mfa/setup` から TOTP 認証アプリ連携を設定可能で、同一タイムステップ再利用防止（`mfa_last_used_step`）、`mfa_pending` JWT の単回利用検証（`_CONSUMED_MFA_PENDING`）、および使い切りリカバリーコードを備えます。管理者によるユーザー単位の MFA ポリシー設定（`User.mfa_policy`: `required` / `optional` / `disabled`、`PUT /api/users/{user_id}/mfa/policy`）も利用可能です。
-- **DB 永続ロックアウト (`LoginLockout`)**: HTTP `/api/auth/login`・SFTP パスワード・SFTP MFA の試行失敗を `(username, ip_address)` 単位で DB に永続記録し、再起動を跨いだブルートフォース耐性を確保します（HTTP `/api/auth/mfa/verify` は `10/minute` レート制限と監査・通知ログで保護されます）。
+- **Passkeys / WebAuthn (`webauthn_service.py`, `cbor_minimal.py`)**: Pure-Python CBOR/COSE ＋ `cryptography` により ES256 (`-7`)・RS256 (`-257`)・EdDSA (`-8`) 署名を検証し、単回チャレンジ消費、RP ID・Origin 照合（`WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS`）、`sign_count` 単調増加検査、`must_change_password`・`LoginLockout` 適用に加え、Passkey による第 2 要素 MFA および `X-Reauth-Token` 再認証を提供します。
+- **ユーザーログイン用 OIDC / OAuth2 SSO (`sso_service.py`)**: 管理者が登録する外部プロバイダ（`sso_providers`、クラウドバックアップ用 `oauth_client_secrets` とは完全分離）で HTTPS/ループバック Issuer 検証、PKCE S256＋HKDF 署名 `state`、OIDC `id_token` の `alg` ホワイトリスト（`alg=none` や対称鍵混同を拒否）、リダイレクト URI のクエリ・フラグメント拒否、`jit_provisioning=false` 既定、`must_change_password` 強制、および管理者設定変更時の `X-Reauth-Token` を強制します。
+- **DB 永続ロックアウト (`LoginLockout`)**: HTTP `/api/auth/*`・SFTP パスワード・SFTP MFA の試行失敗を `(username, ip_address)` 単位で DB に永続記録し、再起動を跨いだブルートフォース耐性を確保します（`/api/auth/mfa/verify`・`/api/auth/passkeys/*`・`/api/auth/sso/*` はレート制限と監査・通知ログで保護されます）。
 - **セッション追跡と再認証 (`X-Reauth-Token`)**: `UserSession` で発行セッションを管理し個別／一括失効（`/api/security/sessions`）を行えるほか、高危険操作では短命再認証トークン（`X-Reauth-Token`）を要求します。
 - **スコープ付き RBAC と権限委任**: 詳細権限 `Permission`、`Role`、`Usergroup`、`RoleServerScope`、期限付き権限（`UserPermissionGrant` / `GroupPermissionGrant`）、および上限付き委任ルール（`DelegationRule`）により操作対象を限定し、重要操作は `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録します。
 
@@ -32,10 +34,12 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 |---|---|
 | **パストラバーサル・Symlink** | ファイル操作・バックアップ・インポート・ログ取得すべてで `resolve_within`（`Path.resolve()` ＋ `relative_to()`）による境界検証を実施し、`ensure_no_symlink_ancestors` およびアーカイブ展開処理で Symlink を拒否。ローカルバックアップ先は `BACKUP_DIR` と `BACKUP_ALLOWED_LOCAL_ROOTS` に限定 |
 | **アーカイブ攻撃 (ZipSlip / Bomb)** | 展開前に `..`・ドライブ指定・Symlink・ハードリンクを検出し、エントリ数（`200000`）、圧縮率（`100倍`）、展開サイズ（`IMPORT_MAX_EXTRACT_BYTES` / 更新時 `2 GiB`）を強制制限 |
-| **SSRF (外部ストレージ / Modpack / OAuth)** | 外部ストレージ・Webhook 通信では名前解決結果の RFC1918 プライベート IP 接続を既定で拒否し（`BACKUP_ALLOW_PRIVATE_NETWORK=false`）、ループバック（`127.0.0.0/8`, `::1`）・メタデータ（`169.254.0.0/16`）・CGNAT（`100.64.0.0/10`）は設定を問わず常時遮断。Mod/Modpack 取得（`mod_download_guard.py`）は設定に関係なく HTTPS・信頼済み CDN 許可リスト・フェイルクローズ DNS/IP 検査を強制。OAuth 連携 state は HKDF 導出 HMAC 署名（`_sign_oauth_state`）で改ざん防止 |
+| **SSRF (外部ストレージ / Mod・Datapack / OAuth / カタログ)** | 外部ストレージ・Webhook 通信では名前解決結果の RFC1918 プライベート IP 接続を既定で拒否し（`BACKUP_ALLOW_PRIVATE_NETWORK=false`）、ループバック（`127.0.0.0/8`, `::1`）・メタデータ（`169.254.0.0/16`）・CGNAT（`100.64.0.0/10`）は設定を問わず常時遮断。Mod・Modpack・Datapack 取得（`mod_download_guard.py`）は HTTPS・信頼済み CDN 許可リスト（`modrinth.com`・`curseforge.com`・`hangarcdn.papermc.io`・`api.spiget.org` 等）・フェイルクローズ DNS/IP 検査を強制。OAuth/SSO の `state` は HKDF 導出 HMAC 署名で改ざん防止 |
+| **データパック隔離 (`datapack_service.py`)** | `resolve_within` で `<world_dir>/datapacks/` 配下へ厳格隔離した上で、展開前 ZipSlip・Symlink/ハードリンク・圧縮率/サイズ上限および `pack.mcmeta` 構造を検証。稼働中サーバーへの `/reload` 実行時は `server.console.write` を確認 |
+| **UPnP LAN 境界・トンネル実行隔離** | `upnp_service.py` はゲートウェイ探索・制御先を RFC 1918 LAN 範囲のみに制限し、XML DOCTYPE/外部実体展開を拒否。`tunnel_binary_service.py` / `tunnel_manager.py` は導入および起動設定変更に `X-Reauth-Token` を必須化し、公式 GitHub Release バイナリを SHA-256 検証後に保護領域 `data/tunnels/bin/` へ配置、`frpc.toml`/`cloudflared` 設定は `0600` で `data/tunnels/runtime/` へ書き出し非シェルで起動 |
 | **コマンド・JVM インジェクション** | カスタム JVM 引数に対する禁止フラグ検査（`FORBIDDEN_JVM_ARG_PREFIXES` および `@argfile` 拒否）と管理者限定の保護起動ファイル制御を実施し、インポート時の Unix `0755` 実行権限付与は `data/config/executable_allowlist.default.json` に従い管理（ユーザー入力のシェル展開なし） |
 | **内蔵 SFTP (`SFTP_ENABLED=false`)** | 既定では無効化かつ `127.0.0.1` バインドで自動生成の `0600` `ssh-ed25519` ホスト鍵（`data/sftp_host_key`）を使用。`must_change_password` 遮断、DB ロックアウト、TOTP MFA、サーバー単位ファイルスコープ（`build_sftp_server_scopes`）を強制 |
-| **Web セキュリティヘッダー・ログ保護** | セキュリティヘッダー（Next.js 側 `nosniff`・`X-Frame-Options: DENY`・CSP・`Cache-Control: no-store, must-revalidate`、FastAPI 側 条件付き `HSTS`・`Permissions-Policy`）、ワンタイムチケット（DL 60 秒／WS 30 秒）、正規表現マスク（`***MASKED***`）を標準適用 |
+| **Web セキュリティヘッダー・WS 認可・ログ保護** | セキュリティヘッダー（Next.js 側 `nosniff`・`X-Frame-Options: DENY`・CSP・`Cache-Control: no-store, must-revalidate`、FastAPI 側 条件付き `HSTS`・`Permissions-Policy`）、ワンタイムチケット（DL 60 秒／WS 30 秒）、`Origin` 検証、正規表現マスク（`***MASKED***`）を適用。コンソール WS および共有イベントバス `/api/events/ws` はチャネル単位 RBAC・サーバースコープ強制と、失効／無効化セッションのハートビート時即時遮断（`4001`）を実行 |
 
 ---
 

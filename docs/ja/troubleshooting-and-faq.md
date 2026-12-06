@@ -20,9 +20,9 @@
 
 ## 2. リバースプロキシ・WebSocket・Cookie の問題
 
-### コンソールが「HTTP ポーリングモード」に切り替わる
-- **原因**: `WS /api/console/{server_id}/ws?ticket=...` への WebSocket Upgrade がプロキシやファイアウォールで通っていない場合、または `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` による直結指定先（`11443` 等）が遮断されている場合に発生します（未指定時は Next.js `/api/*` プロキシ経由の同一オリジン接続を既定とします）。
-- **対処**: [デプロイガイド](deployment.md) の Nginx / Caddy 設定例に沿って `/api/console/[^/]+/ws` へ `Upgrade` / `Connection` ヘッダー付き転送を構成するか、直結構成を使う場合のみ信頼済み LAN 内で `11443/tcp` を許可してください。
+### コンソールやリアルタイム画面が「HTTP ポーリングモード」に切り替わる
+- **原因**: `WS /api/console/{server_id}/ws?ticket=...` や `WS /api/events/ws?ticket=...` への WebSocket Upgrade がプロキシやファイアウォールで通っていない場合、または `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` による直結指定先（`11443` 等）が遮断されている場合に発生します（未指定時は Next.js `/api/*` プロキシ経由の同一オリジン接続を既定とします）。
+- **対処**: [デプロイガイド](deployment.md) の Nginx / Caddy 設定例に沿って `/api/(console/[^/]+|events)/ws` へ `Upgrade` / `Connection` ヘッダー付き転送を構成するか、直結構成を使う場合のみ信頼済み LAN 内で `11443/tcp` を許可してください。
 
 ### HTTPS リバースプロキシ配下でログインが維持されない / CSRF エラーが出る
 - **原因**: 平文 HTTP の `localhost` で `COOKIE_SECURE_MODE=true` が設定されているか、プロキシ側が `X-Forwarded-Proto` を送っていない、または `.env` の `PROXY_TRUSTED_HOSTS` にプロキシ IP が含まれていません。

@@ -15,7 +15,7 @@ import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { alertApi } from '@/lib/api'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, translateI18nText, translateKeySafe } from '@/lib/utils'
 
 interface DryRunResultRow {
   server_id: string
@@ -146,7 +146,7 @@ export default function AlertRuleDryRunModal({
                     </p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                       {t('alerts.value')}: {row.current_value ?? '—'} · {t('alerts.threshold')}: {row.operator} {row.threshold} ·{' '}
-                      {t('alerts.dry_run_samples', { count: row.sample_count })} ({row.reason || row.eval_status})
+                      {t('alerts.dry_run_samples', { count: row.sample_count })} ({row.reason ? translateI18nText(row.reason, t) : translateKeySafe(t, `alerts.eval_${row.eval_status}`, row.eval_status)})
                     </p>
                   </div>
                   <span

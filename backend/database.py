@@ -259,6 +259,11 @@ async def _run_migrations(conn):
         "ALTER TABLE delegation_rules ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1",
         "ALTER TABLE delegation_rules ADD COLUMN expires_at DATETIME",
         "ALTER TABLE alert_rules ADD COLUMN silenced_until DATETIME",
+        # EN: Automatic UPnP/NAT-PMP exposure flag and lookup indexes for network tables.
+        # JA: サーバー別 UPnP 自動開放フラグおよびネットワーク管理テーブル用検索インデックス。
+        "ALTER TABLE minecraft_servers ADD COLUMN upnp_enabled BOOLEAN NOT NULL DEFAULT 0",
+        "CREATE INDEX IF NOT EXISTS ix_server_port_mappings_server_id ON server_port_mappings(server_id)",
+        "CREATE INDEX IF NOT EXISTS ix_tunnel_endpoints_server_id ON tunnel_endpoints(server_id)",
     ]
     for stmt in migrations:
         try:
@@ -269,6 +274,7 @@ async def _run_migrations(conn):
 
     await _ensure_column(conn, "users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0")
     await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
+    await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
 
 
 async def _ensure_column(conn, table: str, column: str, ddl: str) -> None:

@@ -36,7 +36,7 @@
 
 ## プロジェクト概要
 
-**SectorTail** は、複数サーバーのライフサイクル制御、リアルタイム WebSocket コンソール、安全なパス境界付きファイル管理、Modrinth・CurseForge 連携、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、細粒度 RBAC を、親しみやすい **ゆめかわ調のパステルデザイン（ライト／ダーク PWA 画面）** に統合した Minecraft サーバー管理コントロールパネルです。
+**SectorTail** は、複数サーバーのライフサイクル制御、ライブコンソールとアプリ全体の共有イベント WebSocket 配信、安全なパス境界付きファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC カタログ連携、UPnP/NAT-PMP 自動ポート開放とトンネリング（`playit.gg`・`cloudflared`・`frpc`）、10 種類の保存先対応バックアップ、サーバーインポート、Cron 自動化、テレメトリ・PDF レポート、異常検知アラート、Discord / SMTP 通知、Passkeys / OIDC SSO、細粒度 RBAC を、親しみやすい **ゆめかわ調のパステルデザイン（ライト／ダーク PWA 画面）** に統合した Minecraft サーバー管理コントロールパネルです。
 
 **Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のすべてで共通の SQLite WAL データモデルと FastAPI ＋ Next.js アーキテクチャを採用し、直感的な日常運用とセルフホスト環境向けの堅牢なセキュリティ分離を両立しています。
 
@@ -47,11 +47,11 @@
 | 領域 | `v0.0.1` 検証済み機能 |
 |---|---|
 | **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
-| **コンソール・ファイル操作** | ワンタイムチケット認証 WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力 |
-| **プレイヤー・Mod・3D 表示** | オンライン／オフラインプレイヤー一覧、ホワイトリスト／OP／BAN（停止時はサーバー JSON へ原子的に書込）、Modrinth / CurseForge 連携検索・導入・更新確認、インベントリの 3D アイソメトリック描画 |
+| **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
+| **プレイヤー・カタログ・データパック** | オンライン／オフラインプレイヤー一覧、ホワイトリスト／OP／BAN（停止時はサーバー JSON へ原子的に書込）、**Modrinth / CurseForge / Hangar / SpigotMC** 検索・導入・更新確認、専用 **データパック** UI（`world/datapacks/` アップロード・Modrinth 導入・`.disabled` 切替・オンライン `/reload`）、インベントリ 3D アイソメトリック描画 |
 | **バックアップ・インポート** | **10 種類の保存先**（`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`）、`STENC1` AES-256-GCM 暗号化、プレビュー/復元、レジューム可能な **4 種のインポート方式**（`archive`, `folder`, `directory`, `orphan`） |
-| **自動化・テレメトリ・通知** | 複数アクション連鎖 Cron スケジューラ（次回実行評価・確認ゲート付）、CPU/メモリ/ディスク/プレイヤー指標と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
-| **セキュリティ・RBAC・SFTP** | Argon2id（`argon2-cffi`）、JWT（`joserfc`）、`HttpOnly` Cookie ＋ CSRF（`X-CSRF-Token`）、初回管理者ランダムパスワード＋強制変更、TOTP MFA＋リカバリーコード、再認証（`X-Reauth-Token`）、サーバースコープ付 RBAC / 権限委任、監査ログ、ループバック既定の内蔵 SFTP |
+| **自動化・テレメトリ・通知** | 複数アクション連鎖 Cron スケジューラ（次回実行評価・確認ゲート付）、共有イベントバス経由リアルタイム指標配信と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
+| **セキュリティ・Passkeys・SSO・RBAC** | Argon2id（`argon2-cffi`）、JWT（`joserfc`）、`HttpOnly` Cookie ＋ CSRF（`X-CSRF-Token`）、初回管理者ランダムパスワード＋強制変更、**Passkeys / WebAuthn**、**ユーザーログイン用 OIDC/OAuth2 SSO**（バックアップ OAuth と分離）、TOTP MFA＋リカバリーコード、再認証（`X-Reauth-Token`）、サーバースコープ付 RBAC / 権限委任、監査ログ、ループバック既定の内蔵 SFTP |
 | **UI・PWA・運用** | Next.js 16 App Router PWA（`@serwist/next`）、Daydream ライト／Twilight ダークテーマ、日英 UI（`en_US` / `ja_JP`）＋カスタム言語パック保護、ヘルスゲート付起動スーパーバイザー、`.sha256` 検証済アップデート、オフライン CLI ロールバック |
 
 ### 対応サーバー種別（全 16 種類）
@@ -59,14 +59,14 @@
 | カテゴリ | 対応サーバーソフトウェア | 主な特徴・注記 |
 |---|---|---|
 | **Official** | `vanilla`, `bedrock` | 公式 Java 版 JAR および Bedrock Dedicated Server（`bedrock` は Android Termux 非対応） |
-| **Mod** | `forge`, `neoforge`, `fabric` | インストーラ自動実行、Modrinth / CurseForge 経由の Mod 検索・導入 |
-| **Plugin** | `paper`, `purpur`, `folia` | 高性能プラグインサーバーおよびマルチスレッド領域分散フォーク |
+| **Mod** | `forge`, `neoforge`, `fabric` | インストーラ自動実行、Modrinth / CurseForge 経由の Mod・データパック管理 |
+| **Plugin** | `paper`, `purpur`, `folia` | 高性能プラグインサーバー・マルチスレッド領域分散フォーク（Modrinth / Hangar / SpigotMC 対応） |
 | **Proxy** | `velocity`, `bungeecord`, `waterdogpe`, `viaproxy` | Java / Bedrock ネットワークプロキシ（ワールド非保持サーバー） |
 | **Crossplay** | `geyser_standalone`, `bedrock_connect`, `mc_xbox_broadcast` | スタンドアロン Geyser ブリッジおよび Bedrock コンソール接続補助ツール |
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **既知の制約事項 (`v0.0.1`)**: Passkeys / WebAuthn 認証、ユーザーログイン用 OAuth SSO（OAuth は暗号化クラウドバックアップ保存先認証にのみ使用）、UPnP / NAT-PMP / トンネリング、Hangar / SpigotMC カタログプロバイダ、データパック管理 UI、およびコンソール以外の WebSocket プッシュ通信は **v0.0.1 には含まれていません**。詳細は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.1`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 
@@ -94,14 +94,15 @@ flowchart LR
     User["ブラウザ / PWA"] -->|"HTTP & 既定の同一オリジン WS (/api/* プロキシ + Cookie/CSRF)"| Next["Next.js フロントエンド (ポート 3000)"]
     User -.->|"任意の直接 WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI バックエンド (ポート 11443)"]
     Next -->|"/api/* プロキシ転送"| API
-    API --> DB["SQLite WAL (38 ORM モデル)"]
+    API --> DB["SQLite WAL (43 ORM モデル)"]
     API --> MC["Minecraft Java & Bedrock プロセス群 (16 種)"]
     API --> SFTP["統合 SFTP (任意 / ポート 2222 / 既定 OFF)"]
+    API --> Net["UPnP / NAT-PMP / トンネル (playit, cloudflared, frpc)"]
     API --> Backup["10 種の保存先 (Local, S3, GDrive, OneDrive, Dropbox, FTP/FTPS, SFTP, SMB, WebDAV)"]
 ```
 
-- **同一オリジンプロキシ統合（既定）**: ポート `FRONTEND_PORT=3000` の Next.js が `/api/*` 通信（`NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未設定時はコンソール WebSocket `WS /api/console/{server_id}/ws?ticket=...` を含む）をポート `APP_PORT=11443` の FastAPI バックエンドへ透過転送します。
-- **自動ポーリングフォールバックと任意直結指定**: リバースプロキシ等で WebSocket アップグレードが通らない場合は自動的に HTTP ログポーリングへフォールバックします。`NEXT_PUBLIC_WS_URL`（または `NEXT_PUBLIC_API_URL`）を明示指定した場合のみ直結ポート `11443` 等へ接続します。
+- **同一オリジンプロキシ統合（既定）**: ポート `FRONTEND_PORT=3000` の Next.js が `/api/*` 通信（`NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未設定時はコンソール WebSocket `WS /api/console/{server_id}/ws?ticket=...` および共有リアルタイムイベント WebSocket `WS /api/events/ws?ticket=...` を含む）をポート `APP_PORT=11443` の FastAPI バックエンドへ透過転送します。
+- **自動ポーリングフォールバックと任意直結指定**: リバースプロキシ等で WebSocket アップグレードが通らない場合は、コンソールおよび共有イベントバスの双方が自動的に HTTP ポーリングへフォールバックします。`NEXT_PUBLIC_WS_URL`（または `NEXT_PUBLIC_API_URL`）を明示指定した場合のみ直結ポート `11443` 等へ接続します。
 
 ---
 
@@ -226,6 +227,16 @@ python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scrip
 
 ---
 
+## コミュニティ・Issue について
+
+作者（**SectorSky**）は日本人であり、普段は日本語でやり取りしています。
+
+- **不具合報告・機能提案などの Issue は、言語を問わず大歓迎です！** バグの報告、気づいた挙動の共有、新機能や使い勝手の改善提案など、お気軽に [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) へお寄せください。
+- **対応言語と返信について**: 日本語以外の言語で投稿された Issue も翻訳ツールを使って内容を確認し、できる限り投稿いただいた言語または英語で精一杯返信します。日本語以外の返信は翻訳ツールを活用するため、表現が少し不自然になる場合がありますのであらかじめご了承ください。
+- **コントリビュート・セキュリティ報告**: Pull Request に関する方針は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) をご覧ください。セキュリティ脆弱性は公開 Issue には投稿せず、[SECURITY.ja.md](SECURITY.ja.md) に従って非公開でご報告ください。
+
+---
+
 ## セキュリティ報告
 
 **セキュリティ上の脆弱性を公開の Issues・Discussions・Pull Requests に投稿しないでください。**  
@@ -250,7 +261,7 @@ python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scrip
 ## FAQ・サポート情報
 
 - **初回管理者パスワードはどこで確認できますか?** `data/initial_admin_password.txt`（および初回起動時の標準出力）を確認してください。`/security` で新しいパスワードに変更すると、同ファイルは自動削除されます。
-- **コンソールが「ポーリングモード」に切り替わるのはなぜですか?** ポート `3000` 経由（または HTTPS リバースプロキシ配下）で `Upgrade` / `Connection` WebSocket ヘッダ転送が有効でない場合、画面は自動的に HTTP ログポーリングへフォールバックします。[デプロイガイド](docs/ja/deployment.md) の Nginx / Caddy 設定例をご参照ください。
+- **コンソールやリアルタイム更新が「ポーリングモード」に切り替わるのはなぜですか?** ポート `3000` 経由（または HTTPS リバースプロキシ配下）で `/api/console/{server_id}/ws` や `/api/events/ws` への `Upgrade` / `Connection` WebSocket ヘッダ転送が有効でない場合、画面は自動的に HTTP ポーリングへフォールバックします。[デプロイガイド](docs/ja/deployment.md) の Nginx / Caddy 設定例をご参照ください。
 - **ローカルバックアップ先の追加ディレクトリがエラーで拒否されます。** パストラバーサル防止のため、`BACKUP_DIR` 以外のローカルパスを使う場合は `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示指定する必要があります。
 - **`SECRET_KEY` を変更するとどうなりますか?** `SECRET_KEY` をローテーションすると既存の全 JWT セッションが失効し、暗号化保存済みのバックアップ用 OAuth 資格情報・Discord Bot/Webhook 設定・RCON パスワード・SMTP パスワード・バックアップ暗号化パスワード・TOTP シークレットが復号できなくなるため、再設定手順を含め [運用・ログ・SFTP・DB保守](docs/ja/operations.md) に従って計画的に実施してください。
 

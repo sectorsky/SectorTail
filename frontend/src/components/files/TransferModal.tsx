@@ -15,6 +15,7 @@ import {
 import toast from 'react-hot-toast'
 
 import { fileApi, transferApi } from '@/lib/api'
+import { extractErrorMessage } from '@/lib/utils'
 import { FileItem } from '@/types'
 
 /**
@@ -153,10 +154,7 @@ export default function TransferModal({
       onStarted?.()
       onClose()
     } catch (err: any) {
-      const detail = err?.response?.data?.detail
-      toast.error(typeof detail === 'string' && detail.startsWith('i18n:')
-        ? t(detail.slice(5).split('?')[0])
-        : t('transfer.start_error'))
+      toast.error(extractErrorMessage(err, t('transfer.start_error'), t))
     } finally {
       setStarting(false)
     }

@@ -12,6 +12,7 @@ import React, {
 } from 'react'
 import { getApiBase } from '@/lib/api'
 import { logger } from '@/lib/logger'
+import { registerActiveTranslator } from '@/lib/utils'
 
 import {
   LangData,
@@ -271,6 +272,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       params[k] !== undefined ? String(params[k]) : `{${k}}`
     )
   }, [langData, englishData, getFallback])
+
+  useEffect(() => {
+    registerActiveTranslator(t)
+  }, [t])
 
   return (
     <I18nContext.Provider value={{ t, lang, applyLang, availableLanguages, isReady, networkError }}>

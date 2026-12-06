@@ -551,6 +551,24 @@ async def test_sftp_defaults_launch_file_lockout_and_scp_disabled(tmp_path: Path
     assert captured_kwargs.get("allow_scp") is False
     await svc.stop()
 
+    # EN: Router status/restart endpoints return i18n:sftp.disabled in last_error when SFTP is disabled.
+    # JA: SFTP 無効時のステータス・再起動エンドポイントは last_error に i18n:sftp.disabled を返すことを検証する。
+    from services.sftp_service import restart_sftp, sftp_status
+
+    monkeypatch.setattr(settings, "SFTP_ENABLED", False)
+    fake_request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(sftp=None)))
+    admin_stub = SimpleNamespace(id="u1", username="admin")
+    status_res = await sftp_status(request=fake_request, current_user=admin_stub)
+    assert status_res["enabled"] is False
+    assert status_res["last_error"] == "i18n:sftp.disabled"
+    restart_res = await restart_sftp(request=fake_request, current_user=admin_stub)
+    assert restart_res == {
+        "success": False,
+        "running": False,
+        "enabled": False,
+        "last_error": "i18n:sftp.disabled",
+    }
+
 
 @pytest.mark.asyncio
 async def test_item_assets_and_icons_auth_private_cache_canonical_hash_and_queue_cap(tmp_path: Path, monkeypatch):

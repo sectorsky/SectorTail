@@ -18,15 +18,16 @@ Configured in [backend/database.py](../../backend/database.py):
 
 ---
 
-## 2. Complete Inventory of All 38 ORM Models (`backend/models.py`)
+## 2. Complete Inventory of All 43 ORM Models (`backend/models.py`)
 
 Defined in [backend/models.py](../../backend/models.py):
 
 | Domain | ORM Classes (`Table Names`) | Count |
 |---|---|---|
-| **Identity, Sessions & Lockout** | `User` (`users`), `UserSession` (`user_sessions`), `LoginLockout` (`login_lockouts`) | 3 |
+| **Identity, Sessions, Passkeys, SSO & Lockout** | `User` (`users`), `UserSession` (`user_sessions`), `LoginLockout` (`login_lockouts`), `UserPasskey` (`user_passkeys`), `SsoProvider` (`sso_providers`), `UserSsoLink` (`user_sso_links`) | 6 |
 | **RBAC, Scopes, Groups & Delegation** | `Role` (`roles`), `Permission` (`permissions`), `RolePermission` (`role_permissions`), `UserRole` (`user_roles`), `RoleServerScope` (`role_server_scopes`), `UserPermissionGrant` (`user_permission_grants`), `Usergroup` (`usergroups`), `GroupMember` (`group_members`), `GroupRole` (`group_roles`), `GroupPermissionGrant` (`group_permission_grants`), `DelegationRule` (`delegation_rules`) | 11 |
 | **Minecraft Servers & Tags** | `MinecraftServer` (`minecraft_servers`), `ServerTag` (`server_tags`) | 2 |
+| **Network Exposure & Tunneling** | `ServerPortMapping` (`server_port_mappings`), `TunnelEndpoint` (`tunnel_endpoints`) | 2 |
 | **External Credentials** | `DiscordCredentialSet` (`discord_credential_sets`), `OAuthClientSecret` (`oauth_client_secrets`) | 2 |
 | **Backups** | `BackupProfile` (`backup_profiles`), `Backup` (`backups`) | 2 |
 | **Scheduler & Automation** | `SchedulerProfile` (`scheduler_profiles`), `SchedulerConfirmation` (`scheduler_confirmations`), `SchedulerExecutionLog` (`scheduler_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
@@ -35,14 +36,14 @@ Defined in [backend/models.py](../../backend/models.py):
 | **Server Import Pipeline** | `ImportSession` (`import_sessions`), `ImportTask` (`import_tasks`) | 2 |
 | **Notifications, Settings & Audit** | `Notification` (`notifications`), `NotificationRead` (`notification_reads`), `AuditLog` (`audit_logs`), `AppSetting` (`app_settings`) | 4 |
 
-**Total**: **38 SQLAlchemy ORM models**.
+**Total**: **43 SQLAlchemy ORM models**.
 
 ---
 
 ## 3. Idempotent Startup Migrations
 
 Rather than requiring separate manual migration CLI commands that self-hosted users might skip or misrun, SectorTail executes idempotent schema creation (`Base.metadata.create_all`) followed by additive `_run_migrations` steps at every backend startup (`init_db()`):
-- Missing columns (`must_change_password`, `mfa_last_used_step` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) are applied safely without failing on already-migrated databases.
+- Missing columns (`must_change_password`, `mfa_last_used_step`, `minecraft_servers.upnp_enabled` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) and runtime `AppSetting` defaults (`webauthn.*`, `network.upnp_auto_enabled`) are applied safely without failing on already-migrated databases.
 - Default RBAC permissions/roles and initial bootstrap admin creation run idempotently after schema readiness.
 
 ---

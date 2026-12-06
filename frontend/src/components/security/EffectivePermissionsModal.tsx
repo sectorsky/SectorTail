@@ -15,7 +15,7 @@ import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { userApi } from '@/lib/api'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
 
 export type EffectivePermissionsTarget =
   | { mode: 'self' }
@@ -79,7 +79,7 @@ export default function EffectivePermissionsModal({
     return entries.filter((item) => {
       if (allowedOnly && !item.allowed) return false
       if (!q) return true
-      const desc = t(`perm_desc.${item.key}`)
+      const desc = translateKeySafe(t, `perm_desc.${item.key}`, item.description || '')
       return (
         item.key.toLowerCase().includes(q) ||
         desc.toLowerCase().includes(q) ||

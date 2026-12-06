@@ -156,7 +156,7 @@ export default function BackupPage() {
       toast.success(t('backup.create_success'))
       load(false)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.create_error')))
+      toast.error(extractErrorMessage(error, t('backup.create_error'), t))
     }
   }
 
@@ -210,7 +210,7 @@ export default function BackupPage() {
       }
       load(false)
     } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('notifications.upload_failed')))
+      toast.error(extractErrorMessage(error, t('notifications.upload_failed'), t))
     } finally {
       setUploading(false)
       event.target.value = ''

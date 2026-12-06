@@ -6,6 +6,8 @@
  * JA: 通知アイテム型定義、detail JSON 解析、ETA 整形、および i18n トークン解決のための共通ヘルパー。
  */
 
+import { translateI18nText, translateKeySafe } from '@/lib/utils'
+
 export interface NotificationItem {
   id: string
   type: string
@@ -98,7 +100,10 @@ export function resolveNotificationText(
   if (isOther(params.profile_key) || isOther(params.profile)) {
     params.profile = t('backup.other_profile')
   }
-  return t(key, params) || key
+  const translated = t(key, params)
+  if (translated && translated !== key) return translated
+  const encodedParams = new URLSearchParams(params as Record<string, string>).toString()
+  return translateI18nText(encodedParams ? `i18n:${key}?${encodedParams}` : `i18n:${key}`, t, key)
 }
 
 export function resolveApiErrorDetail(
@@ -106,7 +111,11 @@ export function resolveApiErrorDetail(
   fallbackKey: string,
   t: (k: string, p?: any) => string,
 ): string {
-  if (raw == null) return t(fallbackKey)
+  const fallbackText = t(fallbackKey)
+  if (raw == null) return fallbackText
+  if (typeof raw === 'object' && raw.i18n_key) {
+    return translateKeySafe(t, String(raw.i18n_key), fallbackText, raw.params)
+  }
   let s = ''
   if (typeof raw === 'string') s = raw
   else if (typeof raw === 'object' && typeof raw.detail === 'string') s = raw.detail
@@ -117,8 +126,8 @@ export function resolveApiErrorDetail(
       s = String(raw)
     }
   }
-  if (s.startsWith('i18n:')) return resolveNotificationText(s, t)
-  return s || t(fallbackKey)
+  if (s.startsWith('i18n:')) return translateI18nText(s, t, fallbackText)
+  return s || fallbackText
 }
 
 /**

@@ -9,14 +9,16 @@
 
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ShieldAlert, X } from 'lucide-react'
+import { KeyRound, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import { securityApi } from '@/lib/api'
+import { passkeysApi } from '@/lib/api/passkeys'
 import { setReauthToken } from '@/lib/reauth'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
+import { getPasskeyAssertion, isWebAuthnSupported } from '@/lib/webauthnClient'
 
 /**
  * EN: ReauthModal captures re-authentication events and exchanges credentials for short-lived reauth tokens.
@@ -29,6 +31,9 @@ export default function ReauthModal() {
   const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
+
+  const canUsePasskey = (user?.passkey_count ?? 0) > 0 && isWebAuthnSupported()
 
   useEffect(() => {
     const handler = () => {
@@ -39,6 +44,27 @@ export default function ReauthModal() {
     window.addEventListener('sectortail:reauth-required', handler)
     return () => window.removeEventListener('sectortail:reauth-required', handler)
   }, [])
+
+  const submitWithPasskey = async () => {
+    if (submitting || passkeyBusy) return
+    setPasskeyBusy(true)
+    try {
+      const optsRes = await passkeysApi.reauthOptions()
+      const assertion = await getPasskeyAssertion(optsRes.data.options)
+      const res = await passkeysApi.reauthVerify(optsRes.data.challenge_id, assertion)
+      setReauthToken(res.data.reauth_token)
+      setOpen(false)
+      window.dispatchEvent(new CustomEvent('sectortail:reauth-completed'))
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError' || err?.message === 'WEBAUTHN_CANCELLED') {
+        toast(t('auth.passkey.cancelled'))
+      } else {
+        toast.error(extractErrorMessage(err, t('reauth.failed'), t))
+      }
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -52,7 +78,7 @@ export default function ReauthModal() {
       // JA: withReauth 側で待機している元のリクエストを自動再試行するため完了イベントを発行。
       window.dispatchEvent(new CustomEvent('sectortail:reauth-completed'))
     } catch (err) {
-      toast.error(extractErrorMessage(err, t('reauth.failed')))
+      toast.error(extractErrorMessage(err, t('reauth.failed'), t))
     } finally {
       setSubmitting(false)
     }
@@ -94,6 +120,25 @@ export default function ReauthModal() {
             <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
               {t('reauth.modal_desc')}
             </p>
+
+            {canUsePasskey && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={submitWithPasskey}
+                  disabled={submitting || passkeyBusy}
+                  className="w-full btn-puffy btn-puffy-green py-2.5 px-4 text-sm font-black text-gray-700 dark:text-gray-900 flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <KeyRound size={16} />
+                  <span>{passkeyBusy ? t('reauth.verifying') : t('reauth.passkey_btn')}</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
+                  <span className="text-xs font-bold text-gray-400">{t('reauth.or_password')}</span>
+                  <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
+                </div>
+              </div>
+            )}
 
             <form onSubmit={submit} className="space-y-4">
               <div>

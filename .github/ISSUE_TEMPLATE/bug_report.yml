@@ -10,6 +10,10 @@ body:
   - type: markdown
     attributes:
       value: |
+        > [!NOTE]
+        > **Bug reports are always welcome in any language!** The maintainer (SectorSky) is Japanese and primarily communicates in Japanese. Non-Japanese Issues are read and answered (in your language or English) using translation tools, so phrasing outside Japanese may occasionally sound a bit unnatural.
+        > **不具合報告は言語を問わず大歓迎です！** 作者（SectorSky）は日本人であり、日本語以外の Issue は翻訳ツールを用いて可能な限り投稿言語または英語で返信します。翻訳の都合上、表現が少し不自然になる場合がありますのでご了承ください。
+
         > [!IMPORTANT]
         > **Security vulnerabilities must NOT be reported here.** Use **Security -> Advisories -> Report a vulnerability** per [`SECURITY.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.md) ([`SECURITY.ja.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.ja.md)).
         > **セキュリティ脆弱性は公開 Issue に投稿しないでください。** [`SECURITY.ja.md`](https://github.com/sectorsky/SectorTail/blob/main/SECURITY.ja.md) に従い非公開報告をご利用ください。
