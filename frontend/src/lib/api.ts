@@ -208,7 +208,13 @@ api.interceptors.request.use((config) => {
   const method = String(config.method || 'GET').toUpperCase()
   if (UNSAFE_HTTP_METHODS.has(method)) {
     const csrfToken = getCsrfToken()
-    if (csrfToken) config.headers[CSRF_HEADER_NAME] = csrfToken
+    if (csrfToken && config.headers) {
+      if (typeof (config.headers as { set?: (key: string, value: string) => void }).set === 'function') {
+        ;(config.headers as { set: (key: string, value: string) => void }).set(CSRF_HEADER_NAME, csrfToken)
+      } else {
+        config.headers[CSRF_HEADER_NAME] = csrfToken
+      }
+    }
   }
   // EN: Attach one-time step-up reauthentication token consumed cleanly per retry attempt.
   // JA: 再認証完了直後の再試行リクエストに再認証トークンを 1 回だけ付与する。

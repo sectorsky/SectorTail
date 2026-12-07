@@ -151,6 +151,7 @@ def spawn_production_services(
             "-m",
             "uvicorn",
             "backend.main:app",
+            "--no-proxy-headers",
             "--host",
             backend_host,
             "--port",

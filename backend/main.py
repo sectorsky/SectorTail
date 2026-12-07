@@ -16,7 +16,7 @@ import logging  # noqa: E402
 from contextlib import asynccontextmanager  # noqa: E402
 
 from core.config import APP_NAME, APP_VERSION, settings  # noqa: E402
-from core.csrf import CSRF_HEADER_NAME, CSRFMiddleware  # noqa: E402
+from core.csrf import CSRF_HEADER_NAME, CSRFMiddleware, PeerIpCaptureMiddleware  # noqa: E402
 from core.logging import get_logger, setup_logging, unify_uvicorn_loggers  # noqa: E402
 
 # EN: Shared slowapi Limiter instance for rate-limiting.
@@ -559,6 +559,9 @@ app.add_middleware(
     ProxyHeadersMiddleware,
     trusted_hosts=_proxy_trusted_hosts or ["127.0.0.1", "::1"],
 )
+# EN: Capture the direct TCP peer IP outside ProxyHeadersMiddleware so CSRF/WebAuthn still recognize trusted proxies.
+# JA: ProxyHeadersMiddleware が接続元 IP を上書きする前に直接の接続元 IP を記録し、CSRF・WebAuthn の信頼済みプロキシ判定を保つ。
+app.add_middleware(PeerIpCaptureMiddleware)
 
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
@@ -666,4 +669,5 @@ if __name__ == "__main__":
         reload=settings.APP_DEBUG,
         log_level=settings.LOG_LEVEL.lower(),
         log_config=None,
+        proxy_headers=False,
     )

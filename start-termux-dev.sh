@@ -34,7 +34,7 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-uvicorn backend.main:app --reload --host "$HOST" --port "$PORT" &
+uvicorn backend.main:app --reload --no-proxy-headers --host "$HOST" --port "$PORT" &
 BACKEND_PID=$!
 ( cd frontend && exec npm run dev ) &
 FRONTEND_PID=$!

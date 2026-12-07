@@ -9,7 +9,9 @@ JA: サーバー起動・再起動時のポート競合検査、ソケット解�
 from __future__ import annotations
 
 import asyncio
+import random
 import socket
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -31,17 +33,53 @@ from services.server_lifecycle_service import (
 )
 
 
+def _bind_free_socket(host: str, family: int, sock_type: int) -> tuple[socket.socket, int]:
+    """
+    EN: Allocate and bind a socket on a port verified free across IPv4/IPv6 TCP and UDP before binding.
+    JA: バインド前に IPv4/IPv6 の TCP/UDP 全体で未使用と確認されたポートにソケットを割り当ててバインドする。
+    """
+    if family == socket.AF_INET6:
+        probe = socket.socket(family, sock_type)
+        try:
+            if hasattr(socket, "IPV6_V6ONLY"):
+                probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            probe.bind((host, 0))
+        finally:
+            probe.close()
+
+    for candidate in random.sample(range(20000, 48000), 48):
+        if is_port_in_use(candidate):
+            continue
+        sock = socket.socket(family, sock_type)
+        try:
+            if family == socket.AF_INET6 and hasattr(socket, "IPV6_V6ONLY"):
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            sock.bind((host, candidate))
+            if sock_type == socket.SOCK_STREAM:
+                sock.listen(1)
+            return sock, candidate
+        except OSError:
+            sock.close()
+
+    sock = socket.socket(family, sock_type)
+    try:
+        if family == socket.AF_INET6 and hasattr(socket, "IPV6_V6ONLY"):
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        sock.bind((host, 0))
+        if sock_type == socket.SOCK_STREAM:
+            sock.listen(1)
+        return sock, int(sock.getsockname()[1])
+    except Exception:
+        sock.close()
+        raise
+
+
 def _bind_ephemeral_tcp(host: str = "127.0.0.1", family: int = socket.AF_INET) -> tuple[socket.socket, int]:
     """
     EN: Bind an ephemeral TCP listener socket on a free port and return socket handle plus port number.
     JA: 空きポートでエフェメラル TCP リスナーソケットをバインドし、ソケットとポート番号を返す。
     """
-    sock = socket.socket(family, socket.SOCK_STREAM)
-    if family == socket.AF_INET6 and hasattr(socket, "IPV6_V6ONLY"):
-        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-    sock.bind((host, 0))
-    sock.listen(1)
-    return sock, int(sock.getsockname()[1])
+    return _bind_free_socket(host, family, socket.SOCK_STREAM)
 
 
 def _bind_ephemeral_udp(host: str = "127.0.0.1", family: int = socket.AF_INET) -> tuple[socket.socket, int]:
@@ -49,11 +87,18 @@ def _bind_ephemeral_udp(host: str = "127.0.0.1", family: int = socket.AF_INET) -
     EN: Bind an ephemeral UDP socket on a free port and return socket handle plus port number.
     JA: 空きポートでエフェメラル UDP ソケットをバインドし、ソケットとポート番号を返す。
     """
-    sock = socket.socket(family, socket.SOCK_DGRAM)
-    if family == socket.AF_INET6 and hasattr(socket, "IPV6_V6ONLY"):
-        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-    sock.bind((host, 0))
-    return sock, int(sock.getsockname()[1])
+    return _bind_free_socket(host, family, socket.SOCK_DGRAM)
+
+
+def _assert_port_released(port: int, timeout: float = 0.5) -> None:
+    """
+    EN: Poll briefly until the OS finishes releasing a closed test socket, then assert the port is free.
+    JA: OS がクローズ済みテストソケットの解放を完了するまで短時間ポーリングし、空き状態であることを検証する。
+    """
+    deadline = time.monotonic() + timeout
+    while is_port_in_use(port) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert is_port_in_use(port) is False
 
 
 def _make_valid_server_dir(tmp_path, name: str, stype: str) -> str:
@@ -83,14 +128,14 @@ def test_is_port_in_use_tcp_udp_ipv6_and_invalid():
         assert is_port_in_use(tcp_port) is True
     finally:
         tcp_sock.close()
-    assert is_port_in_use(tcp_port) is False
+    _assert_port_released(tcp_port)
 
     udp_sock, udp_port = _bind_ephemeral_udp("127.0.0.1")
     try:
         assert is_port_in_use(udp_port) is True
     finally:
         udp_sock.close()
-    assert is_port_in_use(udp_port) is False
+    _assert_port_released(udp_port)
 
     # EN: Skip IPv6 assertions automatically only if the test host lacks an IPv6 loopback interface.
     # JA: テスト実行環境に IPv6 ループバックが無い場合のみ IPv6 テストをスキップする。
@@ -104,7 +149,7 @@ def test_is_port_in_use_tcp_udp_ipv6_and_invalid():
             assert is_port_in_use(v6_port) is True
         finally:
             v6_sock.close()
-        assert is_port_in_use(v6_port) is False
+        _assert_port_released(v6_port)
 
 
 @pytest.mark.anyio

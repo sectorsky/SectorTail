@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="Version 0.0.1" />
-  <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" />
-  <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" />
-  <img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" />
-  <img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" />
-  <img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" />
-  <img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI Backend" />
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="Version 0.0.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
+  <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" /></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI Backend" /></a>
 </p>
 
 > **Language / 言語**: **English** | [日本語 (README.ja.md)](README.ja.md)
@@ -240,6 +240,16 @@ The maintainer (**SectorSky**) is Japanese, primarily communicates in Japanese, 
 - **Language & Replies**: For Issues written in languages other than Japanese, I read them with translation tools and do my best to reply in your language or in English. Because replies outside Japanese rely on translation tools, please understand that the phrasing may occasionally sound a bit unnatural.
 - **GitHub Beginner Note**: Because I am still getting used to GitHub workflows, labels, and repository operations, there may occasionally be rough edges in how Issues or releases are handled—thank you for your patience and understanding!
 - **Contributing & Security Guidelines**: External code Pull Requests are handled under the clean-room policy described in [CONTRIBUTING.md](CONTRIBUTING.md). Never post security vulnerabilities in public Issues—follow [SECURITY.md](SECURITY.md) instead.
+
+---
+
+## Contributors & Sponsors
+
+To express our gratitude to everyone who helps improve and sustain SectorTail, we plan to feature contributors and supporters on a dedicated **Contributors / Credits page** (and in project documentation) in upcoming versions:
+
+- **Adopted Issues & Proposals**: Contributors whose bug reports, feature requests, or UX proposals submitted via [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) are adopted will be credited by name.
+- **Donations & Sponsorships**: Supporters who donate to or sponsor the project will also be credited by name (official support channels will be announced once ready).
+- **Display Name & Privacy (Opt-Out)**: Credits are listed using your GitHub username or preferred display name. If you prefer to remain anonymous, opt out of being listed, or request removal later, please let us know at any time and we will promptly respect your preference.
 
 ---
 

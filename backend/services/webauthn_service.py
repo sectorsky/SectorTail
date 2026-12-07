@@ -19,7 +19,7 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from core.config import settings
-from core.csrf import is_allowed_origin
+from core.csrf import is_allowed_origin, is_trusted_proxy_request
 from core.logging import get_logger
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -173,13 +173,19 @@ def _derive_request_origin(request: Request) -> str:
     if norm_header and is_allowed_origin(norm_header, request):
         return norm_header
 
-    trusted_hosts = {h.strip() for h in (settings.PROXY_TRUSTED_HOSTS or "").split(",") if h.strip()}
-    client_host = request.client.host if request.client else ""
-    if client_host and client_host in trusted_hosts:
+    if is_trusted_proxy_request(request):
         fwd_host = request.headers.get("x-forwarded-host", "").split(",")[0].strip().lower()
         fwd_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-        if fwd_host and fwd_proto in {"http", "https"}:
-            candidate = normalize_origin(f"{fwd_proto}://{fwd_host}")
+        fwd_port = request.headers.get("x-forwarded-port", "").split(",")[0].strip()
+        if fwd_host:
+            eff_scheme = fwd_proto if fwd_proto in {"http", "https"} else (
+                "https" if request.url.scheme.lower() == "https" else "http"
+            )
+            if fwd_port.isdigit() and ":" not in fwd_host:
+                with_port = normalize_origin(f"{eff_scheme}://{fwd_host}:{fwd_port}")
+                if with_port:
+                    return with_port
+            candidate = normalize_origin(f"{eff_scheme}://{fwd_host}")
             if candidate:
                 return candidate
 

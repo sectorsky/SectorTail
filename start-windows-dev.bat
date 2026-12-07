@@ -25,6 +25,6 @@ call ".venv\Scripts\activate.bat"
 
 REM EN: Launch backend API and frontend Next.js dev server in separate console windows.
 REM JA: バックエンドAPIおよびフロントエンド開発サーバーを別ウィンドウで起動する。
-start "SectorTail Backend (dev)" cmd /k "set PYTHONPATH=%PYTHONPATH%&& uvicorn backend.main:app --reload --host %HOST% --port %PORT%"
+start "SectorTail Backend (dev)" cmd /k "set PYTHONPATH=%PYTHONPATH%&& uvicorn backend.main:app --reload --no-proxy-headers --host %HOST% --port %PORT%"
 start "SectorTail Frontend (dev)" /D "%CD%\frontend" cmd /k "set NODE_ENV=development&& npm run dev"
 echo SectorTail development services started (Next.js log: %LOG_DIR%\server\nextjs.log).

@@ -36,5 +36,5 @@ npx concurrently \
   --prefix "[{name}]" \
   --names "backend,frontend" \
   --prefix-colors "cyan,green" \
-  "\"$VENV_PYTHON\" -m uvicorn backend.main:app --reload --host '$HOST' --port '$PORT'" \
+  "\"$VENV_PYTHON\" -m uvicorn backend.main:app --reload --no-proxy-headers --host '$HOST' --port '$PORT'" \
   "cd frontend && npm run dev"

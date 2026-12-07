@@ -259,7 +259,7 @@ async function main() {
 
     backendProc = spawn(
       pythonBin,
-      ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(backendPort)],
+      ['-m', 'uvicorn', 'main:app', '--no-proxy-headers', '--host', '127.0.0.1', '--port', String(backendPort)],
       {
         cwd: BACKEND_DIR,
         env: sharedEnv,

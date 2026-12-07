@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from core.csrf import clear_auth_cookies, set_auth_cookies
+from core.csrf import ACCESS_COOKIE_NAME, clear_auth_cookies, ensure_csrf_cookie, set_auth_cookies
 from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
 
 # EN: Rate limiting for authentication endpoints using shared Limiter instance.
@@ -443,6 +443,8 @@ async def mfa_verify(
 @router.get("/me")
 async def me(
     *,
+    request: Request,
+    response: Response,
     current_user: CurrentUser,
     db: DbSession,
 ):
@@ -450,6 +452,8 @@ async def me(
     EN: Retrieve details, assigned roles, effective permissions, and server scopes for the current user.
     JA: 現在ログイン中のユーザー詳細、付与ロール、実効権限、およびサーバースコープを取得する。
     """
+    if ACCESS_COOKIE_NAME in request.cookies:
+        ensure_csrf_cookie(response, request)
     roles = await perms.user_roles(db, current_user)
     perm_keys = await perms.user_permissions(db, current_user)
     # サーバースコープ評価結果 (None=全サーバー許可)。

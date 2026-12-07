@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="バージョン 0.0.1" />
-  <img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" />
-  <img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" />
-  <img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" />
-  <img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" />
-  <img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" />
-  <img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI バックエンド" />
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="バージョン 0.0.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
+  <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" /></a>
+  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI バックエンド" /></a>
 </p>
 
 > **Language / 言語**: [English (README.md)](README.md) | **日本語**
@@ -240,6 +240,16 @@ python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scrip
 - **対応言語と返信について**: 日本語以外の言語で投稿された Issue も翻訳ツールを使って内容を確認し、できる限り投稿いただいた言語または英語で精一杯返信します。日本語以外の返信は翻訳ツールを活用するため、表現が少し不自然になる場合がありますのであらかじめご了承ください。
 - **GitHub 運用についてのお願い**: GitHub の操作やラベル管理・リポジトリ運用にまだ不慣れな点があるため、手続きや進行にぎこちない場面があるかもしれませんが、温かく見守っていただけると嬉しいです。
 - **コントリビュート・セキュリティ報告**: Pull Request に関する方針は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) をご覧ください。セキュリティ脆弱性は公開 Issue には投稿せず、[SECURITY.ja.md](SECURITY.ja.md) に従って非公開でご報告ください。
+
+---
+
+## 貢献者・支援者への謝辞
+
+SectorTail の改善と継続的な開発を支えてくださる皆さまへの感謝を込めて、今後のバージョンで実装予定の **貢献者・クレジットページ** および関連ドキュメント等に、以下の方々のお名前を明記します。
+
+- **採用された Issue の投稿者**: [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にてお寄せいただき、採用された不具合報告・機能提案・UX 改善案の投稿者のお名前を掲載します。
+- **ご寄付・ご支援をいただいた方**: プロジェクトへご寄付・ご支援をいただいた方のお名前も掲載します（具体的な支援窓口・リンクは準備が整い次第ご案内します）。
+- **表記方法と匿名・非掲載希望（オプトアウト）**: 掲載は GitHub ユーザー名またはご希望の表示名で行います。匿名でのご協力や非掲載を希望される場合（および掲載後の削除依頼）は、事前・事後を問わずお申し出いただければ速やかに対応します。
 
 ---
 

@@ -684,3 +684,407 @@ async def test_optional_mfa_setup_skip_issues_cookie_clears_secret_and_prevents_
             assert replay_skip.status_code == 401
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_password_change_via_trusted_proxy_lan_and_https_origins(tmp_path: Path, monkeypatch):
+    """
+    EN: Verify initial forced password change succeeds when proxied behind Next.js/Nginx forwarding LAN/HTTPS
+        origins (including IPv4-mapped IPv6 peers and X-Forwarded-Port), while rejecting spoofed external peers.
+    JA: Next.js や Nginx などの信頼済みプロキシ経由（IPv4 射影 IPv6 および X-Forwarded-Port を含む）で
+        初回強制パスワード変更が成功し、信頼外クライアントによるヘッダー偽装が拒否されることを検証する。
+    """
+    engine, sf = await _make_isolated_db(tmp_path, "bootstrap_proxy_csrf.db")
+    try:
+        async with sf() as db:
+            db.add(
+                User(
+                    id="u-bootstrap-admin",
+                    username="admin",
+                    hashed_password=hash_password("InitialAdminPass123!"),
+                    role="admin",
+                    is_active=True,
+                    must_change_password=True,
+                    mfa_enabled=False,
+                    mfa_policy="optional",
+                )
+            )
+            await db.commit()
+
+        lan_proxy_headers = {
+            "Host": "localhost:11443",
+            "X-Forwarded-For": "192.168.1.25",
+            "X-Forwarded-Host": "192.168.1.10:3000",
+            "Origin": "http://192.168.1.10:3000",
+        }
+        async with _cookie_client(sf, monkeypatch, client_addr=("127.0.0.1", 52010)) as client:
+            login_res = await client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "InitialAdminPass123!"},
+                headers=lan_proxy_headers,
+            )
+            assert login_res.status_code == 200
+            csrf_val = client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert csrf_val
+
+            change_res = await client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "InitialAdminPass123!",
+                    "new_password": "RotatedAdminPass123!",
+                },
+                headers={**lan_proxy_headers, CSRF_HEADER_NAME: csrf_val},
+            )
+            assert change_res.status_code == 200
+
+            me_res = await client.get("/api/auth/me", headers=lan_proxy_headers)
+            assert me_res.status_code == 200
+            assert me_res.json()["must_change_password"] is False
+
+        async with _cookie_client(sf, monkeypatch, client_addr=("::ffff:127.0.0.1", 52011)) as mapped_client:
+            login_res = await mapped_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "RotatedAdminPass123!"},
+            )
+            assert login_res.status_code == 200
+            if "mfa_token" in login_res.json():
+                skip_res = await mapped_client.post(
+                    "/api/auth/mfa/skip",
+                    json={"token": login_res.json()["mfa_token"]},
+                )
+                assert skip_res.status_code == 200
+            csrf_val = mapped_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert csrf_val
+
+            https_proxy_headers = {
+                "Host": "localhost:11443",
+                "X-Forwarded-For": "203.0.113.10",
+                "X-Forwarded-Proto": "https",
+                "X-Forwarded-Host": "panel.example.com",
+                "Origin": "https://panel.example.com:443",
+                CSRF_HEADER_NAME: csrf_val,
+            }
+            https_change = await mapped_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedAdminPass123!",
+                    "new_password": "RotatedAdminPass456!",
+                },
+                headers=https_proxy_headers,
+            )
+            assert https_change.status_code == 200
+
+            split_port_headers = {
+                "Host": "localhost:11443",
+                "X-Forwarded-For": "192.168.1.25",
+                "X-Forwarded-Host": "192.168.1.10",
+                "X-Forwarded-Port": "3000",
+                "Origin": "http://192.168.1.10:3000",
+                CSRF_HEADER_NAME: csrf_val,
+            }
+            split_port_change = await mapped_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedAdminPass456!",
+                    "new_password": "RotatedAdminPass789!",
+                },
+                headers=split_port_headers,
+            )
+            assert split_port_change.status_code == 200
+
+            evil_origin = await mapped_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedAdminPass789!",
+                    "new_password": "EvilChangePass123!",
+                },
+                headers={
+                    "Host": "localhost:11443",
+                    "X-Forwarded-For": "192.168.1.25",
+                    "X-Forwarded-Host": "192.168.1.10:3000",
+                    "Origin": "https://evil.example",
+                    CSRF_HEADER_NAME: csrf_val,
+                },
+            )
+            assert evil_origin.status_code == 403
+            assert evil_origin.json() == {"detail": "i18n:auth.csrf_invalid"}
+
+        async with _cookie_client(sf, monkeypatch, client_addr=("198.51.100.77", 52012)) as untrusted_client:
+            login_res = await untrusted_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "RotatedAdminPass789!"},
+            )
+            assert login_res.status_code == 200
+            if "mfa_token" in login_res.json():
+                skip_res = await untrusted_client.post(
+                    "/api/auth/mfa/skip",
+                    json={"token": login_res.json()["mfa_token"]},
+                )
+                assert skip_res.status_code == 200
+            csrf_val = untrusted_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            spoofed_res = await untrusted_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedAdminPass789!",
+                    "new_password": "SpoofedPass123!",
+                },
+                headers={
+                    "Host": "localhost:11443",
+                    "X-Forwarded-Host": "attacker.example",
+                    "Origin": "http://attacker.example",
+                    CSRF_HEADER_NAME: csrf_val,
+                },
+            )
+            assert spoofed_res.status_code == 403
+            assert spoofed_res.json() == {"detail": "i18n:auth.csrf_invalid"}
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_auth_me_heals_missing_csrf_cookie_for_forced_password_change(tmp_path: Path, monkeypatch):
+    """
+    EN: Verify GET /api/auth/me re-issues a missing st_csrf_token cookie for authenticated sessions so forced
+        password rotation recovers without failing CSRF validation.
+    JA: GET /api/auth/me が認証済みセッションで欠落した st_csrf_token Cookie を再発行し、
+        強制パスワード変更が CSRF 検証失敗なく完了できることを検証する。
+    """
+    engine, sf = await _make_isolated_db(tmp_path, "auth_me_csrf_heal.db")
+    try:
+        async with sf() as db:
+            db.add(
+                User(
+                    id="u-heal-admin",
+                    username="admin",
+                    hashed_password=hash_password("HealInitialPass123!"),
+                    role="admin",
+                    is_active=True,
+                    must_change_password=True,
+                    mfa_enabled=False,
+                    mfa_policy="optional",
+                )
+            )
+            await db.commit()
+
+        async with _cookie_client(sf, monkeypatch) as client:
+            login_res = await client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "HealInitialPass123!"},
+            )
+            assert login_res.status_code == 200
+
+            client.cookies.delete(CSRF_COOKIE_NAME)
+            assert not client.cookies.get(CSRF_COOKIE_NAME)
+
+            me_res = await client.get("/api/auth/me")
+            assert me_res.status_code == 200
+            healed_csrf = client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert healed_csrf
+
+            change_res = await client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "HealInitialPass123!",
+                    "new_password": "HealRotatedPass123!",
+                },
+                headers={CSRF_HEADER_NAME: healed_csrf},
+            )
+            assert change_res.status_code == 200
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_uvicorn_outer_proxy_headers_forced_password_change_and_logout_behind_domain_proxy(
+    tmp_path: Path, monkeypatch
+):
+    """
+    EN: Verify forced password change and logout behind Next.js + HTTPS domain reverse proxy work even when
+        Uvicorn wraps app with its default outer ProxyHeadersMiddleware, and also verify HTTPS scheme upgrade
+        behind --no-proxy-headers while rejecting spoofed external callers and downgraded origins.
+    JA: Next.js および HTTPS リバースプロキシ配下での強制パスワード変更とログアウトが、Uvicorn 外層
+        ProxyHeadersMiddleware 有効時および --no-proxy-headers 時の両方で成功し、偽装送信元と
+        HTTPS から HTTP へのオリジンダウングレードを 403 拒否することを検証する。
+    """
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware as UvicornProxyHeadersMiddleware
+
+    engine, sf = await _make_isolated_db(tmp_path, "uvicorn_outer_proxy_csrf.db")
+
+    async def _test_get_db():
+        async with sf() as session:
+            yield session
+
+    monkeypatch.setattr(db_mod, "get_db", _test_get_db)
+    monkeypatch.setattr(db_mod, "AsyncSessionLocal", sf)
+    app.dependency_overrides[get_db] = _test_get_db
+    wrapped_app = UvicornProxyHeadersMiddleware(app, trusted_hosts="127.0.0.1")
+
+    try:
+        async with sf() as db:
+            db.add(
+                User(
+                    id="u-domain-proxy-admin",
+                    username="admin",
+                    hashed_password=hash_password("InitialDomainPass123!"),
+                    role="admin",
+                    is_active=True,
+                    must_change_password=True,
+                    mfa_enabled=False,
+                    mfa_policy="optional",
+                )
+            )
+            await db.commit()
+
+        domain_headers = {
+            "Host": "localhost:11443",
+            "X-Forwarded-For": "192.168.2.31",
+            "X-Forwarded-Host": "test3.sectorsky.com",
+            "X-Forwarded-Proto": "https",
+            "Origin": "https://test3.sectorsky.com",
+        }
+
+        async with AsyncClient(
+            transport=ASGITransport(app=wrapped_app, client=("127.0.0.1", 52100)),
+            base_url="https://test",
+        ) as wrapped_client:
+            login_res = await wrapped_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "InitialDomainPass123!"},
+                headers=domain_headers,
+            )
+            assert login_res.status_code == 200
+            csrf_val = wrapped_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert csrf_val
+
+            logout_res = await wrapped_client.post(
+                "/api/auth/logout",
+                headers={**domain_headers, CSRF_HEADER_NAME: csrf_val},
+            )
+            assert logout_res.status_code == 200
+            assert not wrapped_client.cookies.get(ACCESS_COOKIE_NAME)
+            me_after_logout = await wrapped_client.get("/api/auth/me", headers=domain_headers)
+            assert me_after_logout.status_code == 401
+
+            relogin_res = await wrapped_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "InitialDomainPass123!"},
+                headers=domain_headers,
+            )
+            assert relogin_res.status_code == 200
+            csrf_val = wrapped_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert csrf_val
+
+            pw_res = await wrapped_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "InitialDomainPass123!",
+                    "new_password": "RotatedDomainPass123!",
+                },
+                headers={**domain_headers, CSRF_HEADER_NAME: csrf_val},
+            )
+            assert pw_res.status_code == 200
+
+            me_res = await wrapped_client.get("/api/auth/me", headers=domain_headers)
+            assert me_res.status_code == 200
+            assert me_res.json()["must_change_password"] is False
+
+        async with AsyncClient(
+            transport=ASGITransport(app=wrapped_app, client=("192.168.2.31", 52101)),
+            base_url="https://test",
+        ) as external_client:
+            ext_login = await external_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "RotatedDomainPass123!"},
+            )
+            assert ext_login.status_code == 200
+            if "mfa_token" in ext_login.json():
+                ext_skip = await external_client.post(
+                    "/api/auth/mfa/skip",
+                    json={"token": ext_login.json()["mfa_token"]},
+                )
+                assert ext_skip.status_code == 200
+            ext_csrf = external_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert ext_csrf
+
+            spoofed_headers = {
+                "Host": "localhost:11443",
+                "X-Forwarded-For": "10.0.0.5",
+                "X-Forwarded-Host": "test3.sectorsky.com",
+                "X-Forwarded-Proto": "https",
+                "Origin": "https://test3.sectorsky.com",
+                CSRF_HEADER_NAME: ext_csrf,
+            }
+            spoofed_pw = await external_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedDomainPass123!",
+                    "new_password": "SpoofedDomainPass123!",
+                },
+                headers=spoofed_headers,
+            )
+            assert spoofed_pw.status_code == 403
+            assert spoofed_pw.json() == {"detail": "i18n:auth.csrf_invalid"}
+
+            spoofed_logout = await external_client.post("/api/auth/logout", headers=spoofed_headers)
+            assert spoofed_logout.status_code == 403
+            assert spoofed_logout.json() == {"detail": "i18n:auth.csrf_invalid"}
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app, client=("127.0.0.1", 52102)),
+            base_url="http://test",
+        ) as direct_proxy_client:
+            login_http_proxy = await direct_proxy_client.post(
+                "/api/auth/login",
+                data={"username": "admin", "password": "RotatedDomainPass123!"},
+            )
+            assert login_http_proxy.status_code == 200
+            if "mfa_token" in login_http_proxy.json():
+                skip_http_proxy = await direct_proxy_client.post(
+                    "/api/auth/mfa/skip",
+                    json={"token": login_http_proxy.json()["mfa_token"]},
+                )
+                assert skip_http_proxy.status_code == 200
+            direct_csrf = direct_proxy_client.cookies.get(CSRF_COOKIE_NAME) or ""
+            assert direct_csrf
+
+            downgraded_res = await direct_proxy_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedDomainPass123!",
+                    "new_password": "DowngradedPass123!",
+                },
+                headers={
+                    "Host": "localhost:11443",
+                    "X-Forwarded-For": "192.168.2.31",
+                    "X-Forwarded-Host": "test3.sectorsky.com",
+                    "X-Forwarded-Proto": "https",
+                    "Origin": "http://test3.sectorsky.com",
+                    CSRF_HEADER_NAME: direct_csrf,
+                },
+            )
+            assert downgraded_res.status_code == 403
+            assert downgraded_res.json() == {"detail": "i18n:auth.csrf_invalid"}
+
+            upgraded_headers = {
+                "Host": "localhost:11443",
+                "X-Forwarded-For": "192.168.2.31",
+                "X-Forwarded-Host": "test3.sectorsky.com",
+                "X-Forwarded-Proto": "http",
+                "Origin": "https://test3.sectorsky.com",
+                CSRF_HEADER_NAME: direct_csrf,
+            }
+            upgraded_pw = await direct_proxy_client.post(
+                "/api/users/me/password",
+                json={
+                    "current_password": "RotatedDomainPass123!",
+                    "new_password": "FinalDomainPass123!",
+                },
+                headers=upgraded_headers,
+            )
+            assert upgraded_pw.status_code == 200
+
+            upgraded_logout = await direct_proxy_client.post("/api/auth/logout", headers=upgraded_headers)
+            assert upgraded_logout.status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        await engine.dispose()
