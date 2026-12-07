@@ -88,7 +88,7 @@ jobs:
       # JA: Linux ランナーでは npm キャッシュを維持し、Windows では NTFS 上の cacache リネーム競合を防ぐため共有キャッシュを無効化する。
       - name: Set up Node.js (Linux) / Node.js のセットアップ (Linux)
         if: runner.os != 'Windows'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -96,7 +96,7 @@ jobs:
 
       - name: Set up Node.js (Windows) / Node.js のセットアップ (Windows)
         if: runner.os == 'Windows'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
 
@@ -168,7 +168,7 @@ jobs:
           cache-dependency-path: 'backend/requirements*.txt'
 
       - name: Set up Node.js / Node.js のセットアップ
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -212,7 +212,7 @@ jobs:
           python-version: '3.12'
 
       - name: Set up Node.js / Node.js のセットアップ
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
