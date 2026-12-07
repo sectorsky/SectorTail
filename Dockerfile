@@ -8,7 +8,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Build Next.js frontend production bundle / フロントエンド本番ビルド
 # ------------------------------------------------------------------------------
-FROM node:20-bookworm-slim AS frontend-builder
+FROM node:26-bookworm-slim AS frontend-builder
 
 WORKDIR /build
 
