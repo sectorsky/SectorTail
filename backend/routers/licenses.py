@@ -14,7 +14,7 @@ import logging
 from pathlib import Path
 from typing import Annotated, Any
 
-from core.config import APP_INFO
+from core.config import get_live_app_info
 from fastapi import APIRouter, HTTPException, Query, Response
 
 router = APIRouter()
@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 # EN: Resolve repository root relative to router module location.
 # JA: ルーターモジュールの配置位置からリポジトリルートを相対解決する。
 _LICENSE_DIR = Path(__file__).resolve().parents[2] / "data" / "license"
+_APP_INFO_PATH = Path(__file__).resolve().parents[2] / "data" / "app-info.json"
 _FRONTEND_PACKAGE_JSON = Path(__file__).resolve().parents[2] / "frontend" / "package.json"
 _NODE_FILE = "node-licenses.json"
 _PYTHON_FILE = "python-licenses.json"
@@ -116,6 +117,11 @@ def _current_etag() -> str:
         except OSError:
             return "missing"
         parts.append(f"{key[0]}:{key[1]}")
+    try:
+        app_key = _stat_key(_APP_INFO_PATH)
+        parts.append(f"{app_key[0]}:{app_key[1]}")
+    except OSError:
+        pass
     digest = hashlib.sha256(":".join(parts).encode("utf-8")).hexdigest()
     return digest[:16]
 
@@ -219,7 +225,7 @@ async def get_summary(response: Response):
         python_summary.append(item)
 
     return {
-        "app": dict(APP_INFO),
+        "app": dict(get_live_app_info()),
         "generated": {"node": len(node_summary), "python": len(python_summary)},
         "node": node_summary,
         "python": python_summary,

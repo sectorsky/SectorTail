@@ -16,6 +16,7 @@
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" /></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI バックエンド" /></a>
+  <a href="https://github.com/sponsors/sectorsky"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-FF85A1?style=flat-square&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors で支援する" /></a>
 </p>
 
 > **Language / 言語**: [English (README.md)](README.md) | **日本語**
@@ -245,10 +246,11 @@ python3 scripts/check_docs_sync.py --strict --require-full-tree && python3 scrip
 
 ## 貢献者・支援者への謝辞
 
-SectorTail の改善と継続的な開発を支えてくださる皆さまへの感謝を込めて、今後のバージョンで実装予定の **貢献者・クレジットページ** および関連ドキュメント等に、以下の方々のお名前を明記します。
+SectorTail の改善と継続的な開発を支えてくださる皆さまへの感謝を込めて、アプリ内の **貢献者・支援者ページ**（`/contributors`、外出しデータ: [`data/contributors.json`](data/contributors.json)）および関連ドキュメントにお名前を明記します。
 
+- **GitHub Sponsors**: 継続的な開発へのご支援は [GitHub Sponsors（`https://github.com/sponsors/sectorsky`）](https://github.com/sponsors/sectorsky) またはアプリ内の **支援・寄付ページ**（`/support`、外出しデータ: [`data/support.json`](data/support.json)）から行えます。
 - **採用された Issue の投稿者**: [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にてお寄せいただき、採用された不具合報告・機能提案・UX 改善案の投稿者のお名前を掲載します。
-- **ご寄付・ご支援をいただいた方**: プロジェクトへご寄付・ご支援をいただいた方のお名前も掲載します（具体的な支援窓口・リンクは準備が整い次第ご案内します）。
+- **ご寄付・ご支援をいただいた方**: プロジェクトへご寄付・ご支援をいただいた方のお名前も掲載します。
 - **表記方法と匿名・非掲載希望（オプトアウト）**: 掲載は GitHub ユーザー名またはご希望の表示名で行います。匿名でのご協力や非掲載を希望される場合（および掲載後の削除依頼）は、事前・事後を問わずお申し出いただければ速やかに対応します。
 
 ---

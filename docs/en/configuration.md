@@ -83,3 +83,32 @@ Run [scripts/check_config.py](../../scripts/check_config.py) to verify every set
 ```bash
 python3 scripts/check_config.py
 ```
+
+---
+
+## 5. External Metadata, Support & Contributors JSON Files
+
+Three UTF-8 JSON files under `data/` can be edited directly without rebuilding the frontend (the backend serves them via `mtime`-cached read-only endpoints):
+
+| File | Endpoint / UI | Purpose |
+|---|---|---|
+| [`data/app-info.json`](../../data/app-info.json) | `/api/licenses/summary` (`AboutAppModal`) | Application identity, version, copyright, license, and bilingual `legal` (`disclaimer` / `trademarks`). Run `node frontend/scripts/sync-app-info.js` after editing to keep build-time manifests in sync. |
+| [`data/support.json`](../../data/support.json) | `/api/community/support` (`/support`) | Bilingual support page copy, sponsorship `channels` (`name`, `description`, `url`, `badge`, `primary`), `usage_items`, and `recognition_note`. |
+| [`data/contributors.json`](../../data/contributors.json) | `/api/community/contributors` (`/contributors`) | Bilingual page header, `privacy_note`, and editable `contributors` array (`name`, optional `avatar`, optional `url`, `categories`: `["sponsor"]` / `["issue"]`, optional `note`). |
+
+Example entry inside `data/contributors.json`:
+
+```json
+{
+  "name": "ExampleHandle",
+  "avatar": "https://github.com/example.png",
+  "url": "https://github.com/example",
+  "categories": ["sponsor", "issue"],
+  "note": {
+    "ja": "スポンサー支援・機能提案",
+    "en": "Sponsor and feature suggestion"
+  }
+}
+```
+
+Omitting `avatar` (or providing an unreachable image URL) automatically falls back to a pastel initial badge without affecting card alignment. Only `http://`, `https://`, and local `/images/...` avatar paths are rendered.

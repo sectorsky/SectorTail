@@ -16,6 +16,7 @@
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20.9%2B-B9F0C0?style=flat-square" alt="Node.js 20.9+" /></a>
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16-CDB4DB?style=flat-square" alt="Next.js 16" /></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-85FFCA?style=flat-square" alt="FastAPI Backend" /></a>
+  <a href="https://github.com/sponsors/sectorsky"><img src="https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-FF85A1?style=flat-square&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub Sponsors" /></a>
 </p>
 
 > **Language / 言語**: **English** | [日本語 (README.ja.md)](README.ja.md)
@@ -245,10 +246,11 @@ The maintainer (**SectorSky**) is Japanese, primarily communicates in Japanese, 
 
 ## Contributors & Sponsors
 
-To express our gratitude to everyone who helps improve and sustain SectorTail, we plan to feature contributors and supporters on a dedicated **Contributors / Credits page** (and in project documentation) in upcoming versions:
+To express our gratitude to everyone who helps improve and sustain SectorTail, we feature contributors and supporters on the in-app **Contributors & Sponsors** page (`/contributors`, backed by [`data/contributors.json`](data/contributors.json)) and in project documentation:
 
-- **Adopted Issues & Proposals**: Contributors whose bug reports, feature requests, or UX proposals submitted via [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) are adopted will be credited by name.
-- **Donations & Sponsorships**: Supporters who donate to or sponsor the project will also be credited by name (official support channels will be announced once ready).
+- **GitHub Sponsors**: You can support ongoing development directly via [GitHub Sponsors (`https://github.com/sponsors/sectorsky`)](https://github.com/sponsors/sectorsky) or from the in-app **Support & Donate** page (`/support`, backed by [`data/support.json`](data/support.json)).
+- **Adopted Issues & Proposals**: Contributors whose bug reports, feature requests, or UX proposals submitted via [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) are adopted are credited by name.
+- **Donations & Sponsorships**: Supporters who donate to or sponsor the project are also credited by name.
 - **Display Name & Privacy (Opt-Out)**: Credits are listed using your GitHub username or preferred display name. If you prefer to remain anonymous, opt out of being listed, or request removal later, please let us know at any time and we will promptly respect your preference.
 
 ---

@@ -1,0 +1,15 @@
+{
+  "title": {
+    "ja": "貢献者・支援者の皆さま",
+    "en": "Contributors & Sponsors"
+  },
+  "subtitle": {
+    "ja": "ご寄付・スポンサー支援や、採用された Issue（不具合報告・機能提案）を通じて SectorTail を支えてくださっている皆さまをご紹介します。",
+    "en": "Recognizing the generous sponsors and community members whose adopted Issues and proposals help shape SectorTail."
+  },
+  "privacy_note": {
+    "ja": "お名前は GitHub ユーザー名またはご希望の表示名で掲載しています。匿名希望・非掲載希望、または掲載後の表記変更・削除のご依頼はいつでも対応いたします。",
+    "en": "Credits are displayed using your GitHub username or preferred handle. Requests to remain anonymous, opt out, update your listing, or be removed later are always promptly respected."
+  },
+  "contributors": []
+}

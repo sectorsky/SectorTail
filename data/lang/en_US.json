@@ -55,7 +55,9 @@
     "admin_group_operations": "Operations",
     "admin_group_access": "Access Control (RBAC)",
     "admin_group_audit": "Audit & Logs",
-    "network": "Network & Tunnels"
+    "network": "Network & Tunnels",
+    "support": "Support & Donate",
+    "contributors": "Contributors"
   },
   "common": {
     "download": "Download",
@@ -6147,7 +6149,9 @@
     "open_system_update": "System Update & Manual Update",
     "disclaimer_heading": "Disclaimer & Trademark Notice",
     "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
-    "trademark_notice": "Minecraft is a trademark of Mojang Synergies AB. All other product names, server software names, and trademarks belong to their respective owners."
+    "trademark_notice": "Minecraft is a trademark of Mojang Synergies AB. All other product names, server software names, and trademarks belong to their respective owners.",
+    "support_link": "Support & Donate",
+    "contributors_link": "Contributors & Sponsors"
   },
   "api.import.archive_unsupported": "Unsupported archive format",
   "api.import.too_large": "The archive exceeds the maximum extracted size or compression ratio",
@@ -7059,5 +7063,33 @@
       "connecting": "Connecting Realtime...",
       "polling": "HTTP Polling"
     }
+  },
+  "community": {
+    "data_corrupt": "Community data file could not be read due to invalid JSON formatting.",
+    "load_error": "Failed to load page data.",
+    "back_to_login": "Back to Login",
+    "back_to_dashboard": "Dashboard",
+    "support_title": "Support SectorTail Development",
+    "support_channels_heading": "Ways to Support",
+    "support_open_channel": "Open Support Page",
+    "support_usage_heading": "How Your Support Helps",
+    "support_recognition_heading": "Contributor & Sponsor Recognition",
+    "support_view_contributors": "View Contributors & Sponsors",
+    "support_no_channels": "No support channels are configured yet.",
+    "contributors_title": "Contributors & Sponsors",
+    "contributors_filter_all": "All",
+    "contributors_filter_sponsor": "Sponsors",
+    "contributors_filter_issue": "Issue Contributors",
+    "contributors_badge_sponsor": "Sponsor",
+    "contributors_badge_issue": "Issue Contributor",
+    "contributors_count": "{count} contributor(s)",
+    "contributors_empty_title": "Be the First Sponsor or Contributor!",
+    "contributors_empty_desc": "Contributors whose GitHub Issues are adopted and supporters who sponsor SectorTail will be featured here with gratitude.",
+    "contributors_empty_filtered": "No contributors match this category yet.",
+    "contributors_cta_sponsor": "Support via GitHub Sponsors",
+    "contributors_cta_support_page": "Open Support Page",
+    "contributors_cta_issues": "Submit a GitHub Issue",
+    "contributors_privacy_heading": "Display Name & Privacy Policy",
+    "contributors_visit_profile": "Open profile"
   }
 }

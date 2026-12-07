@@ -48,6 +48,10 @@ def test_app_info_constants():
     assert APP_INFO["license"]["url"] == expected["license"]["url"]
     assert APP_INFO["license"]["summary"]["ja"]
     assert APP_INFO["license"]["summary"]["en"]
+    assert APP_INFO["legal"]["disclaimer"]["ja"]
+    assert APP_INFO["legal"]["disclaimer"]["en"]
+    assert APP_INFO["legal"]["trademarks"]["ja"]
+    assert APP_INFO["legal"]["trademarks"]["en"]
 
 
 def test_app_info_pydantic_schema_validation():
@@ -120,3 +124,23 @@ def test_load_app_info_missing_required_key(monkeypatch, tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="Invalid app info configuration"):
         _load_app_info()
+
+
+def test_get_live_app_info_reloads_modified_legal_notices(monkeypatch, tmp_path: Path):
+    """
+    EN: Verify get_live_app_info reloads updated disclaimer/trademark fields when data/app-info.json changes on disk.
+    JA: data/app-info.json の免責事項・商標表示を編集した際、get_live_app_info が最新値を再読込することを検証する。
+    """
+    target = tmp_path / "app-info.json"
+    updated = json.loads(json.dumps(APP_INFO))
+    updated["legal"] = {
+        "disclaimer": {"ja": "更新済み免責", "en": "Updated disclaimer"},
+        "trademarks": {"ja": "更新済み商標", "en": "Updated trademarks"},
+    }
+    target.write_text(json.dumps(updated, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(config, "_APP_INFO_FILE", target)
+    monkeypatch.setattr(config, "_app_info_live_cache", None)
+
+    live = config.get_live_app_info()
+    assert live["legal"]["disclaimer"]["en"] == "Updated disclaimer"
+    assert live["legal"]["trademarks"]["ja"] == "更新済み商標"

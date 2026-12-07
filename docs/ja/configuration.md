@@ -83,3 +83,32 @@
 ```bash
 python3 scripts/check_config.py
 ```
+
+---
+
+## 5. 外出しメタデータ・寄付・貢献者 JSON ファイル
+
+`data/` 配下の以下 3 つの UTF-8 JSON ファイルは、バックエンドの `mtime` キャッシュ付き読み取り専用 API 経由で配信されるため、編集後にフロントエンドを再ビルドせず即時反映できます:
+
+| ファイル | API / 画面 | 用途 |
+|---|---|---|
+| [`data/app-info.json`](../../data/app-info.json) | `/api/licenses/summary`（`AboutAppModal`） | アプリ基本情報・バージョン・著作権・ライセンスに加え、日英の `legal`（`disclaimer` 免責事項 / `trademarks` 商標表示）を定義。ビルド時マニフェストとの同期には `node frontend/scripts/sync-app-info.js` を実行。 |
+| [`data/support.json`](../../data/support.json) | `/api/community/support`（`/support`） | 寄付・支援ページの文言、支援チャネル配列 `channels`（`name`, `description`, `url`, `badge`, `primary`）、使い道 `usage_items`、謝辞案内 `recognition_note`。 |
+| [`data/contributors.json`](../../data/contributors.json) | `/api/community/contributors`（`/contributors`） | 貢献者ページ見出し・`privacy_note` および編集可能な `contributors` 配列（`name`、任意の `avatar`、`url`、`categories`: `["sponsor"]` / `["issue"]`、任意の `note`）。 |
+
+`data/contributors.json` のエントリ記載例:
+
+```json
+{
+  "name": "ExampleHandle",
+  "avatar": "https://github.com/example.png",
+  "url": "https://github.com/example",
+  "categories": ["sponsor", "issue"],
+  "note": {
+    "ja": "スポンサー支援・機能提案",
+    "en": "Sponsor and feature suggestion"
+  }
+}
+```
+
+`avatar` を省略した場合（または画像読み込み失敗時）は、パステル調のイニシャルアイコンへ自動フォールバックするためレイアウトが崩れません。画像ソースは `http://`・`https://`・ローカル `/images/...` のみを安全に描画します。

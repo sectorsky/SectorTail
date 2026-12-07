@@ -21,6 +21,11 @@ export interface LicenseInfo {
   summary: Record<string, string>
 }
 
+export interface LegalInfo {
+  disclaimer: Record<string, string>
+  trademarks: Record<string, string>
+}
+
 export interface AppInfo {
   name: string
   version: string
@@ -29,6 +34,7 @@ export interface AppInfo {
   tagline: Record<string, string>
   description: Record<string, string>
   license: LicenseInfo
+  legal?: LegalInfo
 }
 
 export const appInfo: AppInfo = rawAppInfo as AppInfo

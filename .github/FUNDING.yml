@@ -1,0 +1,6 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+# EN: GitHub Sponsors configuration enabling the repository Sponsor button.
+# JA: リポジトリ上部に Sponsor ボタンを表示するための GitHub Sponsors 設定。
+
+github: [sectorsky]

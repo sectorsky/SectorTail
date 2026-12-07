@@ -7,9 +7,10 @@
  * JA: 保有権限による動的フィルタリングと折りたたみ式管理者グループを備えたレスポンシブサイドバー。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, X, LogOut, Info } from 'lucide-react'
+import { Menu, X, LogOut, Info, Heart, Award } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useNotificationPoller } from '@/components/NotificationCenter'
@@ -142,6 +143,33 @@ export default function Sidebar() {
       </nav>
 
       <div className="px-3 py-4 border-t border-pastel-blue/20 dark:border-dream-border space-y-2">
+        <div className="grid grid-cols-2 gap-1.5">
+          <Link
+            href="/support"
+            onClick={() => onClose?.()}
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl font-bold text-xs transition-all ${
+              pathname === '/support'
+                ? 'bg-gradient-to-r from-pastel-pink/60 to-pastel-purple/60 text-gray-800 dark:from-dream-neon-pink/30 dark:to-dream-neon-purple/30 dark:text-white shadow-btn'
+                : 'text-gray-600 dark:text-gray-300 hover:bg-pastel-pink/20 dark:hover:bg-dream-surface'
+            }`}
+          >
+            <Heart size={14} className="text-pink-500 dark:text-dream-neon-pink flex-shrink-0" />
+            <span className="truncate">{t('nav.support')}</span>
+          </Link>
+          <Link
+            href="/contributors"
+            onClick={() => onClose?.()}
+            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-2xl font-bold text-xs transition-all ${
+              pathname === '/contributors'
+                ? 'bg-gradient-to-r from-pastel-blue/60 to-pastel-purple/60 text-gray-800 dark:from-dream-neon-blue/30 dark:to-dream-neon-purple/30 dark:text-white shadow-btn'
+                : 'text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface'
+            }`}
+          >
+            <Award size={14} className="text-blue-500 dark:text-dream-neon-blue flex-shrink-0" />
+            <span className="truncate">{t('nav.contributors')}</span>
+          </Link>
+        </div>
+
         {/* EN: Button triggering About modal without navigation. JA: ページ遷移を行わずに「アプリについて」モーダルを開くボタン。 */}
         <button
           type="button"

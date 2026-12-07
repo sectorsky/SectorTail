@@ -51,6 +51,8 @@ APP_CODE_FILES: tuple[str, ...] = (
     "frontend/next-env.d.ts",
     # Data 定数・デフォルト設定 (data/ 全体は絶対に対象外)
     "data/app-info.json",
+    "data/support.json",
+    "data/contributors.json",
     "data/config/executable_allowlist.default.json",
     # ルート直下のスクリプト・設定・ドキュメント・コンテナ定義
     "pyproject.toml",

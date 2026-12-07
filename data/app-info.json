@@ -23,5 +23,15 @@
       "ja": "SectorTail はフリーソフトウェアです。フリーソフトウェア財団が公開した GNU 一般公衆利用許諾書（バージョン 3 またはそれ以降のバージョン）の条件の下で再頒布および改変を行うことができます。\n本プログラムは有用であることを願って頒布されますが、特定の目的への適合性や商品性の黙示的保証を含め、いかなる保証も行われません。詳細は LICENSE ファイルをご確認ください。",
       "en": "SectorTail is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for more details."
     }
+  },
+  "legal": {
+    "disclaimer": {
+      "ja": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.\n（本ソフトウェアは非公式の Minecraft 管理ツールであり、Mojang AB または Microsoft Corporation の承認・提携を受けたものではありません。）",
+      "en": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT."
+    },
+    "trademarks": {
+      "ja": "Minecraft は Mojang Synergies AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。",
+      "en": "Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. All other product names, server software names, and trademarks belong to their respective owners."
+    }
   }
 }

@@ -70,6 +70,7 @@ from routers import (  # noqa: E402
     users,
 )
 from routers.admin_logs import router as admin_logs_router  # noqa: E402
+from routers.community import router as community_router  # noqa: E402
 from routers.i18n import router as i18n_router  # noqa: E402
 from routers.licenses import (  # noqa: E402
     router as licenses_router,
@@ -626,6 +627,7 @@ app.include_router(system_router, prefix="/api/system", tags=["system"])
 app.include_router(tasks_router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(i18n_router, prefix="/api/i18n", tags=["i18n"])
 app.include_router(licenses_router, prefix="/api/licenses", tags=["licenses"])
+app.include_router(community_router, prefix="/api/community", tags=["community"])
 app.include_router(server_scope_router, prefix="/api/server-scope", tags=["server-scope"])
 app.include_router(sftp_router, prefix="/api/sftp", tags=["sftp"])
 app.include_router(import_sessions.router, prefix="/api/v1/import", tags=["import"])

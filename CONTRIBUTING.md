@@ -17,7 +17,7 @@ We enthusiastically welcome community participation through GitHub Issues:
 The maintainer (**SectorSky**) is Japanese, primarily communicates in Japanese, and is still new to GitHub and open-source repository management—**and Issues are welcome in any language!** For non-Japanese Issues, I will read them with translation tools and do my best to reply in your language or in English. Please understand that translated phrasing outside Japanese may occasionally sound a bit unnatural, and that GitHub workflows or labeling may occasionally have rough edges as I continue learning.
 
 ### Contributors & Sponsors Recognition
-To express appreciation for community contributions and project support, contributors whose submitted Issues (bug reports, feature requests, UX proposals) are adopted and supporters who donate to or sponsor SectorTail will be credited by name on the **Contributors / Credits page** and project documentation planned for upcoming versions (official sponsorship channels will be announced once ready). Names are listed using your GitHub username or preferred display name, and requests to remain anonymous, opt out, or remove a listing later are always respected.
+To express appreciation for community contributions and project support, contributors whose submitted Issues (bug reports, feature requests, UX proposals) are adopted and supporters who sponsor SectorTail via [GitHub Sponsors](https://github.com/sponsors/sectorsky) are credited by name on the in-app **Contributors & Sponsors** page (`/contributors`, configured via [`data/contributors.json`](data/contributors.json)) and in project documentation. Names are listed using your GitHub username or preferred display name, and requests to remain anonymous, opt out, or remove a listing later are always respected.
 
 ---
 
@@ -32,7 +32,7 @@ To keep licensing clear without heavyweight Contributor License Agreements (CLAs
 1. **Closed Without Direct Merge**: Submitted code PRs are reviewed politely and closed without merging.
 2. **No Code Copying**: Submitted code from external PRs is never copied or cherry-picked into the codebase.
 3. **Independent Clean-Room Reimplementation**: Useful bug diagnoses, protocol findings, or architectural proposals shared in Issues or discussions may be independently designed and implemented from scratch by the maintainer.
-4. **Acknowledgement**: Contributors whose issue reports or ideas are adopted—alongside donors and sponsors—are credited in commit history, [CHANGELOG.md](CHANGELOG.md), and the Contributors / Credits page planned for upcoming versions (unless anonymity or opt-out is requested).
+4. **Acknowledgement**: Contributors whose issue reports or ideas are adopted—alongside donors and sponsors—are credited in commit history, [CHANGELOG.md](CHANGELOG.md), and the in-app **Contributors & Sponsors** page (`/contributors`, unless anonymity or opt-out is requested).
 
 ---
 

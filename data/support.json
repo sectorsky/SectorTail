@@ -1,0 +1,51 @@
+{
+  "title": {
+    "ja": "SectorTail の開発を支援する",
+    "en": "Support SectorTail Development"
+  },
+  "subtitle": {
+    "ja": "SectorTail は GPL-3.0-or-later のオープンソースソフトウェアとして無料で公開しています。",
+    "en": "SectorTail is free, open-source software released under GPL-3.0-or-later."
+  },
+  "intro": {
+    "ja": "日々の開発・動作検証環境の維持・新機能追加を継続するため、温かいご支援をお待ちしております。もちろんご寄付の有無にかかわらず、すべての機能を無料でご利用いただけます。",
+    "en": "Your support helps sustain ongoing development, multi-platform testing environments, and new features. All features remain completely free and open source regardless of sponsorship."
+  },
+  "channels": [
+    {
+      "id": "github-sponsors",
+      "name": {
+        "ja": "GitHub Sponsors",
+        "en": "GitHub Sponsors"
+      },
+      "description": {
+        "ja": "月額スポンサーまたは単発のご寄付を通じて、GitHub 上から直接プロジェクトをご支援いただけます。",
+        "en": "Support SectorTail directly on GitHub via monthly sponsorship or a one-time contribution."
+      },
+      "url": "https://github.com/sponsors/sectorsky",
+      "badge": {
+        "ja": "公式スポンサー窓口",
+        "en": "Official Sponsor Channel"
+      },
+      "primary": true
+    }
+  ],
+  "usage_items": [
+    {
+      "ja": "Ubuntu / Windows / Docker / Termux 各環境での継続的な動作検証と品質改善",
+      "en": "Continuous testing and quality improvements across Ubuntu, Windows, Docker, and Termux"
+    },
+    {
+      "ja": "Minecraft 新バージョンおよび各種サーバーソフトウェア対応の迅速なメンテナンス",
+      "en": "Timely maintenance for new Minecraft releases and supported server editions"
+    },
+    {
+      "ja": "ドキュメント整備・翻訳改善・コミュニティ向け新機能の継続開発",
+      "en": "Documentation, localization improvements, and new community-requested features"
+    }
+  ],
+  "recognition_note": {
+    "ja": "ご寄付・ご支援をいただいた方（および採用された Issue の投稿者）は、感謝を込めてアプリ内の貢献者ページおよびドキュメントにお名前を明記します。匿名や非掲載をご希望の場合もいつでもお申し出いただけます。",
+    "en": "To express our gratitude, donors and sponsors (alongside contributors whose Issues are adopted) are credited by name on our in-app Contributors page and in project docs. Requests for anonymity or opt-out are always respected."
+  }
+}

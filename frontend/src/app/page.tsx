@@ -7,8 +7,9 @@
  * JA: 認証済みユーザーを遷移先へ誘導し、未認証ユーザーにログインフォームを表示するルートページ。
  */
 import { useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { DoorOpen, Eye, EyeOff, Info } from 'lucide-react'
+import { Award, DoorOpen, Eye, EyeOff, Heart, Info } from 'lucide-react'
 import LoginAlternativeMethods from '@/components/auth/LoginAlternativeMethods'
 import MfaStepForm from '@/components/auth/MfaStepForm'
 import { getSafeNextUrl, useLoginAuth } from '@/components/auth/useLoginAuth'
@@ -204,7 +205,7 @@ export default function LoginPage() {
             </>
           )}
 
-          <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border text-center">
+          <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center">
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
@@ -212,6 +213,18 @@ export default function LoginPage() {
             >
               <Info size={14} /> {t('about.link')}
             </button>
+            <Link
+              href="/support"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-pink-500 dark:hover:text-dream-neon-pink transition-colors"
+            >
+              <Heart size={14} /> {t('nav.support')}
+            </Link>
+            <Link
+              href="/contributors"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-dream-neon-blue transition-colors"
+            >
+              <Award size={14} /> {t('nav.contributors')}
+            </Link>
           </div>
         </div>
       </motion.div>

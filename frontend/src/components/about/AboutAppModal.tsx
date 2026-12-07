@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpCircle, ChevronDown, Info, Package, Search, Sparkles, X, ExternalLink } from 'lucide-react'
+import { ArrowUpCircle, Award, ChevronDown, Heart, Info, Package, Search, Sparkles, X, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 
@@ -140,6 +140,16 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
       summary: {
         ...appInfo.license.summary,
         ...(summary?.app?.license?.summary ?? {}),
+      },
+    },
+    legal: {
+      disclaimer: {
+        ...(appInfo.legal?.disclaimer ?? {}),
+        ...(summary?.app?.legal?.disclaimer ?? {}),
+      },
+      trademarks: {
+        ...(appInfo.legal?.trademarks ?? {}),
+        ...(summary?.app?.legal?.trademarks ?? {}),
       },
     },
   }
@@ -732,11 +742,30 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
             {t('about.disclaimer_heading')}
           </h4>
           <p className="whitespace-pre-line text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-            {t('about.mojang_disclaimer')}
+            {resolveLocalizedText(activeAppInfo.legal?.disclaimer, lang, t('about.mojang_disclaimer'))}
           </p>
           <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-            {t('about.trademark_notice')}
+            {resolveLocalizedText(activeAppInfo.legal?.trademarks, lang, t('about.trademark_notice'))}
           </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/support"
+            onClick={() => onClose()}
+            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-pastel-pink/70 to-pastel-purple/70 px-3.5 py-2 text-xs font-black text-gray-800 dark:from-dream-neon-pink/30 dark:to-dream-neon-purple/30 dark:text-white"
+          >
+            <Heart size={13} />
+            <span>{t('about.support_link')}</span>
+          </Link>
+          <Link
+            href="/contributors"
+            onClick={() => onClose()}
+            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-black text-gray-800 dark:text-white"
+          >
+            <Award size={13} />
+            <span>{t('about.contributors_link')}</span>
+          </Link>
         </div>
       </div>
     )

@@ -55,7 +55,9 @@
     "admin_group_operations": "システム運用",
     "admin_group_access": "アクセス制御 (RBAC)",
     "admin_group_audit": "監査・ログ",
-    "network": "ネットワーク・公開"
+    "network": "ネットワーク・公開",
+    "support": "支援・寄付",
+    "contributors": "貢献者"
   },
   "common": {
     "download": "ダウンロード",
@@ -6147,7 +6149,9 @@
     "open_system_update": "システム更新・手動更新画面へ",
     "disclaimer_heading": "免責事項・商標表示",
     "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.（本ソフトウェアは非公式の Minecraft 管理ツールであり、Mojang AB または Microsoft Corporation の承認・提携を受けたものではありません。）",
-    "trademark_notice": "Minecraft は Mojang Synergies AB の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。"
+    "trademark_notice": "Minecraft は Mojang Synergies AB の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。",
+    "support_link": "寄付・支援ページを開く",
+    "contributors_link": "貢献者・支援者一覧を見る"
   },
   "api.import.archive_unsupported": "サポートされていないアーカイブ形式です",
   "api.import.too_large": "アーカイブの展開後サイズまたは圧縮率が上限を超えています",
@@ -7059,5 +7063,33 @@
       "connecting": "リアルタイム同期へ接続中...",
       "polling": "ポーリング同期中"
     }
+  },
+  "community": {
+    "data_corrupt": "コミュニティデータファイルの JSON 形式が不正なため読み込めませんでした。",
+    "load_error": "ページデータの読み込みに失敗しました。",
+    "back_to_login": "ログインへ戻る",
+    "back_to_dashboard": "ダッシュボード",
+    "support_title": "SectorTail の開発を支援する",
+    "support_channels_heading": "支援・寄付の方法",
+    "support_open_channel": "支援ページを開く",
+    "support_usage_heading": "ご支援の活用先",
+    "support_recognition_heading": "貢献者・支援者のお名前掲載",
+    "support_view_contributors": "貢献者・支援者ページを見る",
+    "support_no_channels": "現在設定されている支援窓口はありません。",
+    "contributors_title": "貢献者・支援者の皆さま",
+    "contributors_filter_all": "すべて",
+    "contributors_filter_sponsor": "スポンサー・寄付",
+    "contributors_filter_issue": "Issue 貢献者",
+    "contributors_badge_sponsor": "スポンサー",
+    "contributors_badge_issue": "Issue 採用",
+    "contributors_count": "{count} 名",
+    "contributors_empty_title": "最初の支援者・貢献者になりませんか？",
+    "contributors_empty_desc": "GitHub Issues で採用された不具合報告・機能提案の投稿者や、ご寄付・スポンサー支援をいただいた方を感謝を込めてこちらに掲載します。",
+    "contributors_empty_filtered": "このカテゴリに該当する貢献者はまだ登録されていません。",
+    "contributors_cta_sponsor": "GitHub Sponsors で支援する",
+    "contributors_cta_support_page": "寄付・支援ページを見る",
+    "contributors_cta_issues": "GitHub Issues を開く",
+    "contributors_privacy_heading": "お名前の表記・匿名希望について",
+    "contributors_visit_profile": "プロフィールを開く"
   }
 }

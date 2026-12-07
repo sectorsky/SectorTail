@@ -71,6 +71,16 @@ class LicenseConfig(BaseModel):
     summary: LicenseSummary
 
 
+class LegalConfig(BaseModel):
+    """
+    EN: Schema for localized disclaimer and trademark notices in data/app-info.json.
+    JA: data/app-info.json 内の免責事項および商標表示（日英）スキーマ。
+    """
+
+    disclaimer: LocalizedText
+    trademarks: LocalizedText
+
+
 class AppInfoConfig(BaseModel):
     """
     EN: Schema for top-level application identity metadata defined in data/app-info.json.
@@ -84,6 +94,7 @@ class AppInfoConfig(BaseModel):
     tagline: LocalizedText
     description: LocalizedText
     license: LicenseConfig
+    legal: Optional[LegalConfig] = None
 
 
 def _load_app_info() -> dict[str, Any]:
@@ -109,6 +120,26 @@ def _load_app_info() -> dict[str, Any]:
 APP_INFO: dict[str, Any] = _load_app_info()
 APP_NAME: str = APP_INFO["name"]
 APP_VERSION: str = APP_INFO["version"]
+
+_app_info_live_cache: tuple[int, int, dict[str, Any]] | None = None
+
+
+def get_live_app_info() -> dict[str, Any]:
+    """
+    EN: Return current validated app-info metadata, reloading from disk when data/app-info.json changes.
+    JA: data/app-info.json の更新を mtime/size で検知し、最新かつ検証済みのアプリ基本情報を返す。
+    """
+    global _app_info_live_cache
+    try:
+        st = _APP_INFO_FILE.stat()
+        key = (st.st_mtime_ns, st.st_size)
+        if _app_info_live_cache is not None and (_app_info_live_cache[0], _app_info_live_cache[1]) == key:
+            return _app_info_live_cache[2]
+        loaded = _load_app_info()
+        _app_info_live_cache = (key[0], key[1], loaded)
+        return loaded
+    except Exception:  # noqa: BLE001
+        return APP_INFO
 
 
 class Settings(BaseSettings):
