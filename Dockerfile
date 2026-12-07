@@ -44,7 +44,7 @@ RUN /app/.venv/bin/pip install --no-cache-dir --upgrade pip \
 # ------------------------------------------------------------------------------
 # Stage 3: Eclipse Temurin OpenJDK 21 JRE / プリインストール Java 21 ランタイム
 # ------------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre-jammy AS java-runtime
+FROM eclipse-temurin:25-jre-jammy AS java-runtime
 
 # ------------------------------------------------------------------------------
 # Stage 4: Minimal non-root production runtime / 軽量非 root 本番ランタイム
