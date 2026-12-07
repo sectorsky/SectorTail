@@ -186,7 +186,7 @@ jobs:
       # EN: Create GitHub Release entry and attach archive, SHA-256 digests, and CycloneDX SBOM files.
       # JA: GitHub Release を作成し、配布アーカイブ・チェックサム・CycloneDX SBOM 群を一括添付する。
       - name: Publish GitHub Release / GitHub Release への公開と添付
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: |
