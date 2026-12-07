@@ -4,7 +4,7 @@ websockets==16.0
 python-multipart==0.0.33
 joserfc==1.8.0
 argon2-cffi==25.1.0
-sqlalchemy==2.0.48
+sqlalchemy==2.1.9
 aiosqlite==0.22.1
 httpx==0.28.1
 aiofiles==25.1.0
