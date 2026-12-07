@@ -28,7 +28,7 @@ RUN npm ci --no-audit --no-fund \
 # ------------------------------------------------------------------------------
 # Stage 2: Build Python virtualenv / Python バックエンド依存パッケージビルド
 # ------------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS backend-builder
+FROM python:3.15-slim-bookworm AS backend-builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -49,7 +49,7 @@ FROM eclipse-temurin:21-jre-jammy AS java-runtime
 # ------------------------------------------------------------------------------
 # Stage 4: Minimal non-root production runtime / 軽量非 root 本番ランタイム
 # ------------------------------------------------------------------------------
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 
 LABEL org.opencontainers.image.title="SectorTail" \
       org.opencontainers.image.description="Integrated Minecraft Server Management Platform" \
