@@ -23,6 +23,6 @@ jobs:
   design-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run design consistency linter / デザイン一貫性リンターの実行
         run: python3 scripts/check_design.py
