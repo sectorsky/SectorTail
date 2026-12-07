@@ -35,4 +35,4 @@ tzdata==2025.3
 # JA: MFA (TOTP) 用の pure Python ライブラリ（Windows / Ubuntu / Termux で同一に動作）。
 pyotp==2.9.0
 
-Pillow>=11.0.0
+Pillow>=13.0.0

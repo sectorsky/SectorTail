@@ -68,4 +68,4 @@ pyotp==2.9.0
 
 # EN: Item icon rendering dependency built against Termux image headers installed by setup-termux.sh.
 # JA: アイテムアイコン描画に必要な依存パッケージ（setup-termux.sh で導入するネイティブ画像ライブラリと併用）。
-Pillow>=11.0.0
+Pillow>=13.0.0
