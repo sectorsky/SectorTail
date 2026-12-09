@@ -10,7 +10,7 @@
 
 | 実行環境 | サポート水準 | Python | Node.js | Java / 圧縮ツール | 備考 |
 |---|---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | 完全対応 | `3.11+` | `20.9+` | 管理対象 OpenJDK (またはシステム JDK) + `p7zip-full` | `--install-systemd` によるサービス登録に対応 |
+| **Ubuntu 22.04 / 24.04** | 完全対応 | `3.11+` | `20.9+` | 管理対象 OpenJDK (またはシステム JDK) + `p7zip-full` | `install-ubuntu-service.sh` による専用 `sectortail` ユーザー＋ハードニング済み `systemd` 常駐対応 |
 | **Windows 10 / 11** | 完全対応 | `3.11+` | `20.9+` | 管理対象 OpenJDK (またはシステム JDK) | ネイティブ `.ps1` / `.bat` 対応。Win32 Job によるプロセス制御 |
 | **Docker / Compose** | 完全対応 | 同梱 (`3.12`) | 同梱 (`20`) | Eclipse Temurin 21 + `p7zip-full` | 非 root コンテナ（既定 UID/GID `1000`、`PUID`/`PGID` 変更時は `user: "0:0"` で起動） |
 | **Android Termux** | 実験的対応 | Termux `python` | `nodejs-lts` | `pkg` OpenJDK (`21`, `23`, `24`, `25`) + `7zip` | Bedrock Dedicated Server および Adoptium 自動取得は非対応 |
@@ -52,11 +52,15 @@ docker compose logs -f sectortail
 ### Ubuntu / POSIX Linux
 
 ```bash
+# 本番環境向けの推奨 systemd 常駐導入（/opt/sectortail 配下に専用ユーザー sectortail で構築）:
+sudo bash install-ubuntu-service.sh
+
+# ローカル開発・フォアグラウンド起動向けのセットアップ＋起動:
 bash setup-ubuntu.sh
 bash start-ubuntu-prod.sh
 ```
 
-`setup-ubuntu.sh` は `p7zip-full`・`tmux`・Pillow ビルドヘッダ等のシステムパッケージを導入し、Python `>= 3.11` と Node.js `>= 20.9` を確認した上でルート直下に `.venv` と `frontend/node_modules` を構築し、`scripts/init_env.py` によってランダム `SECRET_KEY` 付きの `.env` を初回生成します。
+`install-ubuntu-service.sh` は `/opt/sectortail` へ専用非特権ユーザー `sectortail` および単一のハードニング済み [deploy/sectortail.service](../../deploy/sectortail.service) を構築します。開発やフォアグラウンド検証向けの `setup-ubuntu.sh` は `p7zip-full`・`tmux`・Pillow ビルドヘッダ等のシステムパッケージを導入し、Python `>= 3.11` と Node.js `>= 20.9` を確認した上でカレント配下に `.venv` と `frontend/node_modules` を構築し、`scripts/init_env.py` によってランダム `SECRET_KEY` 付きの `.env` を初回生成します。
 
 ### Windows 10 / 11
 
@@ -126,10 +130,11 @@ docker compose restart
 # Ubuntu / Linux (start-ubuntu-prod.sh フォアグラウンド起動時)
 # 実行中のターミナルで Ctrl+C を押す（または startup_supervisor.py へ SIGTERM 送信）
 
-# Ubuntu / Linux (--install-systemd で登録した場合)
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
-sudo systemctl status sectortail-backend.service sectortail-frontend.service
+# Ubuntu / Linux (install-ubuntu-service.sh で導入した単一 systemd サービス)
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
+sudo systemctl status sectortail.service
+sudo journalctl -u sectortail.service -f
 
 # Ubuntu / Linux (start-ubuntu-dev.sh 開発起動時)
 tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend

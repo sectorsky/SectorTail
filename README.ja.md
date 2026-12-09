@@ -116,7 +116,7 @@ flowchart LR
 
 | プラットフォーム | サポート水準 | 初期構築ツール | 本番起動スクリプト / 構成 | プラットフォーム特性・制約 |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **完全対応**<br>`Full` | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` 対応) | ヘルスゲート付 Python スーパーバイザー、`deploy/` の `systemd` ユニット雛形、`p7zip-full`、全 `psutil` 指標 |
+| **Ubuntu 22.04 / 24.04** | **完全対応**<br>`Full` | `install-ubuntu-service.sh`（推奨 `systemd`）または `setup-ubuntu.sh` | `sectortail.service`（`sectortail` ユーザー）または `start-ubuntu-prod.sh` | 専用非特権ユーザー `sectortail` 分離、単一ハードニング済み `systemd` ユニット（`deploy/sectortail.service`）、`p7zip-full`、全 `psutil` 指標 |
 | **Windows 10 / 11** | **完全対応**<br>`Full` | `setup-windows.ps1` | `start-windows-prod.bat` | ネイティブ PowerShell / バッチ監視ループ、Win32 Job によるプロセスツリー管理 |
 | **Docker / Compose** | **完全対応**<br>`Full` | `docker compose up -d --build` | 非 root コンテナ (`tini` + `deploy/docker-entrypoint.sh`) | `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/` 永続マウント。更新は `--build`（または独自レジストリ `pull`） |
 | **Android Termux** | **実験的対応**<br>`Experimental` | `setup-termux.sh` | `start-termux-prod.sh` | `backend/requirements-termux.txt` と `pkg` OpenJDK（`21`, `23`, `24`, `25`）/ `7zip` を利用。Bedrock および Adoptium 自動取得は非対応。SELinux 制約により PID CPU 指標に制限あり |
@@ -153,7 +153,8 @@ docker compose up -d --build
 
 | OS 環境 | 1. ランタイム・`.env` 構築 | 2. 本番スーパーバイザー起動 |
 |---|---|---|
-| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh`（または `--install-systemd`） |
+| **Ubuntu / Linux (`systemd` 推奨)** | `sudo bash install-ubuntu-service.sh` | `sectortail.service` により自動常駐（`/opt/sectortail`, `sectortail` ユーザー） |
+| **Ubuntu / Linux (フォアグラウンド)** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` |
 | **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
 | **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
 
@@ -174,7 +175,7 @@ docker compose up -d --build
 |---|---|---|---|
 | **Docker Compose** | `docker compose stop`（またはコンテナ削除を伴う `docker compose down`） | `docker compose restart` | `stop_grace_period: 90s` でワールド保存を待機。データ保持のため `-v` は付けない |
 | **Ubuntu (スーパーバイザー)** | 実行ターミナルで `Ctrl+C`（またはスーパーバイザーへ `SIGTERM`） | `bash start-ubuntu-prod.sh` を再実行 | バックエンド／フロントエンドを順次停止し PID ファイルを自動削除 |
-| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | 常駐解除は `sudo systemctl disable --now ...` |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail.service` | `sudo systemctl restart sectortail.service` | 常駐解除は `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` |
 | **Ubuntu (開発 `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | `bash start-ubuntu-dev.sh` を再実行 | `nohup` 起動時は `logs/server/{backend,frontend}.pid` 宛てに `kill` |
 | **Windows 10 / 11** | `start-windows-prod.bat` のコンソール画面で `Ctrl+C` | `start-windows-prod.bat` を再実行 | `taskkill /T` により子プロセス群を含め安全終了 |
 | **Android Termux** | 実行中の Termux セッションで `Ctrl+C` | `bash start-termux-prod.sh` を再実行 | `INT` / `TERM` トラップで両プロセスをクリーンアップ |

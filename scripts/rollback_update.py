@@ -46,6 +46,7 @@ CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "backend/services",
     "data/lang",
     "data/license",
+    "deploy",
 )
 
 # EN: File extensions allowed to be cleaned up if obsolete during snapshot restoration.
@@ -71,6 +72,7 @@ CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
         ".md",
         ".txt",
         ".html",
+        ".service",
     }
 )
 

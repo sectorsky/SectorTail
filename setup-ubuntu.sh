@@ -53,5 +53,6 @@ python -m pip install -r backend/requirements.txt
 # JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。
 python scripts/init_env.py
 
-chmod +x start-ubuntu-dev.sh start-ubuntu-dev-concurrently.sh start-ubuntu-prod.sh rollback.sh
+chmod +x setup-ubuntu.sh install-ubuntu-service.sh start-ubuntu-dev.sh start-ubuntu-dev-concurrently.sh start-ubuntu-prod.sh rollback.sh
 printf '%s\n' 'Setup complete. Use ./start-ubuntu-dev.sh or ./start-ubuntu-prod.sh.'
+printf '%s\n' 'For hardened systemd deployment under dedicated user sectortail, run: sudo bash install-ubuntu-service.sh'

@@ -116,7 +116,7 @@ flowchart LR
 
 | Platform | Support Tier | Setup Tool | Production Entrypoint | Platform Notes & Constraints |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **`Full`** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` optional) | Health-gated Python supervisor, native `systemd` unit templates (`deploy/`), `p7zip-full`, full `psutil` metrics |
+| **Ubuntu 22.04 / 24.04** | **`Full`** | `install-ubuntu-service.sh` (recommended `systemd`) or `setup-ubuntu.sh` | `sectortail.service` (`sectortail` user) or `start-ubuntu-prod.sh` | Dedicated `sectortail` user isolation, single hardened `systemd` unit (`deploy/sectortail.service`), `p7zip-full`, full `psutil` metrics |
 | **Windows 10 / 11** | **`Full`** | `setup-windows.ps1` | `start-windows-prod.bat` | Native PowerShell/Batch supervisor, Win32 Job CPU/process tree management |
 | **Docker / Compose** | **`Full`** | `docker compose up -d --build` | Non-root container (`tini` + `deploy/docker-entrypoint.sh`) | Persistent mounts for `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/`; upgrades via `--build` (or custom registry pull) |
 | **Android Termux** | **`Experimental`** | `setup-termux.sh` | `start-termux-prod.sh` | Uses `backend/requirements-termux.txt`, system `pkg` OpenJDK (`21`, `23`, `24`, `25`) & `7zip`; Bedrock & Adoptium downloads unsupported; per-PID CPU metrics limited by SELinux |
@@ -153,7 +153,8 @@ docker compose up -d --build
 
 | OS | 1. Initialize Runtime & `.env` | 2. Start Production Supervisor |
 |---|---|---|
-| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` (or `--install-systemd`) |
+| **Ubuntu / Linux (`systemd` Recommended)** | `sudo bash install-ubuntu-service.sh` | Managed automatically via `sectortail.service` (`sectortail` user in `/opt/sectortail`) |
+| **Ubuntu / Linux (Foreground)** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` |
 | **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
 | **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
 
@@ -174,7 +175,7 @@ docker compose up -d --build
 |---|---|---|---|
 | **Docker Compose** | `docker compose stop` (or `docker compose down` without `-v`) | `docker compose restart` | `stop_grace_period: 90s` allows world saves; never pass `-v` unless intentionally removing volumes |
 | **Ubuntu (Supervisor)** | `Ctrl+C` (or `SIGTERM`) in supervisor terminal | Re-run `bash start-ubuntu-prod.sh` | Cleanly terminates backend/frontend process trees and removes PID files |
-| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | Use `sudo systemctl disable --now ...` to unregister auto-start |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail.service` | `sudo systemctl restart sectortail.service` | Uninstall via `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` |
 | **Ubuntu (Dev `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | Re-run `bash start-ubuntu-dev.sh` | `nohup` fallback writes PIDs to `logs/server/{backend,frontend}.pid` |
 | **Windows 10 / 11** | `Ctrl+C` in the `start-windows-prod.bat` console window | Re-run `start-windows-prod.bat` | Supervisor terminates backend/frontend trees cleanly via `taskkill /T` |
 | **Android Termux** | `Ctrl+C` in the running Termux terminal | Re-run `bash start-termux-prod.sh` | Traps `INT`/`TERM` to clean up both backend and frontend processes |

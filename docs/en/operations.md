@@ -18,10 +18,10 @@ docker compose stop                       # Graceful stop (stop_grace_period: 90
 docker compose restart                    # Restart
 docker compose down                       # Stop & remove container (keeps ./data, ./servers, ./backups)
 
-# Ubuntu / Linux (systemd units)
-sudo systemctl start sectortail-backend.service sectortail-frontend.service
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
+# Ubuntu / Linux (single hardened systemd unit)
+sudo systemctl start sectortail.service
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
 
 # Ubuntu / Linux (foreground supervisor & dev tmux)
 # Stop start-ubuntu-prod.sh via Ctrl+C (cleans up sectortail.pid & sectortail-frontend.pid).
@@ -34,7 +34,7 @@ REM Windows 10 / 11: launch with start-windows-prod.bat and stop cleanly via Ctr
 REM Development (start-windows-dev.bat): press Ctrl+C in both Backend & Frontend console windows.
 ```
 
-- **Unregistering & Clean Removal**: On `systemd`, run `sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service && sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service && sudo systemctl daemon-reload`. Before deleting the SectorTail directory, back up `servers/`, `backups/`, `data/` (including `data/sector_tail.db`), and `.env` if you need to retain server data.
+- **Unregistering & Clean Removal**: On `systemd`, run `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` (pass `--remove-user` if you also want to delete the `sectortail` system account after verifying no processes remain). Before deleting `/opt/sectortail`, back up `servers/`, `backups/`, `data/` (including `data/sector_tail.db`), and `.env` if you need to retain server data.
 
 ---
 
@@ -53,7 +53,7 @@ To isolate high-frequency output cleanly and accelerate incident triage, [backen
 | `logs/server/nextjs.log` | `sectortail-frontend` | Startup launchers (`start-*`, `run-next.js`) | Next.js build, SSR, and frontend server output |
 | `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `sectortail-backend` (Archiver) | `archive_and_cleanup_logs` | Daily compressed archives rotated automatically & pruned after `LOG_RETENTION_DAYS` |
 
-- **`sectortail-backend` vs. `sectortail-frontend` Mapping**: In `/admin/logs` and `logs/`, runtime Python API/scheduler/audit logs from **`sectortail-backend`** live in `app/`, `tasks/`, and `audit/`; production Next.js server logs from **`sectortail-frontend`** live in `server/nextjs.log`; browser client errors live in `client/`. On systemd deployments, stdout/stderr of each unit is also captured by `journalctl -u sectortail-backend.service` and `journalctl -u sectortail-frontend.service`.
+- **`sectortail-backend` vs. `sectortail-frontend` Mapping**: In `/admin/logs` and `logs/`, runtime Python API/scheduler/audit logs from **`sectortail-backend`** live in `app/`, `tasks/`, and `audit/`; production Next.js server logs from **`sectortail-frontend`** live in `server/nextjs.log`; browser client errors live in `client/`. On unified `systemd` deployments (`sectortail.service`), supervisor, backend, and frontend console streams are captured together under `sudo journalctl -u sectortail.service -f`.
 
 ### Log Levels, Runtime Updates & Secret Masking
 - **5 Standard Uppercase Levels**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (default), and `DEBUG`.

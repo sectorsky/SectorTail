@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - **Unified Request Boundary**: Browsers communicate by default with same-origin port `3000` (`FRONTEND_PORT`) for HTTP, console WebSockets, and the shared realtime event bus (`/api/events/ws`) (`getWsBase()` defaults to `window.location.host` unless `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` is set). [next.config.js](../../frontend/next.config.js) rewrites `/api/*` requests to `http://localhost:11443` (`APP_PORT`), eliminating cross-origin cookie headaches in LAN and reverse-proxy setups.
-- **Process Supervision**: Production launchers (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`) delegate process orchestration to [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py), which enforces `/api/system/health` readiness (while `Dockerfile` `HEALTHCHECK` probes `/api/health`) and coordinates zero-manual restarts after updates (backend exit status `42`).
+- **Process Supervision**: Production launchers (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`) and the hardened Ubuntu `systemd` unit ([deploy/sectortail.service](../../deploy/sectortail.service) provisioned via [install-ubuntu-service.sh](../../install-ubuntu-service.sh)) delegate process orchestration to [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py), which enforces `/api/system/health` readiness (while `Dockerfile` `HEALTHCHECK` probes `/api/health`) and coordinates zero-manual restarts after updates (backend exit status `42`).
 
 ---
 
@@ -50,9 +50,10 @@ SectorTail/
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache
 ├── data/              # app-info.json SSOT, en_US/ja_JP language packs, license JSONs, allowlist defaults
-├── deploy/            # Docker entrypoint & systemd unit templates
+├── deploy/            # Docker entrypoint & hardened single systemd unit template (sectortail.service)
 ├── docs/              # Bilingual en/ & ja/ guides + design-tokens.json + v0.0.1 release engineering docs
-└── scripts/           # Environment init, supervisor, CLI rollback, 7 static compliance checkers
+├── scripts/           # Environment init, supervisor, CLI rollback, 7 static compliance checkers
+└── install-ubuntu-service.sh  # Idempotent Ubuntu dedicated user (sectortail) + systemd installer
 ```
 
 ---

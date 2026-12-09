@@ -10,7 +10,7 @@ This guide walks you through prerequisites, installation across Docker or native
 
 | Environment | Tier | Python | Node.js | Java / Archive Tools | Notes |
 |---|---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | Full | `3.11+` | `20.9+` | Managed OpenJDK (or system JDK) + `p7zip-full` | Supports `--install-systemd` unit registration |
+| **Ubuntu 22.04 / 24.04** | Full | `3.11+` | `20.9+` | Managed OpenJDK (or system JDK) + `p7zip-full` | Dedicated `sectortail` user + hardened `systemd` via `install-ubuntu-service.sh` |
 | **Windows 10 / 11** | Full | `3.11+` | `20.9+` | Managed OpenJDK (or system JDK) | Native `.ps1` / `.bat` workflows; Win32 Job quotas |
 | **Docker / Compose** | Full | Bundled (`3.12`) | Bundled (`20`) | Eclipse Temurin 21 + `p7zip-full` | Non-root container (default UID/GID `1000`; `PUID`/`PGID` adjustment requires starting as `user: "0:0"`) |
 | **Android Termux** | Experimental | Termux `python` | `nodejs-lts` | `pkg` OpenJDK (`21`, `23`, `24`, `25`) + `7zip` | Bedrock Dedicated Server & Adoptium downloads unsupported |
@@ -52,11 +52,15 @@ Run setup scripts from the project root directory:
 ### Ubuntu / POSIX Linux
 
 ```bash
+# Recommended production systemd installation (dedicated sectortail user in /opt/sectortail):
+sudo bash install-ubuntu-service.sh
+
+# Or lightweight local setup + foreground production launcher:
 bash setup-ubuntu.sh
 bash start-ubuntu-prod.sh
 ```
 
-`setup-ubuntu.sh` installs apt build dependencies (`p7zip-full`, `tmux`, Pillow image libs), verifies Python `>= 3.11` and Node.js `>= 20.9`, creates the unified `.venv`, installs `backend/requirements.txt` and `frontend/node_modules`, and invokes `scripts/init_env.py` to create `.env` with a fresh random `SECRET_KEY`.
+`install-ubuntu-service.sh` isolates SectorTail under `/opt/sectortail` with a dedicated `sectortail` system account and single hardened [deploy/sectortail.service](../../deploy/sectortail.service). For local development or foreground testing, `setup-ubuntu.sh` installs apt build dependencies (`p7zip-full`, `tmux`, Pillow image libs), verifies Python `>= 3.11` and Node.js `>= 20.9`, creates `.venv` and `frontend/node_modules`, and invokes `scripts/init_env.py` to create `.env` with a fresh random `SECRET_KEY`.
 
 ### Windows 10 / 11
 
@@ -126,10 +130,11 @@ docker compose restart
 # Ubuntu / Linux (foreground supervisor started via start-ubuntu-prod.sh)
 # Press Ctrl+C in the running terminal (or send SIGTERM to startup_supervisor.py).
 
-# Ubuntu / Linux (systemd units installed via --install-systemd)
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
-sudo systemctl status sectortail-backend.service sectortail-frontend.service
+# Ubuntu / Linux (hardened systemd unit installed via install-ubuntu-service.sh)
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
+sudo systemctl status sectortail.service
+sudo journalctl -u sectortail.service -f
 
 # Ubuntu / Linux (development launcher start-ubuntu-dev.sh)
 tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend

@@ -11,6 +11,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 - Future post-`v0.0.1` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+### Added
+- **Ubuntu Least-Privilege `systemd` Installer (`install-ubuntu-service.sh`)**: Idempotent installer setting up `/opt/sectortail` under dedicated non-login system user `sectortail`, pre-creating `/var/cache/sectortail` (`0750`), validating system Python/Node runtimes against user-home toolchains and `ProtectHome=yes` path boundaries, preserving executable bits on extensionless binaries during `--fix-permissions`, supporting safe WAL-consistent copy migration (`--migrate-from`), and providing clean `--uninstall` / `--remove-user` teardown.
+- **Single Hardened `systemd` Unit (`deploy/sectortail.service`)**: Consolidated supervisor unit with `User=sectortail`, `Group=sectortail`, `UMask=0027`, `KillMode=mixed`, `TimeoutStopSec=120`, `LimitNOFILE=65536`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=`, `CacheDirectory=sectortail`, and `Environment=` defaults ordered before `EnvironmentFile=`.
+
+### Changed
+- **Ubuntu Launchers, Rollback & SQLite File Permissions**: Consolidated legacy `sectortail-backend.service` and `sectortail-frontend.service` into `deploy/sectortail.service`; updated `start-ubuntu-prod.sh --install-systemd` to delegate safely to `/opt/sectortail` when invoked under user home paths; added active-service protection and guarded root-to-owner privilege dropping to `rollback.sh`; clamped POSIX SQLite database/WAL/SHM files (`sector_tail.db*`) to `0600` in `backend/database.py`; increased supervisor non-container backend stop timeout to `45s`; added `deploy/*.service` cleanup to `update_archive.py` / `rollback_update.py`.
+
 ---
 
 ## [0.0.1] - 2026-11-27

@@ -74,6 +74,7 @@ APP_CODE_FILES: tuple[str, ...] = (
     ".dockerignore",
     ".gitattributes",
     "setup-ubuntu.sh",
+    "install-ubuntu-service.sh",
     "setup-termux.sh",
     "setup-windows.ps1",
     "start-ubuntu-dev.sh",
@@ -150,6 +151,7 @@ CLEAN_SYNC_DIRS: tuple[str, ...] = (
     "backend/services",
     "data/lang",
     "data/license",
+    "deploy",
 )
 
 CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
@@ -173,6 +175,7 @@ CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
         ".md",
         ".txt",
         ".html",
+        ".service",
     }
 )
 

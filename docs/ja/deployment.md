@@ -10,7 +10,38 @@
 
 用途に応じて 2 通りの本番起動方式を選択できます:
 
-### 方式 1A: スーパーバイザー常駐起動（アプリ内自己更新と完全連携）
+### 方式 1A: 専用ユーザー `sectortail` ＋ ハードニング済み `systemd` サービス（本番推奨）
+
+Ubuntu / Linux サーバーでの永続運用では、対話ログインシェルを持たない専用非特権システムユーザー `sectortail` 権限下で `/opt/sectortail` に配置し、単一ユニット [deploy/sectortail.service](../../deploy/sectortail.service) として常駐させる構成を推奨します。
+
+```bash
+# クローン済みディレクトリ（/home 配下からでも可）から実行し、/opt/sectortail へクリーン導入:
+sudo bash install-ubuntu-service.sh
+# ショートカット指定（/home 配下から実行時は自動で /opt/sectortail 導入へ委譲）:
+bash start-ubuntu-prod.sh --install-systemd
+```
+
+`install-ubuntu-service.sh` の主な冪等処理内容:
+- **事前検証と境界防御**: システム領域の Python `>=3.11` と Node.js `>=20.9.0` を検査し（`ProtectHome=yes` 下で到達不能となる `/home` 配下の `nvm`/`pyenv` 等を事前拒否）、最小権限原則に基づき `1024` 未満の特権ポート指定を拒否（80/443・TLS は Nginx/Caddy で終端）します。また `/home`・`/root`・`/run/user` 配下の導入先や `.env` 外部パスを拒否し、親ディレクトリの進入権限も検証します。
+- **専用アカウント・キャッシュ準備・権限正規化**: システムユーザー／グループ `sectortail:sectortail` と `/var/cache/sectortail`（`0750`）を作成し、`sectortail` 権限で `.venv` 構築と `frontend/.next` ビルド、`.env`（`0600`）初期化を実施します。既存バイナリの実行ビットを維持する非破壊権限設定（`u+rwX,g+rX,g-w,o-rwx`）と機密ファイル（`.env`, `data/initial_admin_password.txt`, `data/sftp_host_key`, `data/sector_tail.db*` の `0600`）適用に加え、旧 2 ユニット構成が残っていれば自動停止・削除して単一 `sectortail.service` を有効化します。
+
+主な運用オプションと移行コマンド:
+
+```bash
+# ワールドやプラグインを手動配置した後に所有権・パーミッションのみ一括修復:
+sudo bash /opt/sectortail/install-ubuntu-service.sh --fix-permissions
+
+# 既存環境からの安全移行（旧プロセス停止確認後、WAL 整合性を保ちつつコピー移行）:
+sudo bash install-ubuntu-service.sh --migrate-from /opt/legacy-sectortail
+
+# カスタム非ホームパス（例: /srv/sectortail）およびポートを指定して導入:
+sudo bash install-ubuntu-service.sh --dir /srv/sectortail --port 11443 --frontend-port 3000
+
+# systemd 設定・キャッシュの解除（servers/・backups/・data/・.env は保護して残存）:
+sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
+```
+
+### 方式 1B: フォアグラウンド・スーパーバイザー起動 (`start-ubuntu-prod.sh`)
 
 ```bash
 bash setup-ubuntu.sh
@@ -19,31 +50,20 @@ bash start-ubuntu-prod.sh
 
 `start-ubuntu-prod.sh` は `scripts/init_env.py` で `.env` 初期化を確認した上で既定の `HOST=0.0.0.0` / `PORT=11443`（`.env` の `APP_HOST`/`APP_PORT` より優先）を設定し、`scripts/startup_supervisor.py --ensure-build` を起動して起動時 `.next` ビルド、Uvicorn（`11443`）＋ Next.js（`FRONTEND_PORT=3000`）の起動、`/api/system/health` 監視、およびシステム更新時（終了コード `42`）の両サービス再起動を一括制御します。
 
-### 方式 1B: ネイティブ `systemd` サービス化 (`deploy/`)
-
-```bash
-bash setup-ubuntu.sh
-bash start-ubuntu-prod.sh --install-systemd
-```
-
-`--install-systemd` を指定するとフロントエンドの本番ビルド実行後、[sectortail-backend.service](../../deploy/sectortail-backend.service)（`RestartForceExitStatus=42`）と [sectortail-frontend.service](../../deploy/sectortail-frontend.service)（`PartOf=sectortail-backend.service`）を `/etc/systemd/system/` へ配置し、`systemctl enable --now` で永続常駐させます。
-
 ### Ubuntu 環境での停止・再起動・`systemd` サービス解除
 
-- **フォアグラウンドスーパーバイザー (`start-ubuntu-prod.sh`)**: ターミナル上で `Ctrl+C`（または `startup_supervisor.py` へ `SIGTERM` 送信）を実行すると、最大 `25s` 待機してバックエンドと稼働中 Minecraft サーバー・Next.js を順次停止し、`sectortail.pid` / `sectortail-frontend.pid` を削除します。
-- **`systemd` サービスの操作と解除**:
+- **フォアグラウンドスーパーバイザー (`start-ubuntu-prod.sh`)**: ターミナル上で `Ctrl+C`（または `startup_supervisor.py` へ `SIGTERM` 送信）を実行すると、最大 `45s` 待機してバックエンドと稼働中 Minecraft サーバー・Next.js を順次停止し、`sectortail.pid` / `sectortail-frontend.pid` を削除します。
+- **`systemd` サービスの操作と解除 (`sectortail.service`)**: `KillMode=mixed` ＋ `TimeoutStopSec=120` により `systemctl stop` 時はまず `startup_supervisor.py` へ安全停止を伝達してワールド破損を防ぎ、`LimitNOFILE=65536`・`ProtectSystem=strict`・`ProtectHome=yes`・`PrivateTmp=yes`・`NoNewPrivileges=yes` を強制します。`/opt/sectortail` は `ReadWritePaths` により `sectortail` から書き込み可能なため、管理画面 `/admin/update` からの自己更新も特権昇格なしで完結します。
 
 ```bash
 # 状態確認・ログ追跡・停止・再起動
-sudo systemctl status sectortail-backend.service sectortail-frontend.service
-sudo journalctl -u sectortail-backend.service -f
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
+sudo systemctl status sectortail.service
+sudo journalctl -u sectortail.service -f
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
 
-# 自動起動の無効化およびユニットファイル削除
-sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service
-sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service
-sudo systemctl daemon-reload
+# 自動起動の無効化およびユニット／drop-in・キャッシュ削除（/opt/sectortail 配下のデータは保持）
+sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
 ```
 
 ---

@@ -1,0 +1,71 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ==============================================================================
+# EN: Hardened single systemd service unit running SectorTail under a dedicated system user.
+# JA: 専用システムユーザー配下で SectorTail 全体を常駐実行するハードニング済み単一 systemd ユニット定義。
+# ==============================================================================
+
+[Unit]
+Description=SectorTail Minecraft Server Management Platform
+Documentation=https://github.com/sectorsky/SectorTail
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sectortail
+Group=sectortail
+WorkingDirectory=/opt/sectortail
+
+# EN: Define service defaults before EnvironmentFile so values in .env take precedence.
+# JA: .env 側の設定による上書きを有効にするため、Environment は EnvironmentFile より前に配置する。
+Environment="HOME=/opt/sectortail"
+Environment="PYTHONUNBUFFERED=1"
+Environment="NODE_ENV=production"
+Environment="APP_DEBUG=false"
+Environment="HOST=0.0.0.0"
+Environment="PORT=11443"
+Environment="FRONTEND_PORT=3000"
+Environment="PIP_CACHE_DIR=/var/cache/sectortail/pip"
+Environment="NPM_CONFIG_CACHE=/var/cache/sectortail/npm"
+Environment="XDG_CACHE_HOME=/var/cache/sectortail/xdg"
+EnvironmentFile=-/opt/sectortail/.env
+
+ExecStartPre=/opt/sectortail/.venv/bin/python /opt/sectortail/scripts/init_env.py --quiet
+ExecStart=/opt/sectortail/.venv/bin/python -u /opt/sectortail/scripts/startup_supervisor.py --ensure-build
+
+KillMode=mixed
+TimeoutStopSec=120
+Restart=on-failure
+RestartForceExitStatus=42
+RestartSec=5
+LimitNOFILE=65536
+UMask=0027
+
+CacheDirectory=sectortail
+CacheDirectoryMode=0750
+
+# EN: Filesystem and kernel isolation preserving JVM JIT execution and psutil system metrics.
+# JA: JVM の JIT 実行および psutil のシステム監視を維持しつつアクセス境界を分離する保護設定。
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/sectortail
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
