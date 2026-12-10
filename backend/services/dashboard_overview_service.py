@@ -69,11 +69,11 @@ async def _build_live_servers_widget(
     EN: Build live server rows ordered by sort_order with telemetry snapshots and inline power permissions.
     JA: sort_order 順の稼働サーバー一覧・最新メトリクス・インライン操作権限フラグを構築する。
     """
-    interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10))
-    cpu_th = await get_app_setting_int("metrics_threshold_cpu_percent", 90)
-    mem_th = await get_app_setting_int("metrics_threshold_memory_mb", 0)
-    tps_th = int(await get_app_setting("metrics_threshold_tps") or 18)
-    mspt_th = int(await get_app_setting("metrics_threshold_mspt") or 50)
+    interval = max(1, await get_app_setting_int("metrics_interval_seconds", 10, db=db))
+    cpu_th = await get_app_setting_int("metrics_threshold_cpu_percent", 90, db=db)
+    mem_th = await get_app_setting_int("metrics_threshold_memory_mb", 0, db=db)
+    tps_th = int(await get_app_setting("metrics_threshold_tps", db=db) or 18)
+    mspt_th = int(await get_app_setting("metrics_threshold_mspt", db=db) or 50)
     stale_after = max(3 * interval, 60)
     now = datetime.now(timezone.utc)
 

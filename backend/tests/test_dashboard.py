@@ -8,16 +8,20 @@ JA: ダッシュボード配置カスタマイズ、集約概要 API、ホスト
 
 from __future__ import annotations
 
+import gc
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+import database as db_module
 import pytest
 from core.security import get_current_user, hash_password
 from main import app
 from models import (
     AlertIncident,
     AlertRule,
+    AppSetting,
     AuditLog,
     Backup,
     MinecraftServer,
@@ -32,6 +36,7 @@ from models import (
     UserRole,
 )
 from services import permission_service as perms
+from services.app_settings_helper import get_app_setting, invalidate_app_settings_cache
 from services.dashboard_storage_service import clear_storage_cache, get_storage_breakdown
 from services.host_telemetry_buffer import (
     MAX_HOST_HISTORY_SAMPLES,
@@ -39,7 +44,8 @@ from services.host_telemetry_buffer import (
     clear_host_history,
     get_host_history,
 )
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def _seed_dashboard_servers(db_session, base_dir: Path) -> list[MinecraftServer]:
@@ -270,13 +276,13 @@ async def test_dashboard_overview_sort_order_and_triage_aggregation(
     # EN: Clear all issues and verify issue_count returns cleanly to zero.
     # JA: 全問題を解消すると issue_count が 0 になり正常状態が返ることを検証する。
     monkeypatch.setattr("services.dashboard_triage_service.get_cached_update_summary", lambda: None)
-    await db_session.execute(AlertIncident.__table__.update().values(status="resolved"))
-    await db_session.execute(SchedulerConfirmation.__table__.update().values(status="approved"))
-    await db_session.execute(Notification.__table__.update().values(status="success"))
+    await db_session.execute(update(AlertIncident).values(status="resolved"))
+    await db_session.execute(update(SchedulerConfirmation).values(status="approved"))
+    await db_session.execute(update(Notification).values(status="success"))
     fixed_dir = tmp_path / "fixed_ghost"
     fixed_dir.mkdir()
     await db_session.execute(
-        MinecraftServer.__table__.update().where(MinecraftServer.id == "srv-missing").values(directory=str(fixed_dir))
+        update(MinecraftServer).where(MinecraftServer.id == "srv-missing").values(directory=str(fixed_dir))
     )
     await db_session.commit()
 
@@ -419,3 +425,64 @@ async def test_dashboard_rbac_and_scope_isolation(async_client, db_session, tmp_
             app.dependency_overrides[get_current_user] = prev_override
         else:
             app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.asyncio
+async def test_dashboard_triage_and_app_settings_clean_room_no_stale_cache(
+    async_client,
+    db_session,
+    tmp_path: Path,
+    monkeypatch,
+    caplog,
+):
+    """
+    EN: Verify clean-room app_settings fallback does not retain Exception tracebacks in logs and triage stays GC-independent.
+    JA: クリーン環境での app_settings フォールバックが例外トレースバックをログ引数に保持せず、GC タイミングに依存せずトリアージ整合性を保つことを検証する。
+    """
+    eng = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'empty_global.db'}")
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", async_sessionmaker(eng, expire_on_commit=False))
+    monkeypatch.setattr("services.dashboard_triage_service.get_cached_update_summary", lambda: None)
+    invalidate_app_settings_cache()
+
+    was_gc_enabled = gc.isenabled()
+    try:
+        with caplog.at_level(logging.DEBUG, logger="services.app_settings_helper"):
+            fallback_val = await get_app_setting("metrics_interval_seconds")
+        assert fallback_val.isdigit()
+        for rec in caplog.records:
+            args = rec.args if isinstance(rec.args, tuple) else (rec.args,)
+            assert not any(isinstance(arg, BaseException) for arg in args)
+
+        db_session.add(AppSetting(key="metrics_interval_seconds", value="15"))
+        await db_session.commit()
+        caplog.clear()
+        invalidate_app_settings_cache()
+
+        with caplog.at_level(logging.DEBUG, logger="services.app_settings_helper"):
+            scoped_val = await get_app_setting("metrics_interval_seconds", db=db_session)
+        assert scoped_val == "15"
+        assert "no such table: app_settings" not in caplog.text
+        invalidate_app_settings_cache()
+
+        await _seed_dashboard_servers(db_session, tmp_path)
+        gc.disable()
+
+        unhealthy_resp = await async_client.get("/api/dashboard/overview?widgets=triage,live_servers")
+        assert unhealthy_resp.status_code == 200
+        assert unhealthy_resp.json()["triage"]["issue_count"] == 1
+
+        fixed_dir = tmp_path / "fixed_ghost_clean"
+        fixed_dir.mkdir()
+        await db_session.execute(
+            update(MinecraftServer).where(MinecraftServer.id == "srv-missing").values(directory=str(fixed_dir))
+        )
+        await db_session.commit()
+
+        healthy_resp = await async_client.get("/api/dashboard/overview?widgets=triage")
+        assert healthy_resp.status_code == 200
+        assert healthy_resp.json()["triage"]["issue_count"] == 0
+    finally:
+        if was_gc_enabled:
+            gc.enable()
+        invalidate_app_settings_cache()
+        await eng.dispose()

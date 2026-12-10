@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from core.config import settings as _env_settings
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +53,7 @@ def invalidate_app_settings_cache() -> None:
     _cache.clear()
 
 
-async def _fetch_from_db(key: str) -> Optional[str]:
+async def _fetch_from_db(key: str, db: Optional[AsyncSession] = None) -> Optional[str]:
     """
     EN: Fetch raw setting value string from database, returning None if absent or upon error.
     JA: データベースから設定値文字列を取得し、未設定またはエラー時は None を返す。
@@ -60,12 +63,19 @@ async def _fetch_from_db(key: str) -> Optional[str]:
         from models import AppSetting
         from sqlalchemy import select
 
-        async with AsyncSessionLocal() as db:
+        if db is not None:
             result = await db.execute(select(AppSetting).where(AppSetting.key == key))
             row = result.scalar_one_or_none()
             return row.value if row else None
+
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(select(AppSetting).where(AppSetting.key == key))
+            row = result.scalar_one_or_none()
+            return row.value if row else None
     except Exception as exc:  # noqa: BLE001
-        logger.debug("app_settings read failed (%s): %s", key, exc)
+        # EN: Format exc as str so LogRecord arguments never retain live tracebacks and frame locals.
+        # JA: LogRecord 引数がトレースバック経由で呼び出し元フレームの ORM オブジェクトを保持しないよう str(exc) を渡す。
+        logger.debug("app_settings read failed (%s): %s", key, str(exc))
         return None
 
 
@@ -79,7 +89,7 @@ def _fallback_value(key: str) -> str:
     return spec.get("fallback", "")
 
 
-async def get_app_setting(key: str) -> str:
+async def get_app_setting(key: str, db: Optional[AsyncSession] = None) -> str:
     """
     EN: Retrieve string setting value following precedence: cached DB -> .env -> code default.
     JA: キャッシュ済みDB設定 → .env → コード既定値の優先順位で設定文字列を取得する。
@@ -89,7 +99,7 @@ async def get_app_setting(key: str) -> str:
     if hit and (now - hit[1]) < _CACHE_TTL_SECONDS:
         return hit[0]
 
-    value = await _fetch_from_db(key)
+    value = await _fetch_from_db(key, db=db)
     if value is None:
         # DB 未登録 / 障害時はフォールバック (キャッシュには積まず毎回再試行する)
         return _fallback_value(key)
@@ -97,24 +107,24 @@ async def get_app_setting(key: str) -> str:
     return value
 
 
-async def get_app_setting_int(key: str, default: int) -> int:
+async def get_app_setting_int(key: str, default: int, db: Optional[AsyncSession] = None) -> int:
     """
     EN: Retrieve integer setting value, returning default value if parsing fails.
     JA: 整数設定値を取得し、数値変換に失敗した場合は既定値を返す。
     """
-    raw = await get_app_setting(key)
+    raw = await get_app_setting(key, db=db)
     try:
         return int(str(raw).strip())
     except (TypeError, ValueError):
         return default
 
 
-async def get_app_setting_bool(key: str, default: bool) -> bool:
+async def get_app_setting_bool(key: str, default: bool, db: Optional[AsyncSession] = None) -> bool:
     """
     EN: Retrieve boolean setting value, parsing common truthy and falsy strings.
     JA: 一般的な真偽値文字列をパースして真偽値設定を取得する。
     """
-    raw = (await get_app_setting(key) or "").strip().lower()
+    raw = (await get_app_setting(key, db=db) or "").strip().lower()
     if raw in ("true", "1", "yes", "on"):
         return True
     if raw in ("false", "0", "no", "off"):

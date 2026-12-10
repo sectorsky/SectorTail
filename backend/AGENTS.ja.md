@@ -13,7 +13,7 @@
 - **認証・暗号実装**:
   - JWT は `joserfc`、パスワードハッシュは `argon2-cffi` のみを使用します（`backend/core/security.py`）。`python-jose` や `passlib` の利用・追加は禁止です。
   - `HttpOnly` 認証 Cookie ＋ Double-Submit CSRF（`X-CSRF-Token`、[`backend/core/csrf.py`](../backend/core/csrf.py)）、初回管理者パスワード強制変更（`must_change_password`）、TOTP MFA＋ワンタイムリカバリーコード、Passkeys/WebAuthn（`webauthn_service.py`）、バックアップ用 OAuth と分離したユーザーログイン SSO（`sso_service.py`：PKCE・`alg` 許可リスト・JIT 既定 OFF）、高危険操作の再認証（`X-Reauth-Token`）を厳守します。
-- **データベース・セッション管理**: `backend/models.py` の 43 モデルとの整合を保ち、冪等な起動時マイグレーションは `backend/database.py`（`_run_migrations`）へ実装します。バックグラウンドサービスでは `database.AsyncSessionLocal` を動的解決してテスト用セッション差し替えと常に同期させ、補助的な進捗通知更新は例外捕捉で保護して本処理（サーバー復元等）を中断させないでください。また同期 SQLite 利用時は問い合わせ前に必ず `init_db` を呼び出し、`contextlib.closing(sqlite3.connect(...))` で接続を確実に閉じて `ResourceWarning` と Windows ファイルロックを防止します。
+- **データベース・セッション管理**: `backend/models.py` の 43 モデルとの整合を保ち、冪等な起動時マイグレーションは `backend/database.py`（`_run_migrations`）へ実装します。バックグラウンドサービスでは `database.AsyncSessionLocal` を動的解決してテスト用セッション差し替えと常に同期させ、補助的な進捗通知更新は例外捕捉で保護して本処理（サーバー復元等）を中断させないでください。また同期 SQLite 利用時は問い合わせ前に必ず `init_db` を呼び出し、`contextlib.closing(sqlite3.connect(...))` で接続を確実に閉じて `ResourceWarning` と Windows ファイルロックを防止します。リクエストコンテキスト内で `get_app_setting*` を呼ぶ場合は極力アクティブな `db` セッションを引き渡し、`expire_on_commit=False` の共有セッション上では Core の `Table.update()` / `Table.delete()` を使わず必ず ORM `update(Model)` / `delete(Model)` を用いて、無関係な `current_user` 等を期限切れにせず `identity_map` を整合同期してください。
 
 ---
 
@@ -22,7 +22,7 @@
 - **ロガー名前空間**: 必ず [backend/core/logging.py](../backend/core/logging.py) の `get_logger(...)`（`app.*`, `tasks.scheduler`, `tasks.metrics`, `tasks.backup`）を使用します。本番コード内の生 `print()` は禁止です。
 - **監査ログ**: 破壊的操作や権限・設定変更は必ず `audit_service.record(...)` 経由で同期記録します（`audit.operations` ロガー -> `logs/audit/operations_YYYY-MM-DD.log` および `audit_logs` DB テーブル）。
 - **Minecraft プロセス分離**: Minecraft サーバープロセスの標準出力・標準エラー出力はシステムロガーに混ぜず、`logs/instances/<server_id>.log` および WebSocket へ分離出力します。
-- **機密情報の非出力**: パスワード、JWT、OAuth シークレット、リカバリーコード、`Authorization` / `Cookie` ヘッダー等をログ引数に含めないでください。
+- **機密情報の非出力**: パスワード、JWT、OAuth シークレット、リカバリーコード、`Authorization` / `Cookie` ヘッダー等をログ引数に含めないでください。`exc_info=True` を使わずに捕捉済み例外を `logger.*` へ渡す際は、生の `exc` ではなく `str(exc)` を渡し、`LogRecord.args` が `exc.__traceback__` 経由で呼び出しフレームの ORM インスタンスを保持し続けないようにしてください。
 
 ---
 

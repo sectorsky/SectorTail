@@ -36,7 +36,7 @@
 
 ## 4. Gate 3 — Quality Suites, Bilingual Doc Parity & Archive Dry-Run
 
-- [x] `[Automated]` `ruff check backend scripts` passes with zero errors; `.venv/bin/python -m pytest -W default backend/tests` passes all tests (`735 passed`, including `test_ubuntu_systemd_service.py`).
+- [x] `[Automated]` `ruff check backend scripts` passes with zero errors; `.venv/bin/python -m pytest -W default backend/tests` and clean-room Python `3.12.16` (`release.yml` parity) both pass all `736` tests (including `test_ubuntu_systemd_service.py` and `test_dashboard.py`).
 - [x] `[Automated]` Frontend `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run test:unit` (`13 files / 35 tests`), `npm run build`, and `npm run sbom` pass cleanly.
 - [x] `[Automated]` `check_config.py`, `check_comments.py --strict`, `check_i18n.py`, `check_design.py`, `check_docs_sync.py --strict --require-full-tree`, and simulated `check_docs_sync.py --check-git-diff origin/main` pass with zero errors.
 - [x] `[Automated]` Local `SectorTail-v0.0.2.zip` archive dry-run succeeds cleanly while excluding `backend/tests/`, `docs/release/`, and dev-only files, and working tree has zero unintended `dist/` or `next-env.d.ts` artifacts.

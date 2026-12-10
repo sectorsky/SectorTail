@@ -106,6 +106,18 @@ docker build -t sectortail:ci-test .
 > [!TIP]
 > `next build` や `validate-licenses.js` の実行後に `frontend/next-env.d.ts` や `data/license/validation-report.json`（タイムスタンプのみ）へ副次的な変更が入る場合があります。完了後は `git status -s` を確認し、不要な自動書換（`git checkout -- frontend/next-env.d.ts` 等）を戻した上で `npx tsc --noEmit` を再確認してください。
 
+### クリーン環境・`release.yml` 同等検証 (Clean-Room Parity Check)
+
+ローカル作業環境には初期化済みの `data/sector_tail.db` 等が存在するため、新規ランナー上で動作する [`.github/workflows/release.yml`](../../.github/workflows/release.yml)（Python `3.12`）特有の DB 未初期化・GC タイミング依存の不具合を見逃すことがあります。`main` へのマージ前に、空の一時 DB と Python `3.12` を用いて同等条件でテストを通過させてください:
+
+```bash
+CLEAN_DB_TMP="$(mktemp -d)"
+DATABASE_URL="sqlite+aiosqlite:///${CLEAN_DB_TMP}/clean_room.db" \
+  uv run --no-project --python 3.12 --with-requirements backend/requirements.txt --with pytest --with pytest-asyncio \
+  -- python -m pytest -W default backend/tests
+rm -rf "${CLEAN_DB_TMP}"
+```
+
 ### 配布アーカイブのローカルドライラン確認
 
 公開前に `build_release_archive` が必須ファイルを欠落なく収録し、テスト・開発用ファイル（`backend/tests/`, `docs/release/` 等）を確実に除外することを検証できます（確認後は一時フォルダ `dist/` を削除してください）:
@@ -203,7 +215,11 @@ rm -rf /tmp/prod-sbom-venv
 
 ### タグおよび公開済みアセットの不変性ルール
 
-- **公開前に `release.yml` が失敗した場合**: ブランチ側を修正した上で失敗したタグを削除（`git push origin --delete vX.Y.Z && git tag -d vX.Y.Z`）し、修正後のコミットへタグを付け直します。
+- **公開前に `release.yml` が失敗した場合**: `main` を直接修正せず、以下の手順（GitHub Desktop ＋ Git CLI）で安全に修正・再タグ発行してください:
+  1. `dev` ブランチで修正とクリーン環境チェックを完了し、GitHub Desktop で **Commit to dev** → **Push origin** を実行する。
+  2. `base: main` ← `compare: dev` の Pull Request を作成し、`Backend (ubuntu-latest, Python 3.12)` を含む全 CI チェック通過を確認してから **Merge pull request** する（`dev` は削除しない）。
+  3. リモートおよびローカルの失敗済みタグを削除する（`git push origin --delete vX.Y.Z && git tag -d vX.Y.Z`）。
+  4. GitHub Desktop で **Current branch** を `main` に切り替え、**Fetch origin** → **Pull origin** 後に **History** の最新マージコミットを右クリック → **Create Tag...**（`vX.Y.Z`）を実行して **Push origin** し、完了後すぐ `dev` に戻す。
 - **一度一般公開したリリースについて**: すでに公開されたアセットや `SHA256SUMS.txt` を無言で差し替えないでください（運用者の検証ハッシュ不整合を防ぐため）。修正が必要な場合は必ず新しいパッチバージョン（`vX.Y.(Z+1)`）として発行します。
 
 ---

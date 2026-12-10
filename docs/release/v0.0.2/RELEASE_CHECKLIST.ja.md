@@ -36,7 +36,7 @@
 
 ## 4. Gate 3 — テストスイート・日英同期・配布アーカイブ検証
 
-- [x] `[Automated]` `ruff check backend scripts` エラーゼロ、`.venv/bin/python -m pytest -W default backend/tests` 全 735 件パス（[`test_ubuntu_systemd_service.py`](../../../backend/tests/test_ubuntu_systemd_service.py) 含む）。
+- [x] `[Automated]` `ruff check backend scripts` エラーゼロ、`.venv/bin/python -m pytest -W default backend/tests` および `release.yml` 同等クリーン環境 Python `3.12.16` 双方で全 `736` 件パス（[`test_ubuntu_systemd_service.py`](../../../backend/tests/test_ubuntu_systemd_service.py)・[`test_dashboard.py`](../../../backend/tests/test_dashboard.py) 含む）。
 - [x] `[Automated]` フロントエンドの `npm ci`、`npx tsc --noEmit`、`npm run lint`、`npm run test:unit`（13 ファイル / 35 件）、`npm run build`、`npm run sbom` すべて正常終了。
 - [x] `[Automated]` `check_config.py`・`check_comments.py --strict`・`check_i18n.py`・`check_design.py`・`check_docs_sync.py --strict --require-full-tree`・および PR 差分想定 `check_docs_sync.py --check-git-diff origin/main` すべてエラーゼロ。
 - [x] `[Automated]` ローカルでの `SectorTail-v0.0.2.zip` ドライラン生成・検証成功（`backend/tests/` と `docs/release/` の除外を確認済み）、不要な作業ツリー副作用・`dist/` 残存ゼロ。
