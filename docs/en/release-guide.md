@@ -106,6 +106,18 @@ docker build -t sectortail:ci-test .
 > [!TIP]
 > Running `next build` or `validate-licenses.js` may touch `frontend/next-env.d.ts` or update only the timestamp in `data/license/validation-report.json`. Inspect `git status -s` after verification and restore unintended tool noise (`git checkout -- frontend/next-env.d.ts`) while re-running `npx tsc --noEmit` if `next-env.d.ts` was reverted.
 
+### Clean-Room `release.yml` Parity Verification
+
+Local development repositories often contain an initialized `data/sector_tail.db` or populated caches that hide bugs triggered on fresh `.github/workflows/release.yml` runners (Python `3.12`). Before merging into `main`, verify backend tests against an isolated uninitialized temporary database using Python `3.12`:
+
+```bash
+CLEAN_DB_TMP="$(mktemp -d)"
+DATABASE_URL="sqlite+aiosqlite:///${CLEAN_DB_TMP}/clean_room.db" \
+  uv run --no-project --python 3.12 --with-requirements backend/requirements.txt --with pytest --with pytest-asyncio \
+  -- python -m pytest -W default backend/tests
+rm -rf "${CLEAN_DB_TMP}"
+```
+
 ### Local Release Archive Dry-Run
 
 Verify that `build_release_archive` builds a valid, clean ZIP locally (and delete `dist/` once checked so build outputs are never committed):
@@ -203,7 +215,11 @@ rm -rf /tmp/prod-sbom-venv
 
 ### Tag & Asset Immutability Policy
 
-- **Pre-publication workflow failure**: If `release.yml` aborts before publishing, fix the issue on the branch, delete the failed remote/local tag (`git push origin --delete vX.Y.Z && git tag -d vX.Y.Z`), and re-tag the corrected commit.
+- **Pre-publication workflow failure**: If `release.yml` fails before publishing assets, do **not** fix directly on `main`. Recover safely using GitHub Desktop + Git CLI:
+  1. Switch to `dev`, implement and verify the fix across all clean-room checks, then **Commit to dev** -> **Push origin**.
+  2. Open and merge a Pull Request (`base: main` <- `compare: dev`) after every CI check (including `Backend (ubuntu-latest, Python 3.12)`) turns green. Leave `dev` intact.
+  3. Delete the failed tag on both remote and local (`git push origin --delete vX.Y.Z && git tag -d vX.Y.Z`).
+  4. In GitHub Desktop, switch to `main`, click **Fetch origin** -> **Pull origin**, right-click the newly merged top commit under **History -> Create Tag...** (`vX.Y.Z`), click **Push origin**, and immediately switch **Current branch** back to `dev`.
 - **Once publicly published**: Never overwrite or replace assets on an already-published tag—operators and caches compare published SHA-256 digests against [`SHA256SUMS.txt`](../../.github/workflows/release.yml). Issue a clean patch release (`vX.Y.(Z+1)`) instead.
 
 ---

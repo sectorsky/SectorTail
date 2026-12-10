@@ -13,7 +13,7 @@
 - **Authentication & Cryptography**:
   - Use `joserfc` for JWT signing/verification and `argon2-cffi` for password hashing (`backend/core/security.py`). Never import or add `python-jose` or `passlib`.
   - Enforce `HttpOnly` access cookies + double-submit `X-CSRF-Token` validation (`backend/core/csrf.py`), forced first-boot password rotation (`must_change_password`), TOTP MFA + single-use recovery codes, Passkeys/WebAuthn (`webauthn_service.py`), isolated user OIDC SSO (`sso_service.py` with PKCE + `alg` allowlist + JIT default OFF), and `X-Reauth-Token` for high-privilege endpoints.
-- **Database & Session Lifecycle**: Schema creation and idempotent column/index upgrades belong in `backend/database.py` (`_run_migrations`), matching all 43 models in `backend/models.py`. In background services, resolve `database.AsyncSessionLocal` dynamically (avoid stale import-only bindings that bypass test isolation), wrap auxiliary notification progress updates with exception guards so non-fatal failures never abort primary jobs, lazily run schema `init_db` before SQLite queries, and close synchronous `sqlite3.connect(...)` handles deterministically via `contextlib.closing(...)` to prevent `ResourceWarning` and Windows file locks.
+- **Database & Session Lifecycle**: Schema creation and idempotent column/index upgrades belong in `backend/database.py` (`_run_migrations`), matching all 43 models in `backend/models.py`. In background services, resolve `database.AsyncSessionLocal` dynamically (avoid stale import-only bindings that bypass test isolation), wrap auxiliary notification progress updates with exception guards so non-fatal failures never abort primary jobs, lazily run schema `init_db` before SQLite queries, and close synchronous `sqlite3.connect(...)` handles deterministically via `contextlib.closing(...)` to prevent `ResourceWarning` and Windows file locks. Pass the active request `db` session to `get_app_setting*` helpers whenever available, and never use Core `Table.update()` / `Table.delete()` on shared `expire_on_commit=False` sessions—always use ORM `update(Model)` / `delete(Model)` so SQLAlchemy synchronizes matching `identity_map` instances cleanly without expiring unrelated session objects such as `current_user`.
 
 ---
 
@@ -22,7 +22,7 @@
 - **Structured Loggers**: Always obtain loggers via `get_logger(...)` in [backend/core/logging.py](../backend/core/logging.py) (`app.*`, `tasks.scheduler`, `tasks.metrics`, `tasks.backup`). Raw `print()` calls in application code are forbidden.
 - **Audit Trail**: Record administrative, security, and destructive operations via `audit_service.record(...)` (`audit.operations` logger -> `logs/audit/operations_YYYY-MM-DD.log` + `audit_logs` DB table).
 - **Minecraft Output Separation**: Never route Minecraft server child process stdout/stderr into system loggers; stream only to `logs/instances/<server_id>.log` and WebSocket subscribers.
-- **Secret Hygiene**: Never log raw passwords, JWTs, OAuth client secrets, recovery codes, or `Authorization` / `Cookie` headers.
+- **Secret Hygiene**: Never log raw passwords, JWTs, OAuth client secrets, recovery codes, or `Authorization` / `Cookie` headers. When logging caught exceptions without `exc_info=True`, format them with `str(exc)` rather than passing raw `exc` instances into `logger.*` arguments so `LogRecord.args` cannot retain `exc.__traceback__` frames and ORM object graphs.
 
 ---
 

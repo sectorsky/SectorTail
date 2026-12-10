@@ -179,9 +179,9 @@ async def emit_event(
                 await db.rollback()
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
-                logger.debug("event insert failed (%s): %s", event_type, exc)
+                logger.debug("event insert failed (%s): %s", event_type, str(exc))
     except Exception as exc:  # noqa: BLE001
-        logger.debug("emit_event failed (%s): %s", event_type, exc)
+        logger.debug("emit_event failed (%s): %s", event_type, str(exc))
 
 
 def emit_event_bg(event_type: str, **kwargs: Any) -> None:
