@@ -52,7 +52,7 @@ Follow Semantic Versioning (`MAJOR.MINOR.PATCH` in [`data/app-info.json`](../../
 | [`docs/en/index.md`](index.md) & [`docs/ja/index.md`](../ja/index.md) | Every release (Mandatory) | Update the header version string (`SectorTail vX.Y.Z`), documentation correspondence table entries, and last-verified dates in both languages. |
 | Affected `docs/{en,ja}/*.md`, `.env.example`, `DESIGN.{md,ja.md}` | When features, routes, env vars, or tokens change | Update affected paired topic guides (`configuration.md`, `api-and-websocket.md`, `database.md`, `updating-and-rollback.md`, `glossary.md`, etc.) symmetrically. Always verify with `check_docs_sync.py --strict --require-full-tree`. |
 | `data/license/*.json`, [`NOTICE`](../../NOTICE), [`testing-and-licensing.md`](testing-and-licensing.md) | Whenever Python or npm dependencies change | Install `backend/requirements-dev.txt` in `.venv`, run `(cd frontend && npm run licenses)` to update `node-licenses.json`, `python-licenses.json`, and `validation-report.json` (`0 error(s) / 0 warning(s)`), and update `NOTICE` / package counts in `testing-and-licensing.md`. |
-| `docs/release/vX.Y.Z/*` | Milestone / initial / major-minor governance releases | Snapshot formal sign-off artifacts (`RELEASE_CHECKLIST.{md,ja.md}`, `RISK_REGISTER.{md,ja.md}`, or `FINAL_RELEASE_AUDIT.{md,ja.md}`) as paired EN/JA files when formal release governance is required (patch releases only need `CHANGELOG` + affected guides). Every file under `docs/release/` is automatically excluded from production `.zip` archives. |
+| `docs/release/vX.Y.Z/*` | Every feature / minor / patch release (standardized 6-pair suite) | Create the standardized 6-pair EN/JA release engineering suite (`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT`, each `.md` + `.ja.md`), link them from [`docs/{en,ja}/index.md`](index.md), `README.{md,ja.md}`, and `AGENTS.{md,ja.md}`, and preserve prior version folders untouched. Every file under `docs/release/` is automatically excluded from production `.zip` archives. |
 
 ```bash
 # Synchronize version SSOT and OSS licenses after updating data/app-info.json
@@ -94,6 +94,8 @@ python3 scripts/check_spdx.py
 python3 scripts/check_i18n.py
 python3 scripts/check_design.py
 python3 scripts/check_docs_sync.py --strict --require-full-tree
+git fetch origin "main" --depth=50 || true
+python3 scripts/check_docs_sync.py --check-git-diff origin/main
 docker compose config --quiet
 docker build -t sectortail:ci-test .
 
@@ -158,7 +160,7 @@ If you use **GitHub Desktop** together with the GitHub web UI, follow this step-
 
 Pushing any annotated tag matching `v*.*.*` triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml), which validates version parity, re-runs full verification gates, packages the clean ZIP + digests + CycloneDX SBOMs, and creates the GitHub Release via `softprops/action-gh-release@v2`.
 
-1. **Confirm release branch readiness**: Ensure `main` has the finalized `data/app-info.json`, synchronized manifests, `CHANGELOG.{md,ja.md}`, and docs, and confirm all CI checks (`ci`, `lint`, `design-lint`) are green on `main`. (For the initial public release, also confirm GitHub repository settings—Secret scanning, Push protection, Dependabot, Private vulnerability reporting, and `main` branch protection—per [`RELEASE_CHECKLIST.md`](../release/v0.0.1/RELEASE_CHECKLIST.md).)
+1. **Confirm release branch readiness**: Ensure `main` has the finalized `data/app-info.json`, synchronized manifests, `CHANGELOG.{md,ja.md}`, `docs/release/v<version>/`, and docs, and confirm all CI checks (`ci`, `lint`, `design-lint`, including `--check-git-diff origin/main`) are green on `main`. (Check baseline repository settings in [`docs/release/v0.0.1/RELEASE_CHECKLIST.md`](../release/v0.0.1/RELEASE_CHECKLIST.md) and release gate sign-offs in the target version checklist.)
 2. **Create and push the matching annotated tag**:
    ```bash
    git checkout main

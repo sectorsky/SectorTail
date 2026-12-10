@@ -52,7 +52,7 @@ flowchart LR
 | [`docs/en/index.md`](../en/index.md) ・ [`docs/ja/index.md`](index.md) | 毎回必須 | 冒頭のバージョン表記（`SectorTail vX.Y.Z`）、ガイド一覧、日英対訳対応表の最終確認日等を同期します。 |
 | 変更に関係する `docs/{en,ja}/*.md`、`.env.example`、`DESIGN.{md,ja.md}` | 機能・API・設定・UI トークン変更時 | 該当する常設ガイド（`configuration.md`, `api-and-websocket.md`, `database.md`, `updating-and-rollback.md`, `glossary.md` 等）を必ず日英対称で更新し、`check_docs_sync.py --strict --require-full-tree` で確認します。 |
 | `data/license/*.json`、[`NOTICE`](../../NOTICE)、[`testing-and-licensing.md`](testing-and-licensing.md) | Python / npm 依存追加・更新時 | `.venv` に `backend/requirements-dev.txt` を導入した上で `(cd frontend && npm run licenses)` を実行して `node-licenses.json` / `python-licenses.json` / `validation-report.json`（エラー・警告 0 件）を更新し、件数変化や新規帰属があれば `NOTICE` と `testing-and-licensing.md` も更新します。 |
-| `docs/release/vX.Y.Z/*` | 初回公開や節目のマイルストーンリリース時（通常パッチ時は省略可） | 正式な合否判定記録を残す大型リリース時に `RELEASE_CHECKLIST.{md,ja.md}` や監査報告書を日英ペア（`*.md` ＋ `*.ja.md`）で作成します。通常のパッチリリースでは `CHANGELOG.{md,ja.md}` と関連ガイドの更新のみで完結します。なお `docs/release/` 配下は配布 ZIP から自動除外されます。 |
+| `docs/release/vX.Y.Z/*` | 全リリース標準（コア 6 ペア構成） | リリースごとに標準の 6 ペア構成（`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT` の各 `.md` + `.ja.md`）を作成し、[`docs/{en,ja}/index.md`](index.md)・`README.{md,ja.md}`・`AGENTS.{md,ja.md}` から最新リンクを張ります（過去バージョンフォルダは変更せず保持）。なお `docs/release/` 配下は配布 ZIP から自動除外されます。 |
 
 ```bash
 # data/app-info.json 更新後の SSOT 同期・検証
@@ -94,6 +94,8 @@ python3 scripts/check_spdx.py
 python3 scripts/check_i18n.py
 python3 scripts/check_design.py
 python3 scripts/check_docs_sync.py --strict --require-full-tree
+git fetch origin "main" --depth=50 || true
+python3 scripts/check_docs_sync.py --check-git-diff origin/main
 docker compose config --quiet
 docker build -t sectortail:ci-test .
 
@@ -158,7 +160,7 @@ flowchart LR
 
 `v*.*.*` 形式の注釈付きタグをプッシュすると [`.github/workflows/release.yml`](../../.github/workflows/release.yml) が自動実行され、バージョン一致検証・全ゲート再検査・配布 ZIP / `.sha256` / `SHA256SUMS.txt` / CycloneDX SBOM 2 点の生成・GitHub Release 作成（`softprops/action-gh-release@v2`）まで一括完了します。
 
-1. **公開ブランチ (`main`) の準備**: バージョン番号・`CHANGELOG.{md,ja.md}`・各種ドキュメントの確定コミットを `main` へマージ・プッシュし、GitHub Actions（`ci` / `lint` / `design-lint`）がすべて緑（Success）であることを確認します。（初回一般公開時は [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.1/RELEASE_CHECKLIST.ja.md) に記載された Secret scanning・Push protection・Dependabot・Private vulnerability reporting・`main` ブランチ保護設定も確認してください。）
+1. **公開ブランチ (`main`) の準備**: バージョン番号・`CHANGELOG.{md,ja.md}`・`docs/release/v<version>/`・各種ドキュメントの確定コミットを `main` へマージ・プッシュし、GitHub Actions（`ci` / `lint` / `design-lint`、および PR 時の `--check-git-diff origin/main`）がすべて緑（Success）であることを確認します。（GitHub セキュリティ設定項目は [`v0.0.1 RELEASE_CHECKLIST.ja.md`](../release/v0.0.1/RELEASE_CHECKLIST.ja.md)、対象版のリリースゲート判定は対象版チェックリストを確認してください。）
 2. **一致する注釈付きタグを作成してプッシュ**:
    ```bash
    git checkout main

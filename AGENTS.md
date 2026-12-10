@@ -25,7 +25,7 @@ This document is the primary repository-wide specification for contributors and 
 | **Backup, Import, Scheduler, Update** | [`import-and-backup.md`](docs/en/import-and-backup.md), [`automation-and-monitoring.md`](docs/en/automation-and-monitoring.md), [`updating-and-rollback.md`](docs/en/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **UI Strings & Lang Packs** | [`Development Guide — i18n`](docs/en/development.md#internationalization-i18n), [`data/lang/en_US.json`](data/lang/en_US.json) | `check_i18n.py` |
 | **Docs & Governance** | [`Documentation Index`](docs/en/index.md), [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md), [`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`Release Guide`](docs/en/release-guide.md), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`Release Guide`](docs/en/release-guide.md), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### Domain Map (13 Required Knowledge Areas)
 

@@ -216,7 +216,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.2)](docs/release/v0.0.2/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.2)](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 

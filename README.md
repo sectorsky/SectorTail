@@ -216,7 +216,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.2)](docs/release/v0.0.2/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.2)](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 

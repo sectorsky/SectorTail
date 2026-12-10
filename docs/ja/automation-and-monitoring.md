@@ -22,7 +22,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 バックグラウンドループが継続的にメトリクスを収集・集約します:
 
 - **リアルタイム収集 (`METRICS_INTERVAL_SECONDS=10`)**: ホストおよび各 Minecraft プロセスの CPU、メモリ、ディスク使用量、オンラインプレイヤー数を `ServerMetric` へ記録します（Android Termux では SELinux 制約に安全対応）。
-- **ロールアップ集約・保持期間制御・エクスポート**: `metrics_downsample.rollup_loop` がサンプルを `MetricRollup`（`5m` / `1h` / `1d`）へ集約して過去ロールアップを整理し、別途日次ループ **`metrics_retention.retention_cleanup_loop`** が生の `ServerMetric` および `PlayerSessionHash` を `AppSetting["metrics_retention_days_default"]`（既定 `30` 日、サーバー個別設定も可。※`.env` の `METRICS_RETENTION_DAYS` とは自動連動しない）に従って整理します。時系列データは `GET /api/metrics/{server_id}/export`（CSV / JSON / XLSX）や `aggregate`, `baseline`, `forecast`, `anomalies`, `heatmap` エンドポイントで取得できます。
+- **ロールアップ集約・保持期間制御・エクスポート**: `metrics_downsample.rollup_loop` がサンプルを `MetricRollup`（`5m` / `1h` / `1d`）へ集約して過去ロールアップを整理し、別途日次ループ **`metrics_retention.retention_cleanup_loop`** が生の `ServerMetric` および `PlayerSessionHash` を `AppSetting["metrics_retention_days_default"]`（既定 `30` 日、サーバー個別設定も可。※`v0.0.2` では `.env` の `METRICS_RETENTION_DAYS` とは自動連動しない）に従って整理します。時系列データは `GET /api/metrics/{server_id}/export`（CSV / JSON / XLSX）や `aggregate`, `baseline`, `forecast`, `anomalies`, `heatmap` エンドポイントで取得できます。
 - **イベントマーカー・保存済みビュー**: ライフサイクルイベント（`ServerMetricEvent`）の可視化やカスタム分析画面構成（`SavedView`）の保存に対応します。
 - **プライバシー配慮済み統計**: プレイヤーセッション記録はハッシュ化済み識別子（`PlayerSessionHash`）で集計します。
 - **HTML・PDF レポート (`GET /api/metrics/{server_id}/report`, `.../report/pdf`, `/api/reports/{daily,weekly}/pdf`)**: サーバー別の HTML／印刷用・PDF レポートや日次・週次 PDF サマリーを出力できます。
