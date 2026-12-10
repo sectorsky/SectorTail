@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import httpx
-from core.config import is_container_environment, settings
+from core.config import APP_VERSION, is_container_environment, settings
 from core.logging import get_logger
 from core.platform_utils import is_termux
 
@@ -31,7 +31,7 @@ logger = get_logger(__name__)
 
 PROVIDERS: tuple[str, ...] = ("playit", "cloudflared", "frpc")
 _MAX_BINARY_DOWNLOAD_BYTES = 256 * 1024 * 1024
-_USER_AGENT = "SectorTail/0.0.1"
+_USER_AGENT = f"SectorTail/{APP_VERSION}"
 
 _PROVIDER_SPECS: dict[str, dict[str, str]] = {
     "playit": {

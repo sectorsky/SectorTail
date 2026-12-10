@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="Version 0.0.1" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.2-85C1FF?style=flat-square" alt="Version 0.0.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
   <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 
 ## Core Capabilities
 
-| Domain | Verified `v0.0.1` Capabilities |
+| Domain | Verified `v0.0.2` Capabilities |
 |---|---|
 | **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
 | **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
@@ -72,7 +72,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Platform & Environment Notes (`v0.0.1`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
+> **Platform & Environment Notes (`v0.0.2`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 

@@ -21,6 +21,7 @@ from urllib.parse import urljoin, urlparse
 from xml.sax.saxutils import escape as xml_escape
 
 import httpx
+from core.config import APP_VERSION
 from core.logging import get_logger
 
 from services.webhook_guard import resolve_host_ips
@@ -44,7 +45,7 @@ _IGD_SERVICE_TYPES = (
     "urn:schemas-upnp-org:service:WANPPPConnection:1",
 )
 
-_USER_AGENT = "SectorTail/0.0.1"
+_USER_AGENT = f"SectorTail/{APP_VERSION}"
 
 
 @dataclass(frozen=True)

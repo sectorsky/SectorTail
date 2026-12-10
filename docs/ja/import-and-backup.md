@@ -19,7 +19,7 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 
 ### インポートセッションの流れ
 1. セッション作成（`POST /api/v1/import/sessions`）により、空き容量検証・サーバー名候補生成・非競合ポート予約（`IMPORT_PORT_SCAN_LIMIT=200`）・上限返却を行います。
-2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、`v0.0.1` 実行時の強制上限・帯域制御は未適用です。）
+2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、`v0.0.2` 実行時の強制上限・帯域制御は未適用です。）
 3. 確定（`POST .../commit`）後にバックグラウンドワーカー（`import_execution_worker.py` / `ImportTask`）がエディション自動判定・必要 Java 解決・`server.properties` 同期・登録完了処理を行い、`gc_loop` が無通信セッション（`IMPORT_INTERRUPT_MINUTES=30`）および完了履歴（`IMPORT_COMPLETED_RETENTION_DAYS=7`）を自動整理します。
 
 ---

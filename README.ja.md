@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="バージョン 0.0.1" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.2-85C1FF?style=flat-square" alt="バージョン 0.0.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
   <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@
 
 ## 主な機能
 
-| 領域 | `v0.0.1` 検証済み機能 |
+| 領域 | `v0.0.2` 検証済み機能 |
 |---|---|
 | **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
 | **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
@@ -72,7 +72,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **環境別の注意事項 (`v0.0.1`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.2`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 

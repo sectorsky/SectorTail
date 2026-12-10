@@ -9,7 +9,11 @@
 
 ## [Unreleased]
 
-- `v0.0.1` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.2` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.2] - 2026-12-10
 
 ### 追加 (Added)
 - **Ubuntu 最小権限 `systemd` インストーラ (`install-ubuntu-service.sh`)**: ログインシェルを持たない専用システムユーザー `sectortail` 配下に `/opt/sectortail` を構築する冪等スクリプトを新設。`/var/cache/sectortail` (`0750`) の事前作成、`ProtectHome=yes` 境界とユーザーホーム内ツールチェーン（`nvm` / `pyenv` 等）および `1024` 未満特権ポートの事前検証、拡張子なしバイナリの `+x` を維持する `--fix-permissions`、旧プロセス停止確認と WAL 整合コピーを伴う `--migrate-from`、および `--uninstall` / `--remove-user` に対応。

@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional
 from urllib.parse import quote
 
 import httpx
-from core.config import settings
+from core.config import APP_VERSION, settings
 from core.logging import get_logger
 
 from services.path_safety import UnsafePathError, resolve_within
@@ -27,7 +27,7 @@ logger = get_logger(__name__)
 HANGAR_API = "https://hangar.papermc.io/api/v1"
 SPIGET_API = "https://api.spiget.org/v2"
 _UPSTREAM_TIMEOUT = 10.0
-_USER_AGENT = "SectorTail/0.0.1"
+_USER_AGENT = f"SectorTail/{APP_VERSION}"
 
 _HANGAR_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _SPIGOT_ID_RE = re.compile(r"^\d{1,12}$")

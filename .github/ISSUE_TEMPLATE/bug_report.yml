@@ -58,7 +58,7 @@ body:
     id: version
     attributes:
       label: "SectorTail Version & Server Type / バージョンとサーバー種別"
-      placeholder: "e.g., v0.0.1 / Paper 1.21.4 (or Vanilla, Forge, Bedrock, etc.)"
+      placeholder: "e.g., v0.0.2 / Paper 1.21.4 (or Vanilla, Forge, Bedrock, etc.)"
     validations:
       required: true
   - type: textarea

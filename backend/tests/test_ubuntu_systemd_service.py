@@ -20,6 +20,7 @@ from pathlib import Path
 
 import database
 import pytest
+from core.config import APP_VERSION
 from services import update_archive
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -157,15 +158,16 @@ def test_update_archive_and_rollback_include_service_installer_and_clean_deploy(
     assert ".service" in rollback_update.CLEAN_SYNC_EXTENSIONS
 
     zip_path = tmp_path / "release-check.zip"
-    count, digest = update_archive.build_release_archive(REPO_ROOT, zip_path, "0.0.1")
+    ver = APP_VERSION
+    count, digest = update_archive.build_release_archive(REPO_ROOT, zip_path, ver)
     assert count > 10 and len(digest) == 64
 
     with zipfile.ZipFile(zip_path, "r") as zf:
         names = set(zf.namelist())
-    assert "SectorTail-v0.0.1/install-ubuntu-service.sh" in names
-    assert "SectorTail-v0.0.1/deploy/sectortail.service" in names
-    assert "SectorTail-v0.0.1/deploy/sectortail-backend.service" not in names
-    assert "SectorTail-v0.0.1/deploy/sectortail-frontend.service" not in names
+    assert f"SectorTail-v{ver}/install-ubuntu-service.sh" in names
+    assert f"SectorTail-v{ver}/deploy/sectortail.service" in names
+    assert f"SectorTail-v{ver}/deploy/sectortail-backend.service" not in names
+    assert f"SectorTail-v{ver}/deploy/sectortail-frontend.service" not in names
 
     # EN: Simulate updating an existing deployment tree containing stale two-unit templates.
     # JA: 旧 2 ユニット雛形が残存する配置先に対するクリーン同期の挙動を検証する。
@@ -173,7 +175,7 @@ def test_update_archive_and_rollback_include_service_installer_and_clean_deploy(
     dst_root = tmp_path / "dst_tree"
     with zipfile.ZipFile(zip_path, "r") as zf:
         zf.extractall(src_root)
-    extracted_root = src_root / "SectorTail-v0.0.1"
+    extracted_root = src_root / f"SectorTail-v{ver}"
 
     stale_backend = dst_root / "deploy" / "sectortail-backend.service"
     stale_frontend = dst_root / "deploy" / "sectortail-frontend.service"
