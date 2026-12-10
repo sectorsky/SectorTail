@@ -69,10 +69,10 @@
 <a id="既知の制約とロードマップ"></a>
 ## 6. 既知の制約とロードマップ
 
-**SectorTail v0.0.1** における環境・運用上の主な制約は以下のとおりです:
+**SectorTail v0.0.2** における環境・運用上の主な制約は以下のとおりです:
 
 - **Passkeys / WebAuthn の実行要件**: ブラウザ標準の WebAuthn API は HTTPS（または `localhost` / `127.0.0.1`）でのみ動作します。リバースプロキシ配下で公開する場合は `WEBAUTHN_RP_ID` と `WEBAUTHN_ORIGINS`（または `/admin/security`）を公開ドメインと一致させてください。
 - **UPnP / NAT-PMP / PCP のネットワーク要件**: ルーター側で UPnP IGD または NAT-PMP/PCP が有効であり CGNAT や二重ルーター配下でない環境が必要です（Docker コンテナから SSDP マルチキャスト探索を行う場合は `--network host` が必要）。利用できない環境では `/admin/network` の内蔵 **トンネリング**（`playit.gg`・`cloudflared`・`frpc`）をご利用ください。
 - **CurseForge API キー**: CurseForge 検索・導入には任意の `CURSEFORGE_API_KEY` 設定が必要です（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
 - **Android Termux（実験的対応）の制限**: Mojang Bedrock Dedicated Server および Eclipse Adoptium 自動取得は非対応であり（`pkg` OpenJDK を使用）、Android SELinux 制約により一部プロセス CPU 指標が制限されます。
-- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.1` では同時実行数・帯域のハード制限は適用されません。
+- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.2` では同時実行数・帯域のハード制限は適用されません。

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="Version 0.0.1" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.2-85C1FF?style=flat-square" alt="Version 0.0.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
   <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 
 ## Core Capabilities
 
-| Domain | Verified `v0.0.1` Capabilities |
+| Domain | Verified `v0.0.2` Capabilities |
 |---|---|
 | **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
 | **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
@@ -72,7 +72,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Platform & Environment Notes (`v0.0.1`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
+> **Platform & Environment Notes (`v0.0.2`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 
@@ -116,7 +116,7 @@ flowchart LR
 
 | Platform | Support Tier | Setup Tool | Production Entrypoint | Platform Notes & Constraints |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **`Full`** | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` optional) | Health-gated Python supervisor, native `systemd` unit templates (`deploy/`), `p7zip-full`, full `psutil` metrics |
+| **Ubuntu 22.04 / 24.04** | **`Full`** | `install-ubuntu-service.sh` (recommended `systemd`) or `setup-ubuntu.sh` | `sectortail.service` (`sectortail` user) or `start-ubuntu-prod.sh` | Dedicated `sectortail` user isolation, single hardened `systemd` unit (`deploy/sectortail.service`), `p7zip-full`, full `psutil` metrics |
 | **Windows 10 / 11** | **`Full`** | `setup-windows.ps1` | `start-windows-prod.bat` | Native PowerShell/Batch supervisor, Win32 Job CPU/process tree management |
 | **Docker / Compose** | **`Full`** | `docker compose up -d --build` | Non-root container (`tini` + `deploy/docker-entrypoint.sh`) | Persistent mounts for `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/`; upgrades via `--build` (or custom registry pull) |
 | **Android Termux** | **`Experimental`** | `setup-termux.sh` | `start-termux-prod.sh` | Uses `backend/requirements-termux.txt`, system `pkg` OpenJDK (`21`, `23`, `24`, `25`) & `7zip`; Bedrock & Adoptium downloads unsupported; per-PID CPU metrics limited by SELinux |
@@ -153,7 +153,8 @@ docker compose up -d --build
 
 | OS | 1. Initialize Runtime & `.env` | 2. Start Production Supervisor |
 |---|---|---|
-| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` (or `--install-systemd`) |
+| **Ubuntu / Linux (`systemd` Recommended)** | `sudo bash install-ubuntu-service.sh` | Managed automatically via `sectortail.service` (`sectortail` user in `/opt/sectortail`) |
+| **Ubuntu / Linux (Foreground)** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` |
 | **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
 | **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
 
@@ -174,7 +175,7 @@ docker compose up -d --build
 |---|---|---|---|
 | **Docker Compose** | `docker compose stop` (or `docker compose down` without `-v`) | `docker compose restart` | `stop_grace_period: 90s` allows world saves; never pass `-v` unless intentionally removing volumes |
 | **Ubuntu (Supervisor)** | `Ctrl+C` (or `SIGTERM`) in supervisor terminal | Re-run `bash start-ubuntu-prod.sh` | Cleanly terminates backend/frontend process trees and removes PID files |
-| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | Use `sudo systemctl disable --now ...` to unregister auto-start |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail.service` | `sudo systemctl restart sectortail.service` | Uninstall via `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` |
 | **Ubuntu (Dev `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | Re-run `bash start-ubuntu-dev.sh` | `nohup` fallback writes PIDs to `logs/server/{backend,frontend}.pid` |
 | **Windows 10 / 11** | `Ctrl+C` in the `start-windows-prod.bat` console window | Re-run `start-windows-prod.bat` | Supervisor terminates backend/frontend trees cleanly via `taskkill /T` |
 | **Android Termux** | `Ctrl+C` in the running Termux terminal | Re-run `bash start-termux-prod.sh` | Traps `INT`/`TERM` to clean up both backend and frontend processes |
@@ -215,7 +216,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Final Release Audit](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md) / [Cleanup Report](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md) -> [Final Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.2)](docs/release/v0.0.2/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.2)](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 

@@ -8,7 +8,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 
 ## 1. Configuration Principles & Evaluation Precedence
 
-1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.1`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
+1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.2`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
 2. **Template vs Runtime Separation**: [`.env.example`](../../.env.example) is tracked in Git; setup/startup launchers invoke `scripts/init_env.py` to generate `.env` with a 64-char random `SECRET_KEY` on first run while preserving existing `.env` files untouched.
 3. **Precedence Order (Highest Priority First)**:
    1. Process / container environment variables (`export KEY=...`)
@@ -40,10 +40,10 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 | `BACKUP_MAX_COUNT` / `BACKUP_ALLOWED_LOCAL_ROOTS` / `BACKUP_ALLOW_PRIVATE_NETWORK` / `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS` | `10` / `""` / `false` / `300` | Retention cap (`> 0`), extra permitted local backup roots, RFC1918/ULA LAN opt-in (loopback/metadata always blocked), hook timeout (`1–3600`) |
 | `METRICS_INTERVAL_SECONDS` / `METRICS_RETENTION_DAYS` | `10` / `30` | Live sampling interval (`> 0`) & retention config value (`> 0`; note raw DB cleanup uses `AppSetting["metrics_retention_days_default"]`, default `30`) |
 | `LOG_LEVEL` / `LOG_DIR` / `LOG_RETENTION_DAYS` / `LOG_MAX_BYTES` | `INFO` / `logs` / `14` / `10485760` | Level name/numeric (`DEBUG`..`CRITICAL`, `FATAL`->`CRITICAL`, `WARN`->`WARNING`, `10–50`), root log dir, retention days (`>= 0`), rotation bytes (`>= 0`) |
-| `IMPORT_CHUNK_SIZE_BYTES` / `IMPORT_FOLDER_PARALLEL` / `IMPORT_MAX_SESSIONS` | `8388608` / `6` / `3` | Import upload chunk bytes (`> 0`), parallel folder workers (`> 0`), session target setting (`> 0`; note: `IMPORT_MAX_SESSIONS` is not runtime-enforced in v0.0.1) |
+| `IMPORT_CHUNK_SIZE_BYTES` / `IMPORT_FOLDER_PARALLEL` / `IMPORT_MAX_SESSIONS` | `8388608` / `6` / `3` | Import upload chunk bytes (`> 0`), parallel folder workers (`> 0`), session target setting (`> 0`; note: `IMPORT_MAX_SESSIONS` is not runtime-enforced in v0.0.2) |
 | `IMPORT_MAX_EXTRACT_BYTES` / `IMPORT_MAX_COMPRESSION_RATIO` / `IMPORT_MAX_ENTRIES` | `214748364800` / `100` / `200000` | Decompression byte cap (`> 0`, 200 GiB), max ratio (`> 0`), max archive entries (`> 0`) |
 | `IMPORT_DECLARE_TOLERANCE_PERCENT` / `IMPORT_INTERRUPT_MINUTES` / `IMPORT_COMPLETED_RETENTION_DAYS` | `110` / `30` / `7` | Declared-size tolerance % (`> 0`), interrupted session threshold (`> 0`), completed session retention (`> 0`) |
-| `IMPORT_GC_INTERVAL_SECONDS` / `IMPORT_PORT_SCAN_LIMIT` / `IMPORT_UPLOAD_RATE_LIMIT_BYTES` | `60` / `200` / `0` | Import GC interval (`> 0`), port scan limit (`> 0`), upload rate limit bytes/s (`>= 0`; note: config knob not rate-throttled in v0.0.1) |
+| `IMPORT_GC_INTERVAL_SECONDS` / `IMPORT_PORT_SCAN_LIMIT` / `IMPORT_UPLOAD_RATE_LIMIT_BYTES` | `60` / `200` / `0` | Import GC interval (`> 0`), port scan limit (`> 0`), upload rate limit bytes/s (`>= 0`; note: config knob not rate-throttled in v0.0.2) |
 | `GITHUB_REPO` / `GITHUB_API_BASE_URL` / `GITHUB_TOKEN` / `UPDATE_CHECK_CACHE_TTL` / `UPDATE_MAX_ZIP_SIZE_MB` | `sectorsky/SectorTail`, `https://api.github.com`, `""`, `7200`, `250` | Upstream release source, optional API token, cache TTL (`>= 0`), manual ZIP cap MB (`>= 1`) |
 | `SECTOR_TAIL_CONTAINER` | `false` (`1` in Docker) | Blocks in-place ZIP updates with HTTP `409` inside OCI containers (also auto-detects `/.dockerenv`) |
 | `DISCORD_BOT_TOKEN` / `DISCORD_GUILD_ID` / `CURSEFORGE_API_KEY` | `""` | Optional startup Discord bot fallback and CurseForge search API key |

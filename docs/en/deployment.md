@@ -10,7 +10,38 @@ This guide covers production deployment options across **Ubuntu (`systemd`)**, *
 
 Two production models are provided out of the box:
 
-### Option 1A: Supervisor Launcher (Recommended for All-in-One Self-Updates)
+### Option 1A: Hardened `systemd` Service with Dedicated User `sectortail` (Recommended)
+
+For permanent Ubuntu / Linux server hosting, install SectorTail under `/opt/sectortail` owned by an unprivileged system user (`sectortail`, no interactive login shell) managed by a single hardened unit ([deploy/sectortail.service](../../deploy/sectortail.service)):
+
+```bash
+# Run from a cloned repository (even inside /home/...); syncs clean code to /opt/sectortail:
+sudo bash install-ubuntu-service.sh
+# Equivalent shortcut (automatically targets /opt/sectortail when invoked under /home):
+bash start-ubuntu-prod.sh --install-systemd
+```
+
+What `install-ubuntu-service.sh` performs idempotently:
+- **Pre-flight & Isolation Guards**: Verifies system-wide Python `>=3.11` and Node.js `>=20.9.0` (rejecting user-home toolchains such as `nvm`/`pyenv` under `ProtectHome=yes`), blocks unprivileged service ports `<1024` (terminate TLS/80/443 at Nginx/Caddy instead), rejects install or `.env` data paths inside `/home`, `/root`, or `/run/user`, and checks parent directory traversal permissions.
+- **Dedicated Account & Cache Setup**: Creates system user/group `sectortail:sectortail` and pre-creates `/var/cache/sectortail` (`0750`), builds `.venv` and `frontend/.next` as `sectortail`, generates `.env` (`0600`), enforces non-destructive permissions (`u+rwX,g+rX,g-w,o-rwx`, keeping `+x` on binaries, `0600` on `.env`, `data/initial_admin_password.txt`, `data/sftp_host_key`, and `data/sector_tail.db*`), and stops/removes any legacy two-unit files before enabling `sectortail.service`.
+
+Common installer operations and migration options:
+
+```bash
+# Repair ownership/permissions after manually placing worlds, plugins, or server files:
+sudo bash /opt/sectortail/install-ubuntu-service.sh --fix-permissions
+
+# Migrate safely from an existing directory (copies runtime data + WAL-safe DB after stopping old processes):
+sudo bash install-ubuntu-service.sh --migrate-from /opt/legacy-sectortail
+
+# Install to a custom non-home system path (e.g. /srv/sectortail) with custom ports:
+sudo bash install-ubuntu-service.sh --dir /srv/sectortail --port 11443 --frontend-port 3000
+
+# Uninstall systemd configuration & cache (preserves servers/, backups/, data/, .env):
+sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
+```
+
+### Option 1B: Foreground Supervisor Launcher (`start-ubuntu-prod.sh`)
 
 ```bash
 bash setup-ubuntu.sh
@@ -19,31 +50,20 @@ bash start-ubuntu-prod.sh
 
 `start-ubuntu-prod.sh` guarantees a valid `.env` via `scripts/init_env.py`, sets default `HOST=0.0.0.0` / `PORT=11443` (taking precedence over `.env` `APP_HOST`/`APP_PORT`), launches `scripts/startup_supervisor.py --ensure-build` (rebuilding `frontend/.next` on launch), starts Uvicorn (`11443`) + Next.js (`FRONTEND_PORT=3000`), monitors `/api/system/health`, and restarts both services cleanly when an in-app update exits with status `42`.
 
-### Option 1B: Native `systemd` Units (`deploy/`)
-
-```bash
-bash setup-ubuntu.sh
-bash start-ubuntu-prod.sh --install-systemd
-```
-
-Passing `--install-systemd` builds the frontend, templates [sectortail-backend.service](../../deploy/sectortail-backend.service) (`RestartForceExitStatus=42`) and [sectortail-frontend.service](../../deploy/sectortail-frontend.service) (`PartOf=sectortail-backend.service`) into `/etc/systemd/system/`, and enables both units via `systemctl enable --now`.
-
 ### Stopping, Restarting & Unregistering on Ubuntu
 
-- **Foreground supervisor (`start-ubuntu-prod.sh`)**: Press `Ctrl+C` (or send `SIGTERM` to `startup_supervisor.py`); the supervisor waits up to `25s` for clean backend and Minecraft server shutdown, stops Next.js, and removes `sectortail.pid` / `sectortail-frontend.pid`.
-- **`systemd` service lifecycle and removal**:
+- **Foreground supervisor (`start-ubuntu-prod.sh`)**: Press `Ctrl+C` (or send `SIGTERM` to `startup_supervisor.py`); the supervisor waits up to `45s` for clean backend and Minecraft server shutdown, stops Next.js, and removes `sectortail.pid` / `sectortail-frontend.pid`.
+- **`systemd` service lifecycle (`sectortail.service`)**: The unit uses `KillMode=mixed` and `TimeoutStopSec=120` so `systemctl stop` signals `startup_supervisor.py` first rather than racing child Minecraft JVMs, and enforces `LimitNOFILE=65536`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, and `NoNewPrivileges=yes`. Because `/opt/sectortail` is writable to `sectortail` under `ReadWritePaths`, in-app updates via `/admin/update` work seamlessly without privilege escalation.
 
 ```bash
 # Status, logs, stop, and restart
-sudo systemctl status sectortail-backend.service sectortail-frontend.service
-sudo journalctl -u sectortail-backend.service -f
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
+sudo systemctl status sectortail.service
+sudo journalctl -u sectortail.service -f
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
 
-# Disable auto-start and remove unit files
-sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service
-sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service
-sudo systemctl daemon-reload
+# Disable auto-start and unregister unit & drop-ins (keeps /opt/sectortail server data intact)
+sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
 ```
 
 ---

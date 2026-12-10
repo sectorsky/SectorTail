@@ -17,6 +17,8 @@ from pathlib import Path
 
 from core.config import settings
 from sqlalchemy import event, text
+from sqlalchemy.engine.url import make_url
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -36,11 +38,63 @@ engine = create_async_engine(
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
+def _resolve_sqlite_db_path(database_url: str | None = None) -> Path | None:
+    """
+    EN: Resolve the physical SQLite database file path from a database URL when using file storage.
+    JA: ファイルストレージ利用時にデータベース URL から物理 SQLite データベースファイルパスを解決する。
+    """
+    if database_url is not None:
+        raw_url = database_url.strip()
+        if not raw_url:
+            return None
+        try:
+            parsed = make_url(raw_url)
+        except (ArgumentError, ValueError):
+            return None
+    else:
+        parsed = engine.sync_engine.url if engine is not None else None
+        if parsed is None:
+            raw_url = (settings.DATABASE_URL or "").strip()
+            if not raw_url:
+                return None
+            try:
+                parsed = make_url(raw_url)
+            except (ArgumentError, ValueError):
+                return None
+
+    if parsed.get_backend_name() != "sqlite":
+        return None
+    db_name = (parsed.database or "").strip()
+    if not db_name or db_name == ":memory:" or db_name.startswith("file::memory:"):
+        return None
+    return Path(db_name)
+
+
+def _enforce_sqlite_file_permissions(db_path: Path | None = None) -> None:
+    """
+    EN: Clamp local SQLite database, WAL, and SHM files to owner-only 0600 permissions on POSIX hosts.
+    JA: POSIX 環境においてローカル SQLite 本体および WAL/SHM ファイルの権限を 0600 に制限する。
+    """
+    if os.name == "nt":
+        return
+    target = db_path if db_path is not None else _resolve_sqlite_db_path()
+    if target is None:
+        return
+    # EN: Ignore transient FileNotFoundError or OSError races caused by SQLite WAL/SHM creation and removal.
+    # JA: SQLite の WAL/SHM 動的生成・削除に伴う一時的な FileNotFoundError/OSError は安全に無視する。
+    for candidate in (target, Path(f"{target}-wal"), Path(f"{target}-shm")):
+        try:
+            os.chmod(candidate, 0o600)
+        except OSError:
+            pass
+
+
 def _set_sqlite_pragma(dbapi_connection, _connection_record):
     """
     EN: Enable foreign keys, busy timeout, and WAL mode for SQLite database connections.
     JA: SQLite 接続に対して外部キー制約、ビジータイムアウト、および WAL モードを有効化する。
     """
+    main_db_file: str | None = None
     cursor = dbapi_connection.cursor()
     try:
         # EN: Enforce relational integrity across tables.
@@ -53,8 +107,15 @@ def _set_sqlite_pragma(dbapi_connection, _connection_record):
         # JA: 書き込み中の並行読み取りを可能にするため WAL モードを有効化。
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA database_list")
+        for _seq, name, file_path in cursor.fetchall():
+            if name == "main" and file_path:
+                main_db_file = str(file_path)
+                break
     finally:
         cursor.close()
+    if main_db_file:
+        _enforce_sqlite_file_permissions(Path(main_db_file))
 
 
 if engine.sync_engine.url.get_backend_name() == "sqlite":
@@ -485,6 +546,7 @@ async def init_db():
         await _verify_import_tables(conn)
         await _reconcile_stuck_one_shot_notifications(conn)
         await _initialize_server_sort_order(conn)
+    _enforce_sqlite_file_permissions()
     logger.info("Database initialized")
 
 

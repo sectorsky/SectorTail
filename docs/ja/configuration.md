@@ -8,7 +8,7 @@
 
 ## 1. 設定管理の原則と評価優先順位
 
-1. **アプリケーション情報の正本 ([data/app-info.json](../../data/app-info.json))**: 製品名（`SectorTail`）、バージョン（`0.0.1`）、著作権、ライセンスの唯一の正本であり、`node frontend/scripts/sync-app-info.js` によりフロントエンド生成物へ同期します。`.env.example` に `APP_NAME` や `APP_VERSION` を定義することは禁止されています。
+1. **アプリケーション情報の正本 ([data/app-info.json](../../data/app-info.json))**: 製品名（`SectorTail`）、バージョン（`0.0.2`）、著作権、ライセンスの唯一の正本であり、`node frontend/scripts/sync-app-info.js` によりフロントエンド生成物へ同期します。`.env.example` に `APP_NAME` や `APP_VERSION` を定義することは禁止されています。
 2. **テンプレートと実行時設定の分離**: リポジトリには [`.env.example`](../../.env.example) のみを追跡し、初回セットアップ／起動時に `scripts/init_env.py` が 64 文字の安全な `SECRET_KEY` を生成した `.env` を作成します（既存 `.env` は保護）。
 3. **評価優先順位（上から優先）**:
    1. OS / コンテナ / シェルのプロセス環境変数
@@ -40,10 +40,10 @@
 | `BACKUP_MAX_COUNT` / `BACKUP_ALLOWED_LOCAL_ROOTS` / `BACKUP_ALLOW_PRIVATE_NETWORK` / `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS` | `10` / `""` / `false` / `300` | 保持世代数（`> 0`）、`BACKUP_DIR` 外の許可ローカル保存先、RFC1918/ULA LAN 接続可否（ループバック/メタデータは常時遮断）、フック上限秒（`1〜3600`） |
 | `METRICS_INTERVAL_SECONDS` / `METRICS_RETENTION_DAYS` | `10` / `30` | 指標収集間隔（`> 0`）と設定上の既定保持日数（`> 0`、生 DB 削除は `AppSetting["metrics_retention_days_default"]` 既定 `30` を参照） |
 | `LOG_LEVEL` / `LOG_DIR` / `LOG_RETENTION_DAYS` / `LOG_MAX_BYTES` | `INFO` / `logs` / `14` / `10485760` | ログレベル名／数値（`DEBUG`〜`CRITICAL`, `FATAL`→`CRITICAL`, `WARN`→`WARNING`, `10〜50`）、出力先ルート、アーカイブ保持日数（`>= 0`）、ローテーション上限（`>= 0`） |
-| `IMPORT_CHUNK_SIZE_BYTES` / `IMPORT_FOLDER_PARALLEL` / `IMPORT_MAX_SESSIONS` | `8388608` / `6` / `3` | チャンクサイズ（`> 0`）、並列数（`> 0`）、同時セッション数目標（`> 0`、※`IMPORT_MAX_SESSIONS` の強制上限は v0.0.1 未適用） |
+| `IMPORT_CHUNK_SIZE_BYTES` / `IMPORT_FOLDER_PARALLEL` / `IMPORT_MAX_SESSIONS` | `8388608` / `6` / `3` | チャンクサイズ（`> 0`）、並列数（`> 0`）、同時セッション数目標（`> 0`、※`IMPORT_MAX_SESSIONS` の強制上限は v0.0.2 未適用） |
 | `IMPORT_MAX_EXTRACT_BYTES` / `IMPORT_MAX_COMPRESSION_RATIO` / `IMPORT_MAX_ENTRIES` | `214748364800` / `100` / `200000` | 展開上限バイト（`> 0`, 200 GiB）、圧縮率上限（`> 0`）、展開ファイル数上限（`> 0`） |
 | `IMPORT_DECLARE_TOLERANCE_PERCENT` / `IMPORT_INTERRUPT_MINUTES` / `IMPORT_COMPLETED_RETENTION_DAYS` | `110` / `30` / `7` | 申告サイズ許容率（`> 0`）、中断判定分数（`> 0`）、完了セッション保持日数（`> 0`） |
-| `IMPORT_GC_INTERVAL_SECONDS` / `IMPORT_PORT_SCAN_LIMIT` / `IMPORT_UPLOAD_RATE_LIMIT_BYTES` | `60` / `200` / `0` | GC 間隔（`> 0`）、ポート走査上限（`> 0`）、アップロード帯域設定値（`>= 0`、※実通信帯域制限は v0.0.1 未適用） |
+| `IMPORT_GC_INTERVAL_SECONDS` / `IMPORT_PORT_SCAN_LIMIT` / `IMPORT_UPLOAD_RATE_LIMIT_BYTES` | `60` / `200` / `0` | GC 間隔（`> 0`）、ポート走査上限（`> 0`）、アップロード帯域設定値（`>= 0`、※実通信帯域制限は v0.0.2 未適用） |
 | `GITHUB_REPO` / `GITHUB_API_BASE_URL` / `GITHUB_TOKEN` / `UPDATE_CHECK_CACHE_TTL` / `UPDATE_MAX_ZIP_SIZE_MB` | `sectorsky/SectorTail`, `https://api.github.com`, `""`, `7200`, `250` | 更新確認リポジトリ、API ベース URL、任意トークン、キャッシュ秒数（`>= 0`）、手動 ZIP 上限 MB（`>= 1`） |
 | `SECTOR_TAIL_CONTAINER` | `false` (Docker 内 `1`) | コンテナ内自己更新を HTTP `409` で抑止するフラグ（`/.dockerenv` も自動判定） |
 | `DISCORD_BOT_TOKEN` / `DISCORD_GUILD_ID` / `CURSEFORGE_API_KEY` | `""` | 任意の Discord フォールバック設定および CurseForge API キー |

@@ -25,7 +25,7 @@
 | **バックアップ・インポート・監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **画面表示文言・言語パック追加** | [`開発ガイド — i18n`](docs/ja/development.md#internationalization-i18n)、[`data/lang/ja_JP.json`](data/lang/ja_JP.json) | `check_i18n.py` |
 | **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### ドメイン別ナビゲーション（必須 13 領域）
 
@@ -50,7 +50,7 @@
 ## 2. 絶対に遵守すべき技術・品質ルール
 
 1. **アプリケーション情報の Single Source of Truth (`data/app-info.json`)**:
-   - アプリケーション名称・バージョン（`0.0.1`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
+   - アプリケーション名称・バージョン（`0.0.2`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
    - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集しないでください。`data/app-info.json` を変更した場合は必ず `node frontend/scripts/sync-app-info.js` を実行し、`python3 scripts/check_app_info_sync.py` で整合性を検証します。
 2. **UI デザインガイドライン準拠 (`DESIGN.ja.md`)**:
    - UI を変更する前に必ず [DESIGN.ja.md](DESIGN.ja.md) と [frontend/src/app/globals.css](frontend/src/app/globals.css) を確認してください。

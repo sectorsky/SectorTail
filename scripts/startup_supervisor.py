@@ -98,7 +98,7 @@ def run_supervisor(
         container_mode = False
     else:
         container_mode = Path("/.dockerenv").exists()
-    be_stop_timeout = 60.0 if container_mode else 25.0
+    be_stop_timeout = 60.0 if container_mode else 45.0
     next_log = Path(env.get("SECTOR_TAIL_NEXT_LOG_FILE") or (project_root / log_dir / "server" / "nextjs.log"))
     gate = StartupGateServer(host=fe_host, port=fe_port, version=resolve_app_version(project_root))
     stop_flag = {"requested": False}

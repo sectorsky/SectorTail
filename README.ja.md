@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.1-85C1FF?style=flat-square" alt="バージョン 0.0.1" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.2-85C1FF?style=flat-square" alt="バージョン 0.0.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
   <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@
 
 ## 主な機能
 
-| 領域 | `v0.0.1` 検証済み機能 |
+| 領域 | `v0.0.2` 検証済み機能 |
 |---|---|
 | **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
 | **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
@@ -72,7 +72,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **環境別の注意事項 (`v0.0.1`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.2`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 
@@ -116,7 +116,7 @@ flowchart LR
 
 | プラットフォーム | サポート水準 | 初期構築ツール | 本番起動スクリプト / 構成 | プラットフォーム特性・制約 |
 |---|---|---|---|---|
-| **Ubuntu 22.04 / 24.04** | **完全対応**<br>`Full` | `setup-ubuntu.sh` | `start-ubuntu-prod.sh` (`--install-systemd` 対応) | ヘルスゲート付 Python スーパーバイザー、`deploy/` の `systemd` ユニット雛形、`p7zip-full`、全 `psutil` 指標 |
+| **Ubuntu 22.04 / 24.04** | **完全対応**<br>`Full` | `install-ubuntu-service.sh`（推奨 `systemd`）または `setup-ubuntu.sh` | `sectortail.service`（`sectortail` ユーザー）または `start-ubuntu-prod.sh` | 専用非特権ユーザー `sectortail` 分離、単一ハードニング済み `systemd` ユニット（`deploy/sectortail.service`）、`p7zip-full`、全 `psutil` 指標 |
 | **Windows 10 / 11** | **完全対応**<br>`Full` | `setup-windows.ps1` | `start-windows-prod.bat` | ネイティブ PowerShell / バッチ監視ループ、Win32 Job によるプロセスツリー管理 |
 | **Docker / Compose** | **完全対応**<br>`Full` | `docker compose up -d --build` | 非 root コンテナ (`tini` + `deploy/docker-entrypoint.sh`) | `data/`, `servers/`, `backups/`, `logs/`, `java_runtimes/` 永続マウント。更新は `--build`（または独自レジストリ `pull`） |
 | **Android Termux** | **実験的対応**<br>`Experimental` | `setup-termux.sh` | `start-termux-prod.sh` | `backend/requirements-termux.txt` と `pkg` OpenJDK（`21`, `23`, `24`, `25`）/ `7zip` を利用。Bedrock および Adoptium 自動取得は非対応。SELinux 制約により PID CPU 指標に制限あり |
@@ -153,7 +153,8 @@ docker compose up -d --build
 
 | OS 環境 | 1. ランタイム・`.env` 構築 | 2. 本番スーパーバイザー起動 |
 |---|---|---|
-| **Ubuntu / Linux** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh`（または `--install-systemd`） |
+| **Ubuntu / Linux (`systemd` 推奨)** | `sudo bash install-ubuntu-service.sh` | `sectortail.service` により自動常駐（`/opt/sectortail`, `sectortail` ユーザー） |
+| **Ubuntu / Linux (フォアグラウンド)** | `bash setup-ubuntu.sh` | `bash start-ubuntu-prod.sh` |
 | **Windows 10 / 11** | `PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1` | `start-windows-prod.bat` |
 | **Android Termux** | `bash setup-termux.sh` | `bash start-termux-prod.sh` |
 
@@ -174,7 +175,7 @@ docker compose up -d --build
 |---|---|---|---|
 | **Docker Compose** | `docker compose stop`（またはコンテナ削除を伴う `docker compose down`） | `docker compose restart` | `stop_grace_period: 90s` でワールド保存を待機。データ保持のため `-v` は付けない |
 | **Ubuntu (スーパーバイザー)** | 実行ターミナルで `Ctrl+C`（またはスーパーバイザーへ `SIGTERM`） | `bash start-ubuntu-prod.sh` を再実行 | バックエンド／フロントエンドを順次停止し PID ファイルを自動削除 |
-| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail-backend.service sectortail-frontend.service` | `sudo systemctl restart sectortail-backend.service` | 常駐解除は `sudo systemctl disable --now ...` |
+| **Ubuntu (`systemd`)** | `sudo systemctl stop sectortail.service` | `sudo systemctl restart sectortail.service` | 常駐解除は `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` |
 | **Ubuntu (開発 `tmux`)** | `tmux kill-session -t sectortail-backend && tmux kill-session -t sectortail-frontend` | `bash start-ubuntu-dev.sh` を再実行 | `nohup` 起動時は `logs/server/{backend,frontend}.pid` 宛てに `kill` |
 | **Windows 10 / 11** | `start-windows-prod.bat` のコンソール画面で `Ctrl+C` | `start-windows-prod.bat` を再実行 | `taskkill /T` により子プロセス群を含め安全終了 |
 | **Android Termux** | 実行中の Termux セッションで `Ctrl+C` | `bash start-termux-prod.sh` を再実行 | `INT` / `TERM` トラップで両プロセスをクリーンアップ |
@@ -215,7 +216,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [最終リリース監査](docs/release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) / [クリーンアップ報告](docs/release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) -> [最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.2)](docs/release/v0.0.2/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.2)](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 

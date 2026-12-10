@@ -21,7 +21,7 @@
 
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
-1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`RestartForceExitStatus=42`）で起動しておきます。
+1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`sectortail.service` で `startup_supervisor.py` 監視＋`RestartForceExitStatus=42`＋`/var/cache/sectortail` 構成）で起動しておきます。専用システムユーザー `sectortail` 環境でも `/opt/sectortail` は `ReadWritePaths` により書き込み可能なため、特権昇格なしでコード同期・依存更新・終了コード `42` 内部再起動が完結します。
 2. 管理者でサインインし、管理画面の **システム更新 (`/admin/update`)** を開きます。
 3. **更新確認**（`GET /api/system/update/check`）で `GITHUB_REPO` の最新リリースと変更内容を確認し、**更新を適用**（`POST /api/system/update/apply`）を実行します。
 4. 適用処理はファイル書換前に `<archive>.sha256` または `SHA256SUMS.txt` を必須検証し（不在・不一致時は `HTTP 400` `i18n:update.checksum_missing` で安全停止）、現行コードと SQLite DB を `data/update_backups/` へ退避した上で、稼働中サーバーの停止、ファイル同期、フロントエンドビルド、終了コード `42` 再起動を順に実行します。
@@ -65,7 +65,13 @@ docker compose up -d --build
 - **緊急 CLI ロールバック（オフライン復旧）**: 万一更新後に Web UI が起動しない場合でも、Git 非依存で [scripts/rollback_update.py](../../scripts/rollback_update.py) のラッパーを実行して直近保持スナップショットから復旧できます:
 
 ```bash
-# Ubuntu / Linux / Termux
+# Ubuntu / Linux (systemd 環境: サービス停止後にディレクトリ所有者権限で CLI ロールバックを実行)
+sudo systemctl stop sectortail.service
+sudo bash /opt/sectortail/rollback.sh --list       # 利用可能なバックアップ世代を一覧表示
+sudo bash /opt/sectortail/rollback.sh              # root から自動で sectortail へ降格して復元
+sudo systemctl start sectortail.service
+
+# Ubuntu / Linux フォアグラウンド起動または Termux (ルートディレクトリから実行)
 bash rollback.sh --list                 # 利用可能なバックアップ世代を一覧表示
 bash rollback.sh                        # 最新世代のコード＋DB復元＋再ビルド
 bash rollback.sh --no-db                # 現行 DB を維持したままプログラムコードのみ復元
@@ -78,7 +84,7 @@ rollback.bat --list
 rollback.bat
 ```
 
-CLI ロールバック完了後、通常の起動スクリプト（`start-ubuntu-prod.sh`、`start-windows-prod.bat`、`start-termux-prod.sh`、または `sudo systemctl start sectortail-backend.service sectortail-frontend.service`）で再起動してください。
+`sectortail` 所有ディレクトリに対して `sudo bash /opt/sectortail/rollback.sh` を実行した場合、`rollback.sh` は無限再帰防止ガード付きで自動的に `sectortail` ユーザーへ権限降格するため、復元済みファイルや再ビルドされた `frontend/.next` の所有権が `root` に汚染されません。CLI ロールバック完了後、通常の起動方法（`sudo systemctl start sectortail.service`、`start-ubuntu-prod.sh`、`start-windows-prod.bat`、`start-termux-prod.sh`）で再起動してください。
 
 ---
 
@@ -88,7 +94,7 @@ CLI ロールバック完了後、通常の起動スクリプト（`start-ubuntu
 
 | 分類 | 対象パス | 更新時の扱い |
 |---|---|---|
-| **同期対象プログラムコード (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **アーカイブ全対象 (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/`（`docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*` 除外）＋ ルート各種ファイル（`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE` 等）<br>**クリーン削除対象 (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}` | 検証済みアーカイブ内容で上書き更新（不要ファイルの自動削除は `CLEAN_SYNC_DIRS` 範囲内のみ実施） |
+| **同期対象プログラムコード (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **アーカイブ全対象 (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/`（`docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*` 除外）＋ ルート各種ファイル（`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `install-ubuntu-service.sh`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE` 等）<br>**クリーン削除対象 (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}`, `deploy` | 検証済みアーカイブ内容で上書き更新（不要ファイルの自動削除は `CLEAN_SYNC_DIRS` 範囲内のみ実施） |
 | **絶対保護対象データ (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `data/tunnels/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `backend/{.venv,venv}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, カスタム `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **スナップショット走査および上書き対象から完全除外** |
 
 ---

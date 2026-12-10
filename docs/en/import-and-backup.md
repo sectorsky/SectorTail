@@ -19,7 +19,7 @@ Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `PO
 
 ### Import Session Lifecycle
 1. Create an import session (`POST /api/v1/import/sessions`): validates available disk space, suggests a server name, reserves non-conflicting server ports (`IMPORT_PORT_SCAN_LIMIT=200`), and returns active validation limits.
-2. Upload chunks/files (`PUT /api/v1/import/sessions/{session_id}/chunks`) or select a local source (`POST /api/v1/import/local`). *(Note: `IMPORT_MAX_SESSIONS=3` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` exist as validated config keys in `backend/core/config.py`, though hard per-session count or bandwidth throttling is not enforced in `v0.0.1`.)*
+2. Upload chunks/files (`PUT /api/v1/import/sessions/{session_id}/chunks`) or select a local source (`POST /api/v1/import/local`). *(Note: `IMPORT_MAX_SESSIONS=3` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` exist as validated config keys in `backend/core/config.py`, though hard per-session count or bandwidth throttling is not enforced in `v0.0.2`.)*
 3. Commit the session (`POST .../commit`): background workers (`import_execution_worker.py` / `ImportTask`) run edition auto-detection, Java compatibility resolution, `server.properties` alignment, and ownership setup while `gc_loop` handles interrupted sessions after `IMPORT_INTERRUPT_MINUTES=30` and expires historical records after `IMPORT_COMPLETED_RETENTION_DAYS=7`.
 
 ---

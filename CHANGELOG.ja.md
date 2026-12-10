@@ -9,7 +9,18 @@
 
 ## [Unreleased]
 
-- `v0.0.1` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.2` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.2] - 2026-12-10
+
+### 追加 (Added)
+- **Ubuntu 最小権限 `systemd` インストーラ (`install-ubuntu-service.sh`)**: ログインシェルを持たない専用システムユーザー `sectortail` 配下に `/opt/sectortail` を構築する冪等スクリプトを新設。`/var/cache/sectortail` (`0750`) の事前作成、`ProtectHome=yes` 境界とユーザーホーム内ツールチェーン（`nvm` / `pyenv` 等）および `1024` 未満特権ポートの事前検証、拡張子なしバイナリの `+x` を維持する `--fix-permissions`、旧プロセス停止確認と WAL 整合コピーを伴う `--migrate-from`、および `--uninstall` / `--remove-user` に対応。
+- **単一ハードニング済み `systemd` ユニット (`deploy/sectortail.service`)**: `User=sectortail`、`Group=sectortail`、`UMask=0027`、`KillMode=mixed`、`TimeoutStopSec=120`、`LimitNOFILE=65536`、`ProtectSystem=strict`、`ProtectHome=yes`、`PrivateTmp=yes`、`NoNewPrivileges=yes`、空 `CapabilityBoundingSet=`、`CacheDirectory=sectortail`、および `EnvironmentFile=` より前に配置した `Environment=` 既定値を定義。
+
+### 変更 (Changed)
+- **Ubuntu 起動／ロールバックおよび SQLite ファイル権限保護の強化**: 旧 `sectortail-backend.service` と `sectortail-frontend.service` を `deploy/sectortail.service` へ統合し、`start-ubuntu-prod.sh --install-systemd` はホーム配下実行時に `/opt/sectortail` 導入へ安全委譲するよう改善。`rollback.sh` へ `systemd` 稼働中ガードと無限再帰防止付き権限降格を追加し、`backend/database.py` で POSIX 環境の SQLite DB/WAL/SHM ファイル（`sector_tail.db*`）を `0600` に制限、`startup_supervisor.py` の非コンテナ停止待機上限を `45s` に拡大、`update_archive.py` / `rollback_update.py` のクリーン同期に `deploy/*.service` を追加。
 
 ---
 

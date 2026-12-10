@@ -10,7 +10,7 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 
 - **外部リバースプロキシ -> Next.js (`3000`) / FastAPI (`11443`)**: パブリック公開時は Nginx / Caddy で TLS を終端し、`PROXY_TRUSTED_HOSTS` に一致するプロキシの `X-Forwarded-Proto` / `X-Forwarded-For` と `CORSMiddleware` / `is_allowed_origin` でオリジンを検証します。
 - **ブラウザ -> バックエンド認証セッション**: `localStorage` に JWT を置かず、`HttpOnly` 認証 Cookie（`st_access_token`）と `X-CSRF-Token` Double-Submit 検証を組み合わせて XSS によるトークン窃取と CSRF を同時に防御します。
-- **コントロールプレーン -> Minecraft プロセス**: 各サーバーは `SERVERS_DIR` 配下に隔離され、JVM 引数検証と独立した出力ログ（`logs/instances/<server_id>.log`）で実行されます。
+- **コントロールプレーン -> Minecraft プロセス**: 各サーバーは `SERVERS_DIR` 配下に隔離され、JVM 引数検証と独立した出力ログ（`logs/instances/<server_id>.log`）で実行されます。Ubuntu の `systemd` 本番構成では、プロセスツリー全体がログイン不可の専用システムユーザー `sectortail` 配下（`User=sectortail`, `Group=sectortail`, `NoNewPrivileges=yes`, 空 `CapabilityBoundingSet=`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `KillMode=mixed`, `LimitNOFILE=65536`）で稼働し、管理下サーバー・MOD・トンネルプロセスを一般ログインユーザーや `root` から分離します。
 - **コントロールプレーン -> 外部バックアップ・Mod API**: 外部接続時は SSRF IP 遮断および HMAC バインド済み OAuth state 検証を通過させます。
 
 ---
@@ -49,4 +49,5 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 2. 初回ログイン直後に `/security` で管理者パスワードを変更し、TOTP MFA を有効化すること。
 3. Nginx / Caddy 等の HTTPS（WebSocket Upgrade 対応）リバースプロキシ背後に配置し、`PROXY_TRUSTED_HOSTS`・`COOKIE_SECURE_MODE=auto`（または `true`）・正確な `CORS_ORIGINS`（`*` 禁止）を設定すること。
 4. 不要時は `SFTP_ENABLED=false` と `BACKUP_ALLOW_PRIVATE_NETWORK=false` を維持し、`BACKUP_ALLOWED_LOCAL_ROOTS` は必要最小限に留めること。
-5. 定期的に SQLite `.backup` 検証を行い、脆弱性発見時の連絡窓口は [SECURITY.ja.md](../../SECURITY.ja.md) に従うこと。
+5. Ubuntu 等の POSIX 本番環境では専用非特権ユーザー分離（`install-ubuntu-service.sh` による `sectortail` アカウント、`UMask=0027`、`.env`・`data/initial_admin_password.txt`・`data/sftp_host_key`・`data/sector_tail.db*` の `0600` 徹底、`ProtectHome=yes` による `/home` 遮断）を維持すること。
+6. 定期的に SQLite `.backup` 検証を行い、脆弱性発見時の連絡窓口は [SECURITY.ja.md](../../SECURITY.ja.md) に従うこと。

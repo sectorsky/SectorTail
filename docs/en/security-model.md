@@ -10,7 +10,7 @@ SectorTail operates privileged local server runtimes, file archives, credentials
 
 - **External Reverse Proxy -> Next.js (`3000`) / FastAPI (`11443`)**: Public traffic terminates TLS at Nginx/Caddy (`PROXY_TRUSTED_HOSTS`, `X-Forwarded-Proto`, `X-Forwarded-For`) and passes sanitized origins validated by `CORSMiddleware` and `is_allowed_origin`.
 - **Browser -> Backend Auth Session**: Authenticated browser sessions use `HttpOnly` JWT cookies (`st_access_token`) plus `X-CSRF-Token` double-submit headers rather than storing session JWTs in `localStorage`.
-- **Control Plane -> Minecraft & Subprocesses**: Managed game servers run inside confined instance folders (`SERVERS_DIR`) with JVM flag validation and isolated stdio logs (`logs/instances/<server_id>.log`).
+- **Control Plane -> Minecraft & Subprocesses**: Managed game servers run inside confined instance folders (`SERVERS_DIR`) with JVM flag validation and isolated stdio logs (`logs/instances/<server_id>.log`). On Ubuntu `systemd` deployments, the entire process tree runs under the dedicated unprivileged system user `sectortail` (`User=sectortail`, `Group=sectortail`, `NoNewPrivileges=yes`, empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `KillMode=mixed`, `LimitNOFILE=65536`), isolating managed server/mod/tunnel workloads from login user homes and `root`.
 - **Control Plane -> Remote Storage & Mod APIs**: Outbound HTTP/storage connectors enforce SSRF IP validation and TLS/OAuth state signatures.
 
 ---
@@ -49,4 +49,5 @@ SectorTail operates privileged local server runtimes, file archives, credentials
 2. Rotate the bootstrap `admin` password immediately on `/security` and enable TOTP MFA.
 3. Place SectorTail behind an HTTPS reverse proxy (Nginx/Caddy with WebSocket support), set `PROXY_TRUSTED_HOSTS` precisely, keep `COOKIE_SECURE_MODE=auto` (or `true`), and restrict `CORS_ORIGINS` to exact public URLs without `*`.
 4. Leave `SFTP_ENABLED=false` and `BACKUP_ALLOW_PRIVATE_NETWORK=false` unless explicitly needed; keep `BACKUP_ALLOWED_LOCAL_ROOTS` minimal.
-5. Regularly run offline DB `.backup` verification and inspect [SECURITY.md](../../SECURITY.md) for reporting channels.
+5. Ensure POSIX production deployments isolate processes under a non-privileged system account (`install-ubuntu-service.sh` creates `sectortail` with `UMask=0027`, preserves `0600` on `.env`, `data/initial_admin_password.txt`, `data/sftp_host_key`, and `data/sector_tail.db*`, and blocks paths under `/home`, `/root`, or `/run/user`).
+6. Regularly run offline DB `.backup` verification and inspect [SECURITY.md](../../SECURITY.md) for reporting channels.

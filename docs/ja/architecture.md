@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 - **同一オリジンリクエスト境界**: ブラウザは既定でポート `3000`（`FRONTEND_PORT`）の同一オリジンへ HTTP、コンソール WebSocket、および共有イベント WebSocket（`/api/events/ws`）を接続し（`getWsBase()` は `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未指定時に `window.location.host` を返す）、[next.config.js](../../frontend/next.config.js) が `/api/*` を `http://localhost:11443`（`APP_PORT`）へ転送することで Cookie 認証と LAN／プロキシ運用を簡素化しています。
-- **プロセス監視スーパーバイザー**: 本番起動スクリプト群（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`）は [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py) 経由で `/api/system/health` 到達確認（なお `Dockerfile` の `HEALTHCHECK` は `/api/health` を監視）とアップデート後再起動（バックエンド終了コード `42`）を自動制御します。
+- **プロセス監視スーパーバイザー**: 本番起動スクリプト群（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`）および専用ユーザー `sectortail` 向け単一 `systemd` ユニット（[install-ubuntu-service.sh](../../install-ubuntu-service.sh) で導入する [deploy/sectortail.service](../../deploy/sectortail.service)）は [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py) 経由で `/api/system/health` 到達確認（なお `Dockerfile` の `HEALTHCHECK` は `/api/health` を監視）とアップデート後再起動（バックエンド終了コード `42`）を自動制御します。
 
 ---
 
@@ -50,9 +50,10 @@ SectorTail/
 │   ├── e2e/           # Playwright E2E スモークテスト
 │   └── next.config.js # セキュリティヘッダー/CSP、/api リライト、Serwist PWA、Termux キャッシュ切替
 ├── data/              # app-info.json 正本、en_US/ja_JP 言語パック、ライセンス JSON、許可リスト既定
-├── deploy/            # Docker エントリーポイントおよび systemd ユニット雛形
+├── deploy/            # Docker エントリーポイントおよび単一ハードニング済み systemd ユニット雛形 (sectortail.service)
 ├── docs/              # 日英対訳ガイド群、design-tokens.json、v0.0.1 リリースエンジニアリング文書
-└── scripts/           # .env 初期化、スーパーバイザー、CLI ロールバック、7 種の静的監査スクリプト
+├── scripts/           # .env 初期化、スーパーバイザー、CLI ロールバック、7 種の静的監査スクリプト
+└── install-ubuntu-service.sh  # 専用ユーザー sectortail + systemd 常駐用の冪等インストーラ
 ```
 
 ---

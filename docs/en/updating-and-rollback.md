@@ -21,7 +21,7 @@ This guide walks administrators and operators through updating SectorTail across
 
 ### 2.1 Native Online Update (`/admin/update`)
 
-1. Launch SectorTail with a production supervisor (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`) or `systemd` (`RestartForceExitStatus=42`) so restart exit code `42` relaunches automatically.
+1. Launch SectorTail with a production supervisor (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`) or `systemd` (`sectortail.service` running `startup_supervisor.py` with `RestartForceExitStatus=42` and `/var/cache/sectortail` writable cache). Under the dedicated `sectortail` system user, `/opt/sectortail` is included in `ReadWritePaths` so in-app code syncs, `pip`/`npm` updates, and supervisor internal code-`42` restarts succeed without privilege escalation.
 2. Sign in as an administrator and open **System Update** (`/admin/update`).
 3. Click **Check for Updates** (`GET /api/system/update/check`) to query `GITHUB_REPO` releases, confirm release notes/target version, and apply (`POST /api/system/update/apply`).
 4. Before modifying files, the updater mandatorily verifies `<archive>.sha256` or `SHA256SUMS.txt` (failing closed with HTTP `400` `i18n:update.checksum_missing` if missing), snapshots active code and SQLite DB to `data/update_backups/`, stops running Minecraft servers gracefully when requested, synchronizes files, rebuilds the frontend bundle, and restarts with exit code `42`.
@@ -65,7 +65,13 @@ docker compose up -d --build
 - **Emergency Offline CLI Rollback**: If an update fails to boot, restore any stored snapshot offline without Git using the root CLI wrappers around [scripts/rollback_update.py](../../scripts/rollback_update.py):
 
 ```bash
-# Ubuntu / Linux / Termux
+# Ubuntu / Linux (systemd service: stop service first, then run CLI rollback as directory owner)
+sudo systemctl stop sectortail.service
+sudo bash /opt/sectortail/rollback.sh --list       # List available snapshots
+sudo bash /opt/sectortail/rollback.sh              # Automatically drops root -> sectortail and restores
+sudo systemctl start sectortail.service
+
+# Ubuntu / Linux foreground supervisor or Termux (running from repository root)
 bash rollback.sh --list                 # List available snapshots
 bash rollback.sh                        # Restore latest snapshot + DB + rebuild
 bash rollback.sh --no-db                # Restore code only, keeping current DB
@@ -78,7 +84,7 @@ rollback.bat --list
 rollback.bat
 ```
 
-After CLI rollback finishes, start SectorTail normally (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, or `sudo systemctl start sectortail-backend.service sectortail-frontend.service`).
+When `rollback.sh` is invoked with `sudo` against a `sectortail`-owned directory, it automatically drops privileges to `sectortail` (guarded against recursion) so restored files and rebuilt `frontend/.next` artifacts remain owned by `sectortail`. After CLI rollback finishes, start SectorTail normally (`sudo systemctl start sectortail.service`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, or `start-termux-prod.sh`).
 
 ---
 
@@ -88,7 +94,7 @@ After CLI rollback finishes, start SectorTail normally (`start-ubuntu-prod.sh`, 
 
 | Category | Paths | Update Behavior |
 |---|---|---|
-| **Managed Code (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **Full bundle (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/` (excluding `docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*`), plus root configs (`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE`, etc.)<br>**Stale-file pruning (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}` | Applied from validated archive; obsolete files removed cleanly only within `CLEAN_SYNC_DIRS` |
+| **Managed Code (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **Full bundle (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/` (excluding `docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*`), plus root configs (`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `install-ubuntu-service.sh`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE`, etc.)<br>**Stale-file pruning (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}`, `deploy` | Applied from validated archive; obsolete files removed cleanly only within `CLEAN_SYNC_DIRS` |
 | **Protected User & Instance Data (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `data/tunnels/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `backend/{.venv,venv}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, custom `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **Never scanned into snapshots or overwritten during updates** |
 
 ---

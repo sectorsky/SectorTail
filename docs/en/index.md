@@ -2,7 +2,7 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/index.md)
 
-Welcome to the official **SectorTail v0.0.1** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
+Welcome to the official **SectorTail v0.0.2** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
 
 ---
 
@@ -15,7 +15,7 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 | **Operators & Maintainers** | [Deployment](deployment.md) · [Operations](operations.md) · [Updating & Rollback](updating-and-rollback.md) · [Security Model](security-model.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](architecture.md) · [Development](development.md) · [API & WebSocket](api-and-websocket.md) · [Database](database.md) · [Configuration](configuration.md) · [Testing & Licensing](testing-and-licensing.md) |
 | **Contributors & AI Agents** | [AGENTS.md](../../AGENTS.md) · [backend/AGENTS.md](../../backend/AGENTS.md) · [frontend/AGENTS.md](../../frontend/AGENTS.md) · [DESIGN.md](../../DESIGN.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [Glossary](glossary.md) |
-| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist](../release/v0.0.1/RELEASE_CHECKLIST.md) |
+| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist (v0.0.2)](../release/v0.0.2/RELEASE_CHECKLIST.md) · [Final Release Audit (v0.0.2)](../release/v0.0.2/FINAL_RELEASE_AUDIT.md) |
 
 ---
 
@@ -48,33 +48,33 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 
 | English Document | Japanese Counterpart | Target Audience | Update Ownership & Trigger | Status | Last Sync Verified |
 |---|---|---|---|---|---|
-| [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | All Visitors | Maintainer / Release & feature changes | Synced | 2026-11-28 |
-| [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI Agents, Devs | Maintainer / Rule & stack changes | Synced | 2026-11-28 |
+| [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | All Visitors | Maintainer / Release & feature changes | Synced | 2026-12-10 |
+| [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI Agents, Devs | Maintainer / Rule & stack changes | Synced | 2026-12-10 |
 | [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | Backend Devs/AI | Maintainer / Backend rule changes | Synced | 2026-11-28 |
 | [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | Frontend Devs/AI | Maintainer / Frontend rule changes | Synced | 2026-11-28 |
 | [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI Authors, Devs | UI Owner / Any `globals.css` token edit | Synced | 2026-11-28 |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | [`CONTRIBUTING.ja.md`](../../CONTRIBUTING.ja.md) | Contributors | Maintainer / Policy updates | Synced | 2026-11-28 |
 | [`SECURITY.md`](../../SECURITY.md) | [`SECURITY.ja.md`](../../SECURITY.ja.md) | Security Researchers | Maintainer / Disclosure policy updates | Synced | 2026-11-28 |
 | [`CODE_OF_CONDUCT.md`](../../CODE_OF_CONDUCT.md) | [`CODE_OF_CONDUCT.ja.md`](../../CODE_OF_CONDUCT.ja.md) | Community | Maintainer / Governance updates | Synced | 2026-11-28 |
-| [`CHANGELOG.md`](../../CHANGELOG.md) | [`CHANGELOG.ja.md`](../../CHANGELOG.ja.md) | Users, Operators | Release Manager / Every release | Synced | 2026-11-28 |
-| [`docs/en/index.md`](index.md) | [`docs/ja/index.md`](../ja/index.md) | All Readers | Doc Owner / Any doc add/rename/delete | Synced | 2026-11-28 |
-| [`docs/en/getting-started.md`](getting-started.md) | [`docs/ja/getting-started.md`](../ja/getting-started.md) | Users, Installers | Setup Owner / Installer changes | Synced | 2026-11-28 |
-| [`docs/en/user-guide.md`](user-guide.md) | [`docs/ja/user-guide.md`](../ja/user-guide.md) | End Users | Feature Owner / Server/UI changes | Synced | 2026-11-28 |
-| [`docs/en/import-and-backup.md`](import-and-backup.md) | [`docs/ja/import-and-backup.md`](../ja/import-and-backup.md) | Users, Operators | Storage Owner / Backup or import changes | Synced | 2026-11-28 |
-| [`docs/en/automation-and-monitoring.md`](automation-and-monitoring.md) | [`docs/ja/automation-and-monitoring.md`](../ja/automation-and-monitoring.md) | Users, Operators | Automation Owner / Metrics/alert changes | Synced | 2026-11-28 |
-| [`docs/en/deployment.md`](deployment.md) | [`docs/ja/deployment.md`](../ja/deployment.md) | Operators, Installers | Ops Owner / Service/proxy changes | Synced | 2026-11-28 |
-| [`docs/en/operations.md`](operations.md) | [`docs/ja/operations.md`](../ja/operations.md) | Operators | Ops Owner / Logging/SFTP/DB changes | Synced | 2026-11-28 |
-| [`docs/en/updating-and-rollback.md`](updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](../ja/updating-and-rollback.md) | Operators, Release Mgrs | Release Owner / Updater/SSOT changes | Synced | 2026-11-28 |
-| [`docs/en/release-guide.md`](release-guide.md) | [`docs/ja/release-guide.md`](../ja/release-guide.md) | Release Mgrs, Maintainers | Release Owner / GitHub Releases runbook | Synced | 2026-12-02 |
+| [`CHANGELOG.md`](../../CHANGELOG.md) | [`CHANGELOG.ja.md`](../../CHANGELOG.ja.md) | Users, Operators | Release Manager / Every release | Synced | 2026-12-10 |
+| [`docs/en/index.md`](index.md) | [`docs/ja/index.md`](../ja/index.md) | All Readers | Doc Owner / Any doc add/rename/delete | Synced | 2026-12-10 |
+| [`docs/en/getting-started.md`](getting-started.md) | [`docs/ja/getting-started.md`](../ja/getting-started.md) | Users, Installers | Setup Owner / Installer changes | Synced | 2026-12-10 |
+| [`docs/en/user-guide.md`](user-guide.md) | [`docs/ja/user-guide.md`](../ja/user-guide.md) | End Users | Feature Owner / Server/UI changes | Synced | 2026-12-10 |
+| [`docs/en/import-and-backup.md`](import-and-backup.md) | [`docs/ja/import-and-backup.md`](../ja/import-and-backup.md) | Users, Operators | Storage Owner / Backup or import changes | Synced | 2026-12-10 |
+| [`docs/en/automation-and-monitoring.md`](automation-and-monitoring.md) | [`docs/ja/automation-and-monitoring.md`](../ja/automation-and-monitoring.md) | Users, Operators | Automation Owner / Metrics/alert changes | Synced | 2026-12-10 |
+| [`docs/en/deployment.md`](deployment.md) | [`docs/ja/deployment.md`](../ja/deployment.md) | Operators, Installers | Ops Owner / Service/proxy changes | Synced | 2026-12-10 |
+| [`docs/en/operations.md`](operations.md) | [`docs/ja/operations.md`](../ja/operations.md) | Operators | Ops Owner / Logging/SFTP/DB changes | Synced | 2026-12-10 |
+| [`docs/en/updating-and-rollback.md`](updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](../ja/updating-and-rollback.md) | Operators, Release Mgrs | Release Owner / Updater/SSOT changes | Synced | 2026-12-10 |
+| [`docs/en/release-guide.md`](release-guide.md) | [`docs/ja/release-guide.md`](../ja/release-guide.md) | Release Mgrs, Maintainers | Release Owner / GitHub Releases runbook | Synced | 2026-12-10 |
 | [`docs/en/troubleshooting-and-faq.md`](troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](../ja/troubleshooting-and-faq.md) | Users, Operators | Support Owner / Common failure modes | Synced | 2026-11-28 |
-| [`docs/en/architecture.md`](architecture.md) | [`docs/ja/architecture.md`](../ja/architecture.md) | Developers, AI | Architect / Module/service changes | Synced | 2026-11-28 |
+| [`docs/en/architecture.md`](architecture.md) | [`docs/ja/architecture.md`](../ja/architecture.md) | Developers, AI | Architect / Module/service changes | Synced | 2026-12-10 |
 | [`docs/en/development.md`](development.md) | [`docs/ja/development.md`](../ja/development.md) | Developers, AI | Dev Owner / Toolchain or i18n changes | Synced | 2026-11-28 |
 | [`docs/en/api-and-websocket.md`](api-and-websocket.md) | [`docs/ja/api-and-websocket.md`](../ja/api-and-websocket.md) | Developers | API Owner / Router or WS changes | Synced | 2026-11-28 |
 | [`docs/en/database.md`](database.md) | [`docs/ja/database.md`](../ja/database.md) | Developers | DB Owner / Model or migration changes | Synced | 2026-11-28 |
-| [`docs/en/configuration.md`](configuration.md) | [`docs/ja/configuration.md`](../ja/configuration.md) | Installers, Devs | Config Owner / Any `Settings` key edit | Synced | 2026-11-28 |
-| [`docs/en/security-model.md`](security-model.md) | [`docs/ja/security-model.md`](../ja/security-model.md) | Operators, Security | Security Owner / Auth/guard changes | Synced | 2026-11-28 |
+| [`docs/en/configuration.md`](configuration.md) | [`docs/ja/configuration.md`](../ja/configuration.md) | Installers, Devs | Config Owner / Any `Settings` key edit | Synced | 2026-12-10 |
+| [`docs/en/security-model.md`](security-model.md) | [`docs/ja/security-model.md`](../ja/security-model.md) | Operators, Security | Security Owner / Auth/guard changes | Synced | 2026-12-10 |
 | [`docs/en/testing-and-licensing.md`](testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](../ja/testing-and-licensing.md) | Developers, QA | QA/Legal Owner / Test or license updates | Synced | 2026-11-28 |
-| [`docs/en/glossary.md`](glossary.md) | [`docs/ja/glossary.md`](../ja/glossary.md) | Translators, Devs | Doc Owner / New domain terms | Synced | 2026-11-28 |
+| [`docs/en/glossary.md`](glossary.md) | [`docs/ja/glossary.md`](../ja/glossary.md) | Translators, Devs | Doc Owner / New domain terms | Synced | 2026-12-10 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |
 | [`docs/release/v0.0.1/TEST_PLAN.md`](../release/v0.0.1/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.1/TEST_PLAN.ja.md) | QA | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |
 | [`docs/release/v0.0.1/DOCUMENTATION_PLAN.md`](../release/v0.0.1/DOCUMENTATION_PLAN.md) | [`DOCUMENTATION_PLAN.ja.md`](../release/v0.0.1/DOCUMENTATION_PLAN.ja.md) | Technical Writers | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |
@@ -85,8 +85,14 @@ Welcome to the official **SectorTail v0.0.1** documentation library. Every techn
 | [`docs/release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.md) | [`DOCUMENTATION_FINAL_AUDIT.ja.md`](../release/v0.0.1/DOCUMENTATION_FINAL_AUDIT.ja.md) | Maintainers, Auditors | Final Code-vs-Docs Audit | Synced | 2026-11-28 |
 | [`docs/release/v0.0.1/README_IMPROVEMENT_REPORT.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.md) | [`README_IMPROVEMENT_REPORT.ja.md`](../release/v0.0.1/README_IMPROVEMENT_REPORT.ja.md) | Maintainers | README Enhancement Report | Synced | 2026-11-28 |
 | [`docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) | [`FINAL_DOCUMENTATION_INDEX.ja.md`](../release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) | All Readers, AI | Complete 39-Pair Master Index | Synced | 2026-12-02 |
-| [`docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Readiness Audit | Synced | 2026-11-28 |
-| [`docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.md) | [`FINAL_CLEANUP_REPORT.ja.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) | Maintainers, Auditors | Final Workspace Cleanup Report | Synced | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_RELEASE_AUDIT.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.1/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Readiness Audit (`v0.0.1`) | Synced | 2026-11-28 |
+| [`docs/release/v0.0.1/FINAL_CLEANUP_REPORT.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.md) | [`FINAL_CLEANUP_REPORT.ja.md`](../release/v0.0.1/FINAL_CLEANUP_REPORT.ja.md) | Maintainers, Auditors | Final Workspace Cleanup Report (`v0.0.1`) | Synced | 2026-11-28 |
+| [`docs/release/v0.0.2/IMPLEMENTATION_PLAN.md`](../release/v0.0.2/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.2/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.2/TEST_PLAN.md`](../release/v0.0.2/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.2/TEST_PLAN.ja.md) | QA | Release Snapshot (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.2/RELEASE_CHECKLIST.md`](../release/v0.0.2/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.2/RELEASE_CHECKLIST.ja.md) | Release Mgrs | Release Sign-Off (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.2/RISK_REGISTER.md`](../release/v0.0.2/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.2/RISK_REGISTER.ja.md) | Maintainers | Risk Tracking (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.2/AUDIT_EVIDENCE.md`](../release/v0.0.2/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.2/AUDIT_EVIDENCE.ja.md) | Auditors | Audit Evidence (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Audit (`v0.0.2`) | Synced | 2026-12-10 |
 
 ---
 

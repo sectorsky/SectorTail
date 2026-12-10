@@ -18,10 +18,10 @@ docker compose stop                       # 安全停止 (stop_grace_period: 90s
 docker compose restart                    # 再起動
 docker compose down                       # コンテナ停止・削除 (./data, ./servers, ./backups は保持)
 
-# Ubuntu / Linux (systemd サービス登録時)
-sudo systemctl start sectortail-backend.service sectortail-frontend.service
-sudo systemctl stop sectortail-backend.service sectortail-frontend.service
-sudo systemctl restart sectortail-backend.service
+# Ubuntu / Linux (単一ハードニング済み systemd サービス)
+sudo systemctl start sectortail.service
+sudo systemctl stop sectortail.service
+sudo systemctl restart sectortail.service
 
 # Ubuntu / Linux (スーパーバイザー / 開発 tmux 起動時)
 # start-ubuntu-prod.sh 実行中はターミナルで Ctrl+C (終了時に sectortail.pid / sectortail-frontend.pid を削除)
@@ -34,7 +34,7 @@ REM Windows 10 / 11: start-windows-prod.bat で起動し、同じコンソール
 REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソールウィンドウで Ctrl+C
 ```
 
-- **サービス登録解除と削除時のデータ保全**: `systemd` 常駐を解除する場合は `sudo systemctl disable --now sectortail-backend.service sectortail-frontend.service && sudo rm -f /etc/systemd/system/sectortail-backend.service /etc/systemd/system/sectortail-frontend.service && sudo systemctl daemon-reload` を実行します。ディレクトリ削除前には必ず `servers/`, `backups/`, `data/`（`data/sector_tail.db` を含む）, `.env` を必要に応じて退避してください。
+- **サービス登録解除と削除時のデータ保全**: `systemd` 常駐を解除する場合は `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall`（システムアカウント `sectortail` も削除する場合は `--remove-user` を併用）を実行します。`/opt/sectortail` 自体を削除する前には、必ず `servers/`, `backups/`, `data/`（`data/sector_tail.db` を含む）, `.env` を必要に応じて退避してください。
 
 ---
 
@@ -53,7 +53,7 @@ REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソー�
 | `logs/server/nextjs.log` | `sectortail-frontend` | 起動スクリプト群 (`start-*`, `run-next.js`) | Next.js のビルド・SSR・サーバープロセス出力 |
 | `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `sectortail-backend`（アーカイブ） | `archive_and_cleanup_logs` | 前日以前のログを自動圧縮した月次保管庫（`LOG_RETENTION_DAYS` 超過分を自動削除） |
 
-- **`sectortail-backend` と `sectortail-frontend` の対応整理**: `/admin/logs` および `logs/` 配下において、**`sectortail-backend`** が出力する Web API・スケジューラ・監査ログは `app/`、`tasks/`、`audit/` に記録され、**`sectortail-frontend`**（Next.js 本番サーバー）の出力は `server/nextjs.log`、ブラウザ側のエラーは `client/` に分離されています。systemd 運用時は `journalctl -u sectortail-backend.service` と `journalctl -u sectortail-frontend.service` からも各サービスの標準出力・エラーを確認できます。
+- **`sectortail-backend` と `sectortail-frontend` の対応整理**: `/admin/logs` および `logs/` 配下において、**`sectortail-backend`** が出力する Web API・スケジューラ・監査ログは `app/`、`tasks/`、`audit/` に記録され、**`sectortail-frontend`**（Next.js 本番サーバー）の出力は `server/nextjs.log`、ブラウザ側のエラーは `client/` に分離されています。単一ユニットの `systemd` 運用時（`sectortail.service`）は、スーパーバイザー・バックエンド・フロントエンド双方の標準出力／標準エラーをまとめて `sudo journalctl -u sectortail.service -f` で確認できます。
 
 ### ログレベル制御・動的更新・機密マスク
 - **5 段階の大文字ログレベル**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (既定値), `DEBUG`。
