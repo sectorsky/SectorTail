@@ -33,6 +33,6 @@ tzdata==2025.3
 
 # EN: Pure Python TOTP MFA helper guaranteeing consistent behavior across Windows, Ubuntu, and Termux.
 # JA: MFA (TOTP) 用の pure Python ライブラリ（Windows / Ubuntu / Termux で同一に動作）。
-pyotp==2.9.0
+pyotp==2.12.5
 
 Pillow>=11.0.0

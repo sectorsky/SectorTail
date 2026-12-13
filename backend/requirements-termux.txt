@@ -64,7 +64,7 @@ tzdata==2025.3
 
 # EN: Pure Python TOTP MFA helper guaranteeing consistent behavior on Termux.
 # JA: MFA (TOTP) 用の pure Python ライブラリ（Termux でもそのまま導入可能）。
-pyotp==2.9.0
+pyotp==2.12.5
 
 # EN: Item icon rendering dependency built against Termux image headers installed by setup-termux.sh.
 # JA: アイテムアイコン描画に必要な依存パッケージ（setup-termux.sh で導入するネイティブ画像ライブラリと併用）。
