@@ -260,3 +260,40 @@ export async function markAllNotificationsRead(): Promise<void> {
     void pollOnce()
   }
 }
+
+/**
+ * EN: Delete a single finished notification optimistically and sync with the backend store.
+ * JA: 指定された終了済み通知をストアから楽観的に除去し、バックエンド削除と同期する。
+ */
+export async function deleteNotificationItem(id: string): Promise<boolean> {
+  if (!id) return false
+  const prev = snapshot
+  const next = prev.filter((n) => n.id !== id)
+  if (next.length !== prev.length) {
+    snapshot = next
+    hasRunning = next.some((n) => n.status === 'running' || n.status === 'cancelling')
+    emit()
+  }
+  try {
+    await notificationApi.delete(id)
+    return true
+  } catch (err) {
+    snapshot = prev
+    hasRunning = prev.some((n) => n.status === 'running' || n.status === 'cancelling')
+    emit()
+    void pollOnce()
+    throw err
+  }
+}
+
+/**
+ * EN: Clear finished notifications permitted for the active user and refresh the notification snapshot.
+ * JA: 権限範囲内の終了済み通知を一括削除し、通知スナップショットを即時再取得する。
+ */
+export async function clearFinishedNotifications(
+  params?: { type?: string; status?: string; server_id?: string; keyword?: string },
+): Promise<number> {
+  const res = await notificationApi.clearFinished(params)
+  refreshNotificationsNow()
+  return Number(res.data?.deleted ?? 0)
+}

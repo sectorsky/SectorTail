@@ -21,7 +21,7 @@ import type { MinecraftServer } from '@/types'
  */
 export function useServerCardActions(server: MinecraftServer, onRefresh: () => void) {
   const { t } = useI18n()
-  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | 'cancel_download' | null>(null)
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | 'cancel_download' | 'retry_download' | null>(null)
   const [confirmKill, setConfirmKill] = useState(false)
   const [confirmEula, setConfirmEula] = useState(false)
   const [confirmPower, setConfirmPower] = useState<{ action: 'stop' | 'restart'; count: number } | null>(null)
@@ -103,6 +103,21 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     }
   }
 
+  const executeRetryDownload = async () => {
+    if (actionLoading) return
+    setActionLoading('retry_download')
+    try {
+      await serverApi.downloadJar(server.id)
+      toast.success(t('servers.retry_download_started'))
+      window.dispatchEvent(new Event('task-started'))
+      onRefresh()
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('notifications.retry_failed'), t))
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   return {
     actionLoading,
     confirmKill,
@@ -116,5 +131,6 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     executeForceKill,
     executeAcceptEula,
     executeCancelDownload,
+    executeRetryDownload,
   }
 }

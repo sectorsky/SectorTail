@@ -22,7 +22,7 @@
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
 > [!WARNING]
-> **`v0.0.1` / `v0.0.2` / `v0.0.3` から `v0.0.4` へ更新する場合のご注意:** `v0.0.1`〜`v0.0.3` には更新開始時の再認証モーダルが確認モーダルの背面に隠れる不具合があるため、旧バージョンの管理画面（`/admin/update` のオンライン更新および手動 ZIP 更新）から直接 `v0.0.4` へ更新することはできません。`v0.0.4` への更新時は一度ホスト側 CLI／インストーラ（Ubuntu `systemd` 環境は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker 環境は第 `2.4` 節）で適用してください。`v0.0.4` 以降は Web UI `/admin/update` から通常通り更新できます。
+> **`v0.0.1`〜`v0.0.3` からの更新と `v0.0.4` 以降からの更新について:** `v0.0.1`〜`v0.0.3` には更新開始時の再認証モーダルが確認モーダルの背面に隠れる不具合があるため、旧バージョンの管理画面（`/admin/update` のオンライン更新および手動 ZIP 更新）から直接更新することはできません。`v0.0.1`〜`v0.0.3` からの更新時は一度ホスト側 CLI／インストーラ（Ubuntu `systemd` 環境は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker 環境は第 `2.4` 節）で適用してください。`v0.0.4` 以降（`v0.0.4` → `v0.0.5` を含む）は Web UI `/admin/update` から通常通り更新できます。
 
 1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`sectortail.service` で `startup_supervisor.py` 監視＋`RestartForceExitStatus=42`＋`/var/cache/sectortail` 構成）で起動しておきます。専用システムユーザー `sectortail` 環境でも `/opt/sectortail` は `ReadWritePaths` により書き込み可能なため、特権昇格なしでコード同期・依存更新・終了コード `42` 内部再起動が完結します。
 2. 管理者でサインインし、管理画面の **システム更新 (`/admin/update`)** を開きます。
@@ -87,7 +87,7 @@ rollback.bat --list
 rollback.bat
 ```
 
-`sectortail` 所有ディレクトリに対して `sudo bash /opt/sectortail/rollback.sh` を実行した場合、`rollback.sh` は無限再帰防止ガード付きで自動的に `sectortail` ユーザーへ権限降格するため、復元済みファイルや再ビルドされた `frontend/.next` の所有権が `root` に汚染されません。CLI ロールバック完了後、通常の起動方法（`sudo systemctl start sectortail.service`、`start-ubuntu-prod.sh`、`start-windows-prod.bat`、`start-termux-prod.sh`）で再起動してください。
+`sectortail` 所有ディレクトリに対して `sudo bash /opt/sectortail/rollback.sh` を実行した場合、`rollback.sh` は無限再帰防止ガード付きで自動的に `sectortail` ユーザーへ権限降格するため、復元済みファイルや再ビルドされた `frontend/.next` の所有権が `root` に汚染されません。CLI ロールバック完了後、通常の起動方法（`sudo systemctl start sectortail.service`、`start-ubuntu-prod.sh`、`start-windows-prod.bat`、`start-termux-prod.sh`）で再起動してください。環境を一度完全に撤去してから再構築する場合は [アンインストール手順ガイド](uninstalling.md) を参照してください。
 
 ---
 

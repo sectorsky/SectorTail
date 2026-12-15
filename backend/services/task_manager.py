@@ -9,7 +9,7 @@ JA: 実行状態、進捗率、およびキャンセル通知を追跡するバ�
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 
 @dataclass
@@ -130,16 +130,38 @@ class TaskManager:
         cls._gc()
 
     @classmethod
-    def has_active_task_for_server(cls, server_id: str) -> bool:
+    def has_active_task_for_server(
+        cls,
+        server_id: str,
+        *,
+        task_types: Optional[Iterable[str]] = None,
+    ) -> bool:
         """
-        EN: Return True if any tracked background task for the given server is running or cancelling.
-        JA: 指定サーバーに紐付く実行中またはキャンセル中タスクが存在する場合 True を返す。
+        EN: Return True if any tracked background task for the given server (optionally filtered by type) is running or cancelling.
+        JA: 指定サーバーに紐付く実行中またはキャンセル中タスク（必要時は種別絞り込み）が存在する場合 True を返す。
         """
         sid = str(server_id or "")
+        allowed_types = {str(tp) for tp in task_types} if task_types is not None else None
         return any(
-            str(t.server_id or "") == sid and t.status in ("running", "cancelling")
+            str(t.server_id or "") == sid
+            and t.status in ("running", "cancelling")
+            and (allowed_types is None or t.type in allowed_types)
             for t in cls._tasks.values()
         )
+
+    @classmethod
+    def purge_server_tasks(cls, server_id: str) -> int:
+        """
+        EN: Remove all in-memory background task entries linked to a deleted server instance.
+        JA: 削除対象サーバーに紐付くメモリ上のバックグラウンドタスク記録をすべて除去する。
+        """
+        sid = str(server_id or "")
+        if not sid:
+            return 0
+        target_ids = [tid for tid, t in cls._tasks.items() if str(t.server_id or "") == sid]
+        for tid in target_ids:
+            cls._tasks.pop(tid, None)
+        return len(target_ids)
 
     @classmethod
     def _publish_task_event(cls, task: BgTask, *, throttle: bool) -> None:

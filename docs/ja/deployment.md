@@ -66,6 +66,8 @@ sudo systemctl restart sectortail.service
 sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
 ```
 
+`/opt/sectortail` や `sectortail` ユーザーの完全削除、および手動展開版のアンインストールは [アンインストール手順ガイド（Ubuntu）](uninstalling.md#3-ubuntu--linuxsystemd-サービス導入optsectortail) をご参照ください。
+
 ---
 
 ## 2. Windows 10 / 11
@@ -87,7 +89,7 @@ start-windows-prod.bat
 New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
 ```
 
-- **Windows での停止・再起動**: `start-windows-prod.bat` 実行中のコンソールウィンドウで `Ctrl+C` を押すと、`startup_supervisor.py` が `taskkill /T` で子プロセスツリーと稼働中 Minecraft サーバーを安全停止し PID ファイルを削除します（`start-windows-dev.bat` 起動時は開かれた Backend / Frontend 両ウィンドウで `Ctrl+C` を実行してください）。
+- **Windows での停止・再起動**: `start-windows-prod.bat` 実行中のコンソールウィンドウで `Ctrl+C` を押すと、`startup_supervisor.py` が `taskkill /T` で子プロセスツリーと稼働中 Minecraft サーバーを安全停止し PID ファイルを削除します（`start-windows-dev.bat` 起動時は開かれた Backend / Frontend 両ウィンドウで `Ctrl+C` を実行してください）。Windows からのアンインストール手順は [アンインストール手順ガイド（Windows）](uninstalling.md#5-windows-10--11zip--git-展開バッチ起動) をご参照ください。
 
 ---
 
@@ -113,6 +115,8 @@ docker compose down                       # ./data・./servers・./backups を�
 git pull && docker compose up -d --build  # ローカルビルド構成のアップデート適用
 ```
 
+コンテナ・イメージ・ボリューム・ホストデータを含めた撤去手順は [アンインストール手順ガイド（Docker）](uninstalling.md#6-docker--docker-compose) をご参照ください。
+
 ---
 
 ## 4. Android Termux（実験的対応）
@@ -124,7 +128,7 @@ bash start-termux-prod.sh
 
 - `backend/requirements-termux.txt` を Termux システム Python に導入し、`pkg` から利用可能な OpenJDK（`openjdk-21`, `23`, `24`, `25`）と `7zip` をインストールします（webpack メモリキャッシュは [next.config.js](../../frontend/next.config.js) の `IS_TERMUX` で自動適用）。
 - **Termux 環境での停止方法**: `start-termux-prod.sh`、`start-termux.sh`、`start-termux-dev.sh` を実行中の Termux セッションで `Ctrl+C` を押すと、バックエンド・フロントエンド双方が自動停止します。
-- **Termux 環境の制約**: Android Termux では Bedrock Dedicated Server および Adoptium からの Java 自動取得は非対応であり、Java は `pkg install openjdk-*` を利用します。また Android SELinux の制限によりプロセス単位 CPU 使用率の一部取得が制約される場合があります。
+- **Termux 環境の制約**: Android Termux では Bedrock Dedicated Server および Adoptium からの Java 自動取得は非対応であり、Java は `pkg install openjdk-*` を利用します。また Android SELinux の制限によりプロセス単位 CPU 使用率の一部取得が制約される場合があります。Termux 環境からのアンインストール手順は [アンインストール手順ガイド（Termux）](uninstalling.md#7-android-termux実験的対応) をご参照ください。
 
 ---
 

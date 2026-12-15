@@ -9,7 +9,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.4` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+- Future post-`v0.0.5` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.5] - 2026-12-15
+
+### Added
+- **Notification Cleanup & Dashboard Triage Acknowledgement (`notifications.py`, `dashboard_triage_service.py`, `TriageWidget.tsx`, `NotificationCenter.tsx`, `notifications/page.tsx`)**: Added `DELETE /api/notifications/{notification_id}` and `DELETE /api/notifications` (permitting administrators or personal-notification owners to delete finished `success`/`failed`/`cancelled` entries while protecting active `running`/`cancelling` tasks with `409` and keeping `security` notifications isolated), added optimistic delete / bulk **Clear finished** controls in Notification Center and `/notifications`, filtered read and `superseded_by_retry` failed notifications out of Dashboard Triage, and added one-click **Acknowledge** buttons on failed Triage rows.
+- **Direct ServerCard Retry Download (`ServerCard.tsx`, `ServerCardModals.tsx`, `useServerCardActions.ts`)**: Surfaced a one-click **Retry Download** action on stopped incomplete server cards (`!jar_ready`), exposed immediate **Retry** actions on collapsed failed notifications with `retry_endpoint`, cleaned stale top-level `.part` files via confined `cleanup_stale_part_files`, and auto-superseded/marked read prior failed setup notifications on retry.
+
+### Fixed
+- **HTTP 500 on Server Deletion & Download Retry When Idle (`task_manager.py`, `servers.py`)**: Fixed `TaskManager.has_active_task_for_server` missing the `task_types` keyword argument (which caused `DELETE /api/servers/{server_id}` and `POST /api/servers/{server_id}/download-jar` to raise `TypeError` 500 whenever no download job was active in memory), added `TaskManager.purge_server_tasks`, hardened `delete_server` to clean all dependent tables in topological dependency order under SQLite `PRAGMA foreign_keys=ON` (recording the `server_delete` audit row without an orphaned server FK), and aligned `download-jar` RBAC with `download/cancel`.
+
+### Documentation
+- **Cross-Platform Uninstallation Guide & Cross-Links (`docs/{en,ja}/uninstalling.md`, `index.md`, `README*`)**: Added the bilingual `uninstalling.md` guide (permanent topic #20) covering data-preserving vs. complete removal steps for Ubuntu `systemd` (`/opt/sectortail`), Ubuntu manual Git/ZIP, Windows 10/11, Docker / Docker Compose, and Android Termux, and cross-linked it across `README`, `index.md`, `getting-started.md`, `deployment.md`, `operations.md`, `updating-and-rollback.md`, and `troubleshooting-and-faq.md`.
 
 ---
 

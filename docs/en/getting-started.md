@@ -155,4 +155,4 @@ On **Android Termux** (`start-termux-prod.sh`, `start-termux.sh`, `start-termux-
 - **Docker Compose**: Run `git pull && docker compose up -d --build` (or `docker compose pull && docker compose up -d` when pulling from your own registry). In-app ZIP updates are intentionally blocked inside containers (`HTTP 409`).
 - **Emergency Offline Rollback**: Run `bash rollback.sh` (Ubuntu/Termux) or `rollback.bat` (Windows) from the repository root.
 
-See [Updating & Rollback](updating-and-rollback.md), [Deployment](deployment.md), and [Operations](operations.md) for complete step-by-step instructions.
+See [Updating & Rollback](updating-and-rollback.md), [Deployment](deployment.md), [Operations](operations.md), and [Uninstalling](uninstalling.md) for complete lifecycle and removal instructions across every OS and container environment.

@@ -8,7 +8,7 @@
  */
 
 import Link from 'next/link'
-import { Ban, CheckCircle2, Code2, ExternalLink, FolderUp, Play, X } from 'lucide-react'
+import { Ban, CheckCircle2, Code2, ExternalLink, FolderUp, Play, Trash2, X } from 'lucide-react'
 import { type NotificationItem } from './notificationHelpers'
 
 interface NotificationCardActionsProps {
@@ -26,6 +26,8 @@ interface NotificationCardActionsProps {
   incidentId: string
   isDecidingProposal: boolean
   isRetrying: boolean
+  canDelete?: boolean
+  isDeleting?: boolean
   t: (k: string, p?: any) => string
   onToggleDetail: () => void
   onMarkRead?: () => void
@@ -33,6 +35,7 @@ interface NotificationCardActionsProps {
   onConfirmationDecision: (confirmationId: string, approve: boolean) => void
   onProposalDecision: (incidentId: string, decision: 'approve' | 'reject', proposalAction?: string) => void
   onRetry: (rest: Record<string, any>) => void
+  onDelete?: () => void
   onNavigate: (href: string) => void
   onClose: () => void
 }
@@ -56,6 +59,8 @@ export default function NotificationCardActions({
   incidentId,
   isDecidingProposal,
   isRetrying,
+  canDelete = false,
+  isDeleting = false,
   t,
   onToggleDetail,
   onMarkRead,
@@ -63,11 +68,16 @@ export default function NotificationCardActions({
   onConfirmationDecision,
   onProposalDecision,
   onRetry,
+  onDelete,
   onNavigate,
   onClose,
 }: NotificationCardActionsProps) {
   const hasRetryEndpoint = typeof rest.retry_endpoint === 'string' && rest.retry_endpoint.startsWith('/')
-  const canRetry = detailExpanded && (notif.status === 'failed' || (notif.status === 'cancelled' && hasRetryEndpoint))
+  // EN: Surface retry controls immediately on failed actionable notifications without requiring raw JSON expansion.
+  // JA: retry_endpoint を持つ失敗通知では詳細データ展開前でも即座に再試行できるよう表示する。
+  const canRetry = (notif.status === 'failed' && hasRetryEndpoint)
+    || (detailExpanded && (notif.status === 'failed' || (notif.status === 'cancelled' && hasRetryEndpoint)))
+  const showDelete = Boolean(canDelete && onDelete)
   return (
     <>
       {isCancellable && (
@@ -164,9 +174,9 @@ export default function NotificationCardActions({
         </div>
       )}
 
-      {(canRetry || (isPageLayout && hasDetailMeta)) && (
+      {(canRetry || showDelete || (isPageLayout && hasDetailMeta)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/15 pt-2 dark:border-dream-border/50">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             {canRetry && (
               <button
                 type="button"
@@ -175,6 +185,16 @@ export default function NotificationCardActions({
                 className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-gray-600 shadow-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-gray-300"
               >
                 <Play size={12} /> {isRetrying ? t('common.loading') : t('common.retry')}
+              </button>
+            )}
+            {showDelete && (
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={(ev) => { ev.stopPropagation(); onDelete?.() }}
+                className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-red-600 shadow-sm hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-dream-surface dark:text-red-300 dark:hover:bg-red-950/40"
+              >
+                <Trash2 size={12} /> {isDeleting ? t('common.loading') : t('common.delete')}
               </button>
             )}
           </div>

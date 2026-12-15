@@ -9,11 +9,11 @@
 
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2, Zap, Copy, FileCheck2, Ban } from 'lucide-react'
+import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2, Zap, Copy, FileCheck2, Ban, Download } from 'lucide-react'
 
-import ConfirmActionModal from '@/components/ConfirmActionModal'
 import type { BgTask } from '@/hooks/useTaskPoller'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import ServerCardModals from '@/components/server/ServerCardModals'
 import ServerIcon from '@/components/server/ServerIcon'
 import { useServerCardActions } from '@/components/server/useServerCardActions'
 import { useAuth } from '@/contexts/AuthContext'
@@ -74,6 +74,7 @@ export default function ServerCard({
     executeForceKill,
     executeAcceptEula,
     executeCancelDownload,
+    executeRetryDownload,
   } = useServerCardActions(server, onRefresh)
 
   const runningTask = tasks.find(
@@ -81,6 +82,7 @@ export default function ServerCard({
   )
   const isInstalling = !!runningTask
   const canCancelDownload = isInstalling && (runningTask.type === 'download' || runningTask.type === 'install') && (canUpdateEula || canCreate)
+  const canRetryDownload = !server.jar_ready && server.status === 'stopped' && !isInstalling && (canUpdateEula || canCreate)
   const statusColor = isInstalling
     ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
     : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
@@ -174,15 +176,29 @@ export default function ServerCard({
       )}
 
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-        {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && canStart ? (
-          <button
-            type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void runLifecycle('start') }}
-            disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
-            className="btn-puffy btn-puffy-green relative z-10 flex min-w-[80px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"
-          >
-            {actionLoading === 'start' ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
-            {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
-          </button>
+        {(server.status === 'stopped' || server.status === 'crashed') && !isInstalling && (canStart || canRetryDownload) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canStart && (
+              <button
+                type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void runLifecycle('start') }}
+                disabled={!!actionLoading || !server.jar_ready || !server.eula_accepted}
+                className="btn-puffy btn-puffy-green relative z-10 flex min-w-[80px] cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"
+              >
+                {actionLoading === 'start' ? <RefreshCw size={14} className="animate-spin" /> : <Play size={14} />}
+                {actionLoading === 'start' ? t('server_detail.processing') : t('server.action.start')}
+              </button>
+            )}
+            {canRetryDownload && (
+              <button
+                type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void executeRetryDownload() }}
+                disabled={!!actionLoading}
+                className="btn-puffy relative z-10 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold text-blue-700 dark:text-dream-neon-blue disabled:opacity-50"
+              >
+                {actionLoading === 'retry_download' ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
+                {actionLoading === 'retry_download' ? t('server_detail.processing') : t('servers.retry_download')}
+              </button>
+            )}
+          </div>
         ) : server.status === 'running' && !isInstalling && (canStop || canRestart || canForceKill) ? (
           <>
             {canStop && (
@@ -257,29 +273,19 @@ export default function ServerCard({
         </div>
       </div>
 
-      <ConfirmActionModal
-        open={confirmKill} tone="danger" title={t('server.action.force_kill')}
-        description={t('server_detail.force_kill_confirm')} confirmLabel={t('server.action.force_kill')}
-        loading={actionLoading === 'force_kill'} onCancel={() => setConfirmKill(false)} onConfirm={executeForceKill}
-      />
-      <ConfirmActionModal
-        open={confirmEula} tone="info" title={t('servers.accept_eula_quick')}
-        description={t('servers.accept_eula_confirm', { name: server.display_name || server.name })}
-        confirmLabel={t('servers.accept_eula_quick')} loading={actionLoading === 'eula'}
-        onCancel={() => setConfirmEula(false)} onConfirm={executeAcceptEula}
-      />
-      <ConfirmActionModal
-        open={Boolean(confirmPower)} tone="warning"
-        title={confirmPower?.action === 'restart' ? t('server.action.restart') : t('server.action.stop')}
-        description={confirmPower ? t('server_detail.players_online_power_confirm', {
-          name: server.display_name || server.name,
-          count: confirmPower.count,
-          action: confirmPower.action === 'restart' ? t('server.action.restart') : t('server.action.stop'),
-        }) : ''}
-        confirmLabel={confirmPower?.action === 'restart' ? t('server.action.restart') : t('server.action.stop')}
-        loading={Boolean(actionLoading)}
-        onCancel={() => setConfirmPower(null)}
-        onConfirm={async () => {
+      <ServerCardModals
+        server={server}
+        actionLoading={actionLoading}
+        confirmKill={confirmKill}
+        confirmEula={confirmEula}
+        confirmPower={confirmPower}
+        t={t}
+        onCancelKill={() => setConfirmKill(false)}
+        onConfirmKill={executeForceKill}
+        onCancelEula={() => setConfirmEula(false)}
+        onConfirmEula={executeAcceptEula}
+        onCancelPower={() => setConfirmPower(null)}
+        onConfirmPower={async () => {
           if (!confirmPower) return
           const act = confirmPower.action
           setConfirmPower(null)

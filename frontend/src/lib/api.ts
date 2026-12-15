@@ -1453,6 +1453,9 @@ export const notificationApi = {
   export: (params: any) => api.get('/notifications/export', { params, responseType: 'blob' }),
   markRead: (id: string) => api.post(`/notifications/${encodeURIComponent(id)}/read`),
   markAllRead: () => api.post('/notifications/read-all'),
+  delete: (id: string) => api.delete<{ id: string; deleted: boolean }>(`/notifications/${encodeURIComponent(id)}`),
+  clearFinished: (params?: { type?: string; status?: string; server_id?: string; keyword?: string }) =>
+    api.delete<{ deleted: number }>('/notifications', { params }),
 }
 
 // ────────────────────────────────────────────────────────────

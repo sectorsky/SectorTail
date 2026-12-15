@@ -9,7 +9,21 @@
 
 ## [Unreleased]
 
-- `v0.0.4` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.5` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.5] - 2026-12-15
+
+### 追加 (Added)
+- **終了済み通知の削除機能およびダッシュボード要確認の即時解消 (`notifications.py`, `dashboard_triage_service.py`, `TriageWidget.tsx`, `NotificationCenter.tsx`, `notifications/page.tsx`)**: 管理者または本人宛て通知の所有者が終了済み通知（`success`/`failed`/`cancelled`）を個別／一括削除できる `DELETE /api/notifications/{notification_id}` および `DELETE /api/notifications`（実行中タスクは `409` 保護、`security` 通知は隔離）を追加し、通知センターと `/notifications` に削除・**終了済みを削除** 操作を実装。あわせて既読済みおよび再試行済み (`superseded_by_retry`) の失敗通知をダッシュボード「ステータス＆要確認」から除外し、ワンクリック **確認済み** ボタンを追加。
+- **未完成サーバーカード上の直接再ダウンロード導線 (`ServerCard.tsx`, `ServerCardModals.tsx`, `useServerCardActions.ts`)**: 導入未完了かつ停止中のサーバーカード（`!jar_ready`）に **ダウンロードを再試行** ボタンを追加し、失敗通知カードでも詳細展開なしで即 **再試行** を押せるよう改善。再試行開始時には境界検証付きで残存 `.part` ファイルを自動掃除し、同一サーバーの過去失敗通知へ `superseded_by_retry` と実行ユーザー既読を付与。
+
+### 修正 (Fixed)
+- **非稼働時のサーバー削除・ダウンロード再試行で発生する HTTP 500 の解消 (`task_manager.py`, `servers.py`)**: `TaskManager.has_active_task_for_server` が `task_types` 引数を受け取らず、メモリ上に進行中ダウンロードがない状態で `DELETE /api/servers/{server_id}` や `POST /api/servers/{server_id}/download-jar` を呼ぶと必ず `TypeError` (500) になっていた不具合を修正。さらに `TaskManager.purge_server_tasks` を追加し、`delete_server` が SQLite `PRAGMA foreign_keys=ON` 下でも全依存テーブルを子から親の順で安全整理（削除監査ログも `server_id=None` で記録）するよう堅牢化するとともに、`download-jar` の権限判定を `download/cancel` と統一。
+
+### ドキュメント (Documentation)
+- **OS・導入媒体別アンインストール手順ガイド新設および相互リンク (`docs/{en,ja}/uninstalling.md`, `index.md`, `README*`)**: Ubuntu `systemd`（`/opt/sectortail`）・Ubuntu 手動（Git/ZIP）・Windows 10/11・Docker / Docker Compose・Android Termux の 5 系統について「データ保持」と「完全削除」の双方を解説する常設ガイド第 20 番目 `uninstalling.md` を日英対称で新設し、`README`・`index.md`・`getting-started.md`・`deployment.md`・`operations.md`・`updating-and-rollback.md`・`troubleshooting-and-faq.md` から相互リンクを整備。
 
 ---
 

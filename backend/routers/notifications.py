@@ -12,16 +12,19 @@ from typing import Annotated, List, Optional
 
 from core.dependencies import DbSession
 from core.security import require_permission
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from models import Notification, NotificationRead, User
 from schemas import NotificationOut
+from services import audit_service
 from services import permission_service as perms
+from services.audit_service import AuditAction
 
 # EN: Resolve localized strings for CSV headers from data/lang/*.json dictionaries.
 # JA: data/lang/*.json 辞書からCSVヘッダーのローカライズ文言を解決する。
 from services.i18n_helper import resolve_i18n_text, translate
 from sqlalchemy import and_, desc, or_, select
+from sqlalchemy import delete as sql_delete
 
 router = APIRouter()
 
@@ -155,6 +158,17 @@ async def mark_all_notifications_read(
         db.add(NotificationRead(notification_id=nid, user_id=current_user.id))
     if unread_ids:
         await db.commit()
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "dashboard_alerts",
+                "triage.updated",
+                target_user_id=current_user.id,
+                payload={"reason": "notifications_read_all", "marked": len(unread_ids)},
+            )
+        except Exception:  # noqa: BLE001
+            pass
     return {"marked": len(unread_ids)}
 
 
@@ -184,7 +198,143 @@ async def mark_notification_read(
     if existing is None:
         db.add(NotificationRead(notification_id=notification_id, user_id=current_user.id))
         await db.commit()
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "dashboard_alerts",
+                "triage.updated",
+                server_id=notif.server_id,
+                target_user_id=current_user.id,
+                payload={"reason": "notification_read", "id": notification_id},
+            )
+        except Exception:  # noqa: BLE001
+            pass
     return {"id": notification_id, "is_read": True}
+
+
+@router.delete("")
+@router.delete("/")
+async def clear_notifications(
+    *,
+    request: Request,
+    type: Optional[str] = None,
+    status: Optional[str] = None,
+    server_id: Optional[str] = None,
+    keyword: Optional[str] = None,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
+):
+    """
+    EN: Bulk-delete finished non-security notifications permitted to the current user while protecting active tasks.
+    JA: 実行中タスクおよびセキュリティ通知を保護しつつ、権限範囲内の終了済み通知を一括削除する。
+    """
+    if status in ("running", "cancelling"):
+        raise HTTPException(409, detail="i18n:notifications.cannot_delete_active")
+
+    stmt = (await _visible_notifications_stmt(db, current_user)).where(
+        Notification.status.in_(["success", "failed", "cancelled"])
+    )
+    if getattr(current_user, "role", "user") != "admin":
+        stmt = stmt.where(Notification.user_id == current_user.id)
+    if type:
+        stmt = stmt.where(Notification.type == type)
+    if status:
+        stmt = stmt.where(Notification.status == status)
+    if server_id:
+        stmt = stmt.where(Notification.server_id == server_id)
+    if keyword:
+        stmt = stmt.where(or_(Notification.title.ilike(f"%{keyword}%"), Notification.message.ilike(f"%{keyword}%")))
+
+    ids = [str(nid) for nid in (await db.execute(stmt.with_only_columns(Notification.id))).scalars().all()]
+    if ids:
+        await db.execute(sql_delete(NotificationRead).where(NotificationRead.notification_id.in_(ids)))
+        await db.execute(sql_delete(Notification).where(Notification.id.in_(ids)))
+        audit_service.record(
+            db,
+            AuditAction.NOTIFICATION_CLEAR,
+            actor=current_user,
+            target="notifications",
+            detail=f"deleted={len(ids)} type={type or ''} status={status or ''} server_id={server_id or ''}",
+            request=request,
+        )
+        await db.commit()
+        try:
+            from services.event_bus import event_bus
+
+            event_bus.publish_sync(
+                "notifications",
+                "notification.deleted",
+                server_id=server_id or None,
+                payload={"deleted_ids": ids},
+            )
+            event_bus.publish_sync(
+                "dashboard_alerts",
+                "triage.updated",
+                server_id=server_id or None,
+                payload={"reason": "notifications_cleared", "deleted": len(ids)},
+            )
+        except Exception:  # noqa: BLE001
+            pass
+    return {"deleted": len(ids)}
+
+
+@router.delete("/{notification_id}")
+async def delete_notification(
+    *,
+    notification_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.notifications.read"))],  # noqa: F821
+):
+    """
+    EN: Delete a single finished notification when owned by the user or invoked by an administrator.
+    JA: 管理者または本人宛ての終了済み通知を個別削除し、実行中ジョブおよび権限外通知は保護する。
+    """
+    stmt = (await _visible_notifications_stmt(db, current_user)).where(Notification.id == notification_id)
+    notif = (await db.execute(stmt)).scalar_one_or_none()
+    if notif is None:
+        raise HTTPException(404, detail="i18n:notifications.not_found")
+    if getattr(current_user, "role", "user") != "admin" and notif.user_id != current_user.id:
+        raise HTTPException(403, detail="i18n:notifications.delete_forbidden")
+    if notif.status in ("running", "cancelling"):
+        raise HTTPException(409, detail="i18n:notifications.cannot_delete_active")
+
+    notif_server_id = notif.server_id
+    notif_type = notif.type
+    notif_status = notif.status
+    await db.execute(sql_delete(NotificationRead).where(NotificationRead.notification_id == notification_id))
+    await db.execute(sql_delete(Notification).where(Notification.id == notification_id))
+    audit_service.record(
+        db,
+        AuditAction.NOTIFICATION_DELETE,
+        actor=current_user,
+        target=notification_id,
+        detail=f"type={notif_type} status={notif_status}",
+        request=request,
+        server_id=notif_server_id,
+    )
+    await db.commit()
+    try:
+        from services.event_bus import event_bus
+
+        event_bus.publish_sync(
+            "notifications",
+            "notification.deleted",
+            server_id=notif_server_id,
+            target_user_id=notif.user_id,
+            payload={"id": notification_id},
+        )
+        event_bus.publish_sync(
+            "dashboard_alerts",
+            "triage.updated",
+            server_id=notif_server_id,
+            target_user_id=notif.user_id,
+            payload={"reason": "notification_deleted", "id": notification_id},
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    return {"id": notification_id, "deleted": True}
 
 
 @router.get("/export")

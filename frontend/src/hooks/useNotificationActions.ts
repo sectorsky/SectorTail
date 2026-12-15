@@ -11,7 +11,7 @@ import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import api, { alertApi, backupApi, schedulerApi, serverApi } from '@/lib/api'
-import { refreshNotificationsNow } from '@/lib/notificationStore'
+import { deleteNotificationItem, refreshNotificationsNow } from '@/lib/notificationStore'
 import { isReauthCancelled } from '@/lib/reauth'
 import { resolveApiErrorDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
 
@@ -26,6 +26,7 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
   const [decidedProposalIds, setDecidedProposalIds] = useState<Record<string, 'approved' | 'rejected'>>({})
   const [decidingProposalBusyIds, setDecidingProposalBusyIds] = useState<Set<string>>(new Set())
   const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set())
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set())
 
   const toggleDetail = useCallback((id: string) => {
     setExpandedDetails((prev) => {
@@ -125,6 +126,20 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
     onAfterNavigate?.()
   }, [onAfterNavigate, retryingIds, router, t])
 
+  const handleDelete = useCallback(async (notif: NotificationItem, onRemoved?: (id: string) => void) => {
+    if (!notif?.id || deletingIds.has(notif.id)) return
+    setDeletingIds((prev) => new Set(prev).add(notif.id))
+    try {
+      await deleteNotificationItem(notif.id)
+      toast.success(t('notifications.deleted_toast'))
+      onRemoved?.(notif.id)
+    } catch (exc: any) {
+      toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'notifications.delete_failed', t))
+    } finally {
+      setDeletingIds((prev) => { const n = new Set(prev); n.delete(notif.id); return n })
+    }
+  }, [deletingIds, t])
+
   return {
     expandedDetails,
     toggleDetail,
@@ -134,9 +149,11 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
     decidedProposalIds,
     decidingProposalBusyIds,
     retryingIds,
+    deletingIds,
     handleCancel,
     handleConfirmationDecision,
     handleProposalDecision,
     handleRetry,
+    handleDelete,
   }
 }

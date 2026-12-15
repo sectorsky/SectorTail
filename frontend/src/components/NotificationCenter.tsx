@@ -7,16 +7,20 @@
  * JA: 通知センターのドロップダウンおよびバックグラウンドタスク進捗表示コンポーネント。
  */
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, X } from 'lucide-react'
+import { Bell, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Trash2, X } from 'lucide-react'
 import Link from 'next/link'
+import toast from 'react-hot-toast'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import { useAuth } from '@/contexts/AuthContext'
 import { serverApi } from '@/lib/api'
 import {
-  EMPTY_NOTIFICATIONS, getNotificationsSnapshot, markAllNotificationsRead, markNotificationRead,
-  startNotificationPolling, subscribeNotifications,
+  clearFinishedNotifications, EMPTY_NOTIFICATIONS, getNotificationsSnapshot, markAllNotificationsRead,
+  markNotificationRead, startNotificationPolling, subscribeNotifications,
 } from '@/lib/notificationStore'
+import { extractErrorMessage } from '@/lib/utils'
 import { useI18n } from '@/contexts/I18nContext'
 import { useNotificationActions } from '@/hooks/useNotificationActions'
 import NotificationCardItem from './notifications/NotificationCardItem'
@@ -50,11 +54,14 @@ interface Props {
 
 export function NotificationCenter({ open, onClose, notifications }: Props) {
   const { t } = useI18n()
+  const { user } = useAuth()
   const router = useRouter()
   const actions = useNotificationActions(t, onClose)
   const [collapsed, setCollapsed] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [serverNames, setServerNames] = useState<Record<string, string>>({})
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
+  const [clearingFinished, setClearingFinished] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -75,6 +82,24 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
     [notifications],
   )
   const unreadCount = useMemo(() => notifications.filter((n) => !n.is_read).length, [notifications])
+  const canDeleteNotif = useCallback((n: NotificationItem) => (
+    (n.status === 'success' || n.status === 'failed' || n.status === 'cancelled')
+    && (user?.role === 'admin' || (Boolean(n.user_id) && n.user_id === user?.id))
+  ), [user?.id, user?.role])
+  const clearableCount = useMemo(() => notifications.filter(canDeleteNotif).length, [notifications, canDeleteNotif])
+
+  const handleClearFinished = async () => {
+    setClearingFinished(true)
+    try {
+      const deleted = await clearFinishedNotifications()
+      toast.success(t('notifications.cleared_count_toast', { count: deleted }))
+      setConfirmClearOpen(false)
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('notifications.delete_failed'), t))
+    } finally {
+      setClearingFinished(false)
+    }
+  }
 
   const grouped = notifications.reduce((acc, notif) => {
     const key = notif.group_id || notif.id
@@ -93,6 +118,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
   }
 
   return (
+    <>
     <AnimatePresence>
       {open && (
         <motion.div
@@ -119,6 +145,15 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                     className="rounded-xl px-2.5 py-1 text-[11px] font-bold text-pastel-blue hover:bg-pastel-blue/10 dark:hover:bg-dream-bg"
                   >
                     {t('notifications.mark_all_read')}
+                  </button>
+                )}
+                {clearableCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold text-red-500 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                  >
+                    <Trash2 size={12} /> {t('notifications.clear_finished')}
                   </button>
                 )}
                 <button type="button" onClick={() => setCollapsed((v) => !v)} className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg">
@@ -167,6 +202,8 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                 decidedProposal={incId ? actions.decidedProposalIds[incId] : undefined}
                                 isDecidingProposal={incId ? actions.decidingProposalBusyIds.has(incId) : false}
                                 isRetrying={actions.retryingIds.has(notif.id)}
+                                canDelete={canDeleteNotif(notif)}
+                                isDeleting={actions.deletingIds.has(notif.id)}
                                 t={t}
                                 onToggleDetail={() => actions.toggleDetail(notif.id)}
                                 onMarkRead={() => void markNotificationRead(notif.id)}
@@ -174,6 +211,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                 onConfirmationDecision={(c, ok) => void actions.handleConfirmationDecision(c, ok)}
                                 onProposalDecision={(i, d, a) => void actions.handleProposalDecision(i, d, a)}
                                 onRetry={(rest) => void actions.handleRetry(notif, rest)}
+                                onDelete={() => void actions.handleDelete(notif)}
                                 onNavigate={(href) => { router.push(href); onClose() }}
                                 onClose={onClose}
                               />
@@ -195,5 +233,17 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
         </motion.div>
       )}
     </AnimatePresence>
+    <ConfirmActionModal
+      open={confirmClearOpen}
+      tone="danger"
+      zIndexClass="z-[60]"
+      title={t('notifications.clear_finished_confirm_title')}
+      description={t('notifications.clear_finished_confirm_desc')}
+      confirmLabel={t('notifications.clear_finished')}
+      loading={clearingFinished}
+      onCancel={() => setConfirmClearOpen(false)}
+      onConfirm={handleClearFinished}
+    />
+    </>
   )
 }

@@ -34,6 +34,8 @@ interface Props {
   decidedProposal?: 'approved' | 'rejected'
   isDecidingProposal: boolean
   isRetrying: boolean
+  canDelete?: boolean
+  isDeleting?: boolean
   /**
    * EN: Display density profile optimizing spacing and header metadata for popover or full page.
    * JA: ヘッダーポップオーバー用と通知一覧ページ用の表示レイアウトを切り替えるモード。
@@ -51,6 +53,7 @@ interface Props {
   onConfirmationDecision: (confirmationId: string, approve: boolean) => void
   onProposalDecision: (incidentId: string, decision: 'approve' | 'reject', proposalAction?: string) => void
   onRetry: (rest: Record<string, any>) => void
+  onDelete?: () => void
   onNavigate: (href: string) => void
   onClose: () => void
 }
@@ -67,6 +70,8 @@ export default function NotificationCardItem({
   isRetrying,
   layout = 'popover',
   timestampLabel,
+  canDelete = false,
+  isDeleting = false,
   t,
   onToggleDetail,
   onMarkRead,
@@ -74,6 +79,7 @@ export default function NotificationCardItem({
   onConfirmationDecision,
   onProposalDecision,
   onRetry,
+  onDelete,
   onNavigate,
   onClose,
 }: Props) {
@@ -225,6 +231,8 @@ export default function NotificationCardItem({
         incidentId={incidentId}
         isDecidingProposal={isDecidingProposal}
         isRetrying={isRetrying}
+        canDelete={canDelete}
+        isDeleting={isDeleting}
         t={t}
         onToggleDetail={onToggleDetail}
         onMarkRead={onMarkRead}
@@ -232,6 +240,7 @@ export default function NotificationCardItem({
         onConfirmationDecision={onConfirmationDecision}
         onProposalDecision={onProposalDecision}
         onRetry={onRetry}
+        onDelete={onDelete}
         onNavigate={onNavigate}
         onClose={onClose}
       />

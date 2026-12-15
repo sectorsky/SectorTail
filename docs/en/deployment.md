@@ -66,6 +66,8 @@ sudo systemctl restart sectortail.service
 sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall
 ```
 
+For full removal of `/opt/sectortail`, user `sectortail`, or manual Ubuntu installs, see [Uninstalling SectorTail (Ubuntu)](uninstalling.md#3-ubuntu--linux-systemd-service-at-optsectortail).
+
 ---
 
 ## 2. Windows 10 / 11
@@ -87,7 +89,7 @@ start-windows-prod.bat
 New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
 ```
 
-- **Stopping & Restarting on Windows**: Press `Ctrl+C` in the running `start-windows-prod.bat` window (`startup_supervisor.py` terminates process trees cleanly via `taskkill /T`, stops managed Minecraft servers, and cleans up PID files). For `start-windows-dev.bat`, press `Ctrl+C` in both opened console windows.
+- **Stopping & Restarting on Windows**: Press `Ctrl+C` in the running `start-windows-prod.bat` window (`startup_supervisor.py` terminates process trees cleanly via `taskkill /T`, stops managed Minecraft servers, and cleans up PID files). For `start-windows-dev.bat`, press `Ctrl+C` in both opened console windows. To uninstall SectorTail cleanly on Windows, follow [Uninstalling SectorTail (Windows)](uninstalling.md#5-windows-10--11-zip--git-batch-installation).
 
 ---
 
@@ -113,6 +115,8 @@ docker compose down                       # Stop & remove container while preser
 git pull && docker compose up -d --build  # Rebuild and update local Compose deployment
 ```
 
+To remove Docker containers, volumes, images, or bind-mount directories cleanly, see [Uninstalling SectorTail (Docker)](uninstalling.md#6-docker--docker-compose).
+
 ---
 
 ## 4. Android Termux (Experimental)
@@ -124,7 +128,7 @@ bash start-termux-prod.sh
 
 - Installs dependencies directly into Termux system Python from `backend/requirements-termux.txt`, installs an available OpenJDK (`openjdk-21`, `23`, `24`, or `25`) + `7zip` via `pkg`, and builds Next.js using memory webpack caching (`IS_TERMUX` in [next.config.js](../../frontend/next.config.js)).
 - **Stopping on Termux**: Press `Ctrl+C` inside the Termux session running `start-termux-prod.sh`, `start-termux.sh`, or `start-termux-dev.sh` so both backend and frontend processes terminate cleanly.
-- **Documented Termux Limitations**: Mojang Bedrock Dedicated Server binaries and Eclipse Adoptium automatic downloads are not supported on Android Termux; system `pkg` OpenJDK manages Java versions, and per-PID CPU stats can be restricted by Android SELinux policies.
+- **Documented Termux Limitations**: Mojang Bedrock Dedicated Server binaries and Eclipse Adoptium automatic downloads are not supported on Android Termux; system `pkg` OpenJDK manages Java versions, and per-PID CPU stats can be restricted by Android SELinux policies. For clean Termux removal, see [Uninstalling SectorTail (Termux)](uninstalling.md#7-android-termux-experimental).
 
 ---
 

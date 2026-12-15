@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import { useRealtime } from '@/contexts/RealtimeContext'
 import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, schedulerApi, serverApi } from '@/lib/api'
 import { buildPresetDraftLayout, moveEnabledWidget, reorderEnabledWidgets } from '@/lib/dashboardLayoutUtils'
+import { markNotificationRead } from '@/lib/notificationStore'
 import { extractErrorMessage } from '@/lib/utils'
 import {
   DashboardCatalogItem,
@@ -60,6 +61,7 @@ export function useDashboard({ t }: UseDashboardOptions) {
   const [dragOverWidgetId, setDragOverWidgetId] = useState<DashboardWidgetId | null>(null)
   const [busyServerIds, setBusyServerIds] = useState<Record<string, boolean>>({})
   const [busyConfirmIds, setBusyConfirmIds] = useState<Record<string, boolean>>({})
+  const [busyNotifIds, setBusyNotifIds] = useState<Record<string, boolean>>({})
 
   const tRef = useRef(t)
   useEffect(() => { tRef.current = t }, [t])
@@ -270,14 +272,32 @@ export function useDashboard({ t }: UseDashboardOptions) {
     [busyConfirmIds, loadOverview, t],
   )
 
+  const acknowledgeFailedNotification = useCallback(
+    async (notificationId: string) => {
+      if (!notificationId || busyNotifIds[notificationId]) return
+      setBusyNotifIds((prev) => ({ ...prev, [notificationId]: true }))
+      try {
+        await markNotificationRead(notificationId)
+        toast.success(t('dashboard.triage_notif_acknowledged'))
+        await loadOverview(enabledIdsRef.current, false)
+      } catch (e: any) {
+        toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
+      } finally {
+        setBusyNotifIds((prev) => ({ ...prev, [notificationId]: false }))
+      }
+    },
+    [busyNotifIds, loadOverview, t],
+  )
+
   return {
     layout, presets, overview, loading, refreshing, lastUpdatedAt, refreshIntervalSec, setRefreshIntervalSec,
-    isEditing, enabledWidgets, hiddenWidgets, savingLayout, draggedWidgetId, dragOverWidgetId, busyServerIds, busyConfirmIds,
+    isEditing, enabledWidgets, hiddenWidgets, savingLayout, draggedWidgetId, dragOverWidgetId,
+    busyServerIds, busyConfirmIds, busyNotifIds,
     refresh: () => void loadOverview(enabledIdsRef.current, false),
     startEditing, cancelEditing, saveLayout, toggleWidget, toggleWidth,
     movePrev: (id: DashboardWidgetId) => moveWidget(id, -1),
     moveNext: (id: DashboardWidgetId) => moveWidget(id, 1),
     handleDragStart, handleDragOver, handleDrop, handleDragEnd, applyPresetDraft,
-    runServerPowerAction, decideSchedulerConfirmation,
+    runServerPowerAction, decideSchedulerConfirmation, acknowledgeFailedNotification,
   }
 }

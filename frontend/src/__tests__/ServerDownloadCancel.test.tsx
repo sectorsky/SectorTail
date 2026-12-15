@@ -10,8 +10,9 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockCancelDownload, mockToastSuccess, mockToastError } = vi.hoisted(() => ({
+const { mockCancelDownload, mockDownloadJar, mockToastSuccess, mockToastError } = vi.hoisted(() => ({
   mockCancelDownload: vi.fn(),
+  mockDownloadJar: vi.fn(),
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
 }))
@@ -70,6 +71,7 @@ vi.mock('@/lib/api', async () => {
     serverApi: {
       ...actual.serverApi,
       cancelDownload: mockCancelDownload,
+      downloadJar: mockDownloadJar,
     },
   }
 })
@@ -111,6 +113,7 @@ describe('Server download cancel and retry UI', () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     vi.clearAllMocks()
     mockCancelDownload.mockResolvedValue({ data: { message: 'i18n:api.servers.download_cancelled' } })
+    mockDownloadJar.mockResolvedValue({ data: { message: 'i18n:api.servers.download_started' } })
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -246,6 +249,31 @@ describe('Server download cancel and retry UI', () => {
     expect(mockCancelDownload).toHaveBeenCalledWith('srv-1')
     expect(container.querySelector('[data-testid="confirm-modal"]')).toBeNull()
     expect(mockToastSuccess).toHaveBeenCalledWith('servers.download_cancelled_toast')
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders inline Retry Download button on incomplete stopped ServerCard', async () => {
+    const onRefresh = vi.fn()
+    await act(async () => {
+      root.render(
+        <ServerCard
+          server={createSampleServer({ jar_ready: false, status: 'stopped' })}
+          tasks={[]}
+          onRefresh={onRefresh}
+        />,
+      )
+    })
+
+    const retryDlBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('servers.retry_download'),
+    )
+    expect(retryDlBtn).toBeTruthy()
+    await act(async () => {
+      retryDlBtn?.click()
+      await Promise.resolve()
+    })
+    expect(mockDownloadJar).toHaveBeenCalledWith('srv-1')
+    expect(mockToastSuccess).toHaveBeenCalledWith('servers.retry_download_started')
     expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })

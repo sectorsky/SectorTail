@@ -49,6 +49,7 @@ export default function DashboardPage() {
     dragOverWidgetId,
     busyServerIds,
     busyConfirmIds,
+    busyNotifIds,
     refresh,
     startEditing,
     cancelEditing,
@@ -64,6 +65,7 @@ export default function DashboardPage() {
     applyPresetDraft,
     runServerPowerAction,
     decideSchedulerConfirmation,
+    acknowledgeFailedNotification,
   } = useDashboard({ t })
 
   const renderWidget = (id: DashboardWidgetId, width: DashboardWidgetWidth) => {
@@ -73,7 +75,9 @@ export default function DashboardPage() {
           <TriageWidget
             data={overview?.triage}
             busyConfirmIds={busyConfirmIds}
+            busyNotifIds={busyNotifIds}
             onDecideConfirmation={(cid, dec) => void decideSchedulerConfirmation(cid, dec)}
+            onAcknowledgeNotification={(nid) => void acknowledgeFailedNotification(nid)}
           />
         )
       case 'kpi_host':

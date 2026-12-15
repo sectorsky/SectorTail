@@ -770,3 +770,205 @@ async def test_cancel_endpoint_rbac(
         assert r_in_scope.status_code == 200
     finally:
         app.dependency_overrides[get_current_user] = lambda: admin_user
+
+
+@pytest.mark.asyncio
+async def test_download_jar_retry_when_idle_cleans_part_files_and_supersedes_notifications(
+    async_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    EN: Verify idle download-jar retry succeeds without task_types TypeError, removes stale .part files,
+        and marks prior failed server notifications as superseded and read for the actor.
+    JA: 非稼働時の download-jar 再試行が 500 エラーを起こさず開始し、残存 .part ファイル削除と
+        過去の失敗通知に対する再試行済みマーク・既読化を行うことを検証する。
+    """
+    from models import NotificationRead
+
+    srv_dir = tmp_path / "bedrock_idle_retry"
+    srv_dir.mkdir(parents=True)
+    stale_part = srv_dir / "bedrock-server-1.26.70.3.zip.part"
+    keep_file = srv_dir / "server.properties"
+    stale_part.write_bytes(b"partial-data")
+    keep_file.write_text("level-name=Bedrock level\n", encoding="utf-8")
+
+    srv = MinecraftServer(
+        id="srv-idle-retry",
+        name="bedrock-idle-retry",
+        display_name="Bedrock Idle Retry",
+        directory=str(srv_dir),
+        server_type="bedrock",
+        mc_version="",
+        jar_file="",
+        launch_file="",
+    )
+    failed_notif = Notification(
+        id="notif-idle-fail",
+        server_id="srv-idle-retry",
+        type="server",
+        status="failed",
+        progress=0,
+        title="i18n:servers.server_setup_notif_title?server=Bedrock",
+        message="i18n:notifications.interrupted_by_restart",
+        detail=json.dumps({"retry_endpoint": "/servers/srv-idle-retry/download-jar"}),
+    )
+    db_session.add_all([srv, failed_notif])
+    await db_session.commit()
+
+    dl_started = asyncio.Event()
+
+    async def _fake_download(target_srv: MinecraftServer, task_id: str = "") -> bool:
+        assert target_srv.id == "srv-idle-retry"
+        assert task_id
+        dl_started.set()
+        return True
+
+    monkeypatch.setattr("routers.servers._download_jar_for_server", _fake_download)
+
+    resp = await async_client.post("/api/servers/srv-idle-retry/download-jar")
+    assert resp.status_code == 200
+    assert resp.json()["message"] == "i18n:api.servers.download_started"
+
+    await asyncio.wait_for(dl_started.wait(), timeout=2.0)
+    await asyncio.sleep(0.05)
+
+    assert not stale_part.exists()
+    assert keep_file.exists()
+
+    refreshed = (
+        await db_session.execute(select(Notification).where(Notification.id == "notif-idle-fail"))
+    ).scalar_one()
+    detail_obj = json.loads(refreshed.detail or "{}")
+    assert detail_obj.get("superseded_by_retry") is True
+
+    read_row = (
+        await db_session.execute(
+            select(NotificationRead).where(
+                NotificationRead.notification_id == "notif-idle-fail",
+                NotificationRead.user_id == admin_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    assert read_row is not None
+    TaskManager.purge_server_tasks("srv-idle-retry")
+
+
+@pytest.mark.asyncio
+async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
+    async_client: AsyncClient,
+    db_session: AsyncSession,
+    admin_user: User,
+    tmp_path: Path,
+) -> None:
+    """
+    EN: Verify deleting an idle incomplete Bedrock server succeeds under PRAGMA foreign_keys=ON even when rows
+        exist across all dependent tables, and removes both files and in-memory TaskManager records.
+    JA: 非稼働状態の未完成 Bedrock サーバーに対し、PRAGMA foreign_keys=ON かつ全依存テーブルにレコードが
+        存在する状態でも HTTP 200 で完全削除できることを検証する。
+    """
+    from models import (
+        AlertIncident,
+        AlertIncidentEntry,
+        AlertRule,
+        Backup,
+        BackupProfile,
+        DiscordCredentialSet,
+        ImportSession,
+        NotificationRead,
+        Permission,
+        ScheduledTask,
+        SchedulerConfirmation,
+        SchedulerExecutionLog,
+        SchedulerProfile,
+        ServerMetric,
+        ServerMetricEvent,
+        ServerTag,
+        UserPermissionGrant,
+    )
+    from sqlalchemy import text
+
+    await db_session.execute(text("PRAGMA foreign_keys=ON"))
+
+    srv_dir = tmp_path / "bedrock_idle_delete"
+    srv_dir.mkdir(parents=True)
+    (srv_dir / "incomplete.part").write_bytes(b"abc")
+
+    srv = MinecraftServer(
+        id="srv-idle-del",
+        name="bedrock-idle-del",
+        display_name="Bedrock Idle Del",
+        directory=str(srv_dir),
+        server_type="bedrock",
+        mc_version="",
+        jar_file="",
+        launch_file="",
+        status="stopped",
+    )
+    perm = Permission(key="server.view_del_test", description="test")
+    bk_prof = BackupProfile(id="bp-del-1", server_id="srv-idle-del", name="Daily")
+    sched_prof = SchedulerProfile(id="sp-del-1", server_id="srv-idle-del", name="Restart")
+    alert_rule = AlertRule(id="ar-del-1", server_id="srv-idle-del", name="High CPU", metric="cpu")
+    notif = Notification(
+        id="notif-del-1",
+        server_id="srv-idle-del",
+        type="server",
+        status="failed",
+        title="Setup failed",
+        message="Timed out",
+    )
+    db_session.add_all([srv, perm, bk_prof, sched_prof, alert_rule, notif])
+    await db_session.flush()
+
+    alert_inc = AlertIncident(
+        id="ai-del-1",
+        rule_id=alert_rule.id,
+        server_id="srv-idle-del",
+        metric="cpu",
+        severity="warning",
+        status="open",
+    )
+    db_session.add_all(
+        [
+            alert_inc,
+            AlertIncidentEntry(incident_id="ai-del-1", entry_type="comment", body="test"),
+            Backup(id="bk-del-1", server_id="srv-idle-del", profile_id=bk_prof.id, name="b1", path="/tmp/b1.zip"),
+            SchedulerConfirmation(
+                id="sc-del-1",
+                profile_id=sched_prof.id,
+                server_id="srv-idle-del",
+                status="pending",
+                expires_at=sd_jobs.datetime.now(sd_jobs.timezone.utc),
+            ),
+            SchedulerExecutionLog(profile_id=sched_prof.id, server_id="srv-idle-del", profile_name="Restart"),
+            ScheduledTask(id="st-del-1", server_id="srv-idle-del", name="Stop", task_type="stop", cron_expression="0 * * * *"),
+            NotificationRead(notification_id=notif.id, user_id=admin_user.id),
+            ServerTag(server_id="srv-idle-del", name="broken"),
+            DiscordCredentialSet(name="hook-del", scope="server", server_id="srv-idle-del", secret_value="x"),
+            ServerMetric(server_id="srv-idle-del", cpu_percent=1.0),
+            ServerMetricEvent(server_id="srv-idle-del", event_type="crash", label="err"),
+            UserPermissionGrant(user_id=admin_user.id, permission_id=perm.id, server_id="srv-idle-del"),
+            AuditLog(user_id=admin_user.id, action="server_create", target="bedrock-idle-del", server_id="srv-idle-del"),
+            ImportSession(user_id=admin_user.id, import_type="archive", server_id="srv-idle-del"),
+        ]
+    )
+    await db_session.commit()
+
+    stale_task = TaskManager.create(label="Idle Del", task_type="backup", server_id="srv-idle-del", detail="done")
+    TaskManager.error(stale_task.id, "failed")
+
+    app.dependency_overrides[require_reauth] = lambda: admin_user
+    try:
+        del_resp = await async_client.delete("/api/servers/srv-idle-del?delete_files=true")
+        assert del_resp.status_code == 200
+        assert del_resp.json()["message"] == "i18n:api.servers.deleted"
+        assert not srv_dir.exists()
+        assert TaskManager.get(stale_task.id) is None
+        remaining = (
+            await db_session.execute(select(MinecraftServer).where(MinecraftServer.id == "srv-idle-del"))
+        ).scalar_one_or_none()
+        assert remaining is None
+    finally:
+        app.dependency_overrides.pop(require_reauth, None)

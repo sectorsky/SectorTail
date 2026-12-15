@@ -53,3 +53,5 @@
 - **Docker 環境でシステム更新を実行すると HTTP `409` が返るのはなぜですか?** 不変コンテナ内でのファイル自己書き換えによる破損を防ぐため `SECTOR_TAIL_CONTAINER=1` が有効な環境ではアプリ内 ZIP 更新を抑止しています。同梱のローカルビルド構成（`docker-compose.yml`）は `git pull && docker compose up -d --build`（自前レジストリ利用時は `docker compose pull && docker compose up -d`）で更新してください。
 - **手動更新後に起動できなくなった場合の復旧方法は?** リポジトリルートで `bash rollback.sh`（Ubuntu / Termux）または `rollback.bat`（Windows）を実行してください（`--list` で `data/update_backups/` 内の退避世代一覧を確認可能）。
 - **追加したカスタム言語ファイルは更新で上書きされますか?** いいえ。更新時に上書きされるのは標準の `en_US.json` / `ja_JP.json`（`BUILTIN_LANG_FILES`）のみで、ユーザーが配置したカスタム言語 `data/lang/*.json` は保護されます。
+- **未完成のサーバーや消えないタスクエラー通知はどう対処できますか?** ダウンロード未完了のサーバーは一覧カードの **ダウンロードを再試行**（または通知の **再試行**）でやり直すか、削除ボタンで安全に削除できます。ダッシュボード「ステータス＆要確認」に残る失敗通知は **確認済み** で即座に解消でき、終了済み通知は通知センター／一覧画面から個別削除・一括削除できます。
+- **OS やインストール媒体別のアンインストール手順はどこにありますか?** Ubuntu `systemd`（`/opt/sectortail`）、Ubuntu 手動導入、Windows、Docker Compose、および Android Termux のすべてについて「データ保持」と「完全削除」の双方を [アンインストール手順ガイド](uninstalling.md) にまとめています。
