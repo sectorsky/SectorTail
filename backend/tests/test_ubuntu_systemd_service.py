@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts import rollback_update  # noqa: E402
+from scripts import rollback_update, startup_health_checks  # noqa: E402
 
 _REQUIRE_BASH = pytest.mark.skipif(
     os.name == "nt" or shutil.which("bash") is None,
@@ -81,8 +81,8 @@ def test_deploy_systemd_unit_hardening_and_env_order():
         "Group=sectortail",
         "WorkingDirectory=/opt/sectortail",
         'Environment="HOME=/opt/sectortail"',
-        'Environment="HOST=0.0.0.0"',
-        'Environment="PORT=11443"',
+        'Environment="APP_HOST=0.0.0.0"',
+        'Environment="APP_PORT=11443"',
         'Environment="FRONTEND_PORT=3000"',
         'Environment="PIP_CACHE_DIR=/var/cache/sectortail/pip"',
         'Environment="NPM_CONFIG_CACHE=/var/cache/sectortail/npm"',
@@ -235,7 +235,20 @@ def test_ubuntu_shell_scripts_syntax_and_cli_guards():
     EN: Verify shell syntax and non-root CLI validation guards in install-ubuntu-service.sh.
     JA: Ubuntu 関連シェルスクリプトの構文および install-ubuntu-service.sh の CLI 事前拒否ガードを検証する。
     """
-    syntax = _run_bash(["bash", "-n", "install-ubuntu-service.sh", "start-ubuntu-prod.sh", "setup-ubuntu.sh", "rollback.sh"])
+    syntax = _run_bash(
+        [
+            "bash",
+            "-n",
+            "install-ubuntu-service.sh",
+            "start-ubuntu-prod.sh",
+            "start-ubuntu-dev.sh",
+            "start-ubuntu-dev-concurrently.sh",
+            "start-termux-dev.sh",
+            "start-termux-prod.sh",
+            "setup-ubuntu.sh",
+            "rollback.sh",
+        ]
+    )
     assert syntax.returncode == 0, syntax.stderr
 
     help_res = _run_bash(["bash", "install-ubuntu-service.sh", "--help"])
@@ -380,7 +393,8 @@ def test_install_script_env_validation_safe_sync_and_unit_rendering(tmp_path: Pa
     assert "User=mcuser" in rendered_lines
     assert "Group=mcgrp" in rendered_lines
     assert "WorkingDirectory=/srv/st" in rendered_lines
-    assert 'Environment="PORT=12443"' in rendered_lines
+    assert 'Environment="APP_HOST=127.0.0.1"' in rendered_lines
+    assert 'Environment="APP_PORT=12443"' in rendered_lines
     assert 'Environment="FRONTEND_PORT=3100"' in rendered_lines
     assert "EnvironmentFile=-/srv/st/.env" in rendered_lines
     assert "ReadWritePaths=/srv/st /mnt/mc-backups" in rendered_lines
@@ -451,3 +465,54 @@ def test_start_ubuntu_prod_home_delegation_and_rollback_guard():
     )
     assert nvm_res.returncode == 3
     assert "ProtectHome=yes" in nvm_res.stderr
+
+
+@_REQUIRE_BASH
+def test_launcher_and_supervisor_port_precedence(tmp_path: Path, monkeypatch):
+    """
+    EN: Verify dev/prod launchers and startup supervisor honor .env APP_PORT while letting explicit PORT override.
+    JA: 開発・本番起動スクリプトおよび起動スーパーバイザーが .env の APP_PORT を反映しつつ明示 PORT 上書きを優先することを検証する。
+    """
+    app_dir = tmp_path / "staging_inst"
+    app_dir.mkdir(parents=True)
+    (app_dir / ".env").write_text(
+        "APP_HOST=127.0.0.1\nAPP_PORT=12443\nLOG_DIR=./custom_logs\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("HOST", raising=False)
+    monkeypatch.delenv("APP_PORT", raising=False)
+    monkeypatch.delenv("APP_HOST", raising=False)
+    loaded = startup_health_checks.load_env_file(app_dir)
+    assert (loaded.get("PORT") or loaded.get("APP_PORT") or "11443") == "12443"
+    assert (loaded.get("HOST") or loaded.get("APP_HOST") or "0.0.0.0") == "127.0.0.1"
+
+    monkeypatch.setenv("PORT", "13443")
+    loaded_override = startup_health_checks.load_env_file(app_dir)
+    assert (loaded_override.get("PORT") or loaded_override.get("APP_PORT") or "11443") == "13443"
+
+    # EN: Extract and execute _read_dotenv_var from start-ubuntu-dev.sh against tmp_path/.env.
+    # JA: start-ubuntu-dev.sh 内の .env 読み取り関数で APP_PORT=12443 と PORT=13443 の優先順を確認する。
+    dev_sh = REPO_ROOT / "start-ubuntu-dev.sh"
+    res_default = _run_bash(
+        f'cd "{app_dir}" && '
+        f'eval "$(sed -n "/^_read_dotenv_var()/,/^}}/p" "{dev_sh}")" && '
+        f'unset HOST PORT && '
+        f'[[ -n "${{HOST:-}}" ]] || HOST="$(_read_dotenv_var APP_HOST)"; '
+        f'[[ -n "${{PORT:-}}" ]] || PORT="$(_read_dotenv_var APP_PORT)"; '
+        f'printf "%s:%s" "${{HOST:-0.0.0.0}}" "${{PORT:-11443}}"'
+    )
+    assert res_default.returncode == 0, res_default.stderr
+    assert res_default.stdout.strip() == "127.0.0.1:12443"
+
+    res_override = _run_bash(
+        f'cd "{app_dir}" && '
+        f'eval "$(sed -n "/^_read_dotenv_var()/,/^}}/p" "{dev_sh}")" && '
+        f'HOST=0.0.0.0 PORT=13443; '
+        f'[[ -n "${{HOST:-}}" ]] || HOST="$(_read_dotenv_var APP_HOST)"; '
+        f'[[ -n "${{PORT:-}}" ]] || PORT="$(_read_dotenv_var APP_PORT)"; '
+        f'printf "%s:%s" "${{HOST:-0.0.0.0}}" "${{PORT:-11443}}"'
+    )
+    assert res_override.returncode == 0, res_override.stderr
+    assert res_override.stdout.strip() == "0.0.0.0:13443"

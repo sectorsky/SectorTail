@@ -36,6 +36,8 @@ data/update_backups/
 data/update_staging/
 data/sftp_host_key
 data/initial_admin_password.txt
+data/admin_recovery_password.txt
+data/RESET_ADMIN_REQUEST
 data/*.db*
 data/*.sqlite*
 data/license/validation-report.json

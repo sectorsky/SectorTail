@@ -545,6 +545,8 @@ sync_application_code() {
       --exclude='/data/update_backups/' \
       --exclude='/data/update_staging/' \
       --exclude='/data/initial_admin_password.txt' \
+      --exclude='/data/admin_recovery_password.txt' \
+      --exclude='/data/RESET_ADMIN_REQUEST' \
       --exclude='/data/sftp_host_key' \
       --exclude='/data/config/executable_allowlist.json' \
       --exclude='/data/*.db*' \
@@ -584,6 +586,8 @@ sync_application_code() {
         --exclude='./data/update_backups' \
         --exclude='./data/update_staging' \
         --exclude='./data/initial_admin_password.txt' \
+        --exclude='./data/admin_recovery_password.txt' \
+        --exclude='./data/RESET_ADMIN_REQUEST' \
         --exclude='./data/sftp_host_key' \
         --exclude='./data/config/executable_allowlist.json' \
         --exclude='./data/*.db*' \
@@ -640,6 +644,7 @@ apply_workspace_permissions() {
     "$target_dir/.env.local" \
     "$target_dir/.env.production" \
     "$target_dir/data/initial_admin_password.txt" \
+    "$target_dir/data/admin_recovery_password.txt" \
     "$target_dir/data/sftp_host_key"
   do
     if [[ -f "$secret_file" && ! -L "$secret_file" ]]; then
@@ -760,11 +765,11 @@ render_systemd_unit() {
       Environment=\"HOME=*)
         printf 'Environment="HOME=%s"\n' "$target_dir"
         ;;
-      Environment=\"HOST=*)
-        printf 'Environment="HOST=%s"\n' "$host"
+      Environment=\"APP_HOST=*|Environment=\"HOST=*)
+        printf 'Environment="APP_HOST=%s"\n' "$host"
         ;;
-      Environment=\"PORT=*)
-        printf 'Environment="PORT=%s"\n' "$be_port"
+      Environment=\"APP_PORT=*|Environment=\"PORT=*)
+        printf 'Environment="APP_PORT=%s"\n' "$be_port"
         ;;
       Environment=\"FRONTEND_PORT=*)
         printf 'Environment="FRONTEND_PORT=%s"\n' "$fe_port"

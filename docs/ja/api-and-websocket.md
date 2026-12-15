@@ -49,5 +49,6 @@ SectorTail はブラウザ向けの Cookie＋CSRF 認証と非ブラウザ向け
 ## 4. レート制限・`i18n:` エラー・OpenAPI 公開制御
 
 - **レート制限**: `slowapi` がログイン、MFA 検証、パスワード変更（`/api/users/me/password`）、`/api/security/*` MFA/再認証、ファイルダウンロードチケット発行、`/api/admin/logs/*`、メトリクスエクスポート（`/api/metrics/{server_id}/export`）、およびクライアントログ送信（`/api/system/client-logs`）を保護し、超過時は HTTP `429` を返します（`RateLimitExceeded`）。
+- **ダウンロードジョブ制御と重複ガード**: 対象サーバーで既にダウンロード／セットアップが進行中の場合、`POST /api/servers/{server_id}/download-jar` は HTTP `409`（`i18n:api.servers.download_already_running`）を返します。`POST /api/servers/{server_id}/download/cancel`（`admin`、該当サーバーの `server.update`、またはスコープ内 `server.create` 保有者が実行可能）は稼働中のダウンロード処理およびインストーラサブプロセスを中断し、取り残された `running`/`cancelling` 状態の `server` 通知も即座に `cancelled` へ修復します。失敗・キャンセル済みのセットアップ通知にはワンクリック再試行用の `detail.retry_endpoint`（`/servers/{server_id}/download-jar`）が付与されます。
 - **翻訳可能エラーレスポンス**: 多くの業務エラーは `detail` に `i18n:` プレフィックス付きキー（例: `i18n:update.container.blocked_error`）を返し、フロントエンドでユーザー言語へ翻訳表示されます。
 - **OpenAPI / Swagger UI 制御**: 本番環境（`APP_DEBUG=false`）では `/api/docs`・`/api/redoc`・`/openapi.json` はすべて無効化（`404`）されます。開発環境でのみ `APP_DEBUG=true` で有効化してください。

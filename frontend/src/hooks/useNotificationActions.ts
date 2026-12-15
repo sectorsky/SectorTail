@@ -10,7 +10,7 @@
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import api, { alertApi, backupApi, schedulerApi } from '@/lib/api'
+import api, { alertApi, backupApi, schedulerApi, serverApi } from '@/lib/api'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
 import { resolveApiErrorDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
 
@@ -36,12 +36,18 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
   }, [])
 
   const handleCancel = useCallback(async (notif: NotificationItem) => {
-    if (notif.type !== 'backup' && notif.type !== 'restore') return
+    if (notif.type !== 'backup' && notif.type !== 'restore' && notif.type !== 'server') return
     if (!notif.server_id) { toast.error(t('notifications.cancel_failed_no_server')); return }
     if (cancellingIds.has(notif.id)) return
     setCancellingIds((prev) => new Set(prev).add(notif.id))
     try {
-      await backupApi.cancelJob(notif.server_id, notif.id)
+      if (notif.type === 'server') {
+        await serverApi.cancelDownload(notif.server_id, notif.id)
+        await refreshNotificationsNow()
+        window.dispatchEvent(new Event('task-started'))
+      } else {
+        await backupApi.cancelJob(notif.server_id, notif.id)
+      }
       toast.success(t('notifications.cancel_requested'))
     } catch (exc: any) {
       toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'notifications.cancel_failed', t))
@@ -102,6 +108,7 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
         await api.post(rest.retry_endpoint, rest.retry_payload || {})
         toast.success(t('notifications.retry_dispatched'))
         refreshNotificationsNow()
+        window.dispatchEvent(new Event('task-started'))
       } catch (exc: any) {
         toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'notifications.retry_failed', t))
       } finally {

@@ -181,6 +181,11 @@ class Settings(BaseSettings):
     GRANT_EXPIRY_CHECK_INTERVAL_SECONDS: int = 60
     GRANT_EXPIRY_NOTIFY_MINUTES: int = 60
 
+    # EN: Host-trusted administrator emergency recovery startup trigger and temp password TTL settings.
+    # JA: ホスト信頼境界での管理者緊急回復スタートアップトリガーおよび仮パスワード有効期限設定。
+    ADMIN_RECOVERY_TRIGGER_ENABLED: bool = True
+    ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES: int = 30
+
     # EN: Database connection URL.
     # JA: データベース接続URL。
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/sector_tail.db"
@@ -253,6 +258,12 @@ class Settings(BaseSettings):
     IMPORT_PORT_SCAN_LIMIT: int = 200
     IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
 
+    # EN: Server distribution download timeout thresholds (connect, chunk stall, and total execution).
+    # JA: サーバーソフトウェアのダウンロードにおけるタイムアウト閾値（接続・無進捗ストール・全体上限）。
+    SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS: int = 30
+    SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS: int = 60
+    SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS: int = 900
+
     # EN: Optional SSL/TLS certificate and private key paths.
     # JA: 任意のSSL/TLS証明書および秘密鍵パス。
     SSL_CERTFILE: str = ""
@@ -318,6 +329,7 @@ class Settings(BaseSettings):
         "REAUTH_TOKEN_TTL_MINUTES",
         "GRANT_EXPIRY_CHECK_INTERVAL_SECONDS",
         "GRANT_EXPIRY_NOTIFY_MINUTES",
+        "ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES",
         "BACKUP_MAX_COUNT",
         "METRICS_INTERVAL_SECONDS",
         "METRICS_RETENTION_DAYS",
@@ -332,6 +344,9 @@ class Settings(BaseSettings):
         "IMPORT_COMPLETED_RETENTION_DAYS",
         "IMPORT_GC_INTERVAL_SECONDS",
         "IMPORT_PORT_SCAN_LIMIT",
+        "SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS",
+        "SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS",
+        "SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS",
         mode="after",
     )
     @classmethod

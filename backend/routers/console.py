@@ -50,6 +50,23 @@ logger = logging.getLogger(__name__)
 # JA: 機能権限キー（permission_service.INITIAL_PERMISSIONS と 1:1 対応）。
 CONSOLE_READ = "server.console.read"
 CONSOLE_WRITE = "server.console.write"
+CONSOLE_WS_AUTH_RECHECK_SECONDS = 25.0
+
+
+async def _verify_console_ws_access(token: str, expected_user_id: str, server_id: str) -> bool:
+    """
+    EN: Re-validate console WebSocket authentication, revocation status, and server-scoped permissions.
+    JA: コンソール WebSocket 接続の認証・セッション失効・サーバースコープ権限を再検証し書き込み可否を返す。
+    """
+    async with db_mod.AsyncSessionLocal() as db:
+        user = await authenticate_token(db, token)
+        if user.id != expected_user_id:
+            raise HTTPException(status_code=401, detail="i18n:auth.invalid_credentials")
+        is_admin = getattr(user, "role", "user") == "admin"
+        can_read = True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_READ, server_id)
+        if not can_read:
+            raise HTTPException(status_code=403, detail="i18n:auth.forbidden")
+        return True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_WRITE, server_id)
 
 
 async def _get_server_or_404(db: DbSession, server_id: str) -> MinecraftServer:
@@ -122,22 +139,12 @@ async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
         return
 
     try:
-        async with db_mod.AsyncSessionLocal() as db:
-            user = await authenticate_token(db, record["token"])
-            if user.id != record["user_id"]:
-                await websocket.close(code=4001)
-                return
-            is_admin = getattr(user, "role", "user") == "admin"
-            can_read = True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_READ, server_id)
-            if not can_read:
-                await websocket.close(code=4003)
-                return
-            can_write = True if is_admin else await perms.user_has_server_permission(db, user, CONSOLE_WRITE, server_id)
+        can_write = await _verify_console_ws_access(record["token"], record["user_id"], server_id)
     except HTTPException as exc:
         await websocket.close(code=4003 if exc.status_code == 403 else 4001)
         return
     except Exception as exc:  # noqa: BLE001
-        logger.warning("console_ws authentication failed: %r", exc)
+        logger.warning("console_ws authentication failed: %s", str(exc))
         await websocket.close(code=4001)
         return
 
@@ -174,7 +181,27 @@ async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
     try:
 
         async def send_logs():
+            nonlocal can_write
+            loop = asyncio.get_running_loop()
+            last_auth_check = loop.time()
             while True:
+                now = loop.time()
+                if (now - last_auth_check) >= CONSOLE_WS_AUTH_RECHECK_SECONDS:
+                    last_auth_check = now
+                    try:
+                        can_write = await _verify_console_ws_access(record["token"], record["user_id"], server_id)
+                    except HTTPException as exc:
+                        try:
+                            await websocket.close(code=4003 if exc.status_code == 403 else 4001)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        break
+                    except Exception:  # noqa: BLE001
+                        try:
+                            await websocket.close(code=4001)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        break
                 try:
                     line = await asyncio.wait_for(queue.get(), timeout=1.0)
                     await websocket.send_text(json.dumps({"type": "log", "message": line}))
@@ -190,7 +217,7 @@ async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
                     if "Disconnect" in err_name or "Closed" in err_name or "disconnect" in err_name.lower():
                         logger.debug(f"WebSocket disconnected in send_logs: {err_name}")
                     else:
-                        logger.warning(f"Unexpected error in send_logs: {e!r}")
+                        logger.warning(f"Unexpected error in send_logs: {str(e)}")
                     break
 
         log_task = asyncio.create_task(send_logs())
@@ -205,7 +232,7 @@ async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
             except Exception as e:  # noqa: BLE001
                 if "disconnect" in type(e).__name__.lower() or "closed" in type(e).__name__.lower():
                     break
-                logger.warning(f"console_ws receive error: {e!r}")
+                logger.warning(f"console_ws receive error: {str(e)}")
                 break
 
             try:
@@ -216,6 +243,16 @@ async def console_ws(server_id: str, websocket: WebSocket, ticket: str = ""):
             if msg.get("type") == "command":
                 cmd = msg.get("command", "")
                 if cmd:
+                    # EN: Re-verify session validity before forwarding live server commands.
+                    # JA: 外部 CLI 等による失効を即座に反映するためコマンド実行直前にセッション有効性を再検証する。
+                    try:
+                        can_write = await _verify_console_ws_access(record["token"], record["user_id"], server_id)
+                    except HTTPException as exc:
+                        await websocket.close(code=4003 if exc.status_code == 403 else 4001)
+                        break
+                    except Exception:  # noqa: BLE001
+                        await websocket.close(code=4001)
+                        break
                     # EN: Reject command execution when the user lacks server.console.write permission.
                     # JA: server.console.write 権限が無いユーザーのコマンド送信を拒否する。
                     if not can_write:

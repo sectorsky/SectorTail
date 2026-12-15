@@ -86,7 +86,7 @@ bash start-termux-prod.sh
 Termux 環境では `backend/requirements-termux.txt` をシステム Python へ直接導入し、利用可能な `pkg` の OpenJDK と `7zip` をセットアップします（webpack のメモリキャッシュ設定は [next.config.js](../../frontend/next.config.js) により自動適用されます）。
 
 > [!NOTE]
-> すべての `start-*-prod` スクリプトは既定の `HOST=0.0.0.0` / `PORT=11443`（`.env` の `APP_HOST`/`APP_PORT` より優先）を設定した上で [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py)（`--ensure-build`）を起動し、起動時に本番 `.next` をビルドして Uvicorn と Next.js を立ち上げ、`/api/system/health` 監視（`Dockerfile` の `HEALTHCHECK` は `/api/health`）およびシステム更新時の安全再起動（終了コード `42`）を制御します。
+> すべての `start-*-prod` スクリプトは呼び出し元の明示的 `HOST`/`PORT` 指定が無い限り `.env` の `APP_HOST`/`APP_PORT`（未定義時は `0.0.0.0`/`11443`）を採用し、確定したポートを伝播させた状態で [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py)（`--ensure-build`）を起動します。起動時は本番 `.next` をビルドして Uvicorn と Next.js を立ち上げ、`/api/system/health` 監視（`Dockerfile` の `HEALTHCHECK` は `/api/health`）およびシステム更新時の安全再起動（終了コード `42`）を制御します。
 
 ---
 

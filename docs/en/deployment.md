@@ -48,7 +48,7 @@ bash setup-ubuntu.sh
 bash start-ubuntu-prod.sh
 ```
 
-`start-ubuntu-prod.sh` guarantees a valid `.env` via `scripts/init_env.py`, sets default `HOST=0.0.0.0` / `PORT=11443` (taking precedence over `.env` `APP_HOST`/`APP_PORT`), launches `scripts/startup_supervisor.py --ensure-build` (rebuilding `frontend/.next` on launch), starts Uvicorn (`11443`) + Next.js (`FRONTEND_PORT=3000`), monitors `/api/system/health`, and restarts both services cleanly when an in-app update exits with status `42`.
+`start-ubuntu-prod.sh` guarantees a valid `.env` via `scripts/init_env.py`, honors caller `HOST`/`PORT` overrides or otherwise lets `scripts/startup_supervisor.py --ensure-build` resolve `.env` `APP_HOST`/`APP_PORT` (defaulting to `0.0.0.0`/`11443`), propagates the resolved backend port to Next.js rewrites (`APP_PORT`), starts Uvicorn + Next.js (`FRONTEND_PORT=3000`), monitors `/api/system/health`, and restarts both services cleanly when an in-app update exits with status `42`.
 
 ### Stopping, Restarting & Unregistering on Ubuntu
 
@@ -80,7 +80,7 @@ Launch production mode from Command Prompt or PowerShell:
 start-windows-prod.bat
 ```
 
-- Uses root `.venv\Scripts\python.exe`, sets default `HOST=0.0.0.0` / `PORT=11443` and `APP_DEBUG=false`, and invokes `scripts\startup_supervisor.py --ensure-build` (rebuilding `frontend/.next` on launch and polling `/api/system/health`).
+- Uses root `.venv\Scripts\python.exe`, lets `scripts\startup_supervisor.py --ensure-build` resolve `HOST`/`PORT` > `.env` `APP_HOST`/`APP_PORT` > `0.0.0.0`/`11443` with `APP_DEBUG=false`, builds `frontend/.next`, and polls `/api/system/health`.
 - Open firewall TCP port `3000` (browser clients connect same-origin on port `3000` by default; open `11443` only if `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` targets direct port `11443`, and `2222` if `SFTP_ENABLED=true`):
 
 ```powershell
@@ -93,7 +93,7 @@ New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol T
 
 ## 3. Docker & Docker Compose (`Dockerfile` / `docker-compose.yml`)
 
-[Dockerfile](../../Dockerfile) uses a four-stage build (`node:20-bookworm-slim`, `python:3.12-slim-bookworm`, `eclipse-temurin:21-jre-jammy`, minimal non-root runtime user `sectortail` PID 1 with `tini`).
+[Dockerfile](../../Dockerfile) uses a four-stage build (`node:22-bookworm-slim`, `python:3.12-slim-bookworm`, `eclipse-temurin:21-jre-jammy`, minimal non-root runtime user `sectortail` PID 1 with `tini`).
 
 ```bash
 # Omit root .env to let docker-entrypoint.sh auto-generate a random SECRET_KEY in data/.env,
@@ -188,3 +188,20 @@ panel.example.com {
 ```
 
 Caddy automatically negotiates TLS certificates, forwards `X-Forwarded-Proto` / `X-Forwarded-For`, and supports WebSocket upgrades cleanly on `@sectortail_ws`.
+
+---
+
+## 6. Administrator Emergency Recovery Across Environments
+
+If an administrator account loses its password, MFA device, or passkeys, use the host-authenticated recovery CLI or one-shot startup trigger (see [Admin Recovery Guide](admin-recovery.md)):
+
+```bash
+# Ubuntu systemd installation (auto-drops root privileges to DB owner)
+sudo /opt/sectortail/recover-admin.sh
+
+# Docker Compose interactive recovery
+docker compose exec sectortail ./recover-admin.sh
+```
+
+- **Windows**: Run `recover-admin.bat` from the installation directory.
+- **Docker GUI / NAS**: Create `<DATA_DIR>/RESET_ADMIN_REQUEST` and restart SectorTail; it is unlinked before mutating SQLite and writes a 30-minute `0600` temporary password to `<DATA_DIR>/admin_recovery_password.txt`.

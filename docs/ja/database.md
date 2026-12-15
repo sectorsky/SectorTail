@@ -43,7 +43,7 @@ SectorTail は **SQLite** を非同期 SQLAlchemy 2.x と `aiosqlite` 経由で�
 ## 3. 冪等な起動時マイグレーション方式
 
 セルフホスト利用者が手動マイグレーション用 CLI を実行し忘れる事故を防ぐため、起動時 `init_db()` 内で `Base.metadata.create_all` に続けて増分・冪等な `_run_migrations` を自動実行します:
-- 新規カラムやインデックスの追加（`must_change_password` / `mfa_last_used_step` / `minecraft_servers.upnp_enabled` に対する `_ensure_column` の既存スキーマ検査および `_run_migrations` 内の冪等な `ALTER TABLE` / `CREATE INDEX` / 整合性補正）と `AppSetting` 構成キー（`webauthn.*`, `network.upnp_auto_enabled`）を既存 DB を壊さず安全に適用します。
+- 新規カラムやインデックスの追加（`must_change_password` / `recovery_password_expires_at` / `mfa_last_used_step` / `minecraft_servers.upnp_enabled` に対する `_ensure_column` の既存スキーマ検査および `_run_migrations` 内の冪等な `ALTER TABLE` / `CREATE INDEX` / 整合性補正）と `AppSetting` 構成キー（`webauthn.*`, `network.upnp_auto_enabled`）を既存 DB を壊さず安全に適用します。
 - 続けて標準権限・ロールおよび初回管理者ブートストラップが冪等に投入されます。
 
 ---

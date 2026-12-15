@@ -17,8 +17,8 @@ REM EN: Ensure environment configuration exists; initialize from template if mis
 REM JA: 環境設定ファイルの存在を確認し、未作成の場合はテンプレートから初期化する。
 ".venv\Scripts\python.exe" scripts\init_env.py --quiet 2>nul
 
-if "%HOST%"=="" set "HOST=0.0.0.0"
-if "%PORT%"=="" set "PORT=11443"
+REM EN: Let startup_supervisor.py honor .env APP_HOST/APP_PORT unless caller explicitly sets HOST/PORT.
+REM JA: 呼び出し元での明示的な HOST/PORT 指定が無い限り、startup_supervisor.py 側で .env の APP_HOST/APP_PORT を優先解決する。
 if "%LOG_DIR%"=="" set "LOG_DIR=logs"
 if "%PYTHONPATH%"=="" set "PYTHONPATH=%CD%;%CD%\backend"
 set "APP_DEBUG=false"

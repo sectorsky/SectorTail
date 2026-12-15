@@ -2,7 +2,7 @@
 
 > **Language / 言語**: [English](../en/index.md) | **日本語**
 
-**SectorTail v0.0.2** 公式ドキュメントライブラリへようこそ。すべての正式ガイドは英語版（[`docs/en/`](../en/index.md)）と日本語版（[`docs/ja/`](../ja/index.md)）の 1:1 構造対称性を維持しています。
+**SectorTail v0.0.3** 公式ドキュメントライブラリへようこそ。すべての正式ガイドは英語版（[`docs/en/`](../en/index.md)）と日本語版（[`docs/ja/`](../ja/index.md)）の 1:1 構造対称性を維持しています。
 
 ---
 
@@ -12,14 +12,14 @@
 |---|---|
 | **利用者 (End Users)** | [導入・初回セットアップ](getting-started.md) · [ユーザーガイド](user-guide.md) · [インポートとバックアップ](import-and-backup.md) · [自動化と監視](automation-and-monitoring.md) · [更新とロールバック](updating-and-rollback.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
 | **構築・初期設定担当者** | [導入・初回セットアップ](getting-started.md) · [環境変数と設定リファレンス](configuration.md) · [デプロイガイド](deployment.md) · [更新とロールバック](updating-and-rollback.md) |
-| **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
+| **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [管理者緊急回復](admin-recovery.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](architecture.md) · [開発ガイド](development.md) · [API・WebSocket 仕様](api-and-websocket.md) · [データベース設計](database.md) · [環境変数と設定リファレンス](configuration.md) · [テストとライセンス](testing-and-licensing.md) |
 | **貢献者・AI エージェント** | [AGENTS.ja.md](../../AGENTS.ja.md) · [backend/AGENTS.ja.md](../../backend/AGENTS.ja.md) · [frontend/AGENTS.ja.md](../../frontend/AGENTS.ja.md) · [DESIGN.ja.md](../../DESIGN.ja.md) · [CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) · [用語集](glossary.md) |
-| **リリース・監査担当者** | [リリース作業ガイド](release-guide.md) · [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト (v0.0.2)](../release/v0.0.2/RELEASE_CHECKLIST.ja.md) · [最終リリース監査 (v0.0.2)](../release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) |
+| **リリース・監査担当者** | [リリース作業ガイド](release-guide.md) · [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト (v0.0.3)](../release/v0.0.3/RELEASE_CHECKLIST.ja.md) · [最終リリース監査 (v0.0.3)](../release/v0.0.3/FINAL_RELEASE_AUDIT.ja.md) |
 
 ---
 
-## 2. 常設ガイド全 18 トピック (`docs/en/` & `docs/ja/`)
+## 2. 常設ガイド全 19 トピック (`docs/en/` & `docs/ja/`)
 
 | # | ファイル名 | 概要 | 主な読者 |
 |---|---|---|---|
@@ -41,6 +41,7 @@
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest、Vitest、Playwright、静的監査 7 種、SPDX、`NOTICE`、SBOM | 開発者・QA 担当者 |
 | 17 | [glossary.md](glossary.md) | 日英統制用語集および非翻訳技術識別子一覧 | 翻訳・AI・開発者 |
 | 18 | [release-guide.md](release-guide.md) | バージョン確定から GitHub Releases 公開・アセット・リリースノート作成までの統合手順書 | リリース担当者・メンテナ |
+| 19 | [admin-recovery.md](admin-recovery.md) | ホスト認証型・管理者緊急回復 CLI、複数インスタンス誤操作防止および起動時トリガー手順 | 運用・保守担当者 |
 
 ---
 
@@ -73,6 +74,7 @@
 | [`docs/en/database.md`](../en/database.md) | [`docs/ja/database.md`](database.md) | 開発者 | DB 担当者 / モデル追加・移行時 | 同期済み | 2026-11-28 |
 | [`docs/en/configuration.md`](../en/configuration.md) | [`docs/ja/configuration.md`](configuration.md) | 構築・運用・開発者 | 設定担当者 / `.env` 項目追加時 | 同期済み | 2026-12-10 |
 | [`docs/en/security-model.md`](../en/security-model.md) | [`docs/ja/security-model.md`](security-model.md) | 運用・監査担当者 | セキュリティ担当者 / 防御変更時 | 同期済み | 2026-12-10 |
+| [`docs/en/admin-recovery.md`](../en/admin-recovery.md) | [`docs/ja/admin-recovery.md`](admin-recovery.md) | 運用・保守担当者 | 認証メンテナ / CLI・トリガー変更時 | 同期済み | 2026-12-15 |
 | [`docs/en/testing-and-licensing.md`](../en/testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](testing-and-licensing.md) | 開発者・QA | QA・法務担当者 / テスト・ライセンス時 | 同期済み | 2026-11-28 |
 | [`docs/en/glossary.md`](../en/glossary.md) | [`docs/ja/glossary.md`](glossary.md) | 翻訳・AI・開発者 | 文書管理者 / 用語追加時 | 同期済み | 2026-12-10 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | リリース担当者 | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |
@@ -93,6 +95,12 @@
 | [`docs/release/v0.0.2/RISK_REGISTER.md`](../release/v0.0.2/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.2/RISK_REGISTER.ja.md) | メンテナ・セキュリティ | リスク管理記録 (`v0.0.2`) | 同期済み | 2026-12-10 |
 | [`docs/release/v0.0.2/AUDIT_EVIDENCE.md`](../release/v0.0.2/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.2/AUDIT_EVIDENCE.ja.md) | 監査担当者 | 監査証跡記録 (`v0.0.2`) | 同期済み | 2026-12-10 |
 | [`docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 (`v0.0.2`) | 同期済み | 2026-12-10 |
+| [`docs/release/v0.0.3/IMPLEMENTATION_PLAN.md`](../release/v0.0.3/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.3/IMPLEMENTATION_PLAN.ja.md) | リリース担当者 | リリース記録 (`v0.0.3`) | 同期済み | 2026-12-15 |
+| [`docs/release/v0.0.3/TEST_PLAN.md`](../release/v0.0.3/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.3/TEST_PLAN.ja.md) | QA 担当者 | リリース記録 (`v0.0.3`) | 同期済み | 2026-12-15 |
+| [`docs/release/v0.0.3/RELEASE_CHECKLIST.md`](../release/v0.0.3/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.3/RELEASE_CHECKLIST.ja.md) | リリース担当者 | リリース最終判定 (`v0.0.3`) | 同期済み | 2026-12-15 |
+| [`docs/release/v0.0.3/RISK_REGISTER.md`](../release/v0.0.3/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.3/RISK_REGISTER.ja.md) | メンテナ・セキュリティ | リスク管理記録 (`v0.0.3`) | 同期済み | 2026-12-15 |
+| [`docs/release/v0.0.3/AUDIT_EVIDENCE.md`](../release/v0.0.3/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.3/AUDIT_EVIDENCE.ja.md) | 監査担当者 | 監査証跡記録 (`v0.0.3`) | 同期済み | 2026-12-15 |
+| [`docs/release/v0.0.3/FINAL_RELEASE_AUDIT.md`](../release/v0.0.3/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.3/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 (`v0.0.3`) | 同期済み | 2026-12-15 |
 
 ---
 

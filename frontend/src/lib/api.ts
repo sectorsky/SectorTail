@@ -64,14 +64,26 @@ declare module 'axios' {
  *        サーバー間プロキシされるため、ローカル IP (192.168.x.x) や他端末からのアクセス時でも
  *        ブラウザ側の CORS エラー (Failed to fetch) を原理的に 100% 防止できる。
  */
+/**
+ * EN: Resolve backend port for SSR fallbacks matching next.config.js precedence (APP_PORT > 11443; never read FRONTEND PORT).
+ * JA: SSR 時フォールバック用に next.config.js と同一優先順 (APP_PORT > 11443; run-next.js が設定する PORT は非参照) で解決する。
+ */
+function resolveSsrBackendPort(): string {
+  const rawPort = (process.env.APP_PORT || '11443').trim()
+  const parsedPort = Number(rawPort)
+  return Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+    ? String(parsedPort)
+    : '11443'
+}
+
 export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL
-  if (typeof window === 'undefined') return 'http://localhost:11443'
+  if (typeof window === 'undefined') return `http://localhost:${resolveSsrBackendPort()}`
   return window.location.origin
 }
 
 export function getWsBase(): string {
-  if (typeof window === 'undefined') return 'ws://localhost:11443'
+  if (typeof window === 'undefined') return `ws://localhost:${resolveSsrBackendPort()}`
   //  直接ポート接続が必要な環境向けの明示上書きのみ残す。
   if (process.env.NEXT_PUBLIC_WS_URL) return process.env.NEXT_PUBLIC_WS_URL
   if (process.env.NEXT_PUBLIC_API_URL) {
@@ -392,6 +404,13 @@ export const serverApi = {
   forceKill: (id: string) => withReauth(() => api.post(`/servers/${id}/force-kill`)),
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
+  cancelDownload: (id: string, notificationId?: string) =>
+    api.post<{
+      message: string
+      server_id: string
+      cancelled_active_job: boolean
+      reconciled_notifications: number
+    }>(`/servers/${id}/download/cancel`, notificationId ? { notification_id: notificationId } : {}),
   status: (id: string) => api.get(`/servers/${id}/status`),
   getStatus: (id: string) => api.get(`/servers/${id}/status`),
   getMcVersions: (includeSnapshots = false) =>

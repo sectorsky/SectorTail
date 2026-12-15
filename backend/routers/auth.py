@@ -22,6 +22,7 @@ from core.security import (
     hash_password,
     verify_password,
 )
+from database import remove_admin_recovery_password_file
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from models import User, UserPasskey
@@ -173,6 +174,15 @@ async def _resolve_mfa_pending_user(db: AsyncSession, token: str) -> tuple[User,
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="i18n:auth.invalid_credentials",
         ) from None
+    rec_exp = getattr(user, "recovery_password_expires_at", None)
+    if rec_exp is not None:
+        exp_utc = rec_exp.replace(tzinfo=timezone.utc) if rec_exp.tzinfo is None else rec_exp.astimezone(timezone.utc)
+        if exp_utc <= datetime.now(timezone.utc):
+            remove_admin_recovery_password_file()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="i18n:auth.recovery_password_expired",
+            ) from None
     return user, claims
 
 
@@ -238,6 +248,24 @@ async def login(
             detail="i18n:auth.invalid_login",
         )
     await _clear_login_failures_db(db, username, client_ip)
+
+    rec_exp = getattr(user, "recovery_password_expires_at", None)
+    if rec_exp is not None:
+        exp_utc = rec_exp.replace(tzinfo=timezone.utc) if rec_exp.tzinfo is None else rec_exp.astimezone(timezone.utc)
+        if exp_utc <= datetime.now(timezone.utc):
+            remove_admin_recovery_password_file()
+            audit_service.record(
+                db,
+                audit_service.AuditAction.AUTH_RECOVERY_PASSWORD_EXPIRED,
+                actor=None,
+                target=user.username,
+                request=request,
+            )
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="i18n:auth.recovery_password_expired",
+            )
 
     # EN: MFA challenge evaluation follows per-user policy and enrolled passkeys.
     # JA: ユーザーごとの MFA 運用区分および登録済みパスキー有無に従って認証段階を評価する。

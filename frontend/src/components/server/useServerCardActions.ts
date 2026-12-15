@@ -20,7 +20,7 @@ import type { MinecraftServer } from '@/types'
  */
 export function useServerCardActions(server: MinecraftServer, onRefresh: () => void) {
   const { t } = useI18n()
-  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | null>(null)
+  const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | 'cancel_download' | null>(null)
   const [confirmKill, setConfirmKill] = useState(false)
   const [confirmEula, setConfirmEula] = useState(false)
   const [confirmPower, setConfirmPower] = useState<{ action: 'stop' | 'restart'; count: number } | null>(null)
@@ -86,6 +86,21 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     }
   }
 
+  const executeCancelDownload = async () => {
+    if (actionLoading === 'cancel_download') return
+    setActionLoading('cancel_download')
+    try {
+      await serverApi.cancelDownload(server.id)
+      toast.success(t('servers.download_cancelled_toast'))
+      window.dispatchEvent(new Event('task-started'))
+      onRefresh()
+    } catch (error: any) {
+      toast.error(extractErrorMessage(error, t('notifications.cancel_failed'), t))
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   return {
     actionLoading,
     confirmKill,
@@ -98,5 +113,6 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     requestStopOrRestart,
     executeForceKill,
     executeAcceptEula,
+    executeCancelDownload,
   }
 }

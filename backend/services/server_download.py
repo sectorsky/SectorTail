@@ -13,15 +13,16 @@ import platform
 import re
 import stat
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, Optional
 from urllib.parse import urlencode, urljoin, urlparse
 
+import database as _db_mod
 import httpx
 from core.config import settings
 from core.logging import get_logger
 from core.platform_utils import is_termux
-from database import AsyncSessionLocal
 from models import MinecraftServer
 
 from services.java_manager import ensure_java
@@ -31,6 +32,19 @@ from services.neoforge_version import derive_mc_version as _neoforge_derive_mc_v
 # 通知タブへ反映させるため、既存バックアップと同じ NotificationService を再利用する。
 from services.notification_service import NotificationService
 from services.path_safety import resolve_within, safe_extract_zip
+from services.server_download_jobs import (
+    DownloadTimeoutError,
+    ThrottledSetupNotifier,
+    cleanup_job_temp_files,
+    ensure_active_job,
+    get_active_job,
+    register_subprocess,
+    register_temp_path,
+    release_active_job,
+    stream_url_to_file_with_resilience,
+    terminate_job_subprocesses,
+    unregister_subprocess,
+)
 from services.task_manager import TaskManager
 from services.webhook_guard import _check_host_literal_or_none, is_always_blocked_ip, validate_webhook_url
 
@@ -118,10 +132,16 @@ DEFAULT_API_HEADERS: Dict[str, str] = {
     "User-Agent": API_USER_AGENT,
     "Accept": "application/json, application/xml, text/xml, text/plain, */*",
 }
-# Bedrock 公式配布元 (minecraft.net / Akamai) は非ブラウザ UA を拒否する場合があるため維持
+# Bedrock 公式配布元 (minecraft.net) の CDN 遮断を避けるため標準ブラウザ互換ヘッダを送信する
 BROWSER_DOWNLOAD_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+BROWSER_DOWNLOAD_HEADERS: Dict[str, str] = {
+    "User-Agent": BROWSER_DOWNLOAD_USER_AGENT,
+    "Accept": "application/octet-stream, text/html, application/xhtml+xml, */*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "identity",
+}
 
 
 class InvalidDownloadRequestError(ValueError):
@@ -488,6 +508,7 @@ async def _emit_server_setup_notification(
     sub_progress: Optional[int] = None,
     sub_label_key: Optional[str] = None,
     clear_sub: bool = False,
+    extra_detail: Optional[dict[str, Any]] = None,
 ) -> Optional[str]:
     """
     EN: Dispatch server creation download and installation progress updates to notification center.
@@ -498,7 +519,7 @@ async def _emit_server_setup_notification(
         server=server.display_name or server.name or "",
     )
     try:
-        async with AsyncSessionLocal() as session:
+        async with _db_mod.AsyncSessionLocal() as session:
             if notif_id is None:
                 notif = await NotificationService.create(
                     session,
@@ -517,10 +538,11 @@ async def _emit_server_setup_notification(
                 sub_progress=sub_progress,
                 sub_label_key=sub_label_key,
                 clear_sub=clear_sub,
+                extra_detail=extra_detail,
             )
             return notif_id
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Server setup notification emit failed (%s/%s): %s", server.id, status, exc)
+        logger.warning("Server setup notification emit failed (%s/%s): %s", server.id, status, str(exc))
         return notif_id
 
 
@@ -1898,110 +1920,378 @@ async def _stream_direct_jar_download(
     version_display: str,
     notify_progress_cb: Any,
     fallback_url: Optional[str] = None,
+    initial_task_id: str = "",
+    cancel_event: Optional[asyncio.Event] = None,
+    deadline_monotonic: Optional[float] = None,
 ) -> None:
     """
-    EN: Stream download server JAR executable atomically with progress reporting and checksum checks.
-    JA: 進捗報告とチェックサム確認を伴い、単一サーバー JAR 実行ファイルをアトミックにストリーミング保存する。
+    EN: Stream download server JAR executable atomically with stall timeouts, IPv4 fallback, and progress reporting.
+    JA: 無進捗タイムアウト・IPv4 フォールバック・進捗報告を伴い、単一サーバー JAR 実行ファイルをアトミックに保存する。
     """
-    tmp_path = jar_path + ".part"
-    task = TaskManager.create(
-        label=task_label,
-        task_type="download",
-        server_id=server.id,
-        detail=dl_url,
-    )
+    del client  # EN: Resilient streaming constructs profile-specific httpx clients via server_download.httpx.AsyncClient. / JA: 耐障害ストリーミング内でプロファイル別のクライアントを生成する。
+    existing_task = TaskManager.get(initial_task_id) if initial_task_id else None
+    if existing_task is not None and existing_task.status in ("running", "cancelling"):
+        task_id = existing_task.id
+        TaskManager.update(task_id, 1, dl_url)
+    else:
+        task_id = TaskManager.create(
+            label=task_label,
+            task_type="download",
+            server_id=server.id,
+            detail=dl_url,
+        ).id
+
     await notify_progress_cb(
         1,
         "servers.server_setup_downloading",
+        force=True,
         server=server.display_name or server.name or "",
         type=server_type,
         version=version_display,
         sub_progress=0,
         sub_label_key="tasks.phase_downloading",
     )
-    reporter = _ProgressReporter(task.id, detail=dl_url)
+    reporter = _ProgressReporter(task_id, detail=dl_url)
 
     urls_to_try = [dl_url]
     if fallback_url and fallback_url != dl_url:
         urls_to_try.append(fallback_url)
 
-    last_exc: Optional[BaseException] = None
-    for idx, candidate_url in enumerate(urls_to_try):
+    req_headers = (
+        dict(BROWSER_DOWNLOAD_HEADERS)
+        if server_type in ("bedrock", "youer")
+        else {
+            "User-Agent": API_USER_AGENT,
+            "Accept": "application/octet-stream, */*",
+        }
+    )
+
+    async def _on_progress(downloaded: int, total: int) -> None:
+        if total > 0:
+            pct = max(1, int(downloaded * 100 / total))
+            reporter.emit(pct)
+            await notify_progress_cb(
+                max(1, pct),
+                "servers.server_setup_downloading",
+                server=server.display_name or server.name or "",
+                type=server_type,
+                version=version_display,
+                sub_progress=pct,
+                sub_label_key="tasks.phase_downloading",
+            )
+
+    try:
+        await stream_url_to_file_with_resilience(
+            urls=urls_to_try,
+            dest_path=jar_path,
+            server_id=str(server.id),
+            headers=req_headers,
+            validate_url_fn=_validate_safe_download_url,
+            validate_redirect_fn=_check_redirect_safety,
+            client_cls=httpx.AsyncClient,
+            cancel_event=cancel_event,
+            on_progress=_on_progress,
+            deadline_monotonic=deadline_monotonic,
+        )
+        reporter.emit(100, force=True)
+        TaskManager.done(task_id)
+    except asyncio.CancelledError:
+        TaskManager.cancel(task_id, "i18n:tasks.status_cancelled")
+        raise
+    except Exception as exc:
+        TaskManager.error(task_id, str(exc)[:200])
+        raise
+
+
+async def _run_modloader_installer(
+    *,
+    server: MinecraftServer,
+    server_type: str,
+    server_dir: str,
+    installer_name: str,
+    java_ver_to_use: str,
+    version_display: str,
+    install_task_label: str,
+    notify_progress_cb: Any,
+    notif_id_getter: Any,
+    cancel_event: asyncio.Event,
+    deadline_monotonic: float,
+    require_user_jvm_args: bool = False,
+) -> tuple[bool, bool]:
+    """
+    EN: Execute Forge or NeoForge `--installServer` subprocess with cancellation, Java resolution, and artifact validation.
+    JA: Forge および NeoForge の `--installServer` サブプロセスを Java 解決・キャンセル監視・生成物検証付きで実行する。
+    """
+    server_id = str(server.id)
+    retry_detail = {"retry_endpoint": f"/servers/{server_id}/download-jar"}
+    install_task = TaskManager.create(
+        label=install_task_label,
+        task_type="install",
+        server_id=server.id,
+        detail="i18n:tasks.phase_installing",
+    )
+    TaskManager.update(install_task.id, 1, "i18n:tasks.phase_installing")
+
+    await notify_progress_cb(
+        60,
+        "servers.server_setup_installing",
+        force=True,
+        server=server.display_name or server.name or "",
+        type=server_type,
+        version=version_display,
+        sub_progress=0,
+        sub_label_key="tasks.phase_installing",
+    )
+
+    if cancel_event.is_set():
+        TaskManager.cancel(install_task.id, "i18n:tasks.status_cancelled")
+        raise asyncio.CancelledError()
+
+    try:
+        java_path = await ensure_java(java_ver_to_use)
+    except asyncio.CancelledError:
+        TaskManager.cancel(install_task.id, "i18n:tasks.status_cancelled")
+        raise
+    except Exception as java_exc:  # noqa: BLE001
+        TaskManager.error(install_task.id, f"java resolve failed: {str(java_exc)}")
+        await _emit_server_setup_notification(
+            server=server,
+            status="failed",
+            progress=0,
+            message=_i18n_message(
+                "servers.server_setup_install_failed",
+                server=server.display_name or server.name or "",
+                type=server_type,
+                reason=f"java_resolve: {str(java_exc)}"[:120],
+            ),
+            notif_id=notif_id_getter(),
+            clear_sub=True,
+            extra_detail=retry_detail,
+        )
+        return False, True
+
+    env = os.environ.copy()
+    if java_path and java_path != "java":
+        java_bin_dir = os.path.dirname(java_path)
+        java_home_dir = os.path.dirname(java_bin_dir)
+        env["JAVA_HOME"] = java_home_dir
+        path_key = next((k for k in env.keys() if k.upper() == "PATH"), "PATH")
+        env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
+
+    logger.info("Running %s --installServer in %s with Java %s", install_task_label, server_dir, java_path)
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            java_path,
+            "-jar",
+            installer_name,
+            "--installServer",
+            cwd=server_dir,
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+    except Exception as spawn_exc:  # noqa: BLE001
+        TaskManager.error(install_task.id, f"spawn failed: {str(spawn_exc)}")
+        await _emit_server_setup_notification(
+            server=server,
+            status="failed",
+            progress=0,
+            message=_i18n_message(
+                "servers.server_setup_install_failed",
+                server=server.display_name or server.name or "",
+                type=server_type,
+                reason=f"installer_spawn: {str(spawn_exc)}"[:120],
+            ),
+            notif_id=notif_id_getter(),
+            clear_sub=True,
+            extra_detail=retry_detail,
+        )
+        return False, True
+
+    register_subprocess(server_id, proc)
+    install_lines = 0
+    install_last_pct = -1
+
+    async def _read_install_output() -> None:
+        nonlocal install_lines, install_last_pct
+        assert proc.stdout is not None
+        while True:
+            if cancel_event.is_set():
+                raise asyncio.CancelledError()
+            remaining = deadline_monotonic - time.monotonic()
+            if remaining <= 0:
+                raise DownloadTimeoutError("total", int(settings.SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS))
+            line = await asyncio.wait_for(proc.stdout.readline(), timeout=max(0.5, remaining))
+            if not line:
+                break
+            decoded = line.decode(errors="replace").strip()
+            if decoded:
+                install_lines += 1
+                sub_pct = min(95, int(install_lines * 2))
+                TaskManager.update(install_task.id, max(1, sub_pct), decoded[:60])
+                if sub_pct - install_last_pct >= 2:
+                    install_last_pct = sub_pct
+                    await notify_progress_cb(
+                        60 + int(sub_pct * 0.35),
+                        "servers.server_setup_installing",
+                        server=server.display_name or server.name or "",
+                        type=server_type,
+                        version=version_display,
+                        sub_progress=sub_pct,
+                        sub_label_key="tasks.phase_installing",
+                    )
+
+    try:
+        remaining = max(0.5, deadline_monotonic - time.monotonic())
+        await asyncio.wait_for(asyncio.gather(_read_install_output(), proc.wait()), timeout=remaining)
+    except asyncio.TimeoutError as exc:
+        job = get_active_job(server_id)
+        if job is not None:
+            await terminate_job_subprocesses(job)
+        TaskManager.error(install_task.id, "installer timeout")
+        raise DownloadTimeoutError("total", int(settings.SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS)) from exc
+    except asyncio.CancelledError:
+        job = get_active_job(server_id)
+        if job is not None:
+            await terminate_job_subprocesses(job)
+        TaskManager.cancel(install_task.id, "i18n:tasks.status_cancelled")
+        raise
+    finally:
+        unregister_subprocess(server_id, proc)
+
+    if proc.returncode != 0:
+        logger.error("%s installer failed (rc=%s)", install_task_label, proc.returncode)
+        TaskManager.error(install_task.id, f"exit code: {proc.returncode}")
+        await _emit_server_setup_notification(
+            server=server,
+            status="failed",
+            progress=0,
+            message=_i18n_message(
+                "servers.server_setup_install_failed",
+                server=server.display_name or server.name or "",
+                type=server_type,
+                reason=f"exit code: {proc.returncode}",
+            ),
+            notif_id=notif_id_getter(),
+            clear_sub=True,
+            extra_detail=retry_detail,
+        )
+        return False, True
+
+    run_script_win = os.path.join(server_dir, "run.bat")
+    run_script_linux = os.path.join(server_dir, "run.sh")
+    libraries_dir = os.path.join(server_dir, "libraries")
+    user_jvm_args = os.path.join(server_dir, "user_jvm_args.txt")
+
+    has_run_script = os.path.isfile(run_script_win) or os.path.isfile(run_script_linux)
+    has_libraries = os.path.isdir(libraries_dir)
+    has_user_jvm_args = os.path.isfile(user_jvm_args) if require_user_jvm_args else False
+
+    if not (has_run_script or has_user_jvm_args) and not has_libraries:
+        logger.error(
+            "%s installer ran but expected artifacts not found. Contents: %s",
+            install_task_label,
+            os.listdir(server_dir),
+        )
+        TaskManager.error(install_task.id, "artifacts_missing")
+        await _emit_server_setup_notification(
+            server=server,
+            status="failed",
+            progress=0,
+            message=_i18n_message(
+                "servers.server_setup_install_failed",
+                server=server.display_name or server.name or "",
+                type=server_type,
+                reason="artifacts_missing",
+            ),
+            notif_id=notif_id_getter(),
+            clear_sub=True,
+            extra_detail=retry_detail,
+        )
+        return False, True
+
+    if os.path.isfile(run_script_linux):
         try:
-            req_headers = {
-                "User-Agent": BROWSER_DOWNLOAD_USER_AGENT if server_type in ("bedrock", "youer") else API_USER_AGENT,
-                "Accept": "application/octet-stream, */*",
-            }
-            async with client.stream(
-                "GET",
-                candidate_url,
-                follow_redirects=True,
-                headers=req_headers,
-            ) as r:
-                r.raise_for_status()
-                total = int(r.headers.get("content-length", 0))
-                downloaded = 0
-                with open(tmp_path, "wb") as f:
-                    async for chunk in r.aiter_bytes(65536):
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        if total > 0:
-                            pct = max(1, int(downloaded * 100 / total))
-                            reporter.emit(pct)
-                            await notify_progress_cb(
-                                max(1, pct),
-                                "servers.server_setup_downloading",
-                                server=server.display_name or server.name or "",
-                                type=server_type,
-                                version=version_display,
-                                sub_progress=pct,
-                                sub_label_key="tasks.phase_downloading",
-                            )
-            if downloaded <= 0:
-                raise ValueError(f"Downloaded JAR from {candidate_url} is empty")
-            os.replace(tmp_path, jar_path)
-            reporter.emit(100, force=True)
-            TaskManager.done(task.id)
-            return
-        except (httpx.HTTPError, OSError, ValueError) as exc:
-            last_exc = exc
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-            if idx + 1 < len(urls_to_try):
-                logger.warning(
-                    "Primary download failed for %s (%s), retrying with fallback URL %s: %s",
-                    server_type,
-                    candidate_url,
-                    urls_to_try[idx + 1],
-                    exc,
-                )
-                continue
-            TaskManager.error(task.id, str(exc)[:200])
-            raise
-    if last_exc:
-        raise last_exc
+            st = os.stat(run_script_linux)
+            os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+            logger.info("chmod +x applied to %s", run_script_linux)
+        except OSError as e:
+            logger.warning("chmod failed: %s", str(e))
+
+    logger.info(
+        "%s server setup complete at %s (run_script=%s, libraries=%s)",
+        install_task_label,
+        server_dir,
+        has_run_script,
+        has_libraries,
+    )
+    TaskManager.update(install_task.id, 100, "i18n:tasks.status_done")
+    TaskManager.done(install_task.id)
+    await _emit_server_setup_notification(
+        server=server,
+        status="success",
+        progress=100,
+        message=_i18n_message(
+            "servers.server_setup_completed",
+            server=server.display_name or server.name or "",
+            type=server_type,
+            version=version_display,
+        ),
+        notif_id=notif_id_getter(),
+        clear_sub=True,
+    )
+    return True, True
+
+
+def _create_or_reuse_download_task(
+    initial_task_id: str,
+    *,
+    label: str,
+    server_id: str,
+    detail: str,
+) -> str:
+    """
+    EN: Reuse pre-created setup task when still active or allocate a new download task entry.
+    JA: 事前作成済みのセットアップタスクが稼働中であれば再利用し、未作成時は新規ダウンロードタスクを作成する。
+    """
+    existing = TaskManager.get(initial_task_id) if initial_task_id else None
+    if existing is not None and existing.status in ("running", "cancelling"):
+        TaskManager.update(existing.id, 1, detail)
+        return existing.id
+    return TaskManager.create(
+        label=label,
+        task_type="download",
+        server_id=server_id,
+        detail=detail,
+    ).id
 
 
 async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str = "") -> bool:
+    server_id = str(server.id)
     server_dir = server.directory
     mc_version = (server.mc_version or "").strip()
     server_type = server.server_type.lower()
     os.makedirs(server_dir, exist_ok=True)
 
+    job = ensure_active_job(server_id, initial_task_id)
+    retry_detail = {"retry_endpoint": f"/servers/{server_id}/download-jar"}
+    deadline_monotonic = time.monotonic() + float(settings.SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS)
+
     # 作成〜ダウンロード〜初期セットアップまでを 1 つの通知で表現する。
     # タイトル/本文は i18n キー形式で発行し、UI 側の表示言語に追従させる。
-    setup_notif_id: Optional[str] = await _emit_server_setup_notification(
+    notifier = ThrottledSetupNotifier(
+        emit_fn=lambda **kw: _emit_server_setup_notification(**kw),
         server=server,
-        status="running",
-        progress=1,
-        message=_i18n_message(
-            "servers.server_setup_preparing",
-            server=server.display_name or server.name or "",
-            type=server_type,
-        ),
+        server_type=server_type,
+    )
+    failure_notified = False
+
+    await notifier.notify(
+        1,
+        "servers.server_setup_preparing",
+        force=True,
+        server=server.display_name or server.name or "",
+        type=server_type,
     )
 
     if initial_task_id:
@@ -2014,29 +2304,36 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
         sub_progress: Optional[int] = None,
         sub_label_key: Optional[str] = None,
         clear_sub: bool = False,
+        force: bool = False,
         **msg_params: Any,
     ) -> None:
         """
-        EN: Update notification center progress percentage for server setup notification.
-        JA: サーバーセットアップ通知の進捗パーセンテージを通知センターへ更新通知する。
+        EN: Update notification center progress percentage for server setup notification with throttling.
+        JA: サーバーセットアップ通知の進捗パーセンテージをスロットル付きで通知センターへ更新通知する。
         """
-        nonlocal setup_notif_id
-        setup_notif_id = await _emit_server_setup_notification(
-            server=server,
-            status="running",
-            progress=overall,
-            message=_i18n_message(message_key, **msg_params),
-            notif_id=setup_notif_id,
+        await notifier.notify(
+            overall,
+            message_key,
             sub_progress=sub_progress,
             sub_label_key=sub_label_key,
             clear_sub=clear_sub,
+            force=force,
+            **msg_params,
         )
 
+    def _check_cancelled() -> None:
+        if job.cancel_event.is_set():
+            raise asyncio.CancelledError()
+
     try:
+        _check_cancelled()
         async with httpx.AsyncClient(
-            timeout=httpx.Timeout(300.0, connect=30.0),
+            timeout=httpx.Timeout(
+                float(settings.SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS),
+                connect=float(settings.SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS),
+            ),
             follow_redirects=True,
-            headers={"User-Agent": BROWSER_DOWNLOAD_USER_AGENT},
+            headers=dict(BROWSER_DOWNLOAD_HEADERS),
             event_hooks={"response": [_check_redirect_safety]},
         ) as client:
             if server_type in (
@@ -2061,6 +2358,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     allow_latest_fallback=(server_type == "vanilla"),
                     client=client,
                 )
+                _check_cancelled()
 
                 target_name = _validate_safe_filename(
                     server.jar_file or default_jar_filename_for_type(server_type, mc_version, build_hint),
@@ -2083,17 +2381,15 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     server_type=server_type,
                     version_display=ver_display,
                     notify_progress_cb=_notify_progress,
+                    initial_task_id=initial_task_id,
+                    cancel_event=job.cancel_event,
+                    deadline_monotonic=deadline_monotonic,
                 )
 
             elif server_type == "forge":
                 # ──────────────────────────────────────────────────────────────
                 # Forge ダウンロード + --installServer 実行
-                #
-                # NeoForge と同様に「ダウンロード」「初期セットアップ」を
-                # 1 つの通知レコードで表現する。進捗は
-                #   ダウンロード: 1〜60% (実測バイト数から算出)
-                #   初期セットアップ: 60〜100% (インストーラ出力に基づく進捗推定)
-                # にマッピングし、リアルタイムに更新する ()。
+                #   ダウンロード: 1〜60% / 初期セットアップ: 60〜100%
                 # ──────────────────────────────────────────────────────────────
                 forge_version = ""
                 m = re.search(r"(?:neo)?forge-[\d.]+-(.+?)-installer\.jar", server.jar_file or "")
@@ -2106,6 +2402,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     forge_version=forge_version or None,
                     client=client,
                 )
+                _check_cancelled()
                 installer_name = _validate_safe_filename(installer_url.rsplit("/", 1)[-1])
                 m_resolved = re.search(r"forge-[\d.]+-(.+?)-installer\.jar", installer_name)
                 if m_resolved:
@@ -2113,245 +2410,90 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 installer_path = str(resolve_within(server_dir, installer_name))
 
                 logger.info("Downloading Forge installer: %s", installer_url)
-                forge_task = TaskManager.create(
+                forge_task_id = _create_or_reuse_download_task(
+                    initial_task_id,
                     label=f"Forge {mc_version}-{forge_version}",
-                    task_type="download",
                     server_id=server.id,
                     detail=installer_url,
                 )
-                TaskManager.update(forge_task.id, 1, installer_url)
-                if initial_task_id and initial_task_id != forge_task.id:
-                    TaskManager.done(initial_task_id)
 
                 await _notify_progress(
                     1,
                     "servers.server_setup_downloading",
+                    force=True,
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=f"{mc_version}-{forge_version}",
                     sub_progress=0,
                     sub_label_key="tasks.phase_downloading",
                 )
-                reporter = _ProgressReporter(forge_task.id, detail=installer_url)
-                async with client.stream("GET", installer_url) as forge_stream:
-                    forge_stream.raise_for_status()
-                    forge_total = int(forge_stream.headers.get("content-length", 0))
-                    forge_downloaded = 0
-                    with open(installer_path, "wb") as f:
-                        async for chunk in forge_stream.aiter_bytes(65536):
-                            f.write(chunk)
-                            forge_downloaded += len(chunk)
-                            if forge_total > 0:
-                                ratio = forge_downloaded / forge_total
-                                # タスク表示は実測 %、通知は 1〜60% にマッピング
-                                reporter.emit(max(1, int(ratio * 100)))
-                                dl_pct = max(1, int(ratio * 100))
-                                await _notify_progress(
-                                    _installer_overall(ratio),
-                                    "servers.server_setup_downloading",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=f"{mc_version}-{forge_version}",
-                                    sub_progress=dl_pct,
-                                    sub_label_key="tasks.phase_downloading",
-                                )
-                reporter.emit(100, force=True)
-                TaskManager.done(forge_task.id)
+                reporter = _ProgressReporter(forge_task_id, detail=installer_url)
 
-                install_task = TaskManager.create(
-                    label=f"Forge {mc_version}-{forge_version}",
-                    task_type="install",
-                    server_id=server.id,
-                    detail="i18n:tasks.phase_installing",
-                )
-                TaskManager.update(install_task.id, 1, "i18n:tasks.phase_installing")
+                async def _on_forge_progress(downloaded: int, total: int) -> None:
+                    if total > 0:
+                        ratio = downloaded / total
+                        dl_pct = max(1, int(ratio * 100))
+                        reporter.emit(dl_pct)
+                        await _notify_progress(
+                            _installer_overall(ratio),
+                            "servers.server_setup_downloading",
+                            server=server.display_name or server.name or "",
+                            type=server_type,
+                            version=f"{mc_version}-{forge_version}",
+                            sub_progress=dl_pct,
+                            sub_label_key="tasks.phase_downloading",
+                        )
 
-                # Forgeインストーラー実行時もバージョンを正しく判定してJava 25を要求する
+                try:
+                    await stream_url_to_file_with_resilience(
+                        urls=[installer_url],
+                        dest_path=installer_path,
+                        server_id=server_id,
+                        headers=dict(BROWSER_DOWNLOAD_HEADERS),
+                        validate_url_fn=_validate_safe_download_url,
+                        validate_redirect_fn=_check_redirect_safety,
+                        client_cls=httpx.AsyncClient,
+                        cancel_event=job.cancel_event,
+                        on_progress=_on_forge_progress,
+                        deadline_monotonic=deadline_monotonic,
+                    )
+                    reporter.emit(100, force=True)
+                    TaskManager.done(forge_task_id)
+                except asyncio.CancelledError:
+                    TaskManager.cancel(forge_task_id, "i18n:tasks.status_cancelled")
+                    raise
+                except Exception as exc:
+                    TaskManager.error(forge_task_id, str(exc)[:200])
+                    raise
+
+                # Forge 26.x 系は Java 25 を要求する
                 java_ver_to_use = mc_version
                 if (mc_version and mc_version.startswith("26.")) or (forge_version and forge_version.startswith("26.")):
                     java_ver_to_use = "26.1"
 
-                await _notify_progress(
-                    60,
-                    "servers.server_setup_installing",
-                    server=server.display_name or server.name or "",
-                    type=server_type,
-                    version=f"{mc_version}-{forge_version}",
-                    sub_progress=0,
-                    sub_label_key="tasks.phase_installing",
-                )
-                java_path = await ensure_java(java_ver_to_use)
-
-                # 環境変数を設定して、インストーラー実行時も指定の Java を使うようにする
-                env = os.environ.copy()
-                if java_path and java_path != "java":
-                    java_bin_dir = os.path.dirname(java_path)
-                    java_home_dir = os.path.dirname(java_bin_dir)
-                    env["JAVA_HOME"] = java_home_dir
-
-                    path_key = "PATH"
-                    for k in env.keys():
-                        if k.upper() == "PATH":
-                            path_key = k
-                            break
-                    env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
-
-                logger.info("Running Forge --installServer in %s with Java %s", server_dir, java_path)
-                proc = await asyncio.create_subprocess_exec(
-                    java_path,
-                    "-jar",
-                    installer_name,
-                    "--installServer",
-                    cwd=server_dir,
-                    env=env,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.STDOUT,
-                )
-
-                # インストーラの出力行数から擬似的にステージ内進捗を推定し、
-                # 60〜95% の範囲で少しずつ前進させる (出力が停滞しても上限で待機)。
-                install_lines = 0
-                install_last_pct = -1
-
-                async def _read_install_output():
-                    nonlocal install_lines, install_last_pct
-                    while True:
-                        line = await proc.stdout.readline()
-                        if not line:
-                            break
-                        decoded = line.decode(errors="replace").strip()
-                        if decoded:
-                            install_lines += 1
-                            sub_pct = min(95, int(install_lines * 2))
-                            TaskManager.update(install_task.id, max(1, sub_pct), decoded[:60])
-                            # 通知レコードの更新は 2% 変化毎にスロットル
-                            # (1 行ごとに DB 更新するとインストーラの大量出力で遅延する)
-                            if sub_pct - install_last_pct >= 2:
-                                install_last_pct = sub_pct
-                                await _notify_progress(
-                                    60 + int(sub_pct * 0.35),
-                                    "servers.server_setup_installing",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=f"{mc_version}-{forge_version}",
-                                    sub_progress=sub_pct,
-                                    sub_label_key="tasks.phase_installing",
-                                )
-
-                await asyncio.gather(_read_install_output(), proc.wait())
-
-                if proc.returncode != 0:
-                    logger.error("Forge installer failed (rc=%s)", proc.returncode)
-                    TaskManager.error(install_task.id, f"exit code: {proc.returncode}")
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason=f"exit code: {proc.returncode}",
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    return False
-
-                run_script_win = os.path.join(server_dir, "run.bat")
-                run_script_linux = os.path.join(server_dir, "run.sh")
-                libraries_dir = os.path.join(server_dir, "libraries")
-
-                has_run_script = os.path.isfile(run_script_win) or os.path.isfile(run_script_linux)
-                has_libraries = os.path.isdir(libraries_dir)
-
-                if not has_run_script and not has_libraries:
-                    logger.error(
-                        "Forge installer ran but neither run script nor libraries dir found. "
-                        "Installation may have failed. Contents: %s",
-                        os.listdir(server_dir),
-                    )
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason="artifacts_missing",
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    return False
-
-                if os.path.isfile(run_script_linux):
-                    try:
-                        st = os.stat(run_script_linux)
-                        os.chmod(run_script_linux, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
-                        logger.info("chmod +x applied to %s", run_script_linux)
-                    except OSError as e:
-                        logger.warning("chmod failed: %s", e)
-
-                logger.info(
-                    "Forge server setup complete at %s (run_script=%s, libraries=%s)",
-                    server_dir,
-                    has_run_script,
-                    has_libraries,
-                )
-                TaskManager.update(install_task.id, 100, "i18n:tasks.status_done")
-                TaskManager.done(install_task.id)
-                await _emit_server_setup_notification(
+                ok, notified = await _run_modloader_installer(
                     server=server,
-                    status="success",
-                    progress=100,
-                    message=_i18n_message(
-                        "servers.server_setup_completed",
-                        server=server.display_name or server.name or "",
-                        type=server_type,
-                        version=f"{mc_version}-{forge_version}",
-                    ),
-                    notif_id=setup_notif_id,
-                    clear_sub=True,
+                    server_type=server_type,
+                    server_dir=server_dir,
+                    installer_name=installer_name,
+                    java_ver_to_use=java_ver_to_use,
+                    version_display=f"{mc_version}-{forge_version}",
+                    install_task_label=f"Forge {mc_version}-{forge_version}",
+                    notify_progress_cb=_notify_progress,
+                    notif_id_getter=lambda: notifier.notif_id,
+                    cancel_event=job.cancel_event,
+                    deadline_monotonic=deadline_monotonic,
                 )
-                return True
+                failure_notified = notified and not ok
+                return ok
 
             elif server_type == "neoforge":
-                # ──────────────────────────────────────────────────────────────
-                # NeoForge ダウンロード + --installServer 実行
-                #
-                # ダウンロードおよび初期インストールの通知は統合され、
-                # 2 通を発行していたが、_emit_server_setup_notification の
-                # 1 通知に統一した (タイトルが途中で切り替わらないため UX が安定)。
-                #
-                # 進捗マッピング ():
-                #   ダウンロード: 1〜60% (実測バイト数)
-                #   初期セットアップ: 60〜100% (インストーラ出力から推定)
-                #
-                # Forge とパスや URL 規則が異なるため専用分岐として実装する。
-                # ただし「Java 解決」「サブプロセス起動」「TaskManager 進捗」
-                # 「認証を含む HTTP クライアント」は上位の共通処理をそのまま使う。
-                # ──────────────────────────────────────────────────────────────
                 neoforge_version = _extract_neoforge_version_from_server(server)
                 if not neoforge_version:
                     msg = (
                         "NeoForge version is not specified. Expected jar_file "
                         "'neoforge-<version>-installer.jar' or jvm_args "
                         "'neoforge_version=<version>'."
-                    )
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason="version_missing",
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
                     )
                     raise ValueError(msg)
 
@@ -2361,69 +2503,65 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     neoforge_version=neoforge_version,
                     client=client,
                 )
+                _check_cancelled()
                 installer_name = _validate_safe_filename(installer_url.rsplit("/", 1)[-1])
                 installer_path = str(resolve_within(server_dir, installer_name))
-                installer_tmp = installer_path + ".part"
 
                 logger.info("Downloading NeoForge installer: %s", installer_url)
-
-                # ── ダウンロード開始: TaskManager + 統一通知 ──
-                neoforge_dl_task = TaskManager.create(
+                neoforge_dl_task_id = _create_or_reuse_download_task(
+                    initial_task_id,
                     label=f"NeoForge {neoforge_version}",
-                    task_type="download",
                     server_id=server.id,
                     detail=installer_url,
                 )
-                TaskManager.update(neoforge_dl_task.id, 1, installer_url)
-                if initial_task_id and initial_task_id != neoforge_dl_task.id:
-                    TaskManager.done(initial_task_id)
 
                 await _notify_progress(
                     1,
                     "servers.server_setup_downloading",
+                    force=True,
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=neoforge_version,
                     sub_progress=0,
                     sub_label_key="tasks.phase_downloading",
                 )
-                reporter = _ProgressReporter(neoforge_dl_task.id, detail=installer_url)
+                reporter = _ProgressReporter(neoforge_dl_task_id, detail=installer_url)
+
+                async def _on_nf_progress(downloaded: int, total: int) -> None:
+                    if total > 0:
+                        ratio = downloaded / total
+                        dl_pct = max(1, int(ratio * 100))
+                        reporter.emit(dl_pct)
+                        await _notify_progress(
+                            _installer_overall(ratio),
+                            "servers.server_setup_downloading",
+                            server=server.display_name or server.name or "",
+                            type=server_type,
+                            version=neoforge_version,
+                            sub_progress=dl_pct,
+                            sub_label_key="tasks.phase_downloading",
+                        )
 
                 try:
-                    async with client.stream("GET", installer_url) as nf_stream:
-                        nf_stream.raise_for_status()
-                        nf_total = int(nf_stream.headers.get("content-length", 0))
-                        nf_downloaded = 0
-                        # 部分保存を避けるため .part に書き、成功時に rename する
-                        with open(installer_tmp, "wb") as f:
-                            async for chunk in nf_stream.aiter_bytes(65536):
-                                f.write(chunk)
-                                nf_downloaded += len(chunk)
-                                if nf_total > 0:
-                                    ratio = nf_downloaded / nf_total
-                                    dl_pct = max(1, int(ratio * 100))
-                                    reporter.emit(dl_pct)
-                                    await _notify_progress(
-                                        _installer_overall(ratio),
-                                        "servers.server_setup_downloading",
-                                        server=server.display_name or server.name or "",
-                                        type=server_type,
-                                        version=neoforge_version,
-                                        sub_progress=dl_pct,
-                                        sub_label_key="tasks.phase_downloading",
-                                    )
-                    if nf_downloaded <= 0:
-                        raise ValueError("Downloaded installer is empty")
-                    os.replace(installer_tmp, installer_path)
+                    await stream_url_to_file_with_resilience(
+                        urls=[installer_url],
+                        dest_path=installer_path,
+                        server_id=server_id,
+                        headers=dict(BROWSER_DOWNLOAD_HEADERS),
+                        validate_url_fn=_validate_safe_download_url,
+                        validate_redirect_fn=_check_redirect_safety,
+                        client_cls=httpx.AsyncClient,
+                        cancel_event=job.cancel_event,
+                        on_progress=_on_nf_progress,
+                        deadline_monotonic=deadline_monotonic,
+                    )
                     reporter.emit(100, force=True)
+                    TaskManager.done(neoforge_dl_task_id)
+                except asyncio.CancelledError:
+                    TaskManager.cancel(neoforge_dl_task_id, "i18n:tasks.status_cancelled")
+                    raise
                 except Exception as dl_exc:  # noqa: BLE001
-                    # 中途ファイルをクリーンアップ
-                    try:
-                        if os.path.exists(installer_tmp):
-                            os.remove(installer_tmp)
-                    except OSError:
-                        pass
-                    TaskManager.error(neoforge_dl_task.id, str(dl_exc)[:200])
+                    TaskManager.error(neoforge_dl_task_id, str(dl_exc)[:200])
                     await _emit_server_setup_notification(
                         server=server,
                         status="failed",
@@ -2434,219 +2572,33 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                             type=server_type,
                             reason=str(dl_exc)[:120],
                         ),
-                        notif_id=setup_notif_id,
+                        notif_id=notifier.notif_id,
                         clear_sub=True,
+                        extra_detail=retry_detail,
                     )
+                    failure_notified = True
                     raise
 
-                TaskManager.done(neoforge_dl_task.id)
-
-                # ── --installServer 実行 (統一通知の 60〜100% として報告) ──
-                nf_install_task = TaskManager.create(
-                    label=f"NeoForge {neoforge_version}",
-                    task_type="install",
-                    server_id=server.id,
-                    detail="i18n:tasks.phase_installing",
-                )
-                TaskManager.update(nf_install_task.id, 1, "i18n:tasks.phase_installing")
-
-                await _notify_progress(
-                    60,
-                    "servers.server_setup_installing",
-                    server=server.display_name or server.name or "",
-                    type=server_type,
-                    version=neoforge_version,
-                    sub_progress=0,
-                    sub_label_key="tasks.phase_installing",
-                )
-
-                # Java 解決: 既存ロジックを再利用する。
-                # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求のため、mc_version をそのまま渡し
-                # get_required_java の map に任せる。
+                # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求のため mc_version を渡す
                 java_ver_to_use = mc_version or "1.20.2"
-                try:
-                    java_path = await ensure_java(java_ver_to_use)
-                except Exception as java_exc:  # noqa: BLE001
-                    TaskManager.error(nf_install_task.id, f"java resolve failed: {java_exc}")
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason=f"java_resolve: {java_exc}"[:120],
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    raise
-
-                # Java 環境変数 (Forge 実装と同じパターン)
-                env = os.environ.copy()
-                if java_path and java_path != "java":
-                    java_bin_dir = os.path.dirname(java_path)
-                    java_home_dir = os.path.dirname(java_bin_dir)
-                    env["JAVA_HOME"] = java_home_dir
-                    path_key = "PATH"
-                    for k in env.keys():
-                        if k.upper() == "PATH":
-                            path_key = k
-                            break
-                    env[path_key] = f"{java_bin_dir}{os.pathsep}{env.get(path_key, '')}"
-
-                logger.info("Running NeoForge --installServer in %s with Java %s", server_dir, java_path)
-                try:
-                    proc = await asyncio.create_subprocess_exec(
-                        java_path,
-                        "-jar",
-                        installer_name,
-                        "--installServer",
-                        cwd=server_dir,
-                        env=env,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.STDOUT,
-                    )
-                except Exception as spawn_exc:  # noqa: BLE001
-                    TaskManager.error(nf_install_task.id, f"spawn failed: {spawn_exc}")
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason=f"installer_spawn: {spawn_exc}"[:120],
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    raise
-
-                # インストーラ出力の行数からステージ内進捗を推定して
-                # 60〜95% を少しずつ前進させる (Forge と同じロジック)。
-                nf_install_lines = 0
-                nf_install_last_pct = -1
-
-                async def _read_nf_install_output():
-                    nonlocal nf_install_lines, nf_install_last_pct
-                    while True:
-                        line = await proc.stdout.readline()
-                        if not line:
-                            break
-                        decoded = line.decode(errors="replace").strip()
-                        if decoded:
-                            nf_install_lines += 1
-                            sub_pct = min(95, int(nf_install_lines * 2))
-                            TaskManager.update(nf_install_task.id, max(1, sub_pct), decoded[:60])
-                            # 通知レコードの更新は 2% 変化毎にスロットル
-                            if sub_pct - nf_install_last_pct >= 2:
-                                nf_install_last_pct = sub_pct
-                                await _notify_progress(
-                                    60 + int(sub_pct * 0.35),
-                                    "servers.server_setup_installing",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=neoforge_version,
-                                    sub_progress=sub_pct,
-                                    sub_label_key="tasks.phase_installing",
-                                )
-
-                await asyncio.gather(_read_nf_install_output(), proc.wait())
-
-                if proc.returncode != 0:
-                    logger.error("NeoForge installer failed (rc=%s)", proc.returncode)
-                    TaskManager.error(nf_install_task.id, f"exit code: {proc.returncode}")
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason=f"exit code: {proc.returncode}",
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    return False
-
-                # ── 成功判定 (exit code だけでなく生成物も見る) ──
-                run_script_win = os.path.join(server_dir, "run.bat")
-                run_script_linux = os.path.join(server_dir, "run.sh")
-                user_jvm_args = os.path.join(server_dir, "user_jvm_args.txt")
-                libraries_dir = os.path.join(server_dir, "libraries")
-
-                has_run_script = os.path.isfile(run_script_win) or os.path.isfile(run_script_linux)
-                has_libraries = os.path.isdir(libraries_dir)
-                has_user_jvm_args = os.path.isfile(user_jvm_args)
-
-                # NeoForge の公式ドキュメント上、--installServer 実行後は
-                # run.sh / run.bat / user_jvm_args.txt が生成される。
-                # libraries/net/neoforged/neoforge/<version>/unix_args.txt も同時に生成されるため
-                # チェックされる。
-                if not (has_run_script or has_user_jvm_args) and not has_libraries:
-                    logger.error(
-                        "NeoForge installer ran but expected artifacts not found. Contents: %s",
-                        os.listdir(server_dir),
-                    )
-                    await _emit_server_setup_notification(
-                        server=server,
-                        status="failed",
-                        progress=0,
-                        message=_i18n_message(
-                            "servers.server_setup_install_failed",
-                            server=server.display_name or server.name or "",
-                            type=server_type,
-                            reason="artifacts_missing",
-                        ),
-                        notif_id=setup_notif_id,
-                        clear_sub=True,
-                    )
-                    return False
-
-                # Linux では run.sh に実行権を付ける (Forge と同様)
-                if os.path.isfile(run_script_linux):
-                    try:
-                        st = os.stat(run_script_linux)
-                        os.chmod(
-                            run_script_linux,
-                            st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH,
-                        )
-                        logger.info("chmod +x applied to %s", run_script_linux)
-                    except OSError as e:
-                        logger.warning("chmod failed: %s", e)
-
-                logger.info(
-                    "NeoForge server setup complete at %s (run_script=%s, libraries=%s, user_jvm_args=%s)",
-                    server_dir,
-                    has_run_script,
-                    has_libraries,
-                    has_user_jvm_args,
-                )
-                TaskManager.update(nf_install_task.id, 100, "i18n:tasks.status_done")
-                TaskManager.done(nf_install_task.id)
-
-                await _emit_server_setup_notification(
+                ok, notified = await _run_modloader_installer(
                     server=server,
-                    status="success",
-                    progress=100,
-                    message=_i18n_message(
-                        "servers.server_setup_completed",
-                        server=server.display_name or server.name or "",
-                        type=server_type,
-                        version=neoforge_version,
-                    ),
-                    notif_id=setup_notif_id,
-                    clear_sub=True,
+                    server_type=server_type,
+                    server_dir=server_dir,
+                    installer_name=installer_name,
+                    java_ver_to_use=java_ver_to_use,
+                    version_display=neoforge_version,
+                    install_task_label=f"NeoForge {neoforge_version}",
+                    notify_progress_cb=_notify_progress,
+                    notif_id_getter=lambda: notifier.notif_id,
+                    cancel_event=job.cancel_event,
+                    deadline_monotonic=deadline_monotonic,
+                    require_user_jvm_args=True,
                 )
-                return True
+                failure_notified = notified and not ok
+                return ok
 
             elif server_type == "fabric":
-
                 def _parse_fabric_args(jvm_args_str: str):
                     loader = installer = None
                     for part in (jvm_args_str or "").split():
@@ -2672,52 +2624,69 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     installer_version=fabric_installer_ver or None,
                     client=client,
                 )
+                _check_cancelled()
                 url_parts = urlparse(fabric_jar_url).path.strip("/").split("/")
                 if len(url_parts) >= 6:
                     fabric_loader_ver = url_parts[-4]
                     fabric_installer_ver = url_parts[-3]
 
                 logger.info("Downloading Fabric server jar from: %s", fabric_jar_url)
-                task_fab = TaskManager.create(
+                task_fab_id = _create_or_reuse_download_task(
+                    initial_task_id,
                     label=f"Fabric {mc_version} loader-{fabric_loader_ver}",
-                    task_type="download",
                     server_id=server.id,
                     detail=fabric_jar_url,
                 )
                 await _notify_progress(
                     1,
                     "servers.server_setup_downloading",
+                    force=True,
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=f"{mc_version} loader-{fabric_loader_ver}",
                     sub_progress=0,
                     sub_label_key="tasks.phase_downloading",
                 )
-                reporter = _ProgressReporter(task_fab.id, detail=fabric_jar_url)
+                reporter = _ProgressReporter(task_fab_id, detail=fabric_jar_url)
                 target_jar_name = _validate_safe_filename(server.jar_file or "fabric-server.jar", "fabric-server.jar")
                 target_jar = str(resolve_within(server_dir, target_jar_name))
-                async with client.stream("GET", fabric_jar_url, timeout=120) as r_fab:
-                    r_fab.raise_for_status()
-                    total_fab = int(r_fab.headers.get("content-length", 0))
-                    downloaded_fab = 0
-                    with open(target_jar, "wb") as fh:
-                        async for chunk in r_fab.aiter_bytes(65536):
-                            fh.write(chunk)
-                            downloaded_fab += len(chunk)
-                            if total_fab > 0:
-                                pct = max(1, int(downloaded_fab * 100 / total_fab))
-                                reporter.emit(pct)
-                                await _notify_progress(
-                                    max(1, pct),
-                                    "servers.server_setup_downloading",
-                                    server=server.display_name or server.name or "",
-                                    type=server_type,
-                                    version=f"{mc_version} loader-{fabric_loader_ver}",
-                                    sub_progress=pct,
-                                    sub_label_key="tasks.phase_downloading",
-                                )
-                reporter.emit(100, force=True)
-                TaskManager.done(task_fab.id)
+
+                async def _on_fab_progress(downloaded_fab: int, total_fab: int) -> None:
+                    if total_fab > 0:
+                        pct = max(1, int(downloaded_fab * 100 / total_fab))
+                        reporter.emit(pct)
+                        await _notify_progress(
+                            max(1, pct),
+                            "servers.server_setup_downloading",
+                            server=server.display_name or server.name or "",
+                            type=server_type,
+                            version=f"{mc_version} loader-{fabric_loader_ver}",
+                            sub_progress=pct,
+                            sub_label_key="tasks.phase_downloading",
+                        )
+
+                try:
+                    await stream_url_to_file_with_resilience(
+                        urls=[fabric_jar_url],
+                        dest_path=target_jar,
+                        server_id=server_id,
+                        headers={"User-Agent": API_USER_AGENT, "Accept": "application/octet-stream, */*"},
+                        validate_url_fn=_validate_safe_download_url,
+                        validate_redirect_fn=_check_redirect_safety,
+                        client_cls=httpx.AsyncClient,
+                        cancel_event=job.cancel_event,
+                        on_progress=_on_fab_progress,
+                        deadline_monotonic=deadline_monotonic,
+                    )
+                    reporter.emit(100, force=True)
+                    TaskManager.done(task_fab_id)
+                except asyncio.CancelledError:
+                    TaskManager.cancel(task_fab_id, "i18n:tasks.status_cancelled")
+                    raise
+                except Exception as exc:
+                    TaskManager.error(task_fab_id, str(exc)[:200])
+                    raise
+
                 logger.info("Fabric server jar saved → %s", target_jar)
 
                 for d in ["mods", "config"]:
@@ -2737,7 +2706,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         for t in (server.jvm_args or "").split()
                         if not t.startswith(("fabric_loader=", "fabric_installer="))
                     )
-                    async with AsyncSessionLocal() as session:
+                    async with _db_mod.AsyncSessionLocal() as session:
                         from sqlalchemy import update as _sa_update
 
                         await session.execute(
@@ -2751,7 +2720,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         )
                         await session.commit()
                 except Exception as _persist_exc:  # noqa: BLE001
-                    logger.warning("Fabric meta persist failed: %s", _persist_exc)
+                    logger.warning("Fabric meta persist failed: %s", str(_persist_exc))
 
                 logger.info(
                     "Fabric server setup complete at %s (mc=%s loader=%s installer=%s)",
@@ -2780,6 +2749,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     bedrock_manual_url=_manual_url,
                     client=client,
                 )
+                _check_cancelled()
                 if _manual_url:
                     from services.webhook_guard import validate_webhook_url
 
@@ -2792,74 +2762,66 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     logger.info("Bedrock: using manual URL: %s", dl_url)
 
                 logger.info("Downloading Bedrock server ZIP (v%s) → %s", bedrock_version, server_dir)
-                task = TaskManager.create(
+                task_id = _create_or_reuse_download_task(
+                    initial_task_id,
                     label=f"Bedrock {bedrock_version or 'latest'}",
-                    task_type="download",
                     server_id=server.id,
                     detail=dl_url,
                 )
-                TaskManager.update(task.id, 5, dl_url)
+                TaskManager.update(task_id, 5, dl_url)
                 await _notify_progress(
                     1,
                     "servers.server_setup_downloading",
+                    force=True,
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=bedrock_version,
                     sub_progress=0,
                     sub_label_key="tasks.phase_downloading",
                 )
-                reporter = _ProgressReporter(task.id, detail=dl_url)
-                max_dl_bytes = min(int(settings.IMPORT_MAX_ARCHIVE_BYTES), 2 * 1024 * 1024 * 1024)
+                reporter = _ProgressReporter(task_id, detail=dl_url)
+                max_dl_bytes = min(
+                    int(getattr(settings, "IMPORT_MAX_ARCHIVE_BYTES", settings.IMPORT_MAX_EXTRACT_BYTES)),
+                    2 * 1024 * 1024 * 1024,
+                )
                 tmp_zip_fd, tmp_zip_path = tempfile.mkstemp(prefix="sectortail-bedrock-", suffix=".zip")
                 os.close(tmp_zip_fd)
+                register_temp_path(server_id, tmp_zip_path)
+
+                async def _on_bedrock_progress(downloaded: int, total: int) -> None:
+                    if total > 0:
+                        ratio = downloaded / total
+                        # EN: Retain headroom above 80% for archive extraction phases.
+                        # JA: アーカイブ展開処理が残るためダウンロード進捗は 5〜80% の範囲で報告する。
+                        pct = max(5, int(5 + ratio * 75))
+                        reporter.emit(pct)
+                        await _notify_progress(
+                            pct,
+                            "servers.server_setup_downloading",
+                            server=server.display_name or server.name or "",
+                            type=server_type,
+                            version=bedrock_version,
+                            sub_progress=max(1, int(ratio * 100)),
+                            sub_label_key="tasks.phase_downloading",
+                        )
+
                 try:
-                    current_url = dl_url
-                    downloaded = 0
-                    resp_headers: Any = {}
-                    final_url = current_url
-                    for _hop in range(6):
-                        async with client.stream("GET", current_url, follow_redirects=False) as r:
-                            if r.is_redirect and r.headers.get("location"):
-                                next_url = urljoin(str(r.url), r.headers["location"])
-                                _validate_safe_download_url(next_url)
-                                ok, reason = await validate_webhook_url(next_url, resolve_dns=True)
-                                if not ok:
-                                    raise InvalidDownloadRequestError(f"Unsafe redirect target: {reason}")
-                                current_url = next_url
-                                continue
-                            r.raise_for_status()
-                            total = int(r.headers.get("content-length", 0))
-                            if total > max_dl_bytes:
-                                raise InvalidDownloadRequestError("Bedrock archive exceeds maximum allowed download size")
-                            resp_headers = r.headers
-                            final_url = str(r.url)
-                            with open(tmp_zip_path, "wb") as tmp_out:
-                                async for chunk in r.aiter_bytes(65536):
-                                    downloaded += len(chunk)
-                                    if downloaded > max_dl_bytes:
-                                        raise InvalidDownloadRequestError(
-                                            "Bedrock archive exceeds maximum allowed download size"
-                                        )
-                                    tmp_out.write(chunk)
-                                    if total > 0:
-                                        ratio = downloaded / total
-                                        # EN: Retain headroom above 80% for archive extraction phases.
-                                        # JA: アーカイブ展開処理が残るためダウンロード進捗は 5〜80% の範囲で報告する。
-                                        pct = max(5, int(5 + ratio * 75))
-                                        reporter.emit(pct)
-                                        await _notify_progress(
-                                            pct,
-                                            "servers.server_setup_downloading",
-                                            server=server.display_name or server.name or "",
-                                            type=server_type,
-                                            version=bedrock_version,
-                                            sub_progress=max(1, int(ratio * 100)),
-                                            sub_label_key="tasks.phase_downloading",
-                                        )
-                            break
-                    else:
-                        raise InvalidDownloadRequestError("Too many redirects for Bedrock download URL")
+                    final_url, resp_headers, _downloaded_bytes = await stream_url_to_file_with_resilience(
+                        urls=[dl_url],
+                        dest_path=tmp_zip_path,
+                        server_id=server_id,
+                        headers=dict(BROWSER_DOWNLOAD_HEADERS),
+                        validate_url_fn=_validate_safe_download_url,
+                        validate_redirect_fn=_check_redirect_safety,
+                        client_cls=httpx.AsyncClient,
+                        max_bytes=max_dl_bytes,
+                        oversize_error_msg="Bedrock archive exceeds maximum allowed download size",
+                        cancel_event=job.cancel_event,
+                        on_progress=_on_bedrock_progress,
+                        deadline_monotonic=deadline_monotonic,
+                    )
                     reporter.emit(80, force=True)
+                    _check_cancelled()
 
                     if not bedrock_version:
                         for src in [final_url, resp_headers.get("content-disposition", "")]:
@@ -2868,10 +2830,11 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                                 bedrock_version = m.group(1)
                                 break
 
-                    TaskManager.update(task.id, 82, "i18n:tasks.phase_extracting")
+                    TaskManager.update(task_id, 82, "i18n:tasks.phase_extracting")
                     await _notify_progress(
                         82,
                         "servers.server_setup_extracting",
+                        force=True,
                         server=server.display_name or server.name or "",
                         type=server_type,
                         version=bedrock_version,
@@ -2891,7 +2854,14 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         )
                         TaskManager.update(tid, 98, "i18n:tasks.phase_extracting")
 
-                    await asyncio.to_thread(_extract_bedrock_zip, tmp_zip_path, server_dir, task.id)
+                    await asyncio.to_thread(_extract_bedrock_zip, tmp_zip_path, server_dir, task_id)
+                    _check_cancelled()
+                except asyncio.CancelledError:
+                    TaskManager.cancel(task_id, "i18n:tasks.status_cancelled")
+                    raise
+                except Exception as exc:
+                    TaskManager.error(task_id, str(exc)[:200])
+                    raise
                 finally:
                     if os.path.exists(tmp_zip_path):
                         try:
@@ -2899,15 +2869,7 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         except OSError:
                             pass
 
-                # ZIP 展開で上書きされた管理値 (server-port / server-portv6 /
-                # server-name) を DB → properties の順方向同期で再適用する。
-                # Bedrock 公式 ZIP には既定値 (server-port=19132 / server-portv6=19133)
-                # の server.properties が同梱されており、zf.extract が作成時に生成した
-                # 管理値入りファイルを無条件で上書きするため、展開直後に再同期が必須。
-                # create=False とし「展開された実ファイルへの部分書き換えのみ」に留める
-                # (コメント・他設定行を破壊しない既存ロジックをそのまま利用)。
-                # 手動 URL 版配布物に server.properties が含まれない場合は create=True
-                # 相当のフォールバックで生成する。
+                # ZIP 展開で上書きされた管理値 (server-port / server-portv6 / server-name) を再適用する
                 try:
                     from services.server_properties import sync_server_properties
 
@@ -2919,13 +2881,13 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         not _props_exist,
                     )
                 except Exception as _sync_exc:  # noqa: BLE001
-                    # 同期失敗は起動フローを阻害しない (起動前同期が別途存在する)
-                    logger.warning("Post-extraction properties sync failed: %s", _sync_exc)
+                    logger.warning("Post-extraction properties sync failed: %s", str(_sync_exc))
 
-                TaskManager.update(task.id, 99, "i18n:tasks.phase_finalizing")
+                TaskManager.update(task_id, 99, "i18n:tasks.phase_finalizing")
                 await _notify_progress(
                     99,
                     "servers.server_setup_extracting",
+                    force=True,
                     server=server.display_name or server.name or "",
                     type=server_type,
                     version=bedrock_version,
@@ -2945,16 +2907,15 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         vf.write(bedrock_version)
 
                 logger.info("Bedrock server ready at %s (v%s)", server_dir, bedrock_version)
-                if "task" in locals():
-                    TaskManager.update(task.id, 100, "i18n:tasks.status_done")
-                    TaskManager.done(task.id)
+                TaskManager.update(task_id, 100, "i18n:tasks.status_done")
+                TaskManager.done(task_id)
 
             else:
                 raise InvalidDownloadRequestError(f"Unknown server type: {server_type}")
 
         if initial_task_id:
             t_init = TaskManager.get(initial_task_id)
-            if t_init and t_init.status == "running":
+            if t_init and t_init.status in ("running", "cancelling"):
                 TaskManager.done(initial_task_id)
 
         logger.info("Download complete: %s", server_dir)
@@ -2968,26 +2929,72 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 type=server_type,
                 version=mc_version,
             ),
-            notif_id=setup_notif_id,
+            notif_id=notifier.notif_id,
             clear_sub=True,
         )
         return True
-    except (OSError, ValueError, RuntimeError, httpx.HTTPError) as e:
-        logger.error("Download failed for server %s: %s", server.id, e)
+    except asyncio.CancelledError:
+        logger.info("Download cancelled for server %s", server.id)
+        await terminate_job_subprocesses(job)
         for t in TaskManager.list_all():
-            if str(t.server_id) == str(server.id) and t.status == "running":
-                TaskManager.error(t.id, str(e)[:200])
+            if str(t.server_id) == server_id and t.status in ("running", "cancelling"):
+                TaskManager.cancel(t.id, "i18n:tasks.status_cancelled")
+        await _emit_server_setup_notification(
+            server=server,
+            status="cancelled",
+            progress=0,
+            message=_i18n_message(
+                "servers.server_setup_cancelled",
+                server=server.display_name or server.name or "",
+                type=server_type,
+            ),
+            notif_id=notifier.notif_id,
+            clear_sub=True,
+            extra_detail=retry_detail,
+        )
+        return False
+    except DownloadTimeoutError as exc:
+        logger.error("Download timeout (%s/%ss) for server %s: %s", exc.kind, exc.timeout_seconds, server.id, str(exc))
+        for t in TaskManager.list_all():
+            if str(t.server_id) == server_id and t.status in ("running", "cancelling"):
+                TaskManager.error(t.id, str(exc)[:200])
+        timeout_key = "servers.server_setup_timeout_total" if exc.kind == "total" else "servers.server_setup_timeout_stall"
         await _emit_server_setup_notification(
             server=server,
             status="failed",
             progress=0,
             message=_i18n_message(
-                "servers.server_setup_failed",
+                timeout_key,
                 server=server.display_name or server.name or "",
                 type=server_type,
-                reason=str(e)[:180],
+                seconds=exc.timeout_seconds,
             ),
-            notif_id=setup_notif_id,
+            notif_id=notifier.notif_id,
             clear_sub=True,
+            extra_detail=retry_detail,
         )
         return False
+    except Exception as e:  # noqa: BLE001
+        logger.error("Download failed for server %s: %s", server.id, str(e))
+        for t in TaskManager.list_all():
+            if str(t.server_id) == server_id and t.status in ("running", "cancelling"):
+                TaskManager.error(t.id, str(e)[:200])
+        if not failure_notified:
+            await _emit_server_setup_notification(
+                server=server,
+                status="failed",
+                progress=0,
+                message=_i18n_message(
+                    "servers.server_setup_failed",
+                    server=server.display_name or server.name or "",
+                    type=server_type,
+                    reason=str(e)[:180],
+                ),
+                notif_id=notifier.notif_id,
+                clear_sub=True,
+                extra_detail=retry_detail,
+            )
+        return False
+    finally:
+        cleanup_job_temp_files(server_id)
+        release_active_job(server_id, job)

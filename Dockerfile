@@ -8,7 +8,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Build Next.js frontend production bundle / フロントエンド本番ビルド
 # ------------------------------------------------------------------------------
-FROM node:20-bookworm-slim AS frontend-builder
+FROM node:22-bookworm-slim AS frontend-builder
 
 WORKDIR /build
 
@@ -63,8 +63,8 @@ RUN apt-get update \
        p7zip-full tini tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
-# EN: Copy Node.js 20 runtime binaries from builder stage for Next.js SSR and rewrite proxy.
-# JA: Next.js 本番サーバーおよびリライトプロキシ用にビルダーステージから Node.js 20 ランタイムを導入する。
+# EN: Copy Node.js 22 runtime binaries from builder stage for Next.js SSR and rewrite proxy.
+# JA: Next.js 本番サーバーおよびリライトプロキシ用にビルダーステージから Node.js 22 ランタイムを導入する。
 COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=frontend-builder /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -95,7 +95,7 @@ COPY --from=frontend-builder /build/frontend/src/lib/appInfo.generated.json /app
 COPY backend /app/backend
 COPY scripts /app/scripts
 COPY deploy /app/deploy
-COPY .env.example LICENSE NOTICE README.md pyproject.toml rollback.sh /app/
+COPY .env.example LICENSE NOTICE README.md pyproject.toml rollback.sh recover-admin.sh /app/
 
 # EN: Store immutable defaults separately so empty ./data bind mounts initialize cleanly on startup.
 # JA: 空の ./data バインドマウント利用時にも起動時同期できるよう不変同梱データを別途退避保持する。
@@ -107,7 +107,7 @@ COPY data/config/executable_allowlist.default.json /opt/sectortail-defaults/data
 RUN mkdir -p /app/data/lang /app/data/license /app/data/config \
              /app/servers /app/backups /app/logs/app /app/logs/server /app/java_runtimes \
     && cp -a /opt/sectortail-defaults/data/. /app/data/ \
-    && chmod +x /app/deploy/docker-entrypoint.sh /app/rollback.sh \
+    && chmod +x /app/deploy/docker-entrypoint.sh /app/rollback.sh /app/recover-admin.sh \
     && chown -R sectortail:sectortail /app /opt/sectortail-defaults
 
 ENV SECTOR_TAIL_CONTAINER=1 \

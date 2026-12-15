@@ -87,6 +87,8 @@ APP_CODE_FILES: tuple[str, ...] = (
     "start-windows-prod.bat",
     "rollback.sh",
     "rollback.bat",
+    "recover-admin.sh",
+    "recover-admin.bat",
 )
 
 APP_CODE_TARGETS: tuple[str, ...] = APP_CODE_DIRS + APP_CODE_FILES
@@ -229,6 +231,8 @@ PROTECTED_REL_PATHS: frozenset[str] = frozenset(
         ".env.production",
         "data/config/executable_allowlist.json",
         "data/initial_admin_password.txt",
+        "data/admin_recovery_password.txt",
+        "data/RESET_ADMIN_REQUEST",
         "data/sftp_host_key",
         "frontend/tsconfig.tsbuildinfo",
     }

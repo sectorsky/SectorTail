@@ -56,8 +56,10 @@ main() {
   fi
 
   export SECTOR_TAIL_HOME="${SECTOR_TAIL_HOME:-$PWD}"
-  export HOST="${HOST:-0.0.0.0}"
-  export PORT="${PORT:-11443}"
+  # EN: Preserve explicit caller HOST/PORT overrides without shadowing .env APP_HOST/APP_PORT defaults.
+  # JA: 呼び出し元からの明示的な HOST/PORT 指定のみを透過し、未指定時は .env の APP_HOST/APP_PORT を優先させる。
+  [[ -n "${HOST:-}" ]] && export HOST
+  [[ -n "${PORT:-}" ]] && export PORT
   export PYTHONPATH="${PYTHONPATH:-$SECTOR_TAIL_HOME:$SECTOR_TAIL_HOME/backend}"
   export APP_DEBUG="${APP_DEBUG:-false}"
 

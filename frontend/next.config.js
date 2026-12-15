@@ -132,11 +132,19 @@ const nextConfig = {
   },
 
   /**
-   * EN: Rewrite /api/* requests to backend server (port 11443) for seamless same-origin communication.
-   * JA: 同一オリジン通信を実現するため、/api/* リクエストをバックエンド (ポート 11443) へ転送する。
+   * EN: Rewrite /api/* requests to the configured backend server (NEXT_PUBLIC_API_URL > APP_PORT > 11443).
+   *     Never read process.env.PORT here because frontend/scripts/run-next.js sets PORT to FRONTEND_PORT.
+   * JA: 同一オリジン通信を実現するため、/api/* リクエストを指定バックエンド (NEXT_PUBLIC_API_URL > APP_PORT > 11443) へ転送する。
+   *     frontend/scripts/run-next.js が PORT に FRONTEND_PORT を設定するため、自己プロキシループ防止として PORT は参照しない。
    */
   async rewrites() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:11443'
+    const rawPort = (process.env.APP_PORT || '11443').trim()
+    const parsedPort = Number(rawPort)
+    const backendPort =
+      Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+        ? String(parsedPort)
+        : '11443'
+    const apiUrl = (process.env.NEXT_PUBLIC_API_URL || `http://localhost:${backendPort}`).replace(/\/+$/, '')
     return [
       {
         source: '/api/:path*',

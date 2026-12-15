@@ -129,6 +129,8 @@ data/java/
 # 既存の *.key / *.pem では拾えない)
 data/sftp_host_key
 data/initial_admin_password.txt
+data/admin_recovery_password.txt
+data/RESET_ADMIN_REQUEST
 
 # ルート直下で uvicorn 起動した場合のサーバー作業ディレクトリ
 # (SERVERS_DIR=./servers は起動 CWD で解決される。systemd の

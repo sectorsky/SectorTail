@@ -14,13 +14,22 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 .venv/bin/python scripts/init_env.py --quiet || true
 
+# EN: Read a single KEY=VALUE entry from .env cleanly when caller overrides are unset.
+# JA: 環境変数が未指定の場合に .env から対象設定値を読み取る。
+_read_dotenv_var() {
+  local key="$1"
+  [[ -f .env ]] || return 0
+  grep -E "^[[:space:]]*${key}=" .env | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true
+}
+
+[[ -n "${HOST:-}" ]] || HOST="$(_read_dotenv_var APP_HOST)"
+[[ -n "${PORT:-}" ]] || PORT="$(_read_dotenv_var APP_PORT)"
+[[ -n "${LOG_DIR:-}" ]] || LOG_DIR="$(_read_dotenv_var LOG_DIR)"
 export HOST="${HOST:-0.0.0.0}"
 export PORT="${PORT:-11443}"
+export APP_PORT="${PORT}"
 export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"
 export NODE_ENV="development"
-if [[ -z "${LOG_DIR:-}" && -f .env ]]; then
-  LOG_DIR="$(grep -E '^[[:space:]]*LOG_DIR=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r"'\''' || true)"
-fi
 LOG_DIR="${LOG_DIR:-logs}"
 NEXT_LOG_DIR="$LOG_DIR/server"
 [[ "$NEXT_LOG_DIR" = /* ]] || NEXT_LOG_DIR="$PWD/$NEXT_LOG_DIR"

@@ -93,7 +93,7 @@ export default function NotificationCardItem({
             ? 'expired'
             : undefined)
   const isCancellable = (notif.status === 'running' || notif.status === 'cancelling')
-    && (notif.type === 'backup' || notif.type === 'restore') && !!notif.server_id
+    && (notif.type === 'backup' || notif.type === 'restore' || notif.type === 'server') && !!notif.server_id
   const showSub = (notif.status === 'running' || notif.status === 'cancelling') && typeof sub.sub_progress === 'number'
   const subLabel = sub.sub_label_key ? (t(sub.sub_label_key, sub.sub_label_params || {}) || sub.sub_label_key) : ''
   const showTaskCount = typeof sub.task_index === 'number' && typeof sub.task_total === 'number' && sub.task_total > 0

@@ -9,8 +9,9 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Award, DoorOpen, Eye, EyeOff, Heart, Info } from 'lucide-react'
+import { Award, DoorOpen, Eye, EyeOff, Heart, Info, LifeBuoy } from 'lucide-react'
 import LoginAlternativeMethods from '@/components/auth/LoginAlternativeMethods'
+import LoginRecoveryHelpModal from '@/components/auth/LoginRecoveryHelpModal'
 import MfaStepForm from '@/components/auth/MfaStepForm'
 import { getSafeNextUrl, useLoginAuth } from '@/components/auth/useLoginAuth'
 import AboutAppModal from '@/components/about/AboutAppModal'
@@ -54,6 +55,7 @@ export default function LoginPage() {
   } = useLoginAuth()
 
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [recoveryHelpOpen, setRecoveryHelpOpen] = useState(false)
 
   if (!mounted || isLoading || (Boolean(user) && !recoveryCodes)) {
     return (
@@ -205,7 +207,17 @@ export default function LoginPage() {
             </>
           )}
 
-          <div className="mt-6 pt-4 border-t border-pastel-blue/20 dark:border-dream-border flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center">
+          <div className="mt-4 text-center">
+            <button
+              type="button"
+              onClick={() => setRecoveryHelpOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold text-gray-500 transition-colors hover:bg-pastel-blue/15 hover:text-blue-500 dark:text-gray-400 dark:hover:bg-dream-surface dark:hover:text-dream-neon-blue"
+            >
+              <LifeBuoy size={14} /> {t('login.recovery_help_link')}
+            </button>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-pastel-blue/20 dark:border-dream-border flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center">
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
@@ -230,6 +242,7 @@ export default function LoginPage() {
       </motion.div>
 
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <LoginRecoveryHelpModal open={recoveryHelpOpen} onClose={() => setRecoveryHelpOpen(false)} />
       <RecoveryCodesModal
         open={Boolean(recoveryCodes)}
         codes={recoveryCodes || []}

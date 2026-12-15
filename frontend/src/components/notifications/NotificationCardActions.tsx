@@ -66,6 +66,8 @@ export default function NotificationCardActions({
   onNavigate,
   onClose,
 }: NotificationCardActionsProps) {
+  const hasRetryEndpoint = typeof rest.retry_endpoint === 'string' && rest.retry_endpoint.startsWith('/')
+  const canRetry = detailExpanded && (notif.status === 'failed' || (notif.status === 'cancelled' && hasRetryEndpoint))
   return (
     <>
       {isCancellable && (
@@ -162,10 +164,10 @@ export default function NotificationCardActions({
         </div>
       )}
 
-      {((detailExpanded && notif.status === 'failed') || (isPageLayout && hasDetailMeta)) && (
+      {(canRetry || (isPageLayout && hasDetailMeta)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/15 pt-2 dark:border-dream-border/50">
           <div>
-            {detailExpanded && notif.status === 'failed' && (
+            {canRetry && (
               <button
                 type="button"
                 disabled={isRetrying}

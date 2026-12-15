@@ -134,6 +134,7 @@ class AuditAction:
     SERVER_STOP = "server_stop"
     SERVER_RESTART = "server_restart"
     SERVER_FORCE_KILL = "server_force_kill"
+    SERVER_DOWNLOAD_CANCEL = "server_download_cancel"
 
     # セッション
     SESSION_REVOKE = "session.revoke"
@@ -173,9 +174,11 @@ class AuditAction:
     ALERT_ACTION_REJECT = "alert.action.reject"
     ALERT_CHANNEL_TEST = "alert.channel.test"
 
-    # EN: System log settings management.
-    # JA: システムログ設定変更。
+    # EN: System log settings management and host-trusted administrator emergency recovery.
+    # JA: システムログ設定変更およびホスト操作権限による管理者緊急回復。
     ADMIN_LOGS_SETTINGS_UPDATE = "admin.logs.settings.update"
+    ADMIN_EMERGENCY_RECOVERY = "admin.emergency_recovery"
+    AUTH_RECOVERY_PASSWORD_EXPIRED = "auth.recovery_password.expired"
 
     # グローバル設定 / Discord 資格情報
     SETTINGS_UPDATE = "settings.update"
@@ -265,6 +268,7 @@ HIGH_RISK_ACTIONS = frozenset(
         AuditAction.LOGIN_MFA_FAILED,
         AuditAction.REAUTH_FAILED,
         AuditAction.MFA_FORCE_RESET,
+        AuditAction.ADMIN_EMERGENCY_RECOVERY,
         # EN: Automated alert response execution (including reboots) treated as high-risk operation.
         # JA: 自動対応アクションの実行（再起動を含む）は高危険度操作として通知対象に含める。
         AuditAction.ALERT_ACTION_EXECUTE,

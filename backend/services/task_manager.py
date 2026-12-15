@@ -18,7 +18,7 @@ class BgTask:
     label: str
     type: str  # "backup" | "download" | "copy" | "restore" | etc.
     progress: int = 0  # 0–100
-    status: str = "running"  # "running" | "done" | "error"
+    status: str = "running"  # "running" | "cancelling" | "done" | "error" | "cancelled"
     detail: str = ""
     server_id: Optional[str] = None
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -105,6 +105,43 @@ class TaskManager:
         cls._gc()
 
     @classmethod
+    def mark_cancelling(cls, task_id: str, detail: str = "i18n:tasks.status_cancelling") -> None:
+        """
+        EN: Transition an active task into cancelling state pending cleanup completion.
+        JA: 進行中タスクをクリーンアップ完了待ちのキャンセル中状態へ遷移させる。
+        """
+        task = cls._tasks.get(task_id)
+        if task and task.status in ("running", "cancelling"):
+            task.status = "cancelling"
+            task.detail = detail
+            cls._publish_task_event(task, throttle=False)
+
+    @classmethod
+    def cancel(cls, task_id: str, detail: str = "i18n:tasks.status_cancelled") -> None:
+        """
+        EN: Mark a task as cancelled and publish an immediate WebSocket update before GC pruning.
+        JA: タスクをキャンセル済みへ遷移させ、GC 回収前に即時 WebSocket イベントを配信する。
+        """
+        task = cls._tasks.get(task_id)
+        if task:
+            task.status = "cancelled"
+            task.detail = detail
+            cls._publish_task_event(task, throttle=False)
+        cls._gc()
+
+    @classmethod
+    def has_active_task_for_server(cls, server_id: str) -> bool:
+        """
+        EN: Return True if any tracked background task for the given server is running or cancelling.
+        JA: 指定サーバーに紐付く実行中またはキャンセル中タスクが存在する場合 True を返す。
+        """
+        sid = str(server_id or "")
+        return any(
+            str(t.server_id or "") == sid and t.status in ("running", "cancelling")
+            for t in cls._tasks.values()
+        )
+
+    @classmethod
     def _publish_task_event(cls, task: BgTask, *, throttle: bool) -> None:
         try:
             from services.event_bus import event_bus
@@ -138,17 +175,17 @@ class TaskManager:
         """
         tasks = list(cls._tasks.values())
         tasks.sort(
-            key=lambda t: (0 if t.status == "running" else 1, t.created_at),
+            key=lambda t: (0 if t.status in ("running", "cancelling") else 1, t.created_at),
         )
         return tasks
 
     @classmethod
     def _gc(cls) -> None:
         """
-        EN: Prune old completed or failed task tracking records when capacity limit is reached.
-        JA: 保持上限を超過した場合に古い完了または失敗済みタスクレコードを削除する。
+        EN: Prune old completed, failed, or cancelled task tracking records when capacity limit is reached.
+        JA: 保持上限を超過した場合に古い完了・失敗・キャンセル済みタスクレコードを削除する。
         """
-        finished = [t for t in cls._tasks.values() if t.status in ("done", "error")]
+        finished = [t for t in cls._tasks.values() if t.status in ("done", "error", "cancelled")]
         if len(finished) > cls._MAX_FINISHED:
             to_delete = sorted(finished, key=lambda t: t.created_at)[: len(finished) - cls._MAX_FINISHED]
             for t in to_delete:

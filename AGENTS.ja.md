@@ -25,7 +25,7 @@
 | **バックアップ・インポート・監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **画面表示文言・言語パック追加** | [`開発ガイド — i18n`](docs/ja/development.md#internationalization-i18n)、[`data/lang/ja_JP.json`](data/lang/ja_JP.json) | `check_i18n.py` |
 | **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.3/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### ドメイン別ナビゲーション（必須 13 領域）
 
@@ -50,7 +50,7 @@
 ## 2. 絶対に遵守すべき技術・品質ルール
 
 1. **アプリケーション情報の Single Source of Truth (`data/app-info.json`)**:
-   - アプリケーション名称・バージョン（`0.0.2`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
+   - アプリケーション名称・バージョン（`0.0.3`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
    - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集しないでください。`data/app-info.json` を変更した場合は必ず `node frontend/scripts/sync-app-info.js` を実行し、`python3 scripts/check_app_info_sync.py` で整合性を検証します。
 2. **UI デザインガイドライン準拠 (`DESIGN.ja.md`)**:
    - UI を変更する前に必ず [DESIGN.ja.md](DESIGN.ja.md) と [frontend/src/app/globals.css](frontend/src/app/globals.css) を確認してください。
@@ -77,7 +77,7 @@
 9. **サードパーティライセンス・Mojang 資産非同梱原則**:
    - Mojang 権利資産（`client.jar`、バニラ `en_us.json` / `ja_jp.json` 等）を Git や配布 ZIP に絶対に含めないでください。Python / Node パッケージを追加・更新した場合は `GPL-3.0-or-later` 互換性を確認し、`data/license/{node,python}-licenses.json` と `NOTICE` を更新して `node frontend/scripts/validate-licenses.js` をパスさせてください。
 10. **CI マトリックス・クリーン環境互換性**:
-    - すべての変更は、事前に生成された `.env`・`./data/`・`./servers/` 配下のキャッシュアセットに依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.12 / 3.13**（`release.yml` が用いる Python `3.12` を含む）・Node.js **20.18 / 22**・Docker（`node:20-bookworm-slim`）のすべてを通過する必要があります。
+    - すべての変更は、事前に生成された `.env`・`./data/`・`./servers/` 配下のキャッシュアセットに依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.12 / 3.13**（`release.yml` が用いる Python `3.12` を含む）・Node.js **20.18 / 22**・Docker（`node:22-bookworm-slim`）のすべてを通過する必要があります。
     - Python 3.11 標準ライブラリ互換性を維持し（`shutil.rmtree(..., onexc=...)` 等の Python 3.12+ 専用引数は `sys.version_info >= (3, 12)` で分岐して `onerror=` を使用）、Python テキスト入出力（`open` / `.read_text` / `.write_text`）での `encoding="utf-8"` 明示、CLI スクリプトでの `sys.stdout` / `sys.stderr` UTF-8 再設定、SQLite スキーマの事前初期化と `contextlib.closing` によるハンドル解放、Windows 環境（`os.name == "nt"`）での `ZipFile` 読み取り毎クローズ（`[WinError 32]` ロック防止）、Windows ソケット検査での `SO_EXCLUSIVEADDRUSE`＋ループバック検証および TCP 接続確立失敗と通信遅延の分離、更新前後のテキスト依存マニフェスト比較時の CRLF 正規化、`database.AsyncSessionLocal` の動的解決、`get_app_setting*` へのアクティブ `db` セッション引き渡し、`expire_on_commit=False` 共有セッションでの ORM `update(Model)` / `delete(Model)` 使用（Core `Table.update()` / `Table.delete()` 禁止）、および非 `exc_info` `logger.*` 呼び出しでの `str(exc)` 文字列化を遵守します。
     - `frontend/package.json`（`overrides` 含む）および `frontend/package-lock.json`（`lockfileVersion: 3`）は Node.js `20.18` / `22` 互換（`engines`・`npm ci`・`npm audit --audit-level=high`）を保ちつつ最小差分を維持し（新しい npm による不要な `inBundle` 差分や Node `22.13+` 専用依存への昇格を避ける）、`data/license/node-licenses.json`（`validate-licenses.js` でエラー・警告 0 件）を必ず同期します。Windows CI の `npm ci` では共有 `actions/setup-node` `cache: 'npm'` を使わず、試行毎の `RUNNER_TEMP` `--cache`・`--maxsockets=4`・クリーン再試行で実行し、`npm install` や `--force` への緩和は行いません。
     - 最終編集後に第 4 節の全ゲートを実行し、ビルドやツール実行で副次的に生じた不要差分（`frontend/next-env.d.ts`、未変更時の `data/license/python-licenses.json` やタイムスタンプのみの `data/license/validation-report.json`）を戻した上で、`git status -s` を確認してからコミット・プッシュを行ってください。

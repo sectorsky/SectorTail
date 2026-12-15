@@ -9,7 +9,23 @@
 
 ## [Unreleased]
 
-- `v0.0.2` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.3` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.3] - 2026-12-15
+
+### 追加 (Added)
+- **クロスプラットフォーム管理者緊急回復機能 (`recover-admin.sh`, `recover-admin.bat`, `scripts/recover_admin.py`)**: OS / コンテナホスト権限を信頼境界とする管理者復旧機能を実装。TTY `getpass` 対話パスワード設定（平文 CLI 引数は拒否）、有効期限付き `0600` 一時パスワード発行（`data/admin_recovery_password.txt`, `ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES=30` / `users.recovery_password_expires_at`）、複数インスタンス誤操作防止（`--db-path` ＞ `--env-file` ＞ `--app-dir` 解決・曖昧な CWD 拒否・事前フィンガープリント表示・`--dry-run` / `--list-admins`）、POSIX `root` 自動降格と DB/WAL `0600` 保護、`--reset-mfa` / `--reset-passkeys` / `--reactivate` / `--create-admin` / `--no-password-reset`、Docker GUI / NAS 向け起動時ワンショットトリガー `<DATA_DIR>/RESET_ADMIN_REQUEST`（`ADMIN_RECOVERY_TRIGGER_ENABLED=true`、DB 更新前に削除）、ログイン画面の静的ヘルプモーダル `LoginRecoveryHelpModal`、既存セッション・Console WebSocket 即時遮断、監査ログ（`admin.emergency_recovery`, `auth.recovery_password.expired`）、および [管理者緊急回復ガイド](docs/ja/admin-recovery.md) を追加。
+- **サーバーダウンロードのキャンセル・再試行・起動時孤立ジョブ修復**: `backend/services/server_download_jobs.py` のジョブ管理レジストリと `POST /api/servers/{server_id}/download/cancel`（RBAC・監査ログ `server_download_cancel` 対応）を追加し、`TaskManager` の `cancelling`/`cancelled` 状態管理、二重起動 `409` ガード、サーバー削除時の自動中断、`ServerCard` と通知カード（`type='server'`）の即時キャンセルボタン、失敗・キャンセル済みサーバー通知での `retry_endpoint` ワンクリック再試行、および起動時の `_reconcile_orphaned_job_notifications` 修復（`server`/`backup`/`restore`）を実装。
+- **サーバーダウンロード用 3 段階タイムアウト設定 (`.env` / `config.py`)**: `SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS=30`、`SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS=60`、`SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS=900` を正の整数バリデーション付きで追加。
+
+### 修正 (Fixed)
+- **複数インスタンス環境における `.env` の `APP_PORT` 未反映および Next.js `/api/*` 誤転送の解消**: 開発・本番の全起動スクリプト（`start-{ubuntu,termux,windows}-{dev,prod}*`）、`deploy/sectortail.service`、`install-ubuntu-service.sh`、`scripts/startup_supervisor.py`、`frontend/next.config.js`、および `frontend/src/lib/api.ts` のポート解決順を `明示 HOST/PORT` ＞ `.env` `APP_HOST/APP_PORT` ＞ `0.0.0.0/11443` に統一し、同居インスタンス間でのポート `11443` 競合や WebUI ログインの別インスタンス誤転送を防止。
+- **Bedrock 等のサーバーダウンロード停滞および `running` 通知残留の解消**: 64KB チャンクごとの過剰な SQLite 通知更新を `ThrottledSetupNotifier` でスロットル化し、Bedrock ダウンロード時のサイズ上限参照を `IMPORT_MAX_EXTRACT_BYTES` フォールバック付きで安全化、さらに HTTP/2 優先＋自動 IPv4・HTTP/1.1 フォールバック（`stream_url_to_file_with_resilience`）と無進捗／全体タイムアウトを全 16 サーバー種別へ適用。さらに `create_server` 時の二重タスク生成を解消し、ZIP 破損・タイムアウト・キャンセル・想定外例外のいずれでも一時ファイルとインストーラサブプロセスを確実に掃除して通知・タスク状態を終了状態へ遷移させるよう修正。
+
+### セキュリティ (Security)
+- **Docker Node.js ベースイメージ刷新 (`Dockerfile`)**: フロントエンドビルドおよびコンテナランタイムへコピーされる Node.js 基盤を EOL 済みの `node:20-bookworm-slim` から `node:22-bookworm-slim`（Node.js 22 LTS `22.24.0+`、2026 年 12 月公開の `CVE-2026-143941`〜`CVE-2026-143948` を含む脆弱性対策）へ移行。
 
 ---
 

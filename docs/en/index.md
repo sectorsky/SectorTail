@@ -2,7 +2,7 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/index.md)
 
-Welcome to the official **SectorTail v0.0.2** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
+Welcome to the official **SectorTail v0.0.3** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
 
 ---
 
@@ -12,14 +12,14 @@ Welcome to the official **SectorTail v0.0.2** documentation library. Every techn
 |---|---|
 | **End Users** | [Getting Started](getting-started.md) · [User Guide](user-guide.md) · [Import & Backup](import-and-backup.md) · [Automation & Monitoring](automation-and-monitoring.md) · [Updating & Rollback](updating-and-rollback.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
 | **Installers & Setup** | [Getting Started](getting-started.md) · [Configuration](configuration.md) · [Deployment](deployment.md) · [Updating & Rollback](updating-and-rollback.md) |
-| **Operators & Maintainers** | [Deployment](deployment.md) · [Operations](operations.md) · [Updating & Rollback](updating-and-rollback.md) · [Security Model](security-model.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
+| **Operators & Maintainers** | [Deployment](deployment.md) · [Operations](operations.md) · [Updating & Rollback](updating-and-rollback.md) · [Admin Recovery](admin-recovery.md) · [Security Model](security-model.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](architecture.md) · [Development](development.md) · [API & WebSocket](api-and-websocket.md) · [Database](database.md) · [Configuration](configuration.md) · [Testing & Licensing](testing-and-licensing.md) |
 | **Contributors & AI Agents** | [AGENTS.md](../../AGENTS.md) · [backend/AGENTS.md](../../backend/AGENTS.md) · [frontend/AGENTS.md](../../frontend/AGENTS.md) · [DESIGN.md](../../DESIGN.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [Glossary](glossary.md) |
-| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist (v0.0.2)](../release/v0.0.2/RELEASE_CHECKLIST.md) · [Final Release Audit (v0.0.2)](../release/v0.0.2/FINAL_RELEASE_AUDIT.md) |
+| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist (v0.0.3)](../release/v0.0.3/RELEASE_CHECKLIST.md) · [Final Release Audit (v0.0.3)](../release/v0.0.3/FINAL_RELEASE_AUDIT.md) |
 
 ---
 
-## 2. All 18 Permanent Guides (`docs/en/` & `docs/ja/`)
+## 2. All 19 Permanent Guides (`docs/en/` & `docs/ja/`)
 
 | # | Topic | Purpose | Target Readers |
 |---|---|---|---|
@@ -41,6 +41,7 @@ Welcome to the official **SectorTail v0.0.2** documentation library. Every techn
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest, Vitest, Playwright, 7 static checks, SPDX, `NOTICE`, SBOMs | Developers, QA |
 | 17 | [glossary.md](glossary.md) | Controlled EN/JA terminology & invariant technical identifiers | Translators, AI, Devs |
 | 18 | [release-guide.md](release-guide.md) | End-to-end GitHub Releases runbook, assets, release notes & post-release checks | Release Mgrs, Maintainers |
+| 19 | [admin-recovery.md](admin-recovery.md) | Host-authenticated administrator recovery CLI, multi-instance guards & startup trigger | Operators, Maintainers |
 
 ---
 
@@ -73,6 +74,7 @@ Welcome to the official **SectorTail v0.0.2** documentation library. Every techn
 | [`docs/en/database.md`](database.md) | [`docs/ja/database.md`](../ja/database.md) | Developers | DB Owner / Model or migration changes | Synced | 2026-11-28 |
 | [`docs/en/configuration.md`](configuration.md) | [`docs/ja/configuration.md`](../ja/configuration.md) | Installers, Devs | Config Owner / Any `Settings` key edit | Synced | 2026-12-10 |
 | [`docs/en/security-model.md`](security-model.md) | [`docs/ja/security-model.md`](../ja/security-model.md) | Operators, Security | Security Owner / Auth/guard changes | Synced | 2026-12-10 |
+| [`docs/en/admin-recovery.md`](admin-recovery.md) | [`docs/ja/admin-recovery.md`](../ja/admin-recovery.md) | Operators, Maintainers | Auth Maintainer / CLI/trigger changes | Synced | 2026-12-15 |
 | [`docs/en/testing-and-licensing.md`](testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](../ja/testing-and-licensing.md) | Developers, QA | QA/Legal Owner / Test or license updates | Synced | 2026-11-28 |
 | [`docs/en/glossary.md`](glossary.md) | [`docs/ja/glossary.md`](../ja/glossary.md) | Translators, Devs | Doc Owner / New domain terms | Synced | 2026-12-10 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |
@@ -93,6 +95,12 @@ Welcome to the official **SectorTail v0.0.2** documentation library. Every techn
 | [`docs/release/v0.0.2/RISK_REGISTER.md`](../release/v0.0.2/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.2/RISK_REGISTER.ja.md) | Maintainers | Risk Tracking (`v0.0.2`) | Synced | 2026-12-10 |
 | [`docs/release/v0.0.2/AUDIT_EVIDENCE.md`](../release/v0.0.2/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.2/AUDIT_EVIDENCE.ja.md) | Auditors | Audit Evidence (`v0.0.2`) | Synced | 2026-12-10 |
 | [`docs/release/v0.0.2/FINAL_RELEASE_AUDIT.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.2/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Audit (`v0.0.2`) | Synced | 2026-12-10 |
+| [`docs/release/v0.0.3/IMPLEMENTATION_PLAN.md`](../release/v0.0.3/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.3/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.3`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.3/TEST_PLAN.md`](../release/v0.0.3/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.3/TEST_PLAN.ja.md) | QA | Release Snapshot (`v0.0.3`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.3/RELEASE_CHECKLIST.md`](../release/v0.0.3/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.3/RELEASE_CHECKLIST.ja.md) | Release Mgrs | Release Sign-Off (`v0.0.3`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.3/RISK_REGISTER.md`](../release/v0.0.3/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.3/RISK_REGISTER.ja.md) | Maintainers | Risk Tracking (`v0.0.3`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.3/AUDIT_EVIDENCE.md`](../release/v0.0.3/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.3/AUDIT_EVIDENCE.ja.md) | Auditors | Audit Evidence (`v0.0.3`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.3/FINAL_RELEASE_AUDIT.md`](../release/v0.0.3/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.3/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Audit (`v0.0.3`) | Synced | 2026-12-15 |
 
 ---
 
