@@ -9,7 +9,22 @@
 
 ## [Unreleased]
 
-- `v0.0.5` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.6` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.6] - 2026-12-16
+
+### 修正 (Fixed)
+- **オンライン／手動更新時の `NODE_ENV=production` 継承による `devDependencies` 削除とロールバック検証漏れを修正 (`update_service.py`, `update_archive.py`, `rollback_update.py`, `sectortail.service`, 各 OS スクリプト)**:
+  - 更新・ロールバック・セットアップ時の npm 実行環境から `NODE_ENV`・`NPM_CONFIG_PRODUCTION`・`NPM_CONFIG_OMIT` を明示解除し、`npm ci --include=dev --prefer-offline --no-audit --no-fund`（ロックファイル不在時は `npm install --include=dev`）を強制することで、`systemd` 等の本番環境で `devDependencies` が削除されて `getPostCssPlugins`（`@tailwindcss/postcss` 未検出）で失敗する不具合を解消。
+  - `compute_node_manifest_deps_sha256` によりアプリ自身の `"version"` 変更だけを除外して依存変更を判定し、同時に `_find_missing_frontend_build_packages` で必須ビルドパッケージ（`next`, `@tailwindcss/postcss`, `tailwindcss`, `postcss`, `typescript`, `serwist`）の実在を確認して、未変更時はスキップ・欠損時は `--include=dev` で自動修復するよう改善。
+  - 自動ロールバックと CLI ロールバック（`scripts/rollback_update.py`）で `sync-app-info.js` および `npm run build` の終了コードを厳格検証（失敗時は明確に `rolled_back=False`）し、依存欠損・変更時は `--include=dev` で修復してから再ビルドするよう強化。さらに `deploy/sectortail.service` および `start-termux-prod.sh` から親プロセス全体の `NODE_ENV=production` を外して `startup_process_ops.py` の Next.js 子プロセス限定付与へ統一し、機密マスク済み詳細ログ出力と原因行優先エラー要約を追加。
+
+### アップグレード時のご注意 (Upgrade Notice)
+- **`systemd` / Termux 版 `v0.0.4`〜`v0.0.5` および旧版 `v0.0.1`〜`v0.0.3` からの更新について**:
+  - **Ubuntu `systemd`（`/opt/sectortail`）**・**Android Termux（`start-termux-prod.sh`）**・またはグローバル環境変数 **`NODE_ENV=production`** で稼働中の `v0.0.4`〜`v0.0.5` 環境は、旧側アップデータ自体が `NODE_ENV=production` を継承しており Web UI 更新時に `devDependencies` が削除されてしまうため、一度だけ CLI／インストーラ（`sudo bash install-ubuntu-service.sh`、または `git pull --ff-only` 後に `setup-ubuntu.sh` / `setup-termux.sh`）で `v0.0.6` へ更新してください。
+  - **`v0.0.1`〜`v0.0.3`** の環境（全 OS 共通）も引き続き初回のみ CLI／インストーラ／Docker での更新が必要です。`v0.0.6` 適用後はすべての対応ネイティブ環境で Web UI `/admin/update` が安全に動作します。
 
 ---
 

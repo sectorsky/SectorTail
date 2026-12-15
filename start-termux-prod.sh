@@ -20,8 +20,9 @@ python scripts/init_env.py --quiet || true
 # JA: 明示指定された HOST/PORT のみ引き継ぎ、未指定時は startup_supervisor.py に .env の APP_HOST/APP_PORT を解決させる。
 [[ -n "${HOST:-}" ]] && export HOST
 [[ -n "${PORT:-}" ]] && export PORT
+# EN: Scope NODE_ENV=production inside startup_process_ops.py to Next.js subprocesses so updater npm keeps devDependencies.
+# JA: 更新時の devDependencies 削除を防ぐため、NODE_ENV=production は startup_process_ops.py 経由で Next.js 子プロセスのみへ付与する。
 export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"
-export NODE_ENV="production"
 export APP_DEBUG="${APP_DEBUG:-false}"
 
 if [[ -z "${LOG_DIR:-}" && -f .env ]]; then

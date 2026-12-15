@@ -125,12 +125,13 @@ def test_deploy_systemd_unit_hardening_and_env_order():
 
     for incompatible in ("MemoryDenyWriteExecute=yes", "ProcSubset=pid", "ProtectProc=invisible", "PrivateUsers=yes"):
         assert incompatible not in text
+    assert 'Environment="NODE_ENV=production"' not in lines
 
     # EN: Ensure systemd reads Environment= defaults before EnvironmentFile= so .env overrides take effect.
     # JA: .env での設定上書きを有効にするため Environment= がすべて EnvironmentFile= より前にあることを検証。
     env_indices = [idx for idx, ln in enumerate(lines) if ln.startswith("Environment=")]
     env_file_indices = [idx for idx, ln in enumerate(lines) if ln.startswith("EnvironmentFile=")]
-    assert len(env_indices) >= 10
+    assert len(env_indices) >= 9
     assert len(env_file_indices) == 1
     assert max(env_indices) < env_file_indices[0]
 
@@ -516,3 +517,31 @@ def test_launcher_and_supervisor_port_precedence(tmp_path: Path, monkeypatch):
     )
     assert res_override.returncode == 0, res_override.stderr
     assert res_override.stdout.strip() == "0.0.0.0:13443"
+
+
+def test_setup_and_launcher_scripts_protect_frontend_dev_dependencies():
+    """
+    EN: Verify setup scripts and prod launchers keep NODE_ENV=production scoped away from npm dependency installs.
+    JA: 各 OS のセットアップ・本番起動スクリプトで npm 依存インストールへ NODE_ENV=production が波及しないことを検証する。
+    """
+    install_sh = (REPO_ROOT / "install-ubuntu-service.sh").read_text(encoding="utf-8")
+    assert "-u NODE_ENV" in install_sh
+    assert "-u NPM_CONFIG_PRODUCTION" in install_sh
+    assert "ci --include=dev" in install_sh
+
+    setup_ubuntu = (REPO_ROOT / "setup-ubuntu.sh").read_text(encoding="utf-8")
+    assert "env -u NODE_ENV -u NPM_CONFIG_PRODUCTION -u NPM_CONFIG_OMIT npm ci --include=dev" in setup_ubuntu
+
+    setup_termux = (REPO_ROOT / "setup-termux.sh").read_text(encoding="utf-8")
+    assert "env -u NODE_ENV -u NPM_CONFIG_PRODUCTION -u NPM_CONFIG_OMIT npm install --include=dev" in setup_termux
+
+    start_termux_prod = (REPO_ROOT / "start-termux-prod.sh").read_text(encoding="utf-8")
+    assert 'export NODE_ENV="production"' not in start_termux_prod
+
+    setup_win = (REPO_ROOT / "setup-windows.ps1").read_text(encoding="utf-8")
+    assert "Remove-Item Env:NODE_ENV" in setup_win
+    assert "npm ci --maxsockets=4 --include=dev" in setup_win
+
+    proc_ops = (REPO_ROOT / "scripts" / "startup_process_ops.py").read_text(encoding="utf-8")
+    assert 'build_env["NODE_ENV"] = "production"' in proc_ops
+    assert 'fe_env["NODE_ENV"] = "production"' in proc_ops

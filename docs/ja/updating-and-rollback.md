@@ -22,7 +22,9 @@
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
 > [!WARNING]
-> **`v0.0.1`〜`v0.0.3` からの更新と `v0.0.4` 以降からの更新について:** `v0.0.1`〜`v0.0.3` には更新開始時の再認証モーダルが確認モーダルの背面に隠れる不具合があるため、旧バージョンの管理画面（`/admin/update` のオンライン更新および手動 ZIP 更新）から直接更新することはできません。`v0.0.1`〜`v0.0.3` からの更新時は一度ホスト側 CLI／インストーラ（Ubuntu `systemd` 環境は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker 環境は第 `2.4` 節）で適用してください。`v0.0.4` 以降（`v0.0.4` → `v0.0.5` を含む）は Web UI `/admin/update` から通常通り更新できます。
+> **`v0.0.1`〜`v0.0.3` および `systemd` / Termux 版 `v0.0.4`〜`v0.0.5` からの更新について:**
+> - **`v0.0.1`〜`v0.0.3`（全環境共通）**: 再認証モーダルが確認ダイアログの背面に隠れる不具合があるため、Web UI `/admin/update` から直接更新できません。初回のみ CLI／インストーラ（Ubuntu `systemd` は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker は第 `2.4` 節）で更新してください。
+> - **`v0.0.4`〜`v0.0.5`（Ubuntu `systemd` `/opt/sectortail`・Termux `start-termux-prod.sh`・または環境変数 `NODE_ENV=production` を設定した環境）**: 旧バージョンの起動構成ではバックエンド自体が `NODE_ENV=production` を継承していたため、Web UI 更新時に旧アップデータの `npm install` が `devDependencies`（`@tailwindcss/postcss` 等）を削除してビルドに失敗します。これらに該当する環境も一度 CLI／インストーラ（`sudo bash install-ubuntu-service.sh` または第 `2.3` 節）で `v0.0.6` へ更新すれば、以降の Web UI `/admin/update` は全ネイティブ環境で安全に動作します。
 
 1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`sectortail.service` で `startup_supervisor.py` 監視＋`RestartForceExitStatus=42`＋`/var/cache/sectortail` 構成）で起動しておきます。専用システムユーザー `sectortail` 環境でも `/opt/sectortail` は `ReadWritePaths` により書き込み可能なため、特権昇格なしでコード同期・依存更新・終了コード `42` 内部再起動が完結します。
 2. 管理者でサインインし、管理画面の **システム更新 (`/admin/update`)** を開きます。
@@ -33,7 +35,7 @@
 
 1. インターネット接続可能な別端末で `SectorTail-v<version>.zip` と `SectorTail-v<version>.zip.sha256` を取得し、チェックサムの一致を検証してから対象ホストへ持ち込みます。
 2. `/admin/update` 画面から ZIP をアップロードします（`POST /api/system/update/inspect-zip` -> `POST /api/system/update/apply-zip`、既定サイズ上限 `UPDATE_MAX_ZIP_SIZE_MB=250`）。
-3. SectorTail は改行コードを正規化した上で `backend/requirements*.txt` および `frontend/package*.json` の SHA-256 ハッシュを前後比較し、変化がなければ `pip install` と `npm install` をスキップしてオフラインのまま再ビルドします。
+3. SectorTail は改行コードや `backend/requirements*.txt` に加え、`frontend/package*.json` からアプリ自身の `"version"` 変更を除外した依存定義ハッシュを前後比較し、さらに必須フロントエンドビルド依存（`next`, `@tailwindcss/postcss`, `tailwindcss`, `postcss`, `typescript`, `serwist`）が `node_modules` 内に揃っているかを検証します。依存変更なし・欠損なしであれば `pip` / `npm` 導入をスキップしてオフライン再ビルドし、必要な場合も `NODE_ENV` を解除して `npm ci --include=dev` を実行します。
 
 > [!IMPORTANT]
 > 新規の Python パッケージや npm パッケージが追加されたバージョンを完全オフライン環境へ適用する場合は、事前に接続環境でホイール／npm キャッシュを準備するかセットアップを更新してください（依存解決に失敗した場合は変更前スナップショットへ自動ロールバックされます）。

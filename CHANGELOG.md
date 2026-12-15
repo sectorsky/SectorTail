@@ -9,7 +9,22 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.5` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+- Future post-`v0.0.6` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.6] - 2026-12-16
+
+### Fixed
+- **Online/Offline Update `NODE_ENV=production` `devDependencies` Pruning & Rollback Hardening (`update_service.py`, `update_archive.py`, `rollback_update.py`, `sectortail.service`, OS setup/launchers)**:
+  - Stripped `NODE_ENV`, `NPM_CONFIG_PRODUCTION`, and `NPM_CONFIG_OMIT` during updater/rollback/installer npm runs and enforced `npm ci --include=dev --prefer-offline --no-audit --no-fund` (`npm install --include=dev` fallback when `package-lock.json` is absent), preventing Next.js `getPostCssPlugins` (`@tailwindcss/postcss`) build failures when running under `systemd` or global `NODE_ENV=production`.
+  - Replaced raw text manifest comparisons with `compute_node_manifest_deps_sha256` (ignoring app-only `"version"` bumps in `package.json` / `package-lock.json`) combined with `_find_missing_frontend_build_packages` checks (`next`, `@tailwindcss/postcss`, `tailwindcss`, `postcss`, `typescript`, `serwist`) so version-only updates safely skip npm while missing build packages trigger automatic self-repair.
+  - Hardened automatic and CLI rollbacks to verify `sync-app-info.js` and `npm run build` exit codes (no longer marking failed rebuilds as successful), repair missing/changed `node_modules` with `--include=dev` before rebuilding, removed service-wide `NODE_ENV=production` from `deploy/sectortail.service` and `start-termux-prod.sh` (scoping it strictly to Next.js subprocesses via `startup_process_ops.py`), and added masked detailed failure logging plus high-signal error line extraction (`_log_command_failure` / `_format_command_failure_summary`).
+
+### Upgrade Notice
+- **Upgrading `systemd` / Termux `v0.0.4`–`v0.0.5` and Legacy `v0.0.1`–`v0.0.3` Environments**:
+  - Installations running **`v0.0.4`–`v0.0.5` under Ubuntu `systemd` (`/opt/sectortail`)**, **Android Termux (`start-termux-prod.sh`)**, or with global **`NODE_ENV=production`** inherit `NODE_ENV=production` in the running pre-`v0.0.6` updater process (causing `npm install` to prune `devDependencies` during update) and must upgrade once via CLI/installer (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, or `git pull --ff-only && bash setup-termux.sh`).
+  - Existing **`v0.0.1`–`v0.0.3`** installations on any platform must continue performing a one-time CLI/installer/Docker upgrade to bypass the pre-`v0.0.4` modal stacking bug. Once on `v0.0.6`, Web UI `/admin/update` operates cleanly across all supported native platforms.
 
 ---
 

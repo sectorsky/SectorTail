@@ -964,3 +964,391 @@ def test_online_update_sync_running_state_and_concurrent_start_guard(update_env,
         )
         assert root.exists()
         assert len(sha_hex) == 64
+
+
+def test_node_manifest_hash_ignores_app_version_and_strips_node_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """
+    EN: Verify Node dependency hashing ignores app version bumps and _run_cmd_sync strips NODE_ENV when None.
+    JA: Node 依存ハッシュがアプリ version 変更を無視し、_run_cmd_sync が None 指定時に NODE_ENV を除去することを検証する。
+    """
+    pkg = tmp_path / "package.json"
+    lock = tmp_path / "package-lock.json"
+
+    pkg.write_text(
+        json.dumps(
+            {
+                "name": "sector-tail-frontend",
+                "version": "0.0.4",
+                "dependencies": {"next": "16.4.6"},
+                "devDependencies": {"@tailwindcss/postcss": "4.2.2"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    lock.write_text(
+        json.dumps(
+            {
+                "name": "sector-tail-frontend",
+                "version": "0.0.4",
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {"name": "sector-tail-frontend", "version": "0.0.4", "devDependencies": {"@tailwindcss/postcss": "4.2.2"}},
+                    "node_modules/next": {"version": "16.4.6"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    h_pkg_v4 = update_archive.compute_node_manifest_deps_sha256(pkg)
+    h_lock_v4 = update_archive.compute_node_manifest_deps_sha256(lock)
+
+    # EN: Bump only app version strings (0.0.4 -> 0.0.5); normalized dependency hashes must stay identical.
+    # JA: アプリ自身の version のみを 0.0.4 -> 0.0.5 へ変更しても正規化ハッシュが一致することを確認する。
+    pkg.write_text(pkg.read_text(encoding="utf-8").replace("0.0.4", "0.0.5"), encoding="utf-8")
+    lock.write_text(lock.read_text(encoding="utf-8").replace("0.0.4", "0.0.5"), encoding="utf-8")
+    assert update_archive.compute_node_manifest_deps_sha256(pkg) == h_pkg_v4
+    assert update_archive.compute_node_manifest_deps_sha256(lock) == h_lock_v4
+
+    # EN: Adding a devDependency changes both normalized hashes.
+    # JA: devDependencies が変化した場合は双方のハッシュが変化することを確認する。
+    pkg.write_text(
+        json.dumps(
+            {
+                "name": "sector-tail-frontend",
+                "version": "0.0.5",
+                "dependencies": {"next": "16.4.6"},
+                "devDependencies": {"@tailwindcss/postcss": "4.2.2", "typescript": "6.0.2"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert update_archive.compute_node_manifest_deps_sha256(pkg) != h_pkg_v4
+
+    # EN: Verify _run_cmd_sync removes NODE_ENV, NPM_CONFIG_PRODUCTION, and NPM_CONFIG_OMIT even if inherited.
+    # JA: 親プロセスから NODE_ENV=production 等を継承していても None 指定で確実に除去されることを検証する。
+    monkeypatch.setenv("NODE_ENV", "production")
+    monkeypatch.setenv("NPM_CONFIG_PRODUCTION", "true")
+    monkeypatch.setenv("NPM_CONFIG_OMIT", "dev")
+    rc, out = update_service._run_cmd_sync(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import os; print("
+                "os.environ.get('NODE_ENV', 'UNSET'), "
+                "os.environ.get('NPM_CONFIG_PRODUCTION', 'UNSET'), "
+                "os.environ.get('NPM_CONFIG_OMIT', 'UNSET'))"
+            ),
+        ],
+        cwd=tmp_path,
+        extra_env=dict(update_service._NPM_INSTALL_ENV_SANITIZE),
+    )
+    assert rc == 0
+    assert out.strip() == "UNSET UNSET UNSET"
+
+
+def test_update_version_bump_skips_npm_and_repairs_missing_dev_deps_with_sanitized_env(
+    update_env: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    EN: Verify version-only manifest bumps skip npm install while missing build devDependencies trigger npm ci --include=dev.
+    JA: バージョン番号のみの変化では npm 実行をスキップし、必須 devDependencies 欠損時は NODE_ENV 解除＋--include=dev で自動修復することを検証する。
+    """
+    app = update_env["app"]
+    root: Path = update_env["root"]
+
+    base_pkg = {
+        "name": "sector-tail-frontend",
+        "version": "0.0.4",
+        "private": True,
+        "dependencies": {"next": "16.4.6"},
+        "devDependencies": {"@tailwindcss/postcss": "4.2.2"},
+    }
+    base_lock = {
+        "name": "sector-tail-frontend",
+        "version": "0.0.4",
+        "lockfileVersion": 3,
+        "packages": {
+            "": {
+                "name": "sector-tail-frontend",
+                "version": "0.0.4",
+                "dependencies": {"next": "16.4.6"},
+                "devDependencies": {"@tailwindcss/postcss": "4.2.2"},
+            },
+            "node_modules/@tailwindcss/postcss": {"version": "4.2.2", "dev": True},
+        },
+    }
+    (root / "frontend" / "package.json").write_text(json.dumps(base_pkg, indent=2) + "\n", encoding="utf-8")
+    (root / "frontend" / "package-lock.json").write_text(json.dumps(base_lock, indent=2) + "\n", encoding="utf-8")
+
+    # EN: Seed only next at first so @tailwindcss/postcss is missing (simulating pruned devDependencies).
+    # JA: 初回は next のみ配置し @tailwindcss/postcss を欠損させて、更新時の自動修復を検証する。
+    next_pkg_json = root / "frontend" / "node_modules" / "next" / "package.json"
+    next_pkg_json.parent.mkdir(parents=True, exist_ok=True)
+    next_pkg_json.write_text('{"name":"next"}\n', encoding="utf-8")
+
+    executed: list[tuple[list[str], dict[str, str | None] | None]] = []
+
+    async def _fake_cmd(
+        argv: list[str],
+        *,
+        cwd: Path,
+        extra_env: dict[str, str | None] | None = None,
+        timeout: int = 900,
+    ) -> tuple[int, str]:
+        executed.append((list(argv), extra_env))
+        if len(argv) >= 2 and argv[1] == "ci":
+            tw_pkg = root / "frontend" / "node_modules" / "@tailwindcss" / "postcss" / "package.json"
+            tw_pkg.parent.mkdir(parents=True, exist_ok=True)
+            tw_pkg.write_text('{"name":"@tailwindcss/postcss"}\n', encoding="utf-8")
+        return 0, "ok"
+
+    monkeypatch.setattr(update_service, "_run_cmd", _fake_cmd)
+
+    pkg_v5 = dict(base_pkg, version="0.0.5")
+    lock_v5 = json.loads(json.dumps(base_lock))
+    lock_v5["version"] = "0.0.5"
+    lock_v5["packages"][""]["version"] = "0.0.5"
+    files_v5 = _base_archive_files(
+        "0.0.5",
+        package_lock=json.dumps(lock_v5, indent=2) + "\n",
+        extra_files={"frontend/package.json": json.dumps(pkg_v5, indent=2) + "\n"},
+    )
+    zip_v5 = _make_zip_bytes(files_v5, prefix="SectorTail-v0.0.5")
+
+    async def _run_first() -> None:
+        async with _client(app) as client:
+            insp = await client.post(
+                "/api/system/update/inspect-zip",
+                files={"file": ("SectorTail-v0.0.5.zip", zip_v5, "application/zip")},
+            )
+            assert insp.status_code == 200
+            res = await client.post(
+                "/api/system/update/apply-zip",
+                json={"upload_token": insp.json()["upload_token"]},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
+            assert res.status_code == 202
+            state = await update_service.wait_for_active_job()
+            assert state is not None and state["status"] == "completed"
+
+    asyncio.run(_run_first())
+
+    npm_calls = [call for call in executed if len(call[0]) >= 2 and call[0][1] in {"ci", "install"}]
+    assert len(npm_calls) == 1
+    assert npm_calls[0][0][1] == "ci"
+    assert "--include=dev" in npm_calls[0][0]
+    assert npm_calls[0][1] is not None
+    assert "NODE_ENV" in npm_calls[0][1] and npm_calls[0][1]["NODE_ENV"] is None
+    assert "NPM_CONFIG_PRODUCTION" in npm_calls[0][1] and npm_calls[0][1]["NPM_CONFIG_PRODUCTION"] is None
+    assert "NPM_CONFIG_OMIT" in npm_calls[0][1] and npm_calls[0][1]["NPM_CONFIG_OMIT"] is None
+
+    # EN: Second update bumps version 0.0.5 -> 0.0.6 with all build packages now intact: npm ci must be skipped.
+    # JA: 必須パッケージが復旧済みの 0.0.5 -> 0.0.6（version のみ変更）では npm ci がスキップされることを確認する。
+    executed.clear()
+    pkg_v6 = dict(base_pkg, version="0.0.6")
+    lock_v6 = json.loads(json.dumps(base_lock))
+    lock_v6["version"] = "0.0.6"
+    lock_v6["packages"][""]["version"] = "0.0.6"
+    files_v6 = _base_archive_files(
+        "0.0.6",
+        package_lock=json.dumps(lock_v6, indent=2) + "\n",
+        extra_files={"frontend/package.json": json.dumps(pkg_v6, indent=2) + "\n"},
+    )
+    zip_v6 = _make_zip_bytes(files_v6, prefix="SectorTail-v0.0.6")
+
+    async def _run_second() -> None:
+        async with _client(app) as client:
+            insp = await client.post(
+                "/api/system/update/inspect-zip",
+                files={"file": ("SectorTail-v0.0.6.zip", zip_v6, "application/zip")},
+            )
+            assert insp.status_code == 200
+            res = await client.post(
+                "/api/system/update/apply-zip",
+                json={"upload_token": insp.json()["upload_token"]},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
+            assert res.status_code == 202
+            state = await update_service.wait_for_active_job()
+            assert state is not None and state["status"] == "completed"
+
+    asyncio.run(_run_second())
+    assert not [call for call in executed if len(call[0]) >= 2 and call[0][1] in {"ci", "install"}]
+
+
+def test_build_failure_diagnostics_and_auto_rollback_rc_and_repair(
+    update_env: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    """
+    EN: Verify failure summary extracts root module errors before stack frames and auto-rollback checks build rc/repairs devDependencies.
+    JA: ビルド失敗時のエラー要約が長いスタックトレースより前の原因行を保持し、自動ロールバックが build 失敗検知と devDependencies 修復を行うことを検証する。
+    """
+    app = update_env["app"]
+    root: Path = update_env["root"]
+
+    base_pkg = {
+        "name": "sector-tail-frontend",
+        "version": "0.0.4",
+        "private": True,
+        "dependencies": {"next": "16.4.6"},
+        "devDependencies": {"@tailwindcss/postcss": "4.2.2"},
+    }
+    (root / "frontend" / "package.json").write_text(json.dumps(base_pkg, indent=2) + "\n", encoding="utf-8")
+    next_pkg_json = root / "frontend" / "node_modules" / "next" / "package.json"
+    next_pkg_json.parent.mkdir(parents=True, exist_ok=True)
+    next_pkg_json.write_text('{"name":"next"}\n', encoding="utf-8")
+    tw_pkg_json = root / "frontend" / "node_modules" / "@tailwindcss" / "postcss" / "package.json"
+    tw_pkg_json.parent.mkdir(parents=True, exist_ok=True)
+    tw_pkg_json.write_text('{"name":"@tailwindcss/postcss"}\n', encoding="utf-8")
+
+    stack_padding = "\n".join(f"    at async Span.traceAsyncFn (/opt/sectortail/frame_{i}.js:10:20)" for i in range(25))
+    long_postcss_err = (
+        "Error: Cannot find module '@tailwindcss/postcss'\n"
+        f"{stack_padding}\n"
+        "> Build failed because of webpack errors"
+    )
+
+    # EN: Part 1 — During rollback rebuild, npm run build still fails -> rolled_back must be False (never masked as success).
+    # JA: パート 1 — 自動ロールバック中の npm run build も失敗した場合は rolled_back=False と失敗詳細を返却する。
+    async def _always_fail_build(
+        argv: list[str],
+        *,
+        cwd: Path,
+        extra_env: dict[str, str | None] | None = None,
+        timeout: int = 900,
+    ) -> tuple[int, str]:
+        if argv[-2:] == ["run", "build"]:
+            return 1, long_postcss_err
+        return 0, "ok"
+
+    monkeypatch.setattr(update_service, "_run_cmd", _always_fail_build)
+    pkg_v5 = dict(base_pkg, version="0.0.5")
+    zip_fail = _make_zip_bytes(
+        _base_archive_files("0.0.5", extra_files={"frontend/package.json": json.dumps(pkg_v5, indent=2) + "\n"}),
+        prefix="SectorTail-v0.0.5",
+    )
+
+    caplog.clear()
+
+    async def _run_part1() -> None:
+        async with _client(app) as client:
+            insp = await client.post(
+                "/api/system/update/inspect-zip",
+                files={"file": ("SectorTail-v0.0.5.zip", zip_fail, "application/zip")},
+            )
+            res = await client.post(
+                "/api/system/update/apply-zip",
+                json={"upload_token": insp.json()["upload_token"]},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
+            assert res.status_code == 202
+            state = await update_service.wait_for_active_job()
+            assert state is not None
+            assert state["status"] == "failed"
+            assert state["rolled_back"] is False
+            assert "Cannot find module '@tailwindcss/postcss'" in (state["error"] or "")
+            assert "Auto-rollback error:" in (state["error"] or "")
+
+    asyncio.run(_run_part1())
+    assert any("Cannot find module '@tailwindcss/postcss'" in rec.message for rec in caplog.records)
+
+    # EN: Part 2 — If update deleted @tailwindcss/postcss, auto-rollback restores it with --include=dev before building.
+    # JA: パート 2 — 更新途中に @tailwindcss/postcss が消えていた場合、自動ロールバック時に --include=dev で再導入してからビルドする。
+    rb_calls: list[list[str]] = []
+
+    async def _fail_update_then_repair_on_rollback(
+        argv: list[str],
+        *,
+        cwd: Path,
+        extra_env: dict[str, str | None] | None = None,
+        timeout: int = 900,
+    ) -> tuple[int, str]:
+        rb_calls.append(list(argv))
+        if argv[-2:] == ["run", "build"]:
+            if not tw_pkg_json.is_file():
+                return 1, "Error: Cannot find module '@tailwindcss/postcss'"
+            return 0, "ok"
+        if len(argv) >= 2 and argv[1] == "ci":
+            if update_service.get_current_version(root) == "0.0.5":
+                # EN: Simulate devDependency removal during failed update step before snapshot restore.
+                # JA: 失敗した更新側で devDependencies が消えた状態を模擬する。
+                if tw_pkg_json.is_file():
+                    tw_pkg_json.unlink()
+                return 0, "simulated prune"
+            # EN: Rollback restore step reinstalls @tailwindcss/postcss.
+            # JA: ロールバック側の修復実行で @tailwindcss/postcss を復元する。
+            tw_pkg_json.parent.mkdir(parents=True, exist_ok=True)
+            tw_pkg_json.write_text('{"name":"@tailwindcss/postcss"}\n', encoding="utf-8")
+            return 0, "restored"
+        return 0, "ok"
+
+    monkeypatch.setattr(update_service, "_run_cmd", _fail_update_then_repair_on_rollback)
+    rb_pkg_v5 = dict(base_pkg, version="0.0.5", devDependencies={"@tailwindcss/postcss": "4.3.0"})
+    zip_repair = _make_zip_bytes(
+        _base_archive_files("0.0.5", extra_files={"frontend/package.json": json.dumps(rb_pkg_v5, indent=2) + "\n"}),
+        prefix="SectorTail-v0.0.5",
+    )
+
+    async def _run_part2() -> None:
+        async with _client(app) as client:
+            insp = await client.post(
+                "/api/system/update/inspect-zip",
+                files={"file": ("SectorTail-v0.0.5.zip", zip_repair, "application/zip")},
+            )
+            res = await client.post(
+                "/api/system/update/apply-zip",
+                json={"upload_token": insp.json()["upload_token"]},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
+            assert res.status_code == 202
+            state = await update_service.wait_for_active_job()
+            assert state is not None
+            assert state["status"] == "failed"
+            assert state["rolled_back"] is True
+
+    asyncio.run(_run_part2())
+    assert tw_pkg_json.is_file()
+    assert sum(1 for c in rb_calls if len(c) >= 2 and c[1] == "ci" and "--include=dev" in c) == 2
+
+    # EN: Part 3 — CLI scripts/rollback_update.py repairs missing build package with NODE_ENV stripped before building.
+    # JA: パート 3 — CLI scripts/rollback_update.py もビルド依存欠損時のみ NODE_ENV 除去で修復し、完備時はスキップする。
+    cli_path = Path(_BACKEND_DIR).parent / "scripts" / "rollback_update.py"
+    spec = importlib.util.spec_from_file_location("rollback_cli_repair_test", cli_path)
+    assert spec is not None and spec.loader is not None
+    cli_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli_mod)
+
+    cli_invocations: list[tuple[list[str], dict[str, str] | None]] = []
+
+    def _fake_cli_subproc(cmd, *, cwd=None, env=None, check=False):
+        cli_invocations.append((list(cmd), dict(env) if env is not None else None))
+
+        class _R:
+            returncode = 0
+
+        if len(cmd) >= 2 and cmd[1] == "ci":
+            tw_pkg_json.parent.mkdir(parents=True, exist_ok=True)
+            tw_pkg_json.write_text('{"name":"@tailwindcss/postcss"}\n', encoding="utf-8")
+        return _R()
+
+    monkeypatch.setattr(cli_mod.subprocess, "run", _fake_cli_subproc)
+    monkeypatch.setenv("NODE_ENV", "production")
+
+    # Missing @tailwindcss/postcss -> must trigger npm ci --include=dev with NODE_ENV removed.
+    tw_pkg_json.unlink()
+    rc_cli = cli_mod.run_cli_rollback(root, restore_db=False, skip_build=False)
+    assert rc_cli == 0
+    ci_calls = [c for c in cli_invocations if len(c[0]) >= 2 and c[0][1] == "ci"]
+    assert len(ci_calls) == 1
+    assert "--include=dev" in ci_calls[0][0]
+    assert ci_calls[0][1] is not None and "NODE_ENV" not in ci_calls[0][1]
+
+    # Now intact -> second CLI rollback must skip npm ci/install cleanly.
+    cli_invocations.clear()
+    rc_cli_2 = cli_mod.run_cli_rollback(root, restore_db=False, skip_build=False)
+    assert rc_cli_2 == 0
+    assert not [c for c in cli_invocations if len(c[0]) >= 2 and c[0][1] in {"ci", "install"}]

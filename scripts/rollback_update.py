@@ -418,6 +418,48 @@ def _restore_sqlite_db(bak_path: Path, dst_db_path: Path) -> None:
         src_conn.close()
 
 
+_FRONTEND_REQUIRED_BUILD_PACKAGES: tuple[str, ...] = (
+    "next",
+    "@tailwindcss/postcss",
+    "tailwindcss",
+    "postcss",
+    "typescript",
+    "serwist",
+)
+
+
+def _find_missing_frontend_build_packages(project_root: Path) -> list[str]:
+    """
+    EN: Detect missing required frontend build dependencies (e.g. devDependencies pruned under NODE_ENV=production).
+    JA: NODE_ENV=production 等で削除されやすい必須フロントエンドビルド依存パッケージの欠損を検出する。
+    """
+    nm_dir = project_root / "frontend" / "node_modules"
+    if not nm_dir.is_dir():
+        return ["node_modules"]
+
+    pkg_json_path = project_root / "frontend" / "package.json"
+    declared: set[str] = set()
+    if pkg_json_path.is_file():
+        try:
+            parsed = json.loads(pkg_json_path.read_text(encoding="utf-8-sig"))
+            if isinstance(parsed, dict):
+                for section in ("dependencies", "devDependencies"):
+                    deps = parsed.get(section)
+                    if isinstance(deps, dict):
+                        declared.update(str(k) for k in deps.keys())
+        except (OSError, UnicodeDecodeError, ValueError):
+            pass
+
+    missing: list[str] = []
+    for pkg in _FRONTEND_REQUIRED_BUILD_PACKAGES:
+        if pkg not in declared:
+            continue
+        pkg_dir = nm_dir.joinpath(*pkg.split("/"))
+        if not (pkg_dir / "package.json").is_file():
+            missing.append(pkg)
+    return missing
+
+
 def run_cli_rollback(
     project_root: Path,
     *,
@@ -488,6 +530,35 @@ def run_cli_rollback(
             if res_sync.returncode != 0:
                 sys.stderr.write("[ERROR] sync-app-info.js failed.\n")
                 return res_sync.returncode
+
+        missing_pkgs = _find_missing_frontend_build_packages(project_root)
+        if missing_pkgs:
+            sys.stdout.write(
+                "  - Repairing missing frontend build dependencies "
+                f"({', '.join(missing_pkgs)}) with devDependencies...\n"
+            )
+            repair_env = os.environ.copy()
+            for k in [k for k in repair_env if k.lower() in {"node_env", "npm_config_production", "npm_config_omit"}]:
+                del repair_env[k]
+            if (project_root / "frontend" / "package-lock.json").is_file():
+                repair_cmd = [npm_bin, "ci"]
+                if os.name == "nt":
+                    repair_cmd.append("--maxsockets=4")
+                repair_cmd.extend(["--include=dev", "--prefer-offline", "--no-audit", "--no-fund"])
+            else:
+                repair_cmd = [npm_bin, "install", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"]
+            res_repair = subprocess.run(
+                repair_cmd,
+                cwd=str(project_root / "frontend"),
+                env=repair_env,
+                check=False,
+            )
+            if res_repair.returncode != 0:
+                sys.stderr.write(
+                    "[ERROR] Frontend dependency repair failed. Try restoring manually with:\n"
+                    "  env -u NODE_ENV -u NPM_CONFIG_PRODUCTION -u NPM_CONFIG_OMIT npm ci --include=dev\n"
+                )
+                return res_repair.returncode
 
         sys.stdout.write("  - Rebuilding Next.js production bundle (offline-safe)...\n")
         env = os.environ.copy()

@@ -703,11 +703,14 @@ build_runtimes_as_service_user() {
     "$target_dir/.venv/bin/python" -m pip install -r "$target_dir/backend/requirements.txt"
 
   run_as_service_user env \
+    -u NODE_ENV \
+    -u NPM_CONFIG_PRODUCTION \
+    -u NPM_CONFIG_OMIT \
     HOME="$target_dir" \
     NPM_CONFIG_CACHE="$CACHE_DIR/npm" \
     XDG_CACHE_HOME="$CACHE_DIR/xdg" \
     NEXT_TELEMETRY_DISABLED=1 \
-    bash -c "cd \"\$1/frontend\" && \"\$2\" ci && \"\$2\" run sync-app-info && NODE_ENV=production \"\$2\" run build" _ "$target_dir" "$NPM_BIN"
+    bash -c "cd \"\$1/frontend\" && \"\$2\" ci --include=dev --no-audit --no-fund && \"\$2\" run sync-app-info && NODE_ENV=production \"\$2\" run build" _ "$target_dir" "$NPM_BIN"
 
   run_as_service_user env \
     HOME="$target_dir" \

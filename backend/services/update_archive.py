@@ -471,6 +471,53 @@ def compute_manifest_text_sha256(path: Path) -> Optional[str]:
     return hashlib.sha256(normalized).hexdigest()
 
 
+_NODE_PKG_DEP_KEYS: tuple[str, ...] = (
+    "dependencies",
+    "devDependencies",
+    "optionalDependencies",
+    "peerDependencies",
+    "peerDependenciesMeta",
+    "overrides",
+    "engines",
+    "bundleDependencies",
+    "bundledDependencies",
+    "workspaces",
+)
+
+
+def compute_node_manifest_deps_sha256(path: Path) -> Optional[str]:
+    """
+    EN: Hash dependency-affecting sections of package.json / package-lock.json, ignoring app version bumps.
+    JA: package.json / package-lock.json からアプリ自身の version 変更を除外した依存定義のみの SHA-256 を算出する。
+    """
+    if not path.is_file():
+        return None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return compute_manifest_text_sha256(path)
+    if not isinstance(parsed, dict):
+        return compute_manifest_text_sha256(path)
+
+    if path.name == "package.json":
+        canonical: dict[str, Any] = {key: parsed[key] for key in _NODE_PKG_DEP_KEYS if key in parsed}
+    elif path.name == "package-lock.json" or "packages" in parsed or "lockfileVersion" in parsed:
+        canonical = dict(parsed)
+        canonical.pop("version", None)
+        packages = canonical.get("packages")
+        if isinstance(packages, dict) and isinstance(packages.get(""), dict):
+            pkgs_copy = dict(packages)
+            root_pkg = dict(pkgs_copy[""])
+            root_pkg.pop("version", None)
+            pkgs_copy[""] = root_pkg
+            canonical["packages"] = pkgs_copy
+    else:
+        return compute_manifest_text_sha256(path)
+
+    serialized = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
 def _normalize_zip_entry_name(raw_name: str) -> str:
     """
     EN: Validate and normalize ZIP archive entry name into safe relative POSIX path.
