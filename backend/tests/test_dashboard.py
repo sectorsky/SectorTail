@@ -486,3 +486,59 @@ async def test_dashboard_triage_and_app_settings_clean_room_no_stale_cache(
             gc.enable()
         invalidate_app_settings_cache()
         await eng.dispose()
+
+
+@pytest.mark.asyncio
+async def test_dashboard_triage_excludes_read_and_superseded_failed_notifications(
+    async_client,
+    db_session,
+    tmp_path: Path,
+    monkeypatch,
+):
+    """
+    EN: Verify Triage hides failed notifications once acknowledged (marked read) or superseded by retry.
+    JA: 既読化した失敗通知および再試行で置き換え済みの失敗通知がダッシュボードの要確認から除外されることを検証する。
+    """
+    import json
+
+    await _seed_dashboard_servers(db_session, tmp_path)
+    monkeypatch.setattr("services.dashboard_triage_service.get_cached_update_summary", lambda: None)
+    fixed_dir = tmp_path / "fixed_for_notif_test"
+    fixed_dir.mkdir()
+    await db_session.execute(
+        update(MinecraftServer).where(MinecraftServer.id == "srv-missing").values(directory=str(fixed_dir))
+    )
+
+    now = datetime.now(timezone.utc)
+    n_ack = Notification(
+        id="notif-triage-ack",
+        type="server",
+        status="failed",
+        title="Setup Failed",
+        message="Timeout",
+        server_id="srv-alpha",
+        created_at=now,
+    )
+    n_superseded = Notification(
+        id="notif-triage-sup",
+        type="server",
+        status="failed",
+        title="Old Setup Failed",
+        message="Interrupted",
+        detail=json.dumps({"superseded_by_retry": True}),
+        server_id="srv-alpha",
+        created_at=now,
+    )
+    db_session.add_all([n_ack, n_superseded])
+    await db_session.commit()
+
+    before = (await async_client.get("/api/dashboard/overview?widgets=triage")).json()["triage"]
+    assert [n["id"] for n in before["failed_notifications"]] == ["notif-triage-ack"]
+    assert before["issue_count"] == 1
+
+    read_resp = await async_client.post("/api/notifications/notif-triage-ack/read")
+    assert read_resp.status_code == 200
+
+    after = (await async_client.get("/api/dashboard/overview?widgets=triage")).json()["triage"]
+    assert after["failed_notifications"] == []
+    assert after["issue_count"] == 0

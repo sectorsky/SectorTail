@@ -158,8 +158,10 @@ from services.server_download import (
 )
 from services.server_download_jobs import (
     cancel_server_download_job,
+    cleanup_stale_part_files,
     is_server_download_running,
     spawn_server_download_job,
+    supersede_failed_server_notifications,
 )
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
@@ -2745,6 +2747,7 @@ async def delete_server(
         server_id, task_types=("download", "install")
     ):
         await cancel_server_download_job(db, server_id, wait_timeout=5.0)
+    TaskManager.purge_server_tasks(server_id)
 
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
@@ -2756,29 +2759,36 @@ async def delete_server(
 
     server_dir = server.directory
     server_name = server.name
-    await _log_audit(
-        db,
-        current_user,
-        "server_delete",
-        server_name,
-        detail=f"delete_files={delete_files}",
-        ip=request.client.host if request.client else "",
-        server_id=server_id,
-    )
-    # EN: Explicitly delete related metrics records lacking ORM cascades to avoid orphaned rows across all SQLite configurations.
-    # JA: SQLite環境での孤児行残留を防ぐため、ORMリレーション未定義のメトリクス関連レコードを明示的に削除する（冪等）。
+    # EN: Explicitly clean up all dependent records in topological order so SQLite foreign_keys=ON never rejects deletion.
+    # JA: SQLite foreign_keys=ON 環境を含め外部キー制約エラーを起こさないよう、依存関係の子から親へ順に明示整理する。
     from models import (
+        AlertIncident,
+        AlertIncidentEntry,
+        AlertRule,
+        AuditLog,
+        Backup,
+        BackupProfile,
+        DiscordCredentialSet,
+        GroupPermissionGrant,
         ImportSession,
         MetricRollup,
         Notification,
+        NotificationRead,
         PlayerSessionHash,
+        RoleServerScope,
+        ScheduledTask,
+        SchedulerConfirmation,
+        SchedulerExecutionLog,
+        SchedulerProfile,
         ServerMetric,
         ServerMetricEvent,
         ServerPortMapping,
         TunnelEndpoint,
+        UserPermissionGrant,
     )
     from services import port_mapping_manager, tunnel_manager
     from sqlalchemy import delete as _sql_delete
+    from sqlalchemy import or_ as _sql_or
     from sqlalchemy import update as _sql_update
 
     await tunnel_manager.stop_tunnels_for_server(server_id, db=db)
@@ -2789,11 +2799,62 @@ async def delete_server(
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
-
-    # EN: Clean up or nullify dependent records to prevent foreign key errors.
     await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
+
+    rule_ids_subq = select(AlertRule.id).where(AlertRule.server_id == server_id)
+    inc_ids_subq = select(AlertIncident.id).where(
+        _sql_or(AlertIncident.server_id == server_id, AlertIncident.rule_id.in_(rule_ids_subq))
+    )
+    await db.execute(_sql_delete(AlertIncidentEntry).where(AlertIncidentEntry.incident_id.in_(inc_ids_subq)))
+    await db.execute(_sql_delete(AlertIncident).where(AlertIncident.id.in_(inc_ids_subq)))
+    await db.execute(_sql_delete(AlertRule).where(AlertRule.server_id == server_id))
+
+    prof_ids_subq = select(SchedulerProfile.id).where(SchedulerProfile.server_id == server_id)
+    await db.execute(
+        _sql_delete(SchedulerConfirmation).where(
+            _sql_or(SchedulerConfirmation.server_id == server_id, SchedulerConfirmation.profile_id.in_(prof_ids_subq))
+        )
+    )
+    await db.execute(
+        _sql_update(SchedulerExecutionLog).where(SchedulerExecutionLog.server_id == server_id).values(server_id=None)
+    )
+    await db.execute(
+        _sql_update(SchedulerExecutionLog)
+        .where(SchedulerExecutionLog.profile_id.in_(prof_ids_subq))
+        .values(profile_id=None)
+    )
+    await db.execute(_sql_delete(SchedulerProfile).where(SchedulerProfile.server_id == server_id))
+    await db.execute(_sql_delete(ScheduledTask).where(ScheduledTask.server_id == server_id))
+
+    bk_prof_ids_subq = select(BackupProfile.id).where(BackupProfile.server_id == server_id)
+    await db.execute(_sql_update(Backup).where(Backup.profile_id.in_(bk_prof_ids_subq)).values(profile_id=None))
+    await db.execute(_sql_delete(Backup).where(Backup.server_id == server_id))
+    await db.execute(_sql_delete(BackupProfile).where(BackupProfile.server_id == server_id))
+
+    notif_ids_subq = select(Notification.id).where(Notification.server_id == server_id)
+    await db.execute(_sql_delete(NotificationRead).where(NotificationRead.notification_id.in_(notif_ids_subq)))
     await db.execute(_sql_delete(Notification).where(Notification.server_id == server_id))
+
+    await db.execute(_sql_delete(RoleServerScope).where(RoleServerScope.server_id == server_id))
+    await db.execute(_sql_delete(UserPermissionGrant).where(UserPermissionGrant.server_id == server_id))
+    await db.execute(_sql_delete(GroupPermissionGrant).where(GroupPermissionGrant.server_id == server_id))
+    await db.execute(_sql_delete(ServerTag).where(ServerTag.server_id == server_id))
+    await db.execute(_sql_delete(DiscordCredentialSet).where(DiscordCredentialSet.server_id == server_id))
+
     await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))
+    await db.execute(_sql_update(AuditLog).where(AuditLog.server_id == server_id).values(server_id=None))
+
+    # EN: Omit server_id FK on the deletion audit row itself because the server row is removed in this transaction.
+    # JA: 同一トランザクション内で削除されるサーバーへの外部キー参照を避けるため server_id=None で監査記録する。
+    await _log_audit(
+        db,
+        current_user,
+        "server_delete",
+        server_name,
+        detail=f"server_id={server_id} delete_files={delete_files}",
+        ip=request.client.host if request.client else "",
+        server_id=None,
+    )
 
     # EN: Purge in-memory active player snapshots for the deleted server.
     # JA: 削除対象サーバーのインメモリプレイヤー名スナップショットを初期化する。
@@ -2802,6 +2863,23 @@ async def delete_server(
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
+    try:
+        from services.event_bus import event_bus
+
+        event_bus.publish_sync(
+            "dashboard_alerts",
+            "triage.updated",
+            server_id=server_id,
+            payload={"reason": "server_deleted", "server_id": server_id},
+        )
+        event_bus.publish_sync(
+            "notifications",
+            "notification.deleted",
+            server_id=server_id,
+            payload={"server_id": server_id},
+        )
+    except Exception:  # noqa: BLE001
+        pass
     # EN: High-risk actions logged directly to audit trail without noisy alert events.
     await secnotify.notify_high_risk_operation(
         actor=current_user.username,
@@ -2836,13 +2914,23 @@ async def download_jar(
     server_id: str,
     background_tasks: BackgroundTasks,
     db: DbSession,
-    current_user: Annotated[User, Depends(require_server_permission("server.update"))],
+    current_user: CurrentUser,
 ):
     del background_tasks
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    has_access = current_user.role == "admin" or await perms.user_has_server_permission(
+        db, current_user, "server.update", server_id
+    )
+    if not has_access and await perms.user_has_permission(db, current_user, "server.create"):
+        allowed = await perms.allowed_server_ids(db, current_user)
+        has_access = perms.server_scope_allows(allowed, server_id)
+    if not has_access:
+        raise HTTPException(403, detail="i18n:auth.forbidden")
+
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
         raise HTTPException(400, detail="i18n:api.servers.cannot_update_running")
@@ -2850,6 +2938,24 @@ async def download_jar(
         server_id, task_types=("download", "install")
     ):
         raise HTTPException(409, detail="i18n:api.servers.download_already_running")
+
+    # EN: Eagerly read attributes before request session closes and clean stale .part files / old failed notices.
+    # JA: バックグラウンド実行前にサーバー属性を確定読込し、残存 .part 一時ファイルと過去の失敗通知を整理する。
+    _ = (
+        server.id,
+        server.name,
+        server.display_name,
+        server.directory,
+        server.mc_version,
+        server.server_type,
+        server.jar_file,
+        server.launch_file,
+        server.fabric_loader_version,
+        server.fabric_installer_version,
+        server.java_version,
+    )
+    cleanup_stale_part_files(server.directory or "")
+    await supersede_failed_server_notifications(db, str(server.id), actor_user_id=current_user.id)
 
     task = TaskManager.create(
         label=server.display_name or server.name,

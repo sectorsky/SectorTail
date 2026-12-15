@@ -34,7 +34,7 @@ REM Windows 10 / 11: start-windows-prod.bat で起動し、同じコンソール
 REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソールウィンドウで Ctrl+C
 ```
 
-- **サービス登録解除と削除時のデータ保全**: `systemd` 常駐を解除する場合は `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall`（システムアカウント `sectortail` も削除する場合は `--remove-user` を併用）を実行します。`/opt/sectortail` 自体を削除する前には、必ず `servers/`, `backups/`, `data/`（`data/sector_tail.db` を含む）, `.env` を必要に応じて退避してください。
+- **サービス登録解除と削除時のデータ保全**: `systemd` 常駐を解除する場合は `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall`（システムアカウント `sectortail` も削除する場合は `--remove-user` を併用）を実行します。`/opt/sectortail` 自体を削除する前には、必ず `servers/`, `backups/`, `data/`（`data/sector_tail.db` を含む）, `.env` を必要に応じて退避してください。Ubuntu（`systemd`・手動）、Windows、Docker Compose、および Termux それぞれの詳しい削除手順は [アンインストール手順ガイド](uninstalling.md) を参照してください。
 
 ---
 

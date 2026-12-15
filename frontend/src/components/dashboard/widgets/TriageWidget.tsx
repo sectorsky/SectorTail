@@ -16,7 +16,9 @@ import { DashboardTriageData } from '@/types'
 interface TriageWidgetProps {
   data?: DashboardTriageData
   busyConfirmIds: Record<string, boolean>
+  busyNotifIds?: Record<string, boolean>
   onDecideConfirmation: (confirmationId: string, decision: 'approve' | 'reject') => void
+  onAcknowledgeNotification?: (notificationId: string) => void
 }
 
 /**
@@ -26,7 +28,9 @@ interface TriageWidgetProps {
 export default function TriageWidget({
   data,
   busyConfirmIds,
+  busyNotifIds = {},
   onDecideConfirmation,
+  onAcknowledgeNotification,
 }: TriageWidgetProps) {
   const { t } = useI18n()
   const issueCount = data?.issue_count ?? 0
@@ -205,32 +209,47 @@ export default function TriageWidget({
           </div>
         ))}
 
-        {failedNotifs.map((notif) => (
-          <div
-            key={notif.id}
-            className="flex items-center justify-between gap-3 flex-wrap p-3 rounded-2xl bg-pastel-pink/20 dark:bg-dream-bg/60 border border-pastel-pink/40 dark:border-dream-border"
-          >
-            <div className="min-w-0">
-              <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 mr-2">
-                {t('dashboard.triage_failed_notif')}
-              </span>
-              <span className="text-sm font-bold text-gray-800 dark:text-white">
-                {resolveNotificationText(notif.title, t)}
-              </span>
-              {notif.message && (
-                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                  {resolveNotificationText(notif.message, t)}
-                </p>
-              )}
-            </div>
-            <Link
-              href="/notifications"
-              className="px-3 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-pink/40 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-pink/15 shadow-xs"
+        {failedNotifs.map((notif) => {
+          const busyNotif = Boolean(busyNotifIds[notif.id])
+          return (
+            <div
+              key={notif.id}
+              className="flex items-center justify-between gap-3 flex-wrap p-3 rounded-2xl bg-pastel-pink/20 dark:bg-dream-bg/60 border border-pastel-pink/40 dark:border-dream-border"
             >
-              {t('dashboard.triage_open_link')}
-            </Link>
-          </div>
-        ))}
+              <div className="min-w-0 flex-1">
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 mr-2">
+                  {t('dashboard.triage_failed_notif')}
+                </span>
+                <span className="text-sm font-bold text-gray-800 dark:text-white">
+                  {resolveNotificationText(notif.title, t)}
+                </span>
+                {notif.message && (
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                    {resolveNotificationText(notif.message, t)}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onAcknowledgeNotification && (
+                  <button
+                    type="button"
+                    disabled={busyNotif}
+                    onClick={() => onAcknowledgeNotification(notif.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-pastel-green/60 dark:bg-emerald-900/45 text-emerald-800 dark:text-dream-neon-green text-xs font-bold shadow-xs hover:opacity-90 disabled:opacity-40"
+                  >
+                    <Check size={12} /> {t('dashboard.triage_acknowledge')}
+                  </button>
+                )}
+                <Link
+                  href="/notifications"
+                  className="px-3 py-1.5 rounded-xl bg-white dark:bg-dream-surface border border-pastel-pink/40 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-pink/15 shadow-xs"
+                >
+                  {t('dashboard.triage_open_link')}
+                </Link>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

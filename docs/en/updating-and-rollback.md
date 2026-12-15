@@ -22,7 +22,7 @@ This guide walks administrators and operators through updating SectorTail across
 ### 2.1 Native Online Update (`/admin/update`)
 
 > [!WARNING]
-> **Upgrading from `v0.0.1` / `v0.0.2` / `v0.0.3` to `v0.0.4`:** Earlier builds (`v0.0.1`–`v0.0.3`) contain a modal z-index stacking defect that hides the step-up re-authentication prompt behind the update confirmation dialog, preventing Web UI `/admin/update` (both online and manual ZIP updates) from starting. Upgrade existing `v0.0.1`–`v0.0.3` instances once via CLI/installer (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, Section `2.3` `git pull --ff-only` + OS setup script for native checkouts, or Section `2.4` for Docker); from `v0.0.4` onward, Web UI `/admin/update` works normally.
+> **Upgrading from `v0.0.1` / `v0.0.2` / `v0.0.3` vs. `v0.0.4`+:** Earlier builds (`v0.0.1`–`v0.0.3`) contain a modal z-index stacking defect that hides the step-up re-authentication prompt behind the update confirmation dialog, preventing Web UI `/admin/update` (both online and manual ZIP updates) from starting. Upgrade existing `v0.0.1`–`v0.0.3` instances once via CLI/installer (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, Section `2.3` `git pull --ff-only` + OS setup script for native checkouts, or Section `2.4` for Docker). From `v0.0.4` onward (including `v0.0.4` -> `v0.0.5`), Web UI `/admin/update` works normally.
 
 1. Launch SectorTail with a production supervisor (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`) or `systemd` (`sectortail.service` running `startup_supervisor.py` with `RestartForceExitStatus=42` and `/var/cache/sectortail` writable cache). Under the dedicated `sectortail` system user, `/opt/sectortail` is included in `ReadWritePaths` so in-app code syncs, `pip`/`npm` updates, and supervisor internal code-`42` restarts succeed without privilege escalation.
 2. Sign in as an administrator and open **System Update** (`/admin/update`).
@@ -87,7 +87,7 @@ rollback.bat --list
 rollback.bat
 ```
 
-When `rollback.sh` is invoked with `sudo` against a `sectortail`-owned directory, it automatically drops privileges to `sectortail` (guarded against recursion) so restored files and rebuilt `frontend/.next` artifacts remain owned by `sectortail`. After CLI rollback finishes, start SectorTail normally (`sudo systemctl start sectortail.service`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, or `start-termux-prod.sh`).
+When `rollback.sh` is invoked with `sudo` against a `sectortail`-owned directory, it automatically drops privileges to `sectortail` (guarded against recursion) so restored files and rebuilt `frontend/.next` artifacts remain owned by `sectortail`. After CLI rollback finishes, start SectorTail normally (`sudo systemctl start sectortail.service`, `start-ubuntu-prod.sh`, `start-windows-prod.bat`, or `start-termux-prod.sh`). If you want to remove SectorTail cleanly before a fresh reinstallation, follow [Uninstalling SectorTail](uninstalling.md).
 
 ---
 

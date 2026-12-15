@@ -20,7 +20,7 @@ From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with a
 | **Hybrid** | `youer` | Hybrid Forge + Paper runtime supporting dual mod/plugin ecosystems |
 
 - **Minecraft EULA**: Before starting Java Edition servers requiring Mojang EULA acceptance, SectorTail prompts and manages `eula.txt` explicitly upon user confirmation.
-- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click retry from the expanded notification card or re-download from server settings. Any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are automatically reconciled to `failed` on startup.
+- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click **Retry Download** directly from an incomplete stopped server card (`ServerCard`), click **Retry** on the failed notification card, or re-download from server settings. Retrying clears stale `.part` files and supersedes earlier failed setup notices, and any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are reconciled to `failed` on startup. Dashboard **Status & Attention** hides failed notifications once acknowledged (via **Acknowledge** or marking read) or superseded, and administrators (or owners of personal notifications) can delete individual finished notifications or bulk **Clear finished** entries from the Notification Center and `/notifications`.
 - **Java Runtimes (`/admin/java` & Server Settings)**: Inspect detected system JDKs, determine the required Java major version per Minecraft release, and install isolated Eclipse Adoptium runtimes into `JAVA_DIR` (`java_runtimes/`, unavailable on Termux where system `pkg` OpenJDK is used).
 
 ---
@@ -70,10 +70,10 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 <a id="known-limitations--roadmap"></a>
 ## 6. Known Limitations & Roadmap
 
-The following platform and operational boundaries apply in **SectorTail v0.0.4**:
+The following platform and operational boundaries apply in **SectorTail v0.0.5**:
 
 - **Passkeys / WebAuthn Context**: WebAuthn browser APIs require HTTPS (or `localhost` / `127.0.0.1`); configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGINS` (or `/admin/security`) to match your public HTTPS domain when terminating TLS behind a reverse proxy.
 - **UPnP / NAT-PMP / PCP Availability**: Router auto-port-mapping requires a UPnP IGD or NAT-PMP/PCP-enabled LAN gateway without CGNAT or double-NAT (and inside Docker requires `--network host` for SSDP multicast discovery). When unavailable, use built-in **Tunneling** (`playit.gg`, `cloudflared`, `frpc`) on `/admin/network`.
 - **CurseForge Catalog Key**: Browsing and installing from CurseForge requires configuring an optional `CURSEFORGE_API_KEY`; Modrinth, Hangar, and SpigotMC work out of the box without API keys.
 - **Android Termux (`Experimental`) Constraints**: Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg` OpenJDK manages Java), and per-PID CPU stats may be restricted by Android SELinux.
-- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.4`.
+- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.5`.

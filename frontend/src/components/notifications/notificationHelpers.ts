@@ -18,6 +18,7 @@ export interface NotificationItem {
   group_id: string
   progress: number
   created_at: string
+  user_id?: string | null
   server_id?: string | null
   is_read?: boolean
 }

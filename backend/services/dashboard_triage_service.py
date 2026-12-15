@@ -8,6 +8,7 @@ JA: 未解決インシデント、承認待ちスケジュール、異常停止�
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Sequence
@@ -18,6 +19,7 @@ from models import (
     AlertRule,
     MinecraftServer,
     Notification,
+    NotificationRead,
     SchedulerConfirmation,
     SchedulerProfile,
     User,
@@ -211,18 +213,26 @@ async def build_triage_widget(
     failed_notifications: list[dict[str, Any]] = []
     if is_admin or await perms.user_has_permission(db, current_user, "menu.notifications.read"):
         cutoff = now - timedelta(hours=24)
+        read_subq = select(NotificationRead.notification_id).where(NotificationRead.user_id == current_user.id)
         raw_failed = (
             await db.execute(
                 select(Notification)
                 .where(Notification.status == "failed")
                 .where(Notification.type != "security")
+                .where(~Notification.id.in_(read_subq))
                 .order_by(desc(Notification.created_at))
-                .limit(20)
+                .limit(50)
             )
         ).scalars().all()
         for notif in raw_failed:
             ndt = as_utc(notif.created_at)
             if ndt is not None and ndt < cutoff:
+                continue
+            try:
+                detail_obj = json.loads(notif.detail or "{}")
+            except (TypeError, ValueError):
+                detail_obj = {}
+            if isinstance(detail_obj, dict) and detail_obj.get("superseded_by_retry") is True:
                 continue
             if not is_notification_visible(notif, current_user, allowed_ids, is_admin):
                 continue

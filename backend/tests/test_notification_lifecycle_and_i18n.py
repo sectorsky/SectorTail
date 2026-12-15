@@ -323,3 +323,107 @@ def test_notification_i18n_keys_and_params_consistency():
             k = m.group(1)
             assert k in ja["notifications"], f"Missing ja_JP notifications.{k} referenced in {py_file.name}"
             assert k in en["notifications"], f"Missing en_US notifications.{k} referenced in {py_file.name}"
+
+
+@pytest.mark.asyncio
+async def test_notification_delete_and_clear_finished_rbac_and_guards(async_client, db_session, admin_user):
+    """
+    EN: Verify individual and bulk notification deletion respect RBAC ownership, active-task 409 guards,
+        security-notification isolation, and trailing-slash parity without 307 redirects.
+    JA: 通知の個別削除・一括クリアが権限（管理者/本人所有）、実行中 409 保護、セキュリティ通知隔離、
+        および末尾スラッシュ有無の双方で 307 リダイレクトなく機能することを検証する。
+    """
+    from core.security import get_current_user
+    from main import app
+    from models import NotificationRead, Permission, Role, RolePermission, User, UserRole
+
+    perm = Permission(key="menu.notifications.read", description="read notifs")
+    role = Role(name="NotifViewer", description="notif viewer")
+    member = User(username="notif_member", hashed_password="x", role="user", is_active=True)
+    db_session.add_all([perm, role, member])
+    await db_session.flush()
+    db_session.add_all(
+        [
+            RolePermission(role_id=role.id, permission_id=perm.id),
+            UserRole(user_id=member.id, role_id=role.id),
+        ]
+    )
+
+    shared_failed = Notification(
+        id="del-shared-fail",
+        type="server",
+        status="failed",
+        progress=0,
+        title="Shared Failure",
+        message="Err",
+    )
+    member_done = Notification(
+        id="del-member-done",
+        user_id=member.id,
+        type="file",
+        status="success",
+        progress=100,
+        title="Own Success",
+    )
+    active_job = Notification(
+        id="del-active-run",
+        type="server",
+        status="running",
+        progress=50,
+        title="Active",
+    )
+    sec_notice = Notification(
+        id="del-sec-hidden",
+        type="security",
+        status="failed",
+        progress=100,
+        title="Security Notice",
+    )
+    db_session.add_all([shared_failed, member_done, active_job, sec_notice])
+    await db_session.flush()
+    db_session.add(NotificationRead(notification_id=shared_failed.id, user_id=admin_user.id))
+    await db_session.commit()
+
+    try:
+        # EN: Non-admin user cannot delete shared notification (403) and bulk clear removes only personal finished ones.
+        # JA: 非管理者は共有通知を削除できず (403)、一括削除では自分宛て終了済み通知のみが削除される。
+        app.dependency_overrides[get_current_user] = lambda: member
+        r_forbid = await async_client.delete("/api/notifications/del-shared-fail")
+        assert r_forbid.status_code == 403
+        assert r_forbid.json()["detail"] == "i18n:notifications.delete_forbidden"
+
+        r_member_clear = await async_client.delete("/api/notifications/", follow_redirects=False)
+        assert r_member_clear.status_code == 200
+        assert r_member_clear.json()["deleted"] == 1
+        assert (
+            await db_session.execute(select(Notification).where(Notification.id == "del-shared-fail"))
+        ).scalar_one_or_none() is not None
+
+        # EN: Admin cannot delete active running notification (409) or security notification (404).
+        # JA: 管理者でも実行中通知は 409、セキュリティ通知は 404 で削除保護される。
+        app.dependency_overrides[get_current_user] = lambda: admin_user
+        r_active = await async_client.delete("/api/notifications/del-active-run")
+        assert r_active.status_code == 409
+        assert r_active.json()["detail"] == "i18n:notifications.cannot_delete_active"
+
+        r_clear_active = await async_client.delete("/api/notifications?status=running")
+        assert r_clear_active.status_code == 409
+
+        r_sec = await async_client.delete("/api/notifications/del-sec-hidden")
+        assert r_sec.status_code == 404
+
+        r_admin_del = await async_client.delete("/api/notifications/del-shared-fail")
+        assert r_admin_del.status_code == 200
+        assert r_admin_del.json() == {"id": "del-shared-fail", "deleted": True}
+
+        r_admin_clear = await async_client.delete("/api/notifications", follow_redirects=False)
+        assert r_admin_clear.status_code == 200
+        assert r_admin_clear.json()["deleted"] == 0
+        assert (
+            await db_session.execute(select(Notification).where(Notification.id == "del-active-run"))
+        ).scalar_one_or_none() is not None
+        assert (
+            await db_session.execute(select(Notification).where(Notification.id == "del-sec-hidden"))
+        ).scalar_one_or_none() is not None
+    finally:
+        app.dependency_overrides[get_current_user] = lambda: admin_user

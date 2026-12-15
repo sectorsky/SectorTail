@@ -9,19 +9,21 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, Search, Bell, CheckCircle2 } from 'lucide-react'
+import { Download, Search, Bell, CheckCircle2, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AppLayout from '@/components/layout/AppLayout'
 import NotificationCardItem from '@/components/notifications/NotificationCardItem'
 import { parseNotificationDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
+import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useNotificationActions } from '@/hooks/useNotificationActions'
 import { notificationApi, serverApi } from '@/lib/api'
-import { markAllNotificationsRead, markNotificationRead } from '@/lib/notificationStore'
-import { translateKeySafe } from '@/lib/utils'
+import { clearFinishedNotifications, markAllNotificationsRead, markNotificationRead } from '@/lib/notificationStore'
+import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
 
 const NOTIFICATION_TYPES = [
   'backup', 'restore', 'schedule', 'schedule_confirmation', 'schedule_suppressed',
@@ -31,6 +33,7 @@ const NOTIFICATION_STATUSES = ['running', 'cancelling', 'success', 'failed', 'ca
 
 export default function NotificationsPage() {
   const { t, lang } = useI18n()
+  const { user } = useAuth()
   const router = useRouter()
   const { formatDateTZ } = useAppSettings()
   const actions = useNotificationActions(t)
@@ -40,6 +43,8 @@ export default function NotificationsPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
   const [filters, setFilters] = useState({ type: '', status: '', server_id: '', keyword: '' })
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
+  const [clearingFinished, setClearingFinished] = useState(false)
 
   const serverNameMap = useMemo(() => {
     const map: Record<string, string> = {}
@@ -94,6 +99,11 @@ export default function NotificationsPage() {
   }
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.is_read).length, [notifications])
+  const canDeleteNotif = useCallback((n: NotificationItem) => (
+    (n.status === 'success' || n.status === 'failed' || n.status === 'cancelled')
+    && (user?.role === 'admin' || (Boolean(n.user_id) && n.user_id === user?.id))
+  ), [user?.id, user?.role])
+  const clearableCount = useMemo(() => notifications.filter(canDeleteNotif).length, [notifications, canDeleteNotif])
 
   const handleMarkRead = (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)))
@@ -103,6 +113,25 @@ export default function NotificationsPage() {
   const handleMarkAllRead = async () => {
     await markAllNotificationsRead()
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })))
+  }
+
+  const handleClearFinished = async () => {
+    setClearingFinished(true)
+    try {
+      const params: Record<string, string> = {}
+      if (filters.type) params.type = filters.type
+      if (filters.status) params.status = filters.status
+      if (filters.server_id) params.server_id = filters.server_id
+      if (filters.keyword) params.keyword = filters.keyword
+      const deleted = await clearFinishedNotifications(params)
+      toast.success(t('notifications.cleared_count_toast', { count: deleted }))
+      setConfirmClearOpen(false)
+      await loadNotifications(false)
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('notifications.delete_failed'), t))
+    } finally {
+      setClearingFinished(false)
+    }
   }
 
   return (
@@ -121,6 +150,15 @@ export default function NotificationsPage() {
                 className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-pastel-blue dark:text-dream-neon-blue"
               >
                 <CheckCircle2 size={16} /> {t('notifications.mark_all_read')}
+              </button>
+            )}
+            {clearableCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(true)}
+                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-red-600 dark:text-red-300"
+              >
+                <Trash2 size={16} /> {t('notifications.clear_finished')}
               </button>
             )}
             <button onClick={handleExport} className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 dark:text-white">
@@ -182,6 +220,8 @@ export default function NotificationsPage() {
                     decidedProposal={incId ? actions.decidedProposalIds[incId] : undefined}
                     isDecidingProposal={incId ? actions.decidingProposalBusyIds.has(incId) : false}
                     isRetrying={actions.retryingIds.has(notif.id)}
+                    canDelete={canDeleteNotif(notif)}
+                    isDeleting={actions.deletingIds.has(notif.id)}
                     t={t}
                     onToggleDetail={() => actions.toggleDetail(notif.id)}
                     onMarkRead={() => handleMarkRead(notif.id)}
@@ -189,6 +229,9 @@ export default function NotificationsPage() {
                     onConfirmationDecision={(c, ok) => void actions.handleConfirmationDecision(c, ok)}
                     onProposalDecision={(i, d, a) => void actions.handleProposalDecision(i, d, a)}
                     onRetry={(rest) => void actions.handleRetry(notif, rest)}
+                    onDelete={() => void actions.handleDelete(notif, (removedId) => {
+                      setNotifications((prev) => prev.filter((item) => item.id !== removedId))
+                    })}
                     onNavigate={(href) => router.push(href)}
                     onClose={() => {}}
                   />
@@ -207,6 +250,16 @@ export default function NotificationsPage() {
           )}
         </div>
       </div>
+      <ConfirmActionModal
+        open={confirmClearOpen}
+        tone="danger"
+        title={t('notifications.clear_finished_confirm_title')}
+        description={t('notifications.clear_finished_confirm_desc')}
+        confirmLabel={t('notifications.clear_finished')}
+        loading={clearingFinished}
+        onCancel={() => setConfirmClearOpen(false)}
+        onConfirm={handleClearFinished}
+      />
     </AppLayout>
   )
 }

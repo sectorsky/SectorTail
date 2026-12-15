@@ -21,11 +21,12 @@ import database as _db_mod
 import httpx
 from core.config import settings
 from core.logging import get_logger
-from models import Notification
+from models import Notification, NotificationRead
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.notification_service import NotificationService
+from services.path_safety import UnsafePathError, resolve_within
 from services.task_manager import TaskManager
 from services.webhook_guard import validate_webhook_url
 
@@ -389,6 +390,108 @@ async def cancel_server_download_job(
         "cancelled_active_job": had_active_job,
         "reconciled_notifications": settled_count,
     }
+
+
+def cleanup_stale_part_files(server_dir: str) -> int:
+    """
+    EN: Remove residual top-level .part temporary download files inside a server directory safely before retrying.
+    JA: 再ダウンロード開始前に、サーバーディレクトリ直下に残存した .part 一時ファイルを境界検証付きで安全に削除する。
+    """
+    raw_dir = str(server_dir or "").strip()
+    if not raw_dir or not os.path.isdir(raw_dir) or os.path.islink(raw_dir):
+        return 0
+    removed = 0
+    try:
+        entries = list(os.scandir(raw_dir))
+    except OSError as exc:
+        logger.debug("Stale .part scan skipped for %s: %s", raw_dir, str(exc))
+        return 0
+    for entry in entries:
+        if entry.is_symlink() or not entry.name.endswith(".part"):
+            continue
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            target = resolve_within(raw_dir, entry.name)
+            os.unlink(target)
+            removed += 1
+        except (OSError, UnsafePathError) as exc:
+            logger.debug("Stale .part cleanup skipped for %s/%s: %s", raw_dir, entry.name, str(exc))
+    return removed
+
+
+async def supersede_failed_server_notifications(
+    db: AsyncSession,
+    server_id: str,
+    actor_user_id: Optional[str] = None,
+) -> int:
+    """
+    EN: Mark prior failed or cancelled server setup notifications as superseded by retry and acknowledged for the actor.
+    JA: 同一サーバーの過去の失敗・キャンセル通知に再試行済みフラグを付与し、実行ユーザーの既読状態も同期する。
+    """
+    sid = str(server_id or "")
+    if not sid:
+        return 0
+    stmt = select(Notification).where(
+        Notification.type == "server",
+        Notification.server_id == sid,
+        Notification.status.in_(["failed", "cancelled"]),
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    if not rows:
+        return 0
+
+    notif_ids = [row.id for row in rows]
+    already_read: set[str] = set()
+    if actor_user_id:
+        read_res = await db.execute(
+            select(NotificationRead.notification_id).where(
+                NotificationRead.user_id == actor_user_id,
+                NotificationRead.notification_id.in_(notif_ids),
+            )
+        )
+        already_read = {str(rid) for rid in read_res.scalars().all()}
+
+    updated_rows: list[Notification] = []
+    for row in rows:
+        try:
+            detail_obj = json.loads(row.detail or "{}")
+            if not isinstance(detail_obj, dict):
+                detail_obj = {}
+        except (TypeError, ValueError):
+            detail_obj = {}
+        if detail_obj.get("superseded_by_retry") is not True:
+            detail_obj["superseded_by_retry"] = True
+            await db.execute(
+                update(Notification)
+                .where(Notification.id == row.id)
+                .values(detail=json.dumps(detail_obj, ensure_ascii=False))
+            )
+            updated_rows.append(row)
+        if actor_user_id and row.id not in already_read:
+            db.add(NotificationRead(notification_id=row.id, user_id=actor_user_id))
+            already_read.add(row.id)
+
+    await db.commit()
+    try:
+        from services.event_bus import event_bus
+
+        for row in updated_rows:
+            event_bus.publish_sync(
+                "notifications",
+                "notification.upserted",
+                server_id=sid,
+                payload={"id": row.id, "status": row.status, "progress": row.progress},
+            )
+        event_bus.publish_sync(
+            "dashboard_alerts",
+            "triage.updated",
+            server_id=sid,
+            payload={"reason": "download_retried", "server_id": sid},
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    return len(updated_rows)
 
 
 class ThrottledSetupNotifier:

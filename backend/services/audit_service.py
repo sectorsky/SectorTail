@@ -249,6 +249,11 @@ class AuditAction:
     TUNNEL_START = "network.tunnel.start"
     TUNNEL_STOP = "network.tunnel.stop"
 
+    # EN: Notification cleanup audit actions for administrative deletions.
+    # JA: 通知個別削除および終了済み通知一括クリアの監査アクション定数。
+    NOTIFICATION_DELETE = "notification.delete"
+    NOTIFICATION_CLEAR = "notification.clear"
+
 
 # EN: High-risk audit actions triggering real-time security notifications to administrators.
 # JA: 記録時に管理者へ通知センター経由でセキュリティ通知を送出する高危険操作アクション集合。

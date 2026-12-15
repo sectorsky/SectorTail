@@ -155,4 +155,4 @@ REM Windows 開発起動 (start-windows-dev.bat): Backend / Frontend 両ウィ�
 - **Docker Compose**: `git pull && docker compose up -d --build`（独自レジストリ利用時は `docker compose pull && docker compose up -d`）を実行します（コンテナ内の自己 ZIP 更新は保護のため `HTTP 409` で拒否）。
 - **緊急オフラインロールバック**: 起動不能時はリポジトリルートで `bash rollback.sh`（Linux / Termux）または `rollback.bat`（Windows）を実行します。
 
-詳細な手順・サービス登録解除・スナップショット指定復旧は [更新とロールバック](updating-and-rollback.md)、[デプロイガイド](deployment.md)、[運用・保守ガイド](operations.md) をご参照ください。
+詳細な手順・サービス登録解除・スナップショット指定復旧・アンインストール手順は [更新とロールバック](updating-and-rollback.md)、[デプロイガイド](deployment.md)、[運用・保守ガイド](operations.md)、および [アンインストール手順ガイド](uninstalling.md) をご参照ください。

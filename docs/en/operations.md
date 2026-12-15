@@ -34,7 +34,7 @@ REM Windows 10 / 11: launch with start-windows-prod.bat and stop cleanly via Ctr
 REM Development (start-windows-dev.bat): press Ctrl+C in both Backend & Frontend console windows.
 ```
 
-- **Unregistering & Clean Removal**: On `systemd`, run `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` (pass `--remove-user` if you also want to delete the `sectortail` system account after verifying no processes remain). Before deleting `/opt/sectortail`, back up `servers/`, `backups/`, `data/` (including `data/sector_tail.db`), and `.env` if you need to retain server data.
+- **Unregistering & Clean Removal**: On `systemd`, run `sudo bash /opt/sectortail/install-ubuntu-service.sh --uninstall` (pass `--remove-user` if you also want to delete the `sectortail` system account after verifying no processes remain). Before deleting `/opt/sectortail`, back up `servers/`, `backups/`, `data/` (including `data/sector_tail.db`), and `.env` if you need to retain server data. See [Uninstalling SectorTail](uninstalling.md) for complete removal steps across Ubuntu (`systemd` & manual), Windows, Docker Compose, and Termux.
 
 ---
 
