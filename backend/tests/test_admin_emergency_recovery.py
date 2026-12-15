@@ -487,11 +487,18 @@ def test_posix_ownership_guard_shell_syntax_and_updater_whitelists(tmp_path: Pat
         assert update_archive.is_protected_rel_path(rel) is True
         assert rel in rb_mod.PROTECTED_REL_PATHS
 
-    if shutil.which("bash"):
-        res = subprocess.run(["bash", "-n", str(REPO_ROOT / "recover-admin.sh")], check=False)
-        assert res.returncode == 0
+    sh_wrapper = REPO_ROOT / "recover-admin.sh"
+    bat_wrapper = REPO_ROOT / "recover-admin.bat"
+    assert sh_wrapper.read_text(encoding="utf-8").startswith("#!/usr/bin/env bash")
+    assert r"scripts\recover_admin.py" in bat_wrapper.read_text(encoding="utf-8")
 
     if os.name != "nt":
+        # EN: Skip bash -n on Windows where System32/bash.exe is a WSL stub that exits 1 without an installed distro.
+        # JA: Windows では System32/bash.exe が未導入 WSL スタブとして終了コード 1 を返すため POSIX 環境でのみ bash -n を実行する。
+        if shutil.which("bash"):
+            res = subprocess.run(["bash", "-n", str(sh_wrapper)], check=False)
+            assert res.returncode == 0
+
         db_file = tmp_path / "data" / "sector_tail.db"
         db_file.parent.mkdir(parents=True)
         db_file.write_bytes(b"sqlite")
