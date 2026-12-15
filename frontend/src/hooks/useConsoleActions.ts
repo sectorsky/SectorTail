@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 
 import { stripAnsi } from '@/lib/ansiParser'
 import { consoleApi, serverApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import type { ConsoleServerStatus } from '@/hooks/useConsoleConnection'
 
@@ -117,6 +118,7 @@ export function useConsoleActions({
       setConnected(false)
       await pollStatus()
     } catch (err: any) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('server_detail.force_kill_error'), t))
       await pollStatus()
     } finally {

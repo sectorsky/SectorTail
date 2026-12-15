@@ -15,6 +15,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { passkeysApi, type PasskeyItem } from '@/lib/api/passkeys'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import { createPasskeyCredential, isWebAuthnSupported } from '@/lib/webauthnClient'
 
@@ -107,6 +108,7 @@ export default function PasskeyManagerCard() {
       await load()
       void refreshUser()
     } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('security.passkeys.delete_error'), t))
     } finally {
       setBusy(false)

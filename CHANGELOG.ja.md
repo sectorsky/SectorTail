@@ -9,7 +9,17 @@
 
 ## [Unreleased]
 
-- `v0.0.3` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.4` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.4] - 2026-12-15
+
+### 修正 (Fixed)
+- **オンライン更新等の再認証モーダル埋没ハング解消および進捗・再起動監視の堅牢化 (`ReauthModal`, `reauth.ts`, `layout.tsx`, `useSystemUpdateExecution.ts`, `UpdateRestartOverlay.tsx`, `update_service.py`)**: `ReauthModal` を `document.body` の React Portal 経由かつ `z-[10020]` で描画し、`Toaster` も `zIndex: 10050` へ引き上げることで、`UpdateConfirmModal`（`z-[10000]`）やネスト確認モーダル（`z-[60]`）の裏側に再認証ダイアログが隠れて「開始しています…」のまま進行しない不具合を解消。あわせて `Escape`/背景キャンセルと `ReauthCancelledError`（`isReauthCancelled`）による全 `withReauth` 呼び出し元での誤エラートースト抑止、`202 Accepted` 受領後への `setSystemRestarting(true)` 遅延、`verify_checksum`/`auto_rollback` 段階マッピング（`update.progress.auto_rolling_back_notice`）および高速再起動時の `idle` 応答からのヘルス待機遷移、さらにバックエンドの `_starting_job` 同時開始ガードと `202` 応答前での同期 `running` 状態初期化を実装。
+
+### アップグレード時のご注意 (Upgrade Notice)
+- **`v0.0.1` / `v0.0.2` / `v0.0.3` からの更新方法**: これらの旧バージョンには本リリースで修正された `ReauthModal` の表示階層不具合が残っているため、旧バージョンの管理画面（`/admin/update` のオンライン更新・手動 ZIP 更新の双方）から直接 `v0.0.4` へ更新することはできません。`v0.0.4` への更新時は一度ホスト側 CLI またはインストーラ（Ubuntu `systemd` 環境は `sudo bash install-ubuntu-service.sh`、Git クローン環境は `git pull --ff-only` 後に各 OS セットアップスクリプト再実行、Docker 環境は `git pull --ff-only && docker compose up -d --build`）で更新してください。`v0.0.4` 以降は Web UI `/admin/update` から通常通り更新できます。
 
 ---
 

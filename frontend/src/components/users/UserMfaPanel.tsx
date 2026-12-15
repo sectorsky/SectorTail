@@ -13,6 +13,7 @@ import toast from 'react-hot-toast'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import { userApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -82,6 +83,7 @@ export default function UserMfaPanel({ user }: { user: User }) {
       setResetConfirmOpen(false)
       await load()
     } catch (e: any) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('mfa.force_reset_error'), t))
     } finally {
       setBusy(false)

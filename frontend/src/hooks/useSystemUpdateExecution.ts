@@ -19,6 +19,7 @@ import {
   setSystemRestarting,
 } from '@/lib/api'
 import { pauseNotificationPolling, resumeNotificationPolling } from '@/lib/notificationStore'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import type { SystemUpdateJobStatus } from '@/types'
 
@@ -125,6 +126,12 @@ export function useSystemUpdateExecution(options: {
           enterRestarting(true)
           return
         }
+        if (st.status === 'idle') {
+          // EN: Fast restart or tab resume replaced the in-memory job with a fresh backend process.
+          // JA: 高速再起動またはタブ復帰により新プロセスの初期状態になったため、ヘルス復帰待機へ遷移する。
+          enterRestarting(false)
+          return
+        }
         if (st.status === 'failed') {
           setSystemRestarting(false)
           resumeNotificationPolling()
@@ -222,8 +229,6 @@ export function useSystemUpdateExecution(options: {
       if (!confirmRequest) return
       expectedVersionRef.current = confirmRequest.targetVersion || null
       setPhase('starting')
-      setSystemRestarting(true)
-      pauseNotificationPolling()
       try {
         const started =
           confirmRequest.kind === 'online'
@@ -238,6 +243,10 @@ export function useSystemUpdateExecution(options: {
                   stop_running_servers: opts.stopRunningServers,
                 })
 
+        // EN: Enable restart suppression only after the update job is accepted (202) and reauth has succeeded.
+        // JA: 再認証と事前チェックを通過して 202 Accepted を受領した後にのみ再起動待機抑止を有効化する。
+        setSystemRestarting(true)
+        pauseNotificationPolling()
         setConfirmRequest(null)
         setJob({
           status: 'running',
@@ -261,6 +270,9 @@ export function useSystemUpdateExecution(options: {
         setSystemRestarting(false)
         resumeNotificationPolling()
         setPhase('idle')
+        if (isReauthCancelled(err)) {
+          return
+        }
         toast.error(extractErrorMessage(err, t('update.error.start_failed'), t))
       }
     },

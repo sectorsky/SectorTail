@@ -15,6 +15,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import AdminSsoProviderModal from '@/components/security/AdminSsoProviderModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { ssoApi, type SsoAdminProvider } from '@/lib/api/sso'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 /**
@@ -68,6 +69,7 @@ export default function AdminSsoProvidersCard() {
       setPendingDelete(null)
       await load()
     } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('admin.sso.delete_error'), t))
     } finally {
       setBusy(false)

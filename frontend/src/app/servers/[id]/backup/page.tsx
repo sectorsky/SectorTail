@@ -27,6 +27,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { backupApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import { Backup, BackupProfile } from '@/types'
 import { useBackupHistory, useResolveProfileName } from '@/hooks/useBackupHistory'
@@ -88,6 +89,7 @@ export default function BackupPage() {
       setShowModal(false)
       load(false)
     } catch (error: any) {
+      if (isReauthCancelled(error)) return
       toast.error(extractErrorMessage(error, t('common.error'), t))
     }
   }
@@ -125,6 +127,7 @@ export default function BackupPage() {
       toast.success(t('backup.recommended_profile_created'))
       load(false)
     } catch (error: any) {
+      if (isReauthCancelled(error)) return
       toast.error(extractErrorMessage(error, t('common.error'), t))
     } finally {
       setCreatingRecommended(false)

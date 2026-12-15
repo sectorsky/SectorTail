@@ -15,6 +15,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { ssoApi, type SsoAvailableProvider, type SsoLinkItem } from '@/lib/api/sso'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 /**
@@ -75,6 +76,7 @@ export default function SsoLinksCard() {
       setPendingUnlink(null)
       await load()
     } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('security.sso.unlink_error'), t))
     } finally {
       setBusySlug(null)

@@ -13,6 +13,8 @@
 - **No Raw Colors or Flat Elements**:
   - Never hardcode arbitrary colors (`bg-[#...]`, inline hex strings) unless explicitly justified for external brand/Minecraft colors per [scripts/check_design.py](../scripts/check_design.py). Use Tailwind `@theme` tokens (`bg-pastel-blue`, `dark:bg-dream-surface`, `text-dream-neon-pink`) and utility classes (`.card-puffy`, `.btn-puffy*`).
   - Always include `dark:` variants, keep corners rounded (`rounded-xl`+) with elevation, indicate disabled states via `opacity`, and follow standard modal motion (`bg-black/40 backdrop-blur-sm` + `.card-puffy` + Framer Motion spring).
+- **Modal, Overlay, Re-Authentication & Toast Z-Index Hierarchy**:
+  - Maintain strict layering across global overlays: standard modals `z-50` < nested confirmation modals `z-[60]`–`z-[70]` < navigation/splash/priority modals (`UpdateConfirmModal`, `AboutAppModal`, `AlertRuleModal`) `z-[9999]`–`z-[10000]` < fullscreen update overlay (`UpdateRestartOverlay`) `z-[10001]` < global step-up `ReauthModal` (`document.body` Portal) `z-[10020]` < `Toaster` `zIndex: 10050`.
 - **Loading & File Size Limits**:
   - Always use `LoadingSpinner` or `.loading-dot` (never pair `animate-bounce` with inline `animationDelay`).
   - Keep component files concise (<= 300 lines) by separating logic into custom hooks under `frontend/src/hooks/`.
@@ -24,7 +26,7 @@
 - **Bilingual UI Dictionary**: Never hardcode user-visible labels; add identical keys to both `data/lang/en_US.json` and `data/lang/ja_JP.json`, use `t('key')`, keep `frontend/src/contexts/i18nFallbacks.ts` synchronized, and run `python3 scripts/check_i18n.py`.
 - **Logger Usage**: Always log via `@/lib/logger` (`debug`, `info`, `warn`, `error`, `fatal`), never direct `console.*` calls in application components. Suppress expected 404 checks using `suppressErrorStatuses: [404]` or `skipErrorLog: true`.
 - **Auth, Realtime, Cache & PWA**:
-  - Keep `withCredentials: true` and automatic `X-CSRF-Token` / `X-Reauth-Token` attachment via [frontend/src/lib/api.ts](../frontend/src/lib/api.ts). Never store session secrets inside `NEXT_PUBLIC_*` variables.
+  - Keep `withCredentials: true` and automatic `X-CSRF-Token` / `X-Reauth-Token` attachment via [frontend/src/lib/api.ts](../frontend/src/lib/api.ts), and check `isReauthCancelled(err)` in `withReauth` UI callers so user cancellation of `ReauthModal` does not emit error toasts. Never store session secrets inside `NEXT_PUBLIC_*` variables.
   - Route non-console realtime subscriptions through `RealtimeContext` (`WS /api/events/ws` with silent HTTP polling fallback; never create extra per-widget WebSockets).
   - Write unit tests matching `src/__tests__/**/*.test.{ts,tsx}` (hoisting stable `vi.mock` callbacks via `vi.hoisted(...)`).
   - Keep Next.js 16 `Cache-Control: no-store, must-revalidate` configured in [next.config.js](next.config.js), and manage service worker generation solely through `@serwist/next` (`src/app/sw.ts`) without manual `navigator.serviceWorker.register` calls.

@@ -18,6 +18,7 @@ import {
   type TunnelBinaryStatus,
   type TunnelProvider,
 } from '@/lib/api/network'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 interface TunnelBinaryManagerCardProps {
@@ -36,6 +37,7 @@ export default function TunnelBinaryManagerCard({ onBinariesChanged }: TunnelBin
       const res = await networkApi.listBinaries()
       setBinaries(res.data || [])
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setLoading(false)
@@ -54,6 +56,7 @@ export default function TunnelBinaryManagerCard({ onBinariesChanged }: TunnelBin
       await loadBinaries()
       onBinariesChanged?.()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setInstallingProvider(null)

@@ -14,6 +14,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { securityApi, userApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 interface AdminSessionInfo {
@@ -97,6 +98,7 @@ export default function AdminSessionsCard() {
       setRevokeTarget(null)
       await load()
     } catch (e: unknown) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('sessions.revoke_failed'), t))
     } finally {
       setBusyJti(null)
@@ -113,6 +115,7 @@ export default function AdminSessionsCard() {
       setRevokeAllOpen(false)
       await load()
     } catch (e: unknown) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('sessions.revoke_failed'), t))
     } finally {
       setRevokingAll(false)

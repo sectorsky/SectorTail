@@ -110,8 +110,10 @@ _MAX_SHA256_MANIFEST_BYTES = 64 * 1024
 _ACTIVE_IMPORT_STATUSES = ("uploading", "extracting", "processing", "registering")
 _HTTP_413 = getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413)
 
-# 排他ロックとジョブ状態管理
+# EN: Exclusive update lock, preflight start guard, and job status tracking.
+# JA: 排他ロック、開始処理中ガード、およびジョブ状態管理。
 _update_lock = asyncio.Lock()
+_starting_job: bool = False
 _active_job_task: Optional[asyncio.Task[Any]] = None
 _active_update_state: dict[str, Any] = {
     "status": "idle",  # "idle" | "running" | "completed" | "failed"
@@ -267,6 +269,22 @@ async def wait_for_active_job(timeout: float = 60.0) -> Optional[dict[str, Any]]
 def _set_job_state(**updates: Any) -> None:
     _active_update_state.update(updates)
     _active_update_state["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+
+def _is_update_job_busy() -> bool:
+    """
+    EN: Check whether a system update or rollback job is currently starting or running.
+    JA: システム更新またはロールバックジョブが開始処理中または実行中であるかを判定する。
+    """
+    if _starting_job or _update_lock.locked():
+        return True
+    if _active_job_task is not None and not _active_job_task.done():
+        try:
+            if not _active_job_task.get_loop().is_closed():
+                return True
+        except Exception:  # noqa: BLE001
+            return True
+    return False
 
 
 # ── 稼働中サーバー・競合タスク・環境チェック ────────────────────────────
@@ -639,7 +657,7 @@ async def inspect_uploaded_update_zip(
 ) -> dict[str, Any]:
     """アップロードされた `.zip` をストリーム保存し、破損・Zip Slip・構造・バージョンを事前検査する。"""
     _ensure_not_container_mode()
-    if _update_lock.locked():
+    if _is_update_job_busy():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Another system update or rollback is currently running.",
@@ -1560,100 +1578,122 @@ async def start_online_update(
     request: Optional[Request] = None,
     project_root: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """GitHub Releases からのオンライン更新を開始する。"""
-    global _active_job_task
+    """
+    EN: Start online system update workflow from GitHub Releases.
+    JA: GitHub Releases からのオンライン更新を開始する。
+    """
+    global _active_job_task, _starting_job
     _ensure_not_container_mode()
-    if _update_lock.locked():
+    if _is_update_job_busy():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Another system update or rollback is already in progress.",
         )
 
-    root = _resolve_root(project_root)
-    check_info = await check_for_updates(force_refresh=True, db=db, project_root=root)
-    if check_info.get("is_offline"):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Cannot run online update while offline ({check_info.get('offline_reason')}). Use manual ZIP update instead.",
+    _starting_job = True
+    try:
+        root = _resolve_root(project_root)
+        check_info = await check_for_updates(force_refresh=True, db=db, project_root=root)
+        if check_info.get("is_offline"):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Cannot run online update while offline ({check_info.get('offline_reason')}). Use manual ZIP update instead.",
+            )
+        if not check_info.get("release_published") or not check_info.get("download_url"):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No published GitHub release archive is available.",
+            )
+        if not check_info.get("has_update"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="SectorTail is already at the latest version.",
+            )
+        if not check_info.get("checksum_url"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="i18n:update.checksum_missing",
+            )
+
+        node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+        current_version = str(check_info["current_version"])
+        target_version = str(check_info["latest_version"])
+        download_url = str(check_info["download_url"])
+        checksum_url = str(check_info["checksum_url"])
+        archive_name = str(check_info["archive_name"]) if check_info.get("archive_name") else None
+        ip_addr = audit_service.client_ip(request)
+
+        audit_service.record(
+            db,
+            AuditAction.SYSTEM_UPDATE_START,
+            actor=actor,
+            target=f"{current_version}->{target_version}",
+            detail={"mode": "online", "stop_running_servers": stop_running_servers},
+            request=request,
         )
-    if not check_info.get("release_published") or not check_info.get("download_url"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No published GitHub release archive is available.",
+        await db.commit()
+
+        notif = await NotificationService.create(
+            db,
+            type="system_update",
+            title="SectorTail Update",
+            message=f"Updating SectorTail from v{current_version} to v{target_version}...",
+            user_id=actor.id,
+            status="running",
+            progress=5,
         )
-    if not check_info.get("has_update"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="SectorTail is already at the latest version.",
-        )
-    if not check_info.get("checksum_url"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="i18n:update.checksum_missing",
+        bg_task = TaskManager.create(
+            label=f"SectorTail Update (v{target_version})",
+            task_type="system_update",
+            detail="Starting online update...",
         )
 
-    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
-    current_version = str(check_info["current_version"])
-    target_version = str(check_info["latest_version"])
-    download_url = str(check_info["download_url"])
-    checksum_url = str(check_info["checksum_url"])
-    archive_name = str(check_info["archive_name"]) if check_info.get("archive_name") else None
-    ip_addr = audit_service.client_ip(request)
-
-    audit_service.record(
-        db,
-        AuditAction.SYSTEM_UPDATE_START,
-        actor=actor,
-        target=f"{current_version}->{target_version}",
-        detail={"mode": "online", "stop_running_servers": stop_running_servers},
-        request=request,
-    )
-    await db.commit()
-
-    notif = await NotificationService.create(
-        db,
-        type="system_update",
-        title="SectorTail Update",
-        message=f"Updating SectorTail from v{current_version} to v{target_version}...",
-        user_id=actor.id,
-        status="running",
-        progress=5,
-    )
-    bg_task = TaskManager.create(
-        label=f"SectorTail Update (v{target_version})",
-        task_type="system_update",
-        detail="Starting online update...",
-    )
-
-    _active_job_task = asyncio.create_task(
-        _execute_update_pipeline(
+        # EN: Initialize job state synchronously before returning 202 so first status poll sees 'running'.
+        # JA: 202 応答直後の初回ステータス取得で前回状態が見えないよう、同期的に 'running' へ初期化する。
+        _set_job_state(
+            status="running",
             mode="online",
-            root=root,
+            task_id=bg_task.id,
+            notification_id=notif.id,
             current_version=current_version,
             target_version=target_version,
-            source_zip_path=None,
-            download_url=download_url,
-            checksum_url=checksum_url,
-            archive_name=archive_name,
-            stop_running_servers=stop_running_servers,
-            node_bin=node_bin,
-            npm_bin=npm_bin,
-            task_id=bg_task.id,
-            notif_id=notif.id,
-            actor_id=actor.id,
-            actor_username=actor.username,
-            ip_address=ip_addr,
+            progress=5,
+            step="preflight",
+            detail="Running preflight checks",
+            error=None,
+            rolled_back=False,
         )
-    )
+        _active_job_task = asyncio.create_task(
+            _execute_update_pipeline(
+                mode="online",
+                root=root,
+                current_version=current_version,
+                target_version=target_version,
+                source_zip_path=None,
+                download_url=download_url,
+                checksum_url=checksum_url,
+                archive_name=archive_name,
+                stop_running_servers=stop_running_servers,
+                node_bin=node_bin,
+                npm_bin=npm_bin,
+                task_id=bg_task.id,
+                notif_id=notif.id,
+                actor_id=actor.id,
+                actor_username=actor.username,
+                ip_address=ip_addr,
+            )
+        )
 
-    return {
-        "status": "started",
-        "mode": "online",
-        "task_id": bg_task.id,
-        "notification_id": notif.id,
-        "current_version": current_version,
-        "target_version": target_version,
-    }
+        return {
+            "status": "started",
+            "mode": "online",
+            "task_id": bg_task.id,
+            "notification_id": notif.id,
+            "current_version": current_version,
+            "target_version": target_version,
+        }
+    finally:
+        _starting_job = False
 
 
 async def apply_uploaded_update_zip(
@@ -1669,93 +1709,112 @@ async def apply_uploaded_update_zip(
     EN: Start offline manual update workflow using pre-validated uploaded archive token.
     JA: 事前検証済みのアップロード済みアーカイブトークンを用いてオフライン手動更新を開始する。
     """
-    global _active_job_task
+    global _active_job_task, _starting_job
     _ensure_not_container_mode()
-    if _update_lock.locked():
+    if _is_update_job_busy():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Another system update or rollback is already in progress.",
         )
 
-    cleaned_token = (upload_token or "").strip().lower()
-    if not _UPLOAD_TOKEN_RE.fullmatch(cleaned_token):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid upload_token format.",
-        )
-
-    root = _resolve_root(project_root)
-    staging_dir = root / "data" / "update_staging"
-    zip_path = (staging_dir / f"uploaded_{cleaned_token}.zip").resolve()
-    if not zip_path.is_relative_to(staging_dir.resolve()) or not zip_path.is_file():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Inspected update archive was not found or has expired. Please upload the ZIP again.",
-        )
-
+    _starting_job = True
     try:
-        archive_meta = await asyncio.to_thread(inspect_archive_file, zip_path)
-    except UpdateValidationError as exc:
-        zip_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        cleaned_token = (upload_token or "").strip().lower()
+        if not _UPLOAD_TOKEN_RE.fullmatch(cleaned_token):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid upload_token format.",
+            )
 
-    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
-    current_version = get_current_version(root)
-    target_version = normalize_version(archive_meta["target_version"])
-    ip_addr = audit_service.client_ip(request)
+        root = _resolve_root(project_root)
+        staging_dir = root / "data" / "update_staging"
+        zip_path = (staging_dir / f"uploaded_{cleaned_token}.zip").resolve()
+        if not zip_path.is_relative_to(staging_dir.resolve()) or not zip_path.is_file():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Inspected update archive was not found or has expired. Please upload the ZIP again.",
+            )
 
-    audit_service.record(
-        db,
-        AuditAction.SYSTEM_UPDATE_START,
-        actor=actor,
-        target=f"{current_version}->{target_version}",
-        detail={"mode": "manual_zip", "stop_running_servers": stop_running_servers},
-        request=request,
-    )
-    await db.commit()
+        try:
+            archive_meta = await asyncio.to_thread(inspect_archive_file, zip_path)
+        except UpdateValidationError as exc:
+            zip_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    notif = await NotificationService.create(
-        db,
-        type="system_update",
-        title="SectorTail Manual ZIP Update",
-        message=f"Applying manual ZIP update (v{current_version} -> v{target_version})...",
-        user_id=actor.id,
-        status="running",
-        progress=5,
-    )
-    bg_task = TaskManager.create(
-        label=f"SectorTail ZIP Update (v{target_version})",
-        task_type="system_update",
-        detail="Starting manual ZIP update...",
-    )
+        node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+        current_version = get_current_version(root)
+        target_version = normalize_version(archive_meta["target_version"])
+        ip_addr = audit_service.client_ip(request)
 
-    _active_job_task = asyncio.create_task(
-        _execute_update_pipeline(
+        audit_service.record(
+            db,
+            AuditAction.SYSTEM_UPDATE_START,
+            actor=actor,
+            target=f"{current_version}->{target_version}",
+            detail={"mode": "manual_zip", "stop_running_servers": stop_running_servers},
+            request=request,
+        )
+        await db.commit()
+
+        notif = await NotificationService.create(
+            db,
+            type="system_update",
+            title="SectorTail Manual ZIP Update",
+            message=f"Applying manual ZIP update (v{current_version} -> v{target_version})...",
+            user_id=actor.id,
+            status="running",
+            progress=5,
+        )
+        bg_task = TaskManager.create(
+            label=f"SectorTail ZIP Update (v{target_version})",
+            task_type="system_update",
+            detail="Starting manual ZIP update...",
+        )
+
+        # EN: Initialize job state synchronously before returning 202 so first status poll sees 'running'.
+        # JA: 202 応答直後の初回ステータス取得で前回状態が見えないよう、同期的に 'running' へ初期化する。
+        _set_job_state(
+            status="running",
             mode="manual_zip",
-            root=root,
+            task_id=bg_task.id,
+            notification_id=notif.id,
             current_version=current_version,
             target_version=target_version,
-            source_zip_path=zip_path,
-            download_url=None,
-            stop_running_servers=stop_running_servers,
-            node_bin=node_bin,
-            npm_bin=npm_bin,
-            task_id=bg_task.id,
-            notif_id=notif.id,
-            actor_id=actor.id,
-            actor_username=actor.username,
-            ip_address=ip_addr,
+            progress=5,
+            step="preflight",
+            detail="Running preflight checks",
+            error=None,
+            rolled_back=False,
         )
-    )
+        _active_job_task = asyncio.create_task(
+            _execute_update_pipeline(
+                mode="manual_zip",
+                root=root,
+                current_version=current_version,
+                target_version=target_version,
+                source_zip_path=zip_path,
+                download_url=None,
+                stop_running_servers=stop_running_servers,
+                node_bin=node_bin,
+                npm_bin=npm_bin,
+                task_id=bg_task.id,
+                notif_id=notif.id,
+                actor_id=actor.id,
+                actor_username=actor.username,
+                ip_address=ip_addr,
+            )
+        )
 
-    return {
-        "status": "started",
-        "mode": "manual_zip",
-        "task_id": bg_task.id,
-        "notification_id": notif.id,
-        "current_version": current_version,
-        "target_version": target_version,
-    }
+        return {
+            "status": "started",
+            "mode": "manual_zip",
+            "task_id": bg_task.id,
+            "notification_id": notif.id,
+            "current_version": current_version,
+            "target_version": target_version,
+        }
+    finally:
+        _starting_job = False
 
 
 async def start_rollback(
@@ -1771,78 +1830,97 @@ async def start_rollback(
     EN: Start system rollback workflow to restore preceding lightweight snapshot generation.
     JA: 直前の軽量バックアップ世代へのシステムロールバックワークフローを開始する。
     """
-    global _active_job_task
+    global _active_job_task, _starting_job
     _ensure_not_container_mode()
-    if _update_lock.locked():
+    if _is_update_job_busy():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Another system update or rollback is already in progress.",
         )
 
-    root = _resolve_root(project_root)
-    manifest = load_latest_backup_manifest(root)
-    if manifest is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No backup snapshot is available for rollback.",
+    _starting_job = True
+    try:
+        root = _resolve_root(project_root)
+        manifest = load_latest_backup_manifest(root)
+        if manifest is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No backup snapshot is available for rollback.",
+            )
+
+        node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
+        current_version = get_current_version(root)
+        target_version = str(manifest.get("version") or "unknown")
+        ip_addr = audit_service.client_ip(request)
+
+        audit_service.record(
+            db,
+            AuditAction.SYSTEM_ROLLBACK_START,
+            actor=actor,
+            target=f"{current_version}->{target_version}",
+            detail={
+                "backup_id": manifest.get("backup_id"),
+                "restore_db": restore_db,
+                "stop_running_servers": stop_running_servers,
+            },
+            request=request,
+        )
+        await db.commit()
+
+        notif = await NotificationService.create(
+            db,
+            type="system_rollback",
+            title="SectorTail Rollback",
+            message=f"Rolling back SectorTail to v{target_version}...",
+            user_id=actor.id,
+            status="running",
+            progress=5,
+        )
+        bg_task = TaskManager.create(
+            label=f"SectorTail Rollback (v{target_version})",
+            task_type="system_rollback",
+            detail="Starting rollback...",
         )
 
-    node_bin, npm_bin = await _preflight_validate_or_raise(db, root, stop_running_servers=stop_running_servers)
-    current_version = get_current_version(root)
-    target_version = str(manifest.get("version") or "unknown")
-    ip_addr = audit_service.client_ip(request)
-
-    audit_service.record(
-        db,
-        AuditAction.SYSTEM_ROLLBACK_START,
-        actor=actor,
-        target=f"{current_version}->{target_version}",
-        detail={
-            "backup_id": manifest.get("backup_id"),
-            "restore_db": restore_db,
-            "stop_running_servers": stop_running_servers,
-        },
-        request=request,
-    )
-    await db.commit()
-
-    notif = await NotificationService.create(
-        db,
-        type="system_rollback",
-        title="SectorTail Rollback",
-        message=f"Rolling back SectorTail to v{target_version}...",
-        user_id=actor.id,
-        status="running",
-        progress=5,
-    )
-    bg_task = TaskManager.create(
-        label=f"SectorTail Rollback (v{target_version})",
-        task_type="system_rollback",
-        detail="Starting rollback...",
-    )
-
-    _active_job_task = asyncio.create_task(
-        _execute_rollback_pipeline(
-            root=root,
-            manifest=manifest,
-            restore_db=restore_db,
-            stop_running_servers=stop_running_servers,
-            node_bin=node_bin,
-            npm_bin=npm_bin,
+        # EN: Initialize job state synchronously before returning 202 so first status poll sees 'running'.
+        # JA: 202 応答直後の初回ステータス取得で前回状態が見えないよう、同期的に 'running' へ初期化する。
+        _set_job_state(
+            status="running",
+            mode="rollback",
             task_id=bg_task.id,
-            notif_id=notif.id,
-            actor_id=actor.id,
-            actor_username=actor.username,
-            ip_address=ip_addr,
+            notification_id=notif.id,
+            current_version=current_version,
+            target_version=target_version,
+            progress=10,
+            step="preflight",
+            detail=f"Preparing rollback to v{target_version}",
+            error=None,
+            rolled_back=False,
         )
-    )
+        _active_job_task = asyncio.create_task(
+            _execute_rollback_pipeline(
+                root=root,
+                manifest=manifest,
+                restore_db=restore_db,
+                stop_running_servers=stop_running_servers,
+                node_bin=node_bin,
+                npm_bin=npm_bin,
+                task_id=bg_task.id,
+                notif_id=notif.id,
+                actor_id=actor.id,
+                actor_username=actor.username,
+                ip_address=ip_addr,
+            )
+        )
 
-    return {
-        "status": "started",
-        "mode": "rollback",
-        "task_id": bg_task.id,
-        "notification_id": notif.id,
-        "current_version": current_version,
-        "target_version": target_version,
-        "backup_id": manifest.get("backup_id"),
-    }
+        return {
+            "status": "started",
+            "mode": "rollback",
+            "task_id": bg_task.id,
+            "notification_id": notif.id,
+            "current_version": current_version,
+            "target_version": target_version,
+            "backup_id": manifest.get("backup_id"),
+        }
+    finally:
+        _starting_job = False

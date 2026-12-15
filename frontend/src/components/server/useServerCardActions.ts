@@ -11,6 +11,7 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import type { MinecraftServer } from '@/types'
 
@@ -64,6 +65,7 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
       onRefresh()
       setTimeout(onRefresh, 1500)
     } catch (error: any) {
+      if (isReauthCancelled(error)) return
       toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
       onRefresh()
     } finally {

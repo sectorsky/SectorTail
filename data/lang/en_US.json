@@ -6377,6 +6377,7 @@
       "failed_title": "Operation Failed",
       "failed_subtitle": "Please review the error details below. SectorTail remains running.",
       "auto_rolled_back_notice": "An error occurred during the update, so SectorTail automatically rolled back to the previous snapshot. Your installation remains intact.",
+      "auto_rolling_back_notice": "An error occurred while applying the update. Automatically rolling back to the previous snapshot...",
       "long_wait_hint": "If running without the production auto-restart script, restart the server manually and click Reload.",
       "manual_reload_btn": "Reload Now"
     },

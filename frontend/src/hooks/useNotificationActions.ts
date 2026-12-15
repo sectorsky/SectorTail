@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import api, { alertApi, backupApi, schedulerApi, serverApi } from '@/lib/api'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
+import { isReauthCancelled } from '@/lib/reauth'
 import { resolveApiErrorDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
 
 type TFn = (key: string, params?: Record<string, string | number>) => string
@@ -94,6 +95,7 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
       }
       refreshNotificationsNow()
     } catch (exc: any) {
+      if (isReauthCancelled(exc)) return
       toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'alerts.save_error', t))
     } finally {
       setDecidingProposalBusyIds((prev) => { const n = new Set(prev); n.delete(incidentId); return n })

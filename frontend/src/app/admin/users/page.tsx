@@ -16,6 +16,7 @@ import EffectivePermissionsModal, {
 } from '@/components/security/EffectivePermissionsModal'
 import { userApi } from '@/lib/api'
 import { ArrowDown, ArrowUp, Plus, Search } from 'lucide-react'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -73,6 +74,7 @@ export default function UsersPage() {
       setDeleteTarget(null)
       void load()
     } catch (e: any) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('users.delete_error'), t))
     } finally {
       setDeleting(false)

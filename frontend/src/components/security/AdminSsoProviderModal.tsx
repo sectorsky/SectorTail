@@ -12,6 +12,7 @@ import { Compass, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { ssoApi, type SsoAdminProvider, type SsoPreset, type SsoProviderPayload } from '@/lib/api/sso'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 const PRESET_DEFAULTS: Record<SsoPreset, Partial<SsoProviderPayload>> = {
@@ -145,6 +146,7 @@ export default function AdminSsoProviderModal({ initial, onClose, onSaved }: Adm
       toast.success(t('admin.sso.save_success'))
       onSaved()
     } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('admin.sso.save_error'), t))
     } finally {
       setSaving(false)

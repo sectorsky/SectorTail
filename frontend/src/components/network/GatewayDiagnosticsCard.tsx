@@ -18,6 +18,7 @@ import {
   type GatewayDiagnostics,
   type NetworkSettings,
 } from '@/lib/api/network'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 export default function GatewayDiagnosticsCard() {
@@ -61,6 +62,7 @@ export default function GatewayDiagnosticsCard() {
       setSettings(res.data)
       toast.success(t('network.upnp.settings_saved'))
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setSaving(false)

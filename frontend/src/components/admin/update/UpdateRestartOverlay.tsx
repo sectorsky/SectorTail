@@ -31,6 +31,7 @@ function resolveStageIndex(phase: ExecutionPhase, step: string | null | undefine
     case 'snapshot':
       return 1
     case 'download':
+    case 'verify_checksum':
     case 'extract':
     case 'apply_sync':
     case 'restore_snapshot':
@@ -39,6 +40,7 @@ function resolveStageIndex(phase: ExecutionPhase, step: string | null | undefine
     case 'sync_app_info':
     case 'npm_install':
     case 'npm_build':
+    case 'auto_rollback':
       return 3
     default:
       return 0
@@ -210,6 +212,13 @@ export default function UpdateRestartOverlay({
                     )
                   })}
                 </ol>
+
+                {!isRestarting && job?.step === 'auto_rollback' && (
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/70 dark:border-dream-neon-yellow/40 bg-pastel-yellow/50 dark:bg-dream-neon-yellow/10 p-3.5 text-xs font-bold text-amber-900 dark:text-dream-neon-yellow">
+                    <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" />
+                    <span>{t('update.progress.auto_rolling_back_notice')}</span>
+                  </div>
+                )}
 
                 {isRestarting && restartElapsedSec >= 45 && (
                   <div className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface p-3.5 flex flex-wrap items-center justify-between gap-3">

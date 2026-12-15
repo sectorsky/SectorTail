@@ -14,6 +14,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useServerRuntimePreview } from '@/hooks/useServerRuntimePreview'
 import { discordApi, serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { isReauthCancelled } from '@/lib/reauth'
 import {
   computeDirtyMap,
   createInitialServerSettingsForm,
@@ -212,6 +213,7 @@ export function useServerSettings(serverId: string) {
       toast.success(tRef.current('api.servers.rcon_regenerated'))
       setRconPasswordSet(true)
     } catch (e) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, tRef.current('server_settings.save_error'), tRef.current))
     } finally {
       setRconRegenerating(false)

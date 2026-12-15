@@ -21,6 +21,7 @@ import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage, langToBcp47, translateKeySafe } from '@/lib/utils'
 import { PERM } from '@/lib/permissions'
 
@@ -100,6 +101,7 @@ export default function AlertIncidentDetailPage() {
       setPendingAction(null)
       setReloadSeq((n) => n + 1)
     } catch (e) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('alerts.execute_failed', { reason: '' }), t))
     } finally { setBusy(false) }
   }
@@ -117,6 +119,7 @@ export default function AlertIncidentDetailPage() {
       }
       setReloadSeq((n) => n + 1)
     } catch (e) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('alerts.save_error'), t))
     } finally { setBusy(false) }
   }

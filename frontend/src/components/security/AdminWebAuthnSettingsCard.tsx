@@ -13,6 +13,7 @@ import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { passkeysApi } from '@/lib/api/passkeys'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 
 const INPUT_CLS =
@@ -71,6 +72,7 @@ export default function AdminWebAuthnSettingsCard() {
       setEffectiveOrigins(Array.isArray(res.data.effective_origins) ? res.data.effective_origins : [])
       toast.success(t('admin.webauthn.save_success'))
     } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('admin.webauthn.save_error'), t))
     } finally {
       setSaving(false)

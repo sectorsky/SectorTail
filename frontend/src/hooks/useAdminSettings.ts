@@ -16,6 +16,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { languageApi, settingsApi, sftpApi, userApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage, translateI18nText } from '@/lib/utils'
 import {
   computeSettingsDiff,
@@ -220,6 +221,7 @@ export function useAdminSettings() {
       setOauthDrafts((prev) => ({ ...prev, [provider]: { ...draft, client_secret: '' } }))
       await load()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('settings.oauth_section.save_failed'), t))
     } finally {
       setOauthBusy('')
@@ -236,6 +238,7 @@ export function useAdminSettings() {
       setConfirmOauthDelete(null)
       await load()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('settings.oauth_section.delete_failed'), t))
     } finally {
       setOauthBusy('')
