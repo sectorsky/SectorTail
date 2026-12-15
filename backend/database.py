@@ -334,6 +334,7 @@ async def _run_migrations(conn):
             pass
 
     await _ensure_column(conn, "users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0")
+    await _ensure_column(conn, "users", "recovery_password_expires_at", "DATETIME DEFAULT NULL")
     await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
     await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
 
@@ -507,6 +508,50 @@ async def _reconcile_stuck_one_shot_notifications(conn) -> None:
         logger.debug("One-shot notification reconciliation skipped: %s", exc)
 
 
+async def _reconcile_orphaned_job_notifications(conn) -> None:
+    """
+    EN: Reconcile long-running job notifications left in running/cancelling state across an unclean restart.
+    JA: 再起動や異常終了で running / cancelling のまま取り残された長時間ジョブ通知を起動時に failed へ修復する。
+    """
+    now = datetime.now(timezone.utc)
+    try:
+        res = await conn.execute(
+            text(
+                "SELECT id, type, server_id, detail FROM notifications "
+                "WHERE status IN ('running', 'cancelling') AND type IN ('server', 'backup', 'restore')"
+            )
+        )
+        rows = res.fetchall()
+        for notif_id, notif_type, server_id, raw_detail in rows:
+            try:
+                detail_obj = json.loads(raw_detail or "{}")
+                if not isinstance(detail_obj, dict):
+                    detail_obj = {}
+            except Exception:  # noqa: BLE001
+                detail_obj = {}
+            for k in ("sub_progress", "sub_label_key", "sub_label_params", "sub_eta_seconds"):
+                detail_obj.pop(k, None)
+            if notif_type == "server" and server_id:
+                detail_obj["retry_endpoint"] = f"/servers/{server_id}/download-jar"
+            await conn.execute(
+                text(
+                    "UPDATE notifications "
+                    "SET status = 'failed', message = 'i18n:notifications.interrupted_by_restart', "
+                    "completed_at = COALESCE(completed_at, :now), detail = :detail "
+                    "WHERE id = :id AND status IN ('running', 'cancelling')"
+                ),
+                {
+                    "now": now,
+                    "detail": json.dumps(detail_obj, ensure_ascii=False),
+                    "id": notif_id,
+                },
+            )
+        if rows:
+            logger.info("Reconciled %d orphaned running/cancelling job notification(s).", len(rows))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Orphaned job notification reconciliation skipped: %s", str(exc))
+
+
 async def _initialize_server_sort_order(conn) -> None:
     """
     EN: Assign deterministic sequential sort_order values when existing servers all retain default zero order.
@@ -545,6 +590,7 @@ async def init_db():
         await _migrate_java_version_nullability(conn)
         await _verify_import_tables(conn)
         await _reconcile_stuck_one_shot_notifications(conn)
+        await _reconcile_orphaned_job_notifications(conn)
         await _initialize_server_sort_order(conn)
     _enforce_sqlite_file_permissions()
     logger.info("Database initialized")
@@ -570,6 +616,29 @@ def remove_initial_admin_password_file() -> None:
         return
     except OSError as exc:
         logger.warning("Failed to delete initial admin password file %s: %s", pw_path, exc)
+
+
+def admin_recovery_password_path(data_dir: Path | str | None = None) -> Path:
+    """
+    EN: Return filesystem path for the temporary emergency recovery administrator password file.
+    JA: 緊急回復用の一時管理者パスワードを書き出すワンタイムファイルパスを返す。
+    """
+    base = Path(data_dir) if data_dir is not None else Path(settings.DATA_DIR)
+    return base / "admin_recovery_password.txt"
+
+
+def remove_admin_recovery_password_file(data_dir: Path | str | None = None) -> None:
+    """
+    EN: Remove any leftover emergency recovery password file once credentials have been rotated or expired.
+    JA: パスワード変更完了または失効時に、残存している緊急回復用仮パスワードファイルを安全に削除する。
+    """
+    pw_path = admin_recovery_password_path(data_dir)
+    try:
+        pw_path.unlink()
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        logger.warning("Failed to delete admin recovery password file %s: %s", pw_path, str(exc))
 
 
 def _generate_initial_admin_password() -> str:

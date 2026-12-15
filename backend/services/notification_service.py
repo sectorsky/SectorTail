@@ -105,6 +105,7 @@ class NotificationService:
         task_index: Optional[int] = None,
         task_total: Optional[int] = None,
         clear_sub: bool = False,
+        extra_detail: Optional[dict[str, Any]] = None,
     ):
         """
         EN: Update a notification record and optionally merge structured sub-stage progress into its detail JSON.
@@ -127,6 +128,7 @@ class NotificationService:
                     task_index=task_index,
                     task_total=task_total,
                     clear_sub=clear_sub,
+                    extra_detail=extra_detail,
                 )
             return
 
@@ -150,6 +152,7 @@ class NotificationService:
             or task_index is not None
             or task_total is not None
             or clear_sub
+            or bool(extra_detail)
         )
         if detail is not None:
             values["detail"] = detail
@@ -185,6 +188,12 @@ class NotificationService:
                     current["task_index"] = max(0, int(task_index))
                 if task_total is not None:
                     current["task_total"] = max(0, int(task_total))
+                if isinstance(extra_detail, dict):
+                    for ek, ev in extra_detail.items():
+                        if ev is None:
+                            current.pop(ek, None)
+                        else:
+                            current[ek] = ev
                 values["detail"] = json.dumps(current, ensure_ascii=False)
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 logger.warning("notification sub-progress merge failed for %s: %s", id, exc)

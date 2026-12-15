@@ -9,7 +9,7 @@
 
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2, Zap, Copy, FileCheck2 } from 'lucide-react'
+import { Play, Square, RotateCcw, Settings, Terminal, RefreshCw, Trash2, Zap, Copy, FileCheck2, Ban } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import type { BgTask } from '@/hooks/useTaskPoller'
@@ -73,12 +73,14 @@ export default function ServerCard({
     requestStopOrRestart,
     executeForceKill,
     executeAcceptEula,
+    executeCancelDownload,
   } = useServerCardActions(server, onRefresh)
 
   const runningTask = tasks.find(
-    (tk) => tk.server_id === server.id && tk.status === 'running' && (tk.type === 'download' || tk.type === 'install' || tk.type === 'import'),
+    (tk) => tk.server_id === server.id && (tk.status === 'running' || tk.status === 'cancelling') && (tk.type === 'download' || tk.type === 'install' || tk.type === 'import'),
   )
   const isInstalling = !!runningTask
+  const canCancelDownload = isInstalling && (runningTask.type === 'download' || runningTask.type === 'install') && (canUpdateEula || canCreate)
   const statusColor = isInstalling
     ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
     : (STATUS_COLORS[server.status] ?? STATUS_COLORS.stopped)
@@ -210,6 +212,21 @@ export default function ServerCard({
             <span className="flex animate-pulse items-center gap-1.5 px-2 text-xs font-semibold text-gray-400">
               <RefreshCw size={12} className="animate-spin" /> {t('server_detail.processing')}
             </span>
+            {canCancelDownload && (
+              <button
+                type="button"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); executeCancelDownload() }}
+                disabled={actionLoading === 'cancel_download' || runningTask?.status === 'cancelling'}
+                className="btn-puffy relative z-10 flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-300 disabled:opacity-50"
+              >
+                {actionLoading === 'cancel_download' || runningTask?.status === 'cancelling'
+                  ? <RefreshCw size={12} className="animate-spin" />
+                  : <Ban size={12} />}
+                {actionLoading === 'cancel_download' || runningTask?.status === 'cancelling'
+                  ? t('servers.cancelling_download')
+                  : t('servers.cancel_download')}
+              </button>
+            )}
             {canForceKill && !isInstalling && (
               <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirmKill(true) }} disabled={actionLoading === 'force_kill'}
                 className="btn-puffy btn-puffy-violet relative z-10 flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-50">

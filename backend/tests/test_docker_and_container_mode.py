@@ -251,6 +251,7 @@ def test_docker_files_security_manifest_and_entrypoint_sandbox(tmp_path: Path):
 
     dockerfile = (repo / "Dockerfile").read_text(encoding="utf-8")
     for required_token in (
+        "FROM node:22-bookworm-slim AS frontend-builder",
         "AS frontend-builder",
         "AS backend-builder",
         "AS java-runtime",
@@ -262,6 +263,7 @@ def test_docker_files_security_manifest_and_entrypoint_sandbox(tmp_path: Path):
         "/app/deploy/docker-entrypoint.sh",
     ):
         assert required_token in dockerfile
+    assert "FROM node:20-" not in dockerfile
 
     dockerignore = (repo / ".dockerignore").read_text(encoding="utf-8")
     for ignored_pattern in (

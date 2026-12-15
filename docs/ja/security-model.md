@@ -25,6 +25,7 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 - **DB 永続ロックアウト (`LoginLockout`)**: HTTP `/api/auth/*`・SFTP パスワード・SFTP MFA の試行失敗を `(username, ip_address)` 単位で DB に永続記録し、再起動を跨いだブルートフォース耐性を確保します（`/api/auth/mfa/verify`・`/api/auth/passkeys/*`・`/api/auth/sso/*` はレート制限と監査・通知ログで保護されます）。
 - **セッション追跡と再認証 (`X-Reauth-Token`)**: `UserSession` で発行セッションを管理し個別／一括失効（`/api/security/sessions`）を行えるほか、高危険操作では短命再認証トークン（`X-Reauth-Token`）を要求します。
 - **スコープ付き RBAC と権限委任**: 詳細権限 `Permission`、`Role`、`Usergroup`、`RoleServerScope`、期限付き権限（`UserPermissionGrant` / `GroupPermissionGrant`）、および上限付き委任ルール（`DelegationRule`）により操作対象を限定し、重要操作は `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録します。
+- **ホスト信頼境界による管理者緊急回復**: パスワード／MFA／Passkey 紛失やロックアウトからの緊急復旧は未認証 Web API を設けず（ログイン画面のヘルプモーダルは完全な静的案内のみ）、OS ホスト上の `recover-admin.sh` / `recover-admin.bat`（TTY `getpass` 入力・平文 CLI 引数禁止・POSIX UID／WAL `0600` 保護・複数インスタンス曖昧さ検知）または起動時ワンショット `RESET_ADMIN_REQUEST`（既定 30 分失効の `0600` 一時パスワード発行）で実行され、既存 `UserSession`・`token_invalid_before`・接続中 Console/Events WebSocket を即座に失効させます（[管理者緊急回復ガイド](admin-recovery.md)）。
 
 ---
 

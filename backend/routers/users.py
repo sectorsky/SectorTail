@@ -12,6 +12,7 @@ from core.security import (
     hash_password,
     require_permission,
 )
+from database import remove_admin_recovery_password_file
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from models import (
     MinecraftServer,
@@ -335,6 +336,7 @@ async def update_user(
         if key := us.validate_password_strength(new_password):
             raise _err(400, key)
         target.hashed_password = hash_password(new_password)
+        target.recovery_password_expires_at = None
         await sessions.invalidate_user_sessions(db, target)
         await session_registry.revoke_all_sessions(db, target.id)
         _audit(db, current_user, "user.password_reset", target.username, request)
@@ -347,6 +349,8 @@ async def update_user(
 
     _audit(db, current_user, "user.update", target.username, request)
     await db.commit()
+    if new_password and getattr(target, "role", "user") == "admin":
+        remove_admin_recovery_password_file()
     await db.refresh(target)
     # EN: Deliver security notifications to the target user and administrators upon privilege changes.
     # JA: 権限変更またはアカウント状態変更のセキュリティ通知を対象ユーザーと管理者へ送信する。
@@ -408,10 +412,13 @@ async def admin_reset_password(
     if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     target.hashed_password = hash_password(payload.new_password)
+    target.recovery_password_expires_at = None
     await sessions.invalidate_user_sessions(db, target)
     await session_registry.revoke_all_sessions(db, target.id)
     _audit(db, current_user, "user.password_reset", target.username, request)
     await db.commit()
+    if getattr(target, "role", "user") == "admin":
+        remove_admin_recovery_password_file()
     return {"message": "ok"}
 
 

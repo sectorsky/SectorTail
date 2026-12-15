@@ -74,6 +74,11 @@ class User(Base):
     # EN: Forces password replacement across REST, WebSocket, and SFTP until cleared.
     # JA: パスワード変更が完了するまで REST / WebSocket / SFTP の利用を制限する強制変更フラグ。
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # EN: Expiration timestamp for generated temporary recovery passwords; cleared upon password rotation.
+    # JA: 自動生成された緊急回復用仮パスワードの有効期限。パスワード変更完了時に NULL へクリアされる。
+    recovery_password_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     # EN: Last consumed 30-second TOTP time step to prevent OTP replay within the acceptance window.
     # JA: 許容時間枠内でのワンタイムパスワード再使用を防ぐ直近使用済み 30 秒 TOTP ステップ番号。
     mfa_last_used_step: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)

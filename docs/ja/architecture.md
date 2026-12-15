@@ -20,7 +20,7 @@ flowchart LR
     Backend --> Storage["10 種のバックアップストレージアダプタ"]
 ```
 
-- **同一オリジンリクエスト境界**: ブラウザは既定でポート `3000`（`FRONTEND_PORT`）の同一オリジンへ HTTP、コンソール WebSocket、および共有イベント WebSocket（`/api/events/ws`）を接続し（`getWsBase()` は `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未指定時に `window.location.host` を返す）、[next.config.js](../../frontend/next.config.js) が `/api/*` を `http://localhost:11443`（`APP_PORT`）へ転送することで Cookie 認証と LAN／プロキシ運用を簡素化しています。
+- **同一オリジンリクエスト境界**: ブラウザは既定でポート `3000`（`FRONTEND_PORT`）の同一オリジンへ HTTP、コンソール WebSocket、および共有イベント WebSocket（`/api/events/ws`）を接続し（`getWsBase()` は `NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` 未指定時に `window.location.host` を返す）、[next.config.js](../../frontend/next.config.js) が `NEXT_PUBLIC_API_URL` ＞ `APP_PORT` ＞ `11443` の優先順で `/api/*` を `http://localhost:<port>` へ転送することで（起動スクリプト群が確定 `PORT` を `APP_PORT` へ伝播）複数インスタンスの分離と Cookie 認証を両立しています。
 - **プロセス監視スーパーバイザー**: 本番起動スクリプト群（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`, `deploy/docker-entrypoint.sh`）および専用ユーザー `sectortail` 向け単一 `systemd` ユニット（[install-ubuntu-service.sh](../../install-ubuntu-service.sh) で導入する [deploy/sectortail.service](../../deploy/sectortail.service)）は [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py) 経由で `/api/system/health` 到達確認（なお `Dockerfile` の `HEALTHCHECK` は `/api/health` を監視）とアップデート後再起動（バックエンド終了コード `42`）を自動制御します。
 
 ---

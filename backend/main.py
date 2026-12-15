@@ -158,6 +158,15 @@ async def lifespan(app: FastAPI):
         await _perm_svc.seed_alert_permissions_compatibility(_db)
         await _perm_svc.seed_metrics_export_permissions_compatibility(_db)
 
+    # EN: Process optional one-shot startup admin emergency recovery trigger before launching services.
+    # JA: サービス起動前に任意のワンショット管理者緊急回復トリガー (<DATA_DIR>/RESET_ADMIN_REQUEST) を安全に処理する。
+    try:
+        from services.admin_recovery_service import consume_startup_recovery_trigger_if_present
+
+        await consume_startup_recovery_trigger_if_present()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Startup admin recovery trigger execution failed: %s", str(exc))
+
     # EN: Reconcile any orphaned Minecraft processes left behind by a prior ungraceful shutdown.
     # JA: 前回の異常終了等で残存した孤立 Minecraft サーバープロセスを起動前およびステータス初期化前に安全回収する。
     try:
@@ -249,6 +258,8 @@ async def lifespan(app: FastAPI):
             EN: Authenticate SFTP username, password, lockout status, and per-server file scopes for active users.
             JA: ロックアウト状態を含めてアクティブユーザーの SFTP 資格情報およびサーバー単位のファイルスコープを認証・解決する。
             """
+            from datetime import datetime, timezone
+
             from core.security import verify_password
             from database import AsyncSessionLocal
             from models import User
@@ -268,6 +279,12 @@ async def lifespan(app: FastAPI):
                 if getattr(user, "must_change_password", False):
                     logger.warning("SFTP authentication denied for %s: password change required", username)
                     return {"must_change_password": True}
+                rec_exp = getattr(user, "recovery_password_expires_at", None)
+                if rec_exp is not None:
+                    exp_utc = rec_exp.replace(tzinfo=timezone.utc) if rec_exp.tzinfo is None else rec_exp.astimezone(timezone.utc)
+                    if exp_utc <= datetime.now(timezone.utc):
+                        logger.warning("SFTP authentication denied for %s: temporary recovery password expired", username)
+                        return {"must_change_password": True}
                 if user.mfa_enabled and not user.mfa_secret:
                     logger.warning("SFTP authentication denied for %s: MFA enabled without secret", username)
                     return None

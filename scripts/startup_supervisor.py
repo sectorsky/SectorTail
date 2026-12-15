@@ -89,6 +89,10 @@ def run_supervisor(
     env = load_env_file(project_root)
     backend_host = env.get("HOST") or env.get("APP_HOST") or "0.0.0.0"
     backend_port = int(env.get("PORT") or env.get("APP_PORT") or 11443)
+    # EN: Propagate resolved backend host/port into child build/runtime environments so Next.js rewrites match.
+    # JA: Next.js の /api/* 転送先を一致させるため、確定した待受ホスト・ポートを子プロセス環境へ明示伝播する。
+    env["APP_HOST"] = backend_host
+    env["APP_PORT"] = str(backend_port)
     fe_host, fe_port = env.get("FRONTEND_HOST") or "0.0.0.0", int(env.get("FRONTEND_PORT") or 3000)
     log_dir = env.get("LOG_DIR") or "logs"
     raw_container = (env.get("SECTOR_TAIL_CONTAINER") or "").strip().lower()

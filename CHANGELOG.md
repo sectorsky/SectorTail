@@ -9,7 +9,23 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.2` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+- Future post-`v0.0.3` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.3] - 2026-12-15
+
+### Added
+- **Cross-Platform Administrator Emergency Recovery (`recover-admin.sh`, `recover-admin.bat`, `scripts/recover_admin.py`)**: Added host-authenticated administrator recovery supporting interactive `getpass` password resets (plaintext CLI password args rejected), temporary `0600` recovery password generation (`data/admin_recovery_password.txt`, expiring after `ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES=30` via `users.recovery_password_expires_at`), multi-instance target isolation (`--db-path` > `--env-file` > `--app-dir`, ambiguity guard, pre-write instance fingerprint & `--dry-run` / `--list-admins`), POSIX UID/WAL `0600` protection with automatic `root` privilege drop, `--reset-mfa` / `--reset-passkeys` / `--reactivate` / `--create-admin` / `--no-password-reset`, one-shot startup trigger `<DATA_DIR>/RESET_ADMIN_REQUEST` (`ADMIN_RECOVERY_TRIGGER_ENABLED=true`, unlinked before DB writes), read-only `LoginRecoveryHelpModal` on `/`, live `UserSession` / `token_invalid_before` / Console WebSocket revocation, audit logging (`admin.emergency_recovery`, `auth.recovery_password.expired`), and [Admin Recovery Guide](docs/en/admin-recovery.md).
+- **Server Download Cancellation, Retry & Startup Orphan Reconciliation**: Added `POST /api/servers/{server_id}/download/cancel` (RBAC + audit action `server_download_cancel`) alongside `backend/services/server_download_jobs.py` job registry, `TaskManager` `cancelling`/`cancelled` states, `409` duplicate-download guard, automatic active-download cancellation on server deletion, immediate cancel buttons on `ServerCard` and `NotificationCardItem` for `server` notifications, one-click `retry_endpoint` support on failed/cancelled server notifications, and `_reconcile_orphaned_job_notifications` startup repair (`server`/`backup`/`restore`).
+- **Configurable Server Download Timeouts (`.env` / `config.py`)**: Added `SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS=30`, `SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS=60`, and `SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS=900` with positive-integer config validation.
+
+### Fixed
+- **Multi-Instance `.env` `APP_PORT` Resolution & Next.js `/api/*` Proxy Misrouting**: Fixed `start-{ubuntu,termux,windows}-{dev,prod}*`, `deploy/sectortail.service`, `install-ubuntu-service.sh`, `scripts/startup_supervisor.py`, `frontend/next.config.js`, and `frontend/src/lib/api.ts` so explicit `HOST`/`PORT` overrides take precedence over `.env` `APP_HOST`/`APP_PORT` (defaulting to `0.0.0.0`/`11443`) across both backend binding and `/api/*` proxy rewrites, preventing coexisting instances from colliding on port `11443` or forwarding WebUI logins to another instance's backend.
+- **Bedrock & Multi-Type Server Download Stalls & Permanent Running Notifications**: Replaced unthrottled per-chunk notification DB writes (`ThrottledSetupNotifier`), fixed a Bedrock archive size-cap fallback reading `IMPORT_MAX_ARCHIVE_BYTES` safely from `IMPORT_MAX_EXTRACT_BYTES`, added HTTP/2-first streaming with automatic IPv4 + HTTP/1.1 fallback transport retries (`stream_url_to_file_with_resilience`) and stall/total deadlines across all 16 server types, deduplicated `create_server` background tasks, and ensured corrupt archives (`BadZipFile`), timeouts, and cancellation always clean up temporary files/subprocesses and settle notification/task state cleanly.
+
+### Security
+- **Docker Node.js Base Image Upgrade (`Dockerfile`)**: Migrated the frontend builder and copied container runtime from End-of-Life `node:20-bookworm-slim` to `node:22-bookworm-slim` (Node.js 22 LTS `22.24.0+`, mitigating the December 2026 Node.js security advisories including `CVE-2026-143941`–`CVE-2026-143948`).
 
 ---
 

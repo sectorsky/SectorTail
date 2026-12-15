@@ -1,6 +1,6 @@
 [project]
 name = "sector-tail"
-version = "0.0.2"
+version = "0.0.3"
 description = "SectorTail - Minecraft Server Management Platform"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -17,7 +17,7 @@ export interface BgTask {
   label: string
   type: string
   progress: number
-  status: 'running' | 'done' | 'error'
+  status: 'running' | 'cancelling' | 'cancelled' | 'done' | 'error'
   detail?: string
   server_id?: string
   created_at: string
@@ -92,5 +92,5 @@ export function useTaskPoller() {
     }
   }, [connected, poll, subscribe])
 
-  return { tasks, runningCount: tasks.filter((t) => t.status === 'running').length }
+  return { tasks, runningCount: tasks.filter((t) => t.status === 'running' || t.status === 'cancelling').length }
 }

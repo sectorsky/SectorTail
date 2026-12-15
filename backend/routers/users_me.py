@@ -12,7 +12,7 @@ from typing import Optional
 from core.dependencies import CurrentUser, DbSession, OauthToken
 from core.rate_limiter import limiter
 from core.security import decode_access_token, hash_password, verify_password
-from database import remove_initial_admin_password_file
+from database import remove_admin_recovery_password_file, remove_initial_admin_password_file
 from fastapi import APIRouter, HTTPException, Request
 from models import User
 from schemas import PasswordChangeSelf, RoleBrief, UserOut
@@ -154,6 +154,7 @@ async def change_my_password(
         raise _err(400, key)
     me.hashed_password = hash_password(payload.new_password)
     me.must_change_password = False
+    me.recovery_password_expires_at = None
     current_jti = ""
     try:
         current_jti = decode_access_token(token).get("jti", "")
@@ -171,6 +172,8 @@ async def change_my_password(
     await db.commit()
     if me.username == us.SUPERUSER_USERNAME:
         remove_initial_admin_password_file()
+    if getattr(me, "role", "user") == "admin":
+        remove_admin_recovery_password_file()
     return {"message": "ok", "revoked_others": revoked}
 
 

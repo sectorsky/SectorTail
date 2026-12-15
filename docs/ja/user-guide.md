@@ -20,6 +20,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドランタイム |
 
 - **Minecraft EULA 同意**: モジャン（Mojang）EULA の同意が必要な Java Edition サーバーでは、初回起動前に確認プロンプトを表示し、ユーザー承認後に `eula.txt` へ反映します。
+- **耐障害サーバーダウンロード・キャンセル・再試行**: 全 16 サーバー種別の取得処理は HTTP/2 優先・IPv4/HTTP/1.1 フォールバックおよび設定可能な接続／無進捗／全体タイムアウト（`SERVER_DOWNLOAD_*`）を備えています。ダウンロード中は通知センターおよびサーバーカードの双方から確認モーダルなしで即座にキャンセルでき、未完了の `.part` や一時 ZIP を自動削除しつつサーバーレコードを保持します（展開された失敗・キャンセル済み通知カードからワンクリック再試行が可能）。アプリ再起動を跨いで `running` のまま残存した `server` / `backup` / `restore` 通知は起動時に自動修復されます。
 - **Java ランタイム管理 (`/admin/java`・サーバー設定)**: 導入済み Java の検出、対象 Minecraft バージョンに必要な Java メジャーバージョンの判定、および対応 OS での `JAVA_DIR`（`java_runtimes/`）配下への Eclipse Adoptium ランタイム取得に対応します（Termux はシステム `pkg` OpenJDK を利用）。
 
 ---
@@ -69,10 +70,10 @@
 <a id="既知の制約とロードマップ"></a>
 ## 6. 既知の制約とロードマップ
 
-**SectorTail v0.0.2** における環境・運用上の主な制約は以下のとおりです:
+**SectorTail v0.0.3** における環境・運用上の主な制約は以下のとおりです:
 
 - **Passkeys / WebAuthn の実行要件**: ブラウザ標準の WebAuthn API は HTTPS（または `localhost` / `127.0.0.1`）でのみ動作します。リバースプロキシ配下で公開する場合は `WEBAUTHN_RP_ID` と `WEBAUTHN_ORIGINS`（または `/admin/security`）を公開ドメインと一致させてください。
 - **UPnP / NAT-PMP / PCP のネットワーク要件**: ルーター側で UPnP IGD または NAT-PMP/PCP が有効であり CGNAT や二重ルーター配下でない環境が必要です（Docker コンテナから SSDP マルチキャスト探索を行う場合は `--network host` が必要）。利用できない環境では `/admin/network` の内蔵 **トンネリング**（`playit.gg`・`cloudflared`・`frpc`）をご利用ください。
 - **CurseForge API キー**: CurseForge 検索・導入には任意の `CURSEFORGE_API_KEY` 設定が必要です（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
 - **Android Termux（実験的対応）の制限**: Mojang Bedrock Dedicated Server および Eclipse Adoptium 自動取得は非対応であり（`pkg` OpenJDK を使用）、Android SELinux 制約により一部プロセス CPU 指標が制限されます。
-- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.2` では同時実行数・帯域のハード制限は適用されません。
+- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.3` では同時実行数・帯域のハード制限は適用されません。

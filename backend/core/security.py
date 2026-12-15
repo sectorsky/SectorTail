@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import settings
 from core.csrf import ACCESS_COOKIE_NAME
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 password_hasher = PasswordHasher()
 # EN: auto_error=False ensures missing tokens raise customized i18n 401 exceptions instead of default English errors.
 # JA: auto_error=False によりトークン欠落時にFastAPI既定の英語エラーではなくi18nキー付き401を独自に発生させる。
@@ -105,10 +106,14 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     JA: 一意のjtiおよび有効期限を含む暗号署名付きJWTアクセストークンを生成する。
     """
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=settings.JWT_EXPIRE_MINUTES))
+    now = datetime.now(timezone.utc)
+    expire = now + (expires_delta or timedelta(minutes=settings.JWT_EXPIRE_MINUTES))
     to_encode.update(
         {
-            "iat": int(datetime.now(timezone.utc).timestamp()),
+            "iat": int(now.timestamp()),
+            # EN: Microsecond timestamp prevents same-second logins from colliding with token_invalid_before.
+            # JA: 秒切り捨てによる同一秒内の新規ログイン誤失効を防ぐためマイクロ秒精度の発行時刻も付与する。
+            "iat_us": int((now - _EPOCH) // timedelta(microseconds=1)),
             "exp": int(expire.timestamp()),
             # EN: Unique JWT ID for tracking sessions within the session registry.
             # JA: セッションレジストリで発行済みトークンを一意追跡するためのJWT ID。

@@ -86,7 +86,7 @@ bash start-termux-prod.sh
 Termux installs packages directly into Termux system Python via `backend/requirements-termux.txt`, installs an available `openjdk-*` + `7zip` package, and builds Next.js using memory webpack caching configured in [next.config.js](../../frontend/next.config.js).
 
 > [!NOTE]
-> All `start-*-prod` launchers set default `HOST=0.0.0.0` / `PORT=11443` (taking precedence over `.env` `APP_HOST`/`APP_PORT`) and invoke [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py) with `--ensure-build`, which builds `frontend/.next` on launch, starts Uvicorn and Next.js, monitors `/api/system/health` (`Dockerfile` `HEALTHCHECK` probes `/api/health`), and cleanly orchestrates restarts after updates (exit code `42`).
+> All `start-*-prod` launchers preserve caller-provided `HOST`/`PORT` overrides or otherwise read `.env` `APP_HOST`/`APP_PORT` (defaulting to `0.0.0.0`/`11443`) and invoke [scripts/startup_supervisor.py](../../scripts/startup_supervisor.py) with `--ensure-build`, which propagates the resolved backend port into `next build`/`next start`, monitors `/api/system/health` (`Dockerfile` `HEALTHCHECK` probes `/api/health`), and cleanly orchestrates restarts after updates (exit code `42`).
 
 ---
 

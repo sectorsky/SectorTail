@@ -16,8 +16,10 @@ command -v uvicorn >/dev/null || { echo "Run ./setup-termux.sh first." >&2; exit
 # JA: 環境設定ファイルの存在を確認し、未作成の場合は .env.example から初期化する。
 python scripts/init_env.py --quiet || true
 
-export HOST="${HOST:-0.0.0.0}"
-export PORT="${PORT:-11443}"
+# EN: Forward caller HOST/PORT overrides only when set so startup_supervisor.py reads .env APP_HOST/APP_PORT.
+# JA: 明示指定された HOST/PORT のみ引き継ぎ、未指定時は startup_supervisor.py に .env の APP_HOST/APP_PORT を解決させる。
+[[ -n "${HOST:-}" ]] && export HOST
+[[ -n "${PORT:-}" ]] && export PORT
 export PYTHONPATH="${PYTHONPATH:-$PWD:$PWD/backend}"
 export NODE_ENV="production"
 export APP_DEBUG="${APP_DEBUG:-false}"

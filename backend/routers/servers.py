@@ -54,6 +54,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Qu
 # JA: 認証付きブラウザ要求に対する server-icon.png およびログアーカイブ配信用のレスポンスクラス。
 from fastapi.responses import FileResponse, StreamingResponse
 from models import MinecraftServer, ServerTag, User
+from pydantic import BaseModel
 from schemas import (
     DimensionResetRequest,
     DownloadPreviewOut,
@@ -154,6 +155,11 @@ from services.server_download import (
     fetch_youer_versions,
     get_server_category,
     resolve_download_url,
+)
+from services.server_download_jobs import (
+    cancel_server_download_job,
+    is_server_download_running,
+    spawn_server_download_job,
 )
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
@@ -1795,7 +1801,12 @@ async def create_server(
         server_id=str(server.id),
         detail="i18n:servers.server_setup_preparing",
     )
-    background_tasks.add_task(_download_jar_for_server, server, initial_task.id)
+    del background_tasks
+    spawn_server_download_job(
+        lambda: _download_jar_for_server(server, initial_task.id),
+        server_id=str(server.id),
+        task_id=initial_task.id,
+    )
 
     # EN: Publish server creation event to notification center.
     # JA: サーバーの新規構築イベントを通知センターへ配信する。
@@ -2730,6 +2741,11 @@ async def delete_server(
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
+    if is_server_download_running(server_id) or TaskManager.has_active_task_for_server(
+        server_id, task_types=("download", "install")
+    ):
+        await cancel_server_download_job(db, server_id, wait_timeout=5.0)
+
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
         await proc.stop()
@@ -2822,6 +2838,7 @@ async def download_jar(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.update"))],
 ):
+    del background_tasks
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if not server:
@@ -2829,8 +2846,76 @@ async def download_jar(
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
         raise HTTPException(400, detail="i18n:api.servers.cannot_update_running")
-    background_tasks.add_task(_download_jar_for_server, server)
-    return {"message": "i18n:api.servers.download_started"}
+    if is_server_download_running(server_id) or TaskManager.has_active_task_for_server(
+        server_id, task_types=("download", "install")
+    ):
+        raise HTTPException(409, detail="i18n:api.servers.download_already_running")
+
+    task = TaskManager.create(
+        label=server.display_name or server.name,
+        task_type="download",
+        server_id=str(server.id),
+        detail="i18n:servers.server_setup_preparing",
+    )
+    spawn_server_download_job(
+        lambda: _download_jar_for_server(server, task.id),
+        server_id=str(server.id),
+        task_id=task.id,
+    )
+    return {"message": "i18n:api.servers.download_started", "task_id": task.id}
+
+
+class CancelServerDownloadRequest(BaseModel):
+    """
+    EN: Request payload for cancelling an active or orphaned server download job.
+    JA: 実行中または孤立したサーバーダウンロードジョブをキャンセルするためのリクエストスキーマ。
+    """
+
+    notification_id: Optional[str] = None
+
+
+@router.post("/{server_id}/download/cancel")
+async def cancel_server_download(
+    *,
+    server_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+    body: Optional[CancelServerDownloadRequest] = None,
+):
+    """
+    EN: Cancel an active server download/installer job or reconcile stuck running setup notifications immediately.
+    JA: 実行中のサーバーダウンロード／インストーラ処理を中断し、孤立した実行中通知も即座にキャンセル済みへ修復する。
+    """
+    result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+
+    has_access = current_user.role == "admin" or await perms.user_has_server_permission(
+        db, current_user, "server.update", server_id
+    )
+    if not has_access and await perms.user_has_permission(db, current_user, "server.create"):
+        allowed = await perms.allowed_server_ids(db, current_user)
+        has_access = perms.server_scope_allows(allowed, server_id)
+    if not has_access:
+        raise HTTPException(403, detail="i18n:auth.forbidden")
+
+    res = await cancel_server_download_job(
+        db,
+        server_id,
+        notification_id=(body.notification_id if body else None),
+    )
+    await _log_audit(
+        db,
+        current_user,
+        AuditAction.SERVER_DOWNLOAD_CANCEL,
+        server.name,
+        detail=f"active={res['cancelled_active_job']} reconciled={res['reconciled_notifications']}",
+        ip=request.client.host if request.client else "",
+        server_id=server_id,
+    )
+    return {"message": "i18n:api.servers.download_cancelled", **res}
 
 
 # ──────────────────────────────────────────────

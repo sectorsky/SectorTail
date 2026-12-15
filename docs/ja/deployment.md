@@ -48,7 +48,7 @@ bash setup-ubuntu.sh
 bash start-ubuntu-prod.sh
 ```
 
-`start-ubuntu-prod.sh` は `scripts/init_env.py` で `.env` 初期化を確認した上で既定の `HOST=0.0.0.0` / `PORT=11443`（`.env` の `APP_HOST`/`APP_PORT` より優先）を設定し、`scripts/startup_supervisor.py --ensure-build` を起動して起動時 `.next` ビルド、Uvicorn（`11443`）＋ Next.js（`FRONTEND_PORT=3000`）の起動、`/api/system/health` 監視、およびシステム更新時（終了コード `42`）の両サービス再起動を一括制御します。
+`start-ubuntu-prod.sh` は `scripts/init_env.py` で `.env` 初期化を確認した上で、呼び出し元の明示的 `HOST`/`PORT` 指定が無い限り `scripts/startup_supervisor.py --ensure-build` が `.env` の `APP_HOST`/`APP_PORT`（既定 `0.0.0.0`/`11443`）を参照し、確定済み `APP_PORT` を Next.js へ伝播させながら起動時 `.next` ビルド、Uvicorn＋Next.js（`FRONTEND_PORT=3000`）の起動、`/api/system/health` 監視、およびシステム更新時（終了コード `42`）の再起動を一括制御します。
 
 ### Ubuntu 環境での停止・再起動・`systemd` サービス解除
 
@@ -80,7 +80,7 @@ PowerShell -ExecutionPolicy Bypass -File setup-windows.ps1
 start-windows-prod.bat
 ```
 
-- ルート `.venv\Scripts\python.exe` を使用し、既定の `HOST=0.0.0.0` / `PORT=11443`・`APP_DEBUG=false` で `scripts\startup_supervisor.py --ensure-build` を実行します（起動時 `.next` ビルド＋`/api/system/health` 監視）。
+- ルート `.venv\Scripts\python.exe` と `APP_DEBUG=false` で `scripts\startup_supervisor.py --ensure-build` を実行し、`HOST`/`PORT` ＞ `.env` `APP_HOST`/`APP_PORT` ＞ `0.0.0.0`/`11443` の順でポートを解決しつつ `.next` ビルドと `/api/system/health` 監視を行います。
 - ファイアウォールで TCP ポート `3000`（ブラウザは既定でポート `3000` 同一オリジン接続。`NEXT_PUBLIC_WS_URL` / `NEXT_PUBLIC_API_URL` で直結指定する場合のみ `11443`、`SFTP_ENABLED=true` 有効時は `2222`）を開放してください:
 
 ```powershell
@@ -93,7 +93,7 @@ New-NetFirewallRule -DisplayName "SectorTail Web" -Direction Inbound -Protocol T
 
 ## 3. Docker & Docker Compose (`Dockerfile` / `docker-compose.yml`)
 
-[Dockerfile](../../Dockerfile) は `node:20-bookworm-slim`、`python:3.12-slim-bookworm`、`eclipse-temurin:21-jre-jammy`、`tini` PID 1 上の非 root ユーザー `sectortail` による 4 段階マルチステージイメージを構築します。
+[Dockerfile](../../Dockerfile) は `node:22-bookworm-slim`、`python:3.12-slim-bookworm`、`eclipse-temurin:21-jre-jammy`、`tini` PID 1 上の非 root ユーザー `sectortail` による 4 段階マルチステージイメージを構築します。
 
 ```bash
 # 推奨: ルート .env 未作成のまま起動して docker-entrypoint.sh にランダム SECRET_KEY 付き data/.env を生成させる
@@ -188,3 +188,20 @@ panel.example.com {
 ```
 
 Caddy は TLS 証明書の自動管理、`X-Forwarded-Proto` / `X-Forwarded-For` ヘッダー付与、および `@sectortail_ws` に対する WebSocket Upgrade を標準で処理します。
+
+---
+
+## 6. 各環境における管理者緊急回復
+
+管理者パスワード・MFA デバイス・パスキーを紛失した場合は、ホスト操作権限を用いた緊急回復 CLI または起動時ワンショットトリガーを使用してください（[管理者緊急回復ガイド](admin-recovery.md)）:
+
+```bash
+# Ubuntu systemd 環境（root 実行時は DB 所有者へ自動権限降格）
+sudo /opt/sectortail/recover-admin.sh
+
+# Docker Compose 対話復旧
+docker compose exec sectortail ./recover-admin.sh
+```
+
+- **Windows**: 導入ディレクトリから `recover-admin.bat` を実行してください。
+- **Docker GUI / NAS**: `<DATA_DIR>/RESET_ADMIN_REQUEST` を配置して再起動すると、DB 更新前にトリガーを削除したうえで 30 分有効の `0600` 一時パスワードが `<DATA_DIR>/admin_recovery_password.txt` に出力されます。

@@ -6,10 +6,12 @@ EN: User session revocation management comparing token issued time against user 
 JA: トークン発行日時とユーザー失効基準時刻を比較してセッション失効を判定する管理サービス。
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from models import User
 from sqlalchemy.ext.asyncio import AsyncSession
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def utcnow() -> datetime:
@@ -32,13 +34,20 @@ def is_token_revoked(claims: dict, user: User) -> bool:
     pivot = getattr(user, "token_invalid_before", None)
     if pivot is None:
         return False
-    iat = claims.get("iat")
-    if iat is None:
-        return True  # iat 欠落のトークンは失効基準がある場合は拒否
-    try:
-        iat_dt = datetime.fromtimestamp(int(iat), tz=timezone.utc)
-    except (TypeError, ValueError, OverflowError):
-        return True
+    iat_us = claims.get("iat_us")
+    if iat_us is not None:
+        try:
+            iat_dt = _EPOCH + timedelta(microseconds=int(iat_us))
+        except (TypeError, ValueError, OverflowError):
+            return True
+    else:
+        iat = claims.get("iat")
+        if iat is None:
+            return True  # iat 欠落のトークンは失効基準がある場合は拒否
+        try:
+            iat_dt = datetime.fromtimestamp(int(iat), tz=timezone.utc)
+        except (TypeError, ValueError, OverflowError):
+            return True
     if pivot.tzinfo is None:
         pivot = pivot.replace(tzinfo=timezone.utc)
     return iat_dt < pivot
