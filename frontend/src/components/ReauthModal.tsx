@@ -7,7 +7,8 @@
  * JA: 高危険操作の実行前にパスワードまたは TOTP 再認証を要求するモーダルダイアログ。
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { KeyRound, ShieldAlert, X } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -32,18 +33,49 @@ export default function ReauthModal() {
   const [totp, setTotp] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const openRef = useRef(false)
+
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
 
   const canUsePasskey = (user?.passkey_count ?? 0) > 0 && isWebAuthnSupported()
 
+  const cancel = useCallback(() => {
+    setOpen(false)
+    window.dispatchEvent(new CustomEvent('sectortail:reauth-cancelled'))
+  }, [])
+
   useEffect(() => {
-    const handler = () => {
+    const handler = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail && typeof event.detail === 'object') {
+        ;(event.detail as { handled?: boolean }).handled = true
+      }
       setPassword('')
       setTotp('')
       setOpen(true)
     }
     window.addEventListener('sectortail:reauth-required', handler)
-    return () => window.removeEventListener('sectortail:reauth-required', handler)
+    return () => {
+      window.removeEventListener('sectortail:reauth-required', handler)
+      // EN: Release any waiting withReauth() Promise if the modal unmounts while still open.
+      // JA: モーダル表示中のアンマウント時にも待機中 withReauth() Promise が取り残されないよう解放する。
+      if (openRef.current) {
+        window.dispatchEvent(new CustomEvent('sectortail:reauth-cancelled'))
+      }
+    }
   }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting && !passkeyBusy) {
+        cancel()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, submitting, passkeyBusy, cancel])
 
   const submitWithPasskey = async () => {
     if (submitting || passkeyBusy) return
@@ -84,15 +116,19 @@ export default function ReauthModal() {
     }
   }
 
-  const cancel = () => {
-    setOpen(false)
-    window.dispatchEvent(new CustomEvent('sectortail:reauth-cancelled'))
-  }
-
-  return (
+  const modalNode = (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !submitting && !passkeyBusy) {
+              cancel()
+            }
+          }}
+          className="fixed inset-0 z-[10020] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+        >
           <motion.div
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -110,7 +146,8 @@ export default function ReauthModal() {
               <button
                 type="button"
                 onClick={cancel}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+                disabled={submitting || passkeyBusy}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors disabled:opacity-50"
                 aria-label={t('common.cancel')}
               >
                 <X size={18} />
@@ -178,7 +215,7 @@ export default function ReauthModal() {
                 <button
                   type="button"
                   onClick={cancel}
-                  disabled={submitting}
+                  disabled={submitting || passkeyBusy}
                   className="flex-1 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface transition-colors disabled:opacity-60"
                 >
                   {t('common.cancel')}
@@ -187,7 +224,7 @@ export default function ReauthModal() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   type="submit"
-                  disabled={submitting || !password}
+                  disabled={submitting || passkeyBusy || !password}
                   className="flex-1 py-2.5 btn-puffy btn-puffy-pink font-black text-sm text-gray-700 dark:text-gray-900 shadow-btn disabled:opacity-60"
                 >
                   {submitting ? t('reauth.verifying') : t('reauth.confirm_btn')}
@@ -199,4 +236,11 @@ export default function ReauthModal() {
       )}
     </AnimatePresence>
   )
+
+  // EN: Render in document.body via Portal so z-[10020] always sits above high-priority modals (z-[10000]/z-[10001]).
+  // JA: 親要素のスタッキングコンテキストに埋もれず z-[10000] 以上のモーダルより前面に出すため Portal で描画する。
+  if (typeof document === 'undefined') {
+    return modalNode
+  }
+  return createPortal(modalNode, document.body)
 }

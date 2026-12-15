@@ -14,6 +14,7 @@ import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
+import { isReauthCancelled } from '@/lib/reauth'
 import { toTzLabel } from '@/lib/serverDetailFormat'
 import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
 import type { Backup, Metric, MetricsCapabilities, MinecraftServer, ServerStatusInfo } from '@/types'
@@ -222,6 +223,7 @@ export function useServerDetail(serverId: string) {
       setTimeout(() => void loadServer(false), 1500)
       void loadLiveStatus()
     } catch (error: unknown) {
+      if (isReauthCancelled(error)) return
       toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
     } finally {
       setActionLoading(null)

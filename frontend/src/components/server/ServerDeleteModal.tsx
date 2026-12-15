@@ -13,6 +13,7 @@ import { Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { serverApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { MinecraftServer } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -58,6 +59,7 @@ export default function ServerDeleteModal({
       onDeleted()
       onClose()
     } catch (e: any) {
+      if (isReauthCancelled(e)) return
       toast.error(extractErrorMessage(e, t('servers.delete_error'), t))
     } finally {
       setLoading(false)

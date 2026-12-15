@@ -9,7 +9,17 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.3` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+- Future post-`v0.0.4` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.4] - 2026-12-15
+
+### Fixed
+- **Online Update / High-Privilege Action Step-Up Reauth Deadlock & Progress Resilience (`ReauthModal`, `reauth.ts`, `layout.tsx`, `useSystemUpdateExecution.ts`, `UpdateRestartOverlay.tsx`, `update_service.py`)**: Rendered `ReauthModal` via a `document.body` React Portal at `z-[10020]` with `Toaster` raised to `zIndex: 10050` (preventing `UpdateConfirmModal` at `z-[10000]` or nested confirmation modals at `z-[60]` from hiding the step-up prompt and freezing the UI at "Starting..."), added `Escape` / backdrop dismissal and `ReauthCancelledError` handling (`isReauthCancelled`) across all `withReauth` callers, deferred `setSystemRestarting(true)` until `202 Accepted`, mapped `verify_checksum` / `auto_rollback` stages cleanly (`update.progress.auto_rolling_back_notice`), transitioned fast-restarted `idle` status polls into health-check verification, and synchronized backend `_starting_job` concurrency guards and initial `running` state before `202` return.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.1` / `v0.0.2` / `v0.0.3`**: Because those earlier builds contain the `ReauthModal` z-index stacking defect fixed in `v0.0.4`, in-app Web UI updates (`/admin/update` online or manual ZIP) cannot complete when running `v0.0.1`–`v0.0.3`. Please upgrade once from the host CLI or installer (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, `git pull --ff-only` followed by your OS setup script for native checkouts, or `git pull --ff-only && docker compose up -d --build` for Docker); from `v0.0.4` onward, Web UI `/admin/update` operates normally.
 
 ---
 

@@ -13,6 +13,7 @@ import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
+import { isReauthCancelled } from '@/lib/reauth'
 import { MinecraftServer } from '@/types'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
@@ -39,7 +40,8 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
       await serverApi.delete(server.id, deleteFiles)
       toast.success(t('server_settings.danger_delete_success'))
       router.push('/servers')
-    } catch {
+    } catch (err: unknown) {
+      if (isReauthCancelled(err)) return
       toast.error(t('server_settings.danger_delete_error'))
     } finally {
       setDeleting(false)

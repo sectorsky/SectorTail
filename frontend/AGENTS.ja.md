@@ -13,6 +13,8 @@
 - **色直書き・フラットデザインの禁止**:
   - 外部ブランド固定色（Minecraft / Discord）以外の生 HEX や任意色クラス（`bg-[#...]` 等）は禁止です（[scripts/check_design.py](../scripts/check_design.py)）。`@theme` トークン（`bg-pastel-blue`, `dark:bg-dream-surface`, `text-dream-neon-pink` 等）と共通クラス（`.card-puffy`, `.btn-puffy*`）のみを使用します。
   - 常に `dark:` バリアントを併記し、`rounded-xl` 以上＋影を維持し、Disabled は `opacity` 減色で表現し、モーダルは標準アニメーション（`bg-black/40 backdrop-blur-sm` ＋ `.card-puffy` ＋ Framer Motion スプリング）を踏襲します。
+- **モーダル・オーバーレイ・再認証・トーストの z-index 階層**:
+  - 前面表示の重なり順を標準モーダル `z-50` ＜ ネスト確認モーダル `z-[60]`〜`z-[70]` ＜ 画面遷移・高優先モーダル（`UpdateConfirmModal`・`AboutAppModal`・`AlertRuleModal`）`z-[9999]`〜`z-[10000]` ＜ 全画面更新オーバーレイ（`UpdateRestartOverlay`）`z-[10001]` ＜ 再認証モーダル（`ReauthModal`・`document.body` Portal 描画）`z-[10020]` ＜ `Toaster` `zIndex: 10050` の順に保ちます。
 - **ローディング表示・ファイル分割上限**:
   - 読み込み表現には `LoadingSpinner` または `.loading-dot` を使用します（`animate-bounce` とインライン `animationDelay` の併用禁止）。
   - 1 ファイルが 300 行を超える場合は、状態管理を `frontend/src/hooks/` 配下のカスタムフックへ分割します。
@@ -24,7 +26,7 @@
 - **日英 i18n 同期**: UI テキストをハードコードせず `data/lang/en_US.json` と `data/lang/ja_JP.json` の両方へ同一キーを追加して `t('key')` で参照し、`frontend/src/contexts/i18nFallbacks.ts` も同期した上で `python3 scripts/check_i18n.py` をパスさせます。
 - **ロガー利用**: アプリケーション内で直接 `console.*` を呼び出さず `@/lib/logger` を使用します。想定される 404（未設定アイコン等）には `suppressErrorStatuses: [404]` や `skipErrorLog: true` を指定します。
 - **認証・リアルタイム・キャッシュ・PWA**:
-  - [frontend/src/lib/api.ts](../frontend/src/lib/api.ts) の `withCredentials: true` および `X-CSRF-Token` / `X-Reauth-Token` 付与機構を維持します。`NEXT_PUBLIC_*` に機密値を含めることは厳禁です。
+  - [frontend/src/lib/api.ts](../frontend/src/lib/api.ts) の `withCredentials: true` および `X-CSRF-Token` / `X-Reauth-Token` 付与機構を維持し、`withReauth` 呼び出し元のエラー処理では `isReauthCancelled(err)` でユーザーキャンセル時の誤エラートーストを抑止します。`NEXT_PUBLIC_*` に機密値を含めることは厳禁です。
   - コンソール以外のリアルタイム更新は必ず `RealtimeContext`（`WS /api/events/ws` ＋ HTTP ポーリング自動フォールバック）経由で購読し、コンポーネント個別の新規 WebSocket 接続を増やさないでください。
   - 単体テストは `src/__tests__/**/*.test.{ts,tsx}` として配置し、`vi.mock` 内の共有関数は `vi.hoisted(...)` で安定化してください。
   - [next.config.js](next.config.js) の `Cache-Control: no-store, must-revalidate` を維持し、Service Worker 管理は `@serwist/next`（`src/app/sw.ts`）に統一して手動 `navigator.serviceWorker.register` を行いません。

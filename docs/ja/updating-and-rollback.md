@@ -21,6 +21,9 @@
 
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
+> [!WARNING]
+> **`v0.0.1` / `v0.0.2` / `v0.0.3` から `v0.0.4` へ更新する場合のご注意:** `v0.0.1`〜`v0.0.3` には更新開始時の再認証モーダルが確認モーダルの背面に隠れる不具合があるため、旧バージョンの管理画面（`/admin/update` のオンライン更新および手動 ZIP 更新）から直接 `v0.0.4` へ更新することはできません。`v0.0.4` への更新時は一度ホスト側 CLI／インストーラ（Ubuntu `systemd` 環境は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker 環境は第 `2.4` 節）で適用してください。`v0.0.4` 以降は Web UI `/admin/update` から通常通り更新できます。
+
 1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`sectortail.service` で `startup_supervisor.py` 監視＋`RestartForceExitStatus=42`＋`/var/cache/sectortail` 構成）で起動しておきます。専用システムユーザー `sectortail` 環境でも `/opt/sectortail` は `ReadWritePaths` により書き込み可能なため、特権昇格なしでコード同期・依存更新・終了コード `42` 内部再起動が完結します。
 2. 管理者でサインインし、管理画面の **システム更新 (`/admin/update`)** を開きます。
 3. **更新確認**（`GET /api/system/update/check`）で `GITHUB_REPO` の最新リリースと変更内容を確認し、**更新を適用**（`POST /api/system/update/apply`）を実行します。

@@ -195,6 +195,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </RealtimeProvider>
               <Toaster
                 position="top-right"
+                containerStyle={{ zIndex: 10050 }}
                 toastOptions={{
                   style: {
                     borderRadius: '16px',

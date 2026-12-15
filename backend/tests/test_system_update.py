@@ -888,3 +888,79 @@ def test_online_update_apply_end_to_end(
         assert exit_calls == [42]
 
     asyncio.run(_run())
+
+
+def test_online_update_sync_running_state_and_concurrent_start_guard(update_env, monkeypatch):
+    """
+    EN: Verify update start initializes running status synchronously and rejects concurrent preflight calls.
+    JA: 更新開始 API が 202 応答時点で即座に running 状態へ遷移し、プリフライト中の同時開始要求を 409 で拒否することを検証する。
+    """
+    app = update_env["app"]
+    root: Path = update_env["root"]
+    release_zip = _make_zip_bytes(_base_archive_files("0.2.0"), prefix="SectorTail-v0.2.0")
+    sha_hex = hashlib.sha256(release_zip).hexdigest()
+
+    # EN: Seed stale failed status from a previous run to verify immediate overwrite to running on 202.
+    # JA: 前回失敗時の failed 状態が残っていても 202 応答時点で running へ上書きされることを確認する。
+    update_service._set_job_state(status="failed", progress=100, step="failed", error="stale failure")
+
+    orig_check = update_service.check_for_updates
+
+    async def _slow_check_for_updates(*args, **kwargs):
+        await asyncio.sleep(0.05)
+        return {
+            "current_version": "0.0.1",
+            "latest_version": "0.2.0",
+            "has_update": True,
+            "release_published": True,
+            "is_offline": False,
+            "download_url": "https://github.com/sectorsky/SectorTail/releases/download/v0.2.0/SectorTail-v0.2.0.zip",
+            "archive_name": "SectorTail-v0.2.0.zip",
+            "checksum_url": "https://github.com/sectorsky/SectorTail/releases/download/v0.2.0/SectorTail-v0.2.0.zip.sha256",
+        }
+
+    monkeypatch.setattr(update_service, "check_for_updates", _slow_check_for_updates)
+    monkeypatch.setattr(
+        update_service,
+        "_execute_update_pipeline",
+        lambda **kw: asyncio.sleep(0.05),
+    )
+
+    async def _run() -> None:
+        headers_a = {"X-Reauth-Token": create_reauth_token("admin")[0]}
+        headers_b = {"X-Reauth-Token": create_reauth_token("admin")[0]}
+        async with _client(app) as client:
+            r1, r2 = await asyncio.gather(
+                client.post("/api/system/update/apply", headers=headers_a),
+                client.post("/api/system/update/apply", headers=headers_b),
+            )
+            statuses = sorted([r1.status_code, r2.status_code])
+            assert statuses == [202, 409]
+
+            # EN: Immediately after 202 response, status snapshot must report running with cleared error.
+            # JA: 202 応答直後のステータス確認で stale failed ではなく running が返ることを検証する。
+            snap = update_service.get_update_job_status()
+            assert snap["status"] == "running"
+            assert snap["error"] is None
+
+            await update_service.wait_for_active_job()
+
+    try:
+        asyncio.run(_run())
+    finally:
+        monkeypatch.setattr(update_service, "check_for_updates", orig_check)
+        update_service._set_job_state(
+            status="idle",
+            mode=None,
+            task_id=None,
+            notification_id=None,
+            current_version=None,
+            target_version=None,
+            progress=0,
+            step=None,
+            detail="",
+            error=None,
+            rolled_back=False,
+        )
+        assert root.exists()
+        assert len(sha_hex) == 64

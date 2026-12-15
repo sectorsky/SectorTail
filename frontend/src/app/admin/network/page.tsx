@@ -26,6 +26,7 @@ import {
   type TunnelEndpoint,
   type TunnelEndpointPayload,
 } from '@/lib/api/network'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage } from '@/lib/utils'
 import type { MinecraftServer } from '@/types'
 
@@ -78,6 +79,7 @@ export default function AdminNetworkPage() {
       setEditing(null)
       await loadData()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setSaving(false)
@@ -96,6 +98,7 @@ export default function AdminNetworkPage() {
       }
       await loadData()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setBusyId(null)
@@ -111,6 +114,7 @@ export default function AdminNetworkPage() {
       setPendingDelete(null)
       await loadData()
     } catch (err) {
+      if (isReauthCancelled(err)) return
       toast.error(extractErrorMessage(err, t('common.error'), t))
     } finally {
       setBusyId(null)
