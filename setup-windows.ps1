@@ -38,8 +38,14 @@ if (-not (Test-Path '.venv\Scripts\python.exe')) { python -m venv .venv }
 # EN: Install frontend packages with strict lockfile fidelity and isolated cache retry on NTFS lock/cacache contention.
 # JA: ロックファイル厳守の npm ci と、NTFS ロック・cacache 競合発生時の隔離キャッシュ再試行により依存関係を構築する。
 Push-Location frontend
+$prevNodeEnv = $env:NODE_ENV
+$prevNpmProd = $env:NPM_CONFIG_PRODUCTION
+$prevNpmOmit = $env:NPM_CONFIG_OMIT
+Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue
+Remove-Item Env:NPM_CONFIG_PRODUCTION -ErrorAction SilentlyContinue
+Remove-Item Env:NPM_CONFIG_OMIT -ErrorAction SilentlyContinue
 try {
-  & npm ci --maxsockets=4 --no-audit --no-fund
+  & npm ci --maxsockets=4 --include=dev --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) {
     $emptyDir = Join-Path ([System.IO.Path]::GetTempPath()) ("sectortail-empty-" + [System.Guid]::NewGuid().ToString('N'))
     $fallbackCache = Join-Path ([System.IO.Path]::GetTempPath()) ("sectortail-npm-cache-" + [System.Guid]::NewGuid().ToString('N'))
@@ -51,7 +57,7 @@ try {
         Remove-Item -LiteralPath 'node_modules' -Recurse -Force -ErrorAction SilentlyContinue
       }
       New-Item -ItemType Directory -Force -Path $fallbackCache | Out-Null
-      & npm ci --cache "$fallbackCache" --maxsockets=4 --no-audit --no-fund
+      & npm ci --cache "$fallbackCache" --maxsockets=4 --include=dev --no-audit --no-fund
       if ($LASTEXITCODE -ne 0) {
         throw "npm ci failed with exit code $LASTEXITCODE"
       }
@@ -61,6 +67,9 @@ try {
     }
   }
 } finally {
+  if ($null -ne $prevNodeEnv) { $env:NODE_ENV = $prevNodeEnv } else { Remove-Item Env:NODE_ENV -ErrorAction SilentlyContinue }
+  if ($null -ne $prevNpmProd) { $env:NPM_CONFIG_PRODUCTION = $prevNpmProd } else { Remove-Item Env:NPM_CONFIG_PRODUCTION -ErrorAction SilentlyContinue }
+  if ($null -ne $prevNpmOmit) { $env:NPM_CONFIG_OMIT = $prevNpmOmit } else { Remove-Item Env:NPM_CONFIG_OMIT -ErrorAction SilentlyContinue }
   Pop-Location
 }
 

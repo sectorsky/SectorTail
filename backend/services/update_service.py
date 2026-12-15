@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 import httpx
 from core.config import APP_VERSION, is_container_environment, settings
-from core.logging import get_logger
+from core.logging import get_logger, mask_sensitive_text
 from core.platform_utils import is_termux
 from database import AsyncSessionLocal
 from fastapi import HTTPException, Request, UploadFile, status
@@ -50,6 +50,7 @@ from services.update_archive import (
     build_release_archive,
     compute_file_sha256,
     compute_manifest_text_sha256,
+    compute_node_manifest_deps_sha256,
     create_lightweight_snapshot,
     inspect_archive_file,
     is_custom_lang_file,
@@ -759,12 +760,18 @@ def _run_cmd_sync(
     argv: list[str],
     *,
     cwd: Path,
-    extra_env: Optional[dict[str, str]] = None,
+    extra_env: Optional[dict[str, Optional[str]]] = None,
     timeout: int = 900,
 ) -> tuple[int, str]:
     env = os.environ.copy()
     if extra_env:
-        env.update(extra_env)
+        remove_lower = {k.lower() for k, v in extra_env.items() if v is None}
+        if remove_lower:
+            for existing_key in [k for k in env if k.lower() in remove_lower]:
+                del env[existing_key]
+        for k, v in extra_env.items():
+            if v is not None:
+                env[k] = v
 
     completed = subprocess.run(
         argv,
@@ -785,7 +792,7 @@ async def _run_cmd(
     argv: list[str],
     *,
     cwd: Path,
-    extra_env: Optional[dict[str, str]] = None,
+    extra_env: Optional[dict[str, Optional[str]]] = None,
     timeout: int = 900,
 ) -> tuple[int, str]:
     """
@@ -930,6 +937,155 @@ async def _download_and_verify_release_sha256(
     return actual_hex
 
 
+_NPM_INSTALL_ENV_SANITIZE: dict[str, Optional[str]] = {
+    "NODE_ENV": None,
+    "NPM_CONFIG_PRODUCTION": None,
+    "NPM_CONFIG_OMIT": None,
+}
+
+_FRONTEND_REQUIRED_BUILD_PACKAGES: tuple[str, ...] = (
+    "next",
+    "@tailwindcss/postcss",
+    "tailwindcss",
+    "postcss",
+    "typescript",
+    "serwist",
+)
+
+_HIGH_SIGNAL_ERROR_KEYWORDS: tuple[str, ...] = (
+    "error:",
+    "cannot find module",
+    "module not found",
+    "failed to compile",
+    "type error",
+    "syntaxerror",
+    "referenceerror",
+    "npm error",
+    "npm err!",
+    "enoent",
+    "eacces",
+    "eperm",
+    "enomem",
+    "missing",
+    "build error",
+)
+
+
+def _find_missing_frontend_build_packages(root: Path) -> list[str]:
+    """
+    EN: Detect missing required frontend build dependencies (e.g. devDependencies pruned under NODE_ENV=production).
+    JA: NODE_ENV=production 等で削除されやすい必須フロントエンドビルド依存パッケージの欠損を検出する。
+    """
+    nm_dir = root / "frontend" / "node_modules"
+    if not nm_dir.is_dir():
+        return ["node_modules"]
+
+    pkg_json_path = root / "frontend" / "package.json"
+    declared: set[str] = set()
+    if pkg_json_path.is_file():
+        try:
+            parsed = json.loads(pkg_json_path.read_text(encoding="utf-8-sig"))
+            if isinstance(parsed, dict):
+                for section in ("dependencies", "devDependencies"):
+                    deps = parsed.get(section)
+                    if isinstance(deps, dict):
+                        declared.update(str(k) for k in deps.keys())
+        except (OSError, UnicodeDecodeError, ValueError):
+            pass
+
+    missing: list[str] = []
+    for pkg in _FRONTEND_REQUIRED_BUILD_PACKAGES:
+        if pkg not in declared:
+            continue
+        pkg_dir = nm_dir.joinpath(*pkg.split("/"))
+        if not (pkg_dir / "package.json").is_file():
+            missing.append(pkg)
+    return missing
+
+
+def _build_npm_install_argv(root: Path, npm_bin: str) -> list[str]:
+    """
+    EN: Construct lockfile-strict npm ci command including devDependencies, falling back to npm install if lockfile is absent.
+    JA: devDependencies を含めた厳格な npm ci コマンドを構築し、package-lock.json 不在時は npm install へフォールバックする。
+    """
+    lock_file = root / "frontend" / "package-lock.json"
+    if lock_file.is_file():
+        argv = [npm_bin, "ci"]
+        if os.name == "nt":
+            argv.append("--maxsockets=4")
+        argv.extend(["--include=dev", "--prefer-offline", "--no-audit", "--no-fund"])
+        return argv
+    return [npm_bin, "install", "--include=dev", "--prefer-offline", "--no-audit", "--no-fund"]
+
+
+def _format_command_failure_summary(output: str, *, max_chars: int = 1000) -> str:
+    """
+    EN: Summarize command failure output prioritizing root error lines over trailing stack frames.
+    JA: コマンド失敗出力からスタックトレース末尾だけでなく根本エラー行を優先抽出して要約する。
+    """
+    masked = mask_sensitive_text(output or "").strip()
+    if not masked:
+        return "no output captured"
+    if len(masked) <= max_chars:
+        return masked
+
+    lines = [ln.rstrip() for ln in masked.splitlines() if ln.strip()]
+    signal_lines: list[str] = []
+    seen: set[str] = set()
+    for ln in lines:
+        lower_ln = ln.lower()
+        if any(kw in lower_ln for kw in _HIGH_SIGNAL_ERROR_KEYWORDS):
+            if ln not in seen:
+                seen.add(ln)
+                signal_lines.append(ln)
+            if len("\n".join(signal_lines)) >= max_chars // 2:
+                break
+
+    if not signal_lines:
+        return masked[-max_chars:]
+
+    head = "\n".join(signal_lines)
+    if len(head) >= max_chars:
+        return head[:max_chars]
+
+    tail_budget = max_chars - len(head) - 6
+    if tail_budget <= 80:
+        return head[:max_chars]
+
+    tail_lines: list[str] = []
+    used = 0
+    for ln in reversed(lines):
+        if ln in seen:
+            continue
+        cost = len(ln) + 1
+        if used + cost > tail_budget:
+            break
+        tail_lines.append(ln)
+        used += cost
+
+    if not tail_lines:
+        return head[:max_chars]
+    tail_lines.reverse()
+    return f"{head}\n...\n" + "\n".join(tail_lines)
+
+
+def _log_command_failure(label: str, rc: int, output: str) -> str:
+    """
+    EN: Log masked detailed failure output to backend logger and return concise UI-safe summary.
+    JA: マスク済みの詳細エラー出力をバックエンドログへ記録し、UI 表示向けの要約メッセージを返す。
+    """
+    masked = mask_sensitive_text(output or "").strip()
+    if masked:
+        if len(masked) > 6000:
+            logged_body = f"{masked[:3000]}\n... [truncated] ...\n{masked[-3000:]}"
+        else:
+            logged_body = masked
+        logger.error("Update command '%s' failed (code %d):\n%s", label, rc, logged_body)
+    else:
+        logger.error("Update command '%s' failed (code %d) with empty output.", label, rc)
+    return _format_command_failure_summary(masked)
+
+
 def _select_python_requirements_rel(root: Path) -> str:
     if is_termux() and (root / "backend" / "requirements-termux.txt").is_file():
         return "backend/requirements-termux.txt"
@@ -969,9 +1125,9 @@ async def _run_smart_dependencies_and_build(
             logger.warning("pip install exited with code %d; checking existing environment compatibility.", rc)
             ok_env, verify_out = await _verify_python_environment(root, req_abs)
             if not ok_env:
-                raise RuntimeError(
-                    f"pip install failed (code {rc}) and current environment lacks required packages: {verify_out or out[-400:]}"
-                )
+                summary = _log_command_failure("pip_install", rc, out)
+                detail_msg = (verify_out or "").strip() or summary
+                raise RuntimeError(f"pip install failed (code {rc}) and current environment lacks required packages: {detail_msg}")
             logger.info("Existing Python environment satisfies requirements despite offline pip failure.")
     else:
         logger.info("Python requirements (%s) unchanged; skipping pip install.", req_rel)
@@ -983,31 +1139,41 @@ async def _run_smart_dependencies_and_build(
         _set_job_state(progress=70, step="sync_app_info", detail="Synchronizing app-info.json")
         rc, out = await _run_cmd([node_bin, str(sync_script)], cwd=root, timeout=120)
         if rc != 0:
-            raise RuntimeError(f"sync-app-info.js failed (code {rc}): {out[-400:]}")
+            summary = _log_command_failure("sync_app_info", rc, out)
+            raise RuntimeError(f"sync-app-info.js failed (code {rc}): {summary}")
 
-    # Node 依存関係のハッシュ比較
-    post_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
-    post_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
-    node_modules_exists = (root / "frontend" / "node_modules").is_dir()
+    # Node 依存関係（app version を除いた定義）と必須ビルド依存の存在比較
+    post_pkg_lock_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package-lock.json")
+    post_pkg_json_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package.json")
+    missing_build_pkgs = _find_missing_frontend_build_packages(root)
     node_deps_unchanged = (post_pkg_lock_hash == pre_pkg_lock_hash) and (post_pkg_json_hash == pre_pkg_json_hash)
 
     npm_executed = False
-    if node_deps_unchanged and node_modules_exists:
+    if node_deps_unchanged and not missing_build_pkgs:
         logger.info(
-            "Frontend package-lock.json / package.json unchanged and node_modules exists; skipping npm install."
+            "Frontend dependency definitions unchanged and required build packages present; skipping npm install."
         )
     else:
         TaskManager.update(task_id, 78, "Installing frontend Node dependencies...")
         _set_job_state(progress=78, step="npm_install", detail="Installing frontend dependencies")
-        logger.info("Frontend dependencies changed or node_modules missing; running npm install.")
+        if missing_build_pkgs:
+            logger.info(
+                "Frontend missing required build packages (%s) or node_modules missing; installing with devDependencies.",
+                ", ".join(missing_build_pkgs),
+            )
+        else:
+            logger.info("Frontend dependency definitions changed; running npm install with devDependencies.")
+        npm_argv = _build_npm_install_argv(root, npm_bin)
         rc, out = await _run_cmd(
-            [npm_bin, "install", "--prefer-offline", "--no-audit", "--no-fund"],
+            npm_argv,
             cwd=root / "frontend",
+            extra_env=dict(_NPM_INSTALL_ENV_SANITIZE),
             timeout=900,
         )
         npm_executed = True
         if rc != 0:
-            raise RuntimeError(f"npm install failed (code {rc}): {out[-500:]}")
+            summary = _log_command_failure("frontend_npm_install", rc, out)
+            raise RuntimeError(f"Frontend dependency install failed (code {rc}): {summary}")
 
     # Next.js 本番ビルド
     TaskManager.update(task_id, 88, "Building frontend production bundle...")
@@ -1019,7 +1185,8 @@ async def _run_smart_dependencies_and_build(
         timeout=1200,
     )
     if rc != 0:
-        raise RuntimeError(f"Frontend production build failed (code {rc}): {out[-600:]}")
+        summary = _log_command_failure("frontend_npm_build", rc, out)
+        raise RuntimeError(f"Frontend production build failed (code {rc}): {summary}")
 
     return {"pip_executed": pip_executed, "npm_executed": npm_executed}
 
@@ -1255,8 +1422,8 @@ async def _execute_update_pipeline(
         try:
             req_rel = _select_python_requirements_rel(root)
             pre_py_hash = compute_manifest_text_sha256(root / req_rel)
-            pre_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
-            pre_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
+            pre_pkg_lock_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package.json")
 
             staging_dir.mkdir(parents=True, exist_ok=True)
             if mode == "online":
@@ -1345,6 +1512,8 @@ async def _execute_update_pipeline(
 
             rollback_ok = False
             try:
+                failed_lock_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package-lock.json")
+                failed_pkg_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package.json")
                 await asyncio.to_thread(
                     restore_from_snapshot,
                     root,
@@ -1354,13 +1523,39 @@ async def _execute_update_pipeline(
                 )
                 sync_script = root / "frontend" / "scripts" / "sync-app-info.js"
                 if sync_script.is_file():
-                    await _run_cmd([node_bin, str(sync_script)], cwd=root, timeout=120)
-                await _run_cmd(
+                    sync_rc, sync_out = await _run_cmd([node_bin, str(sync_script)], cwd=root, timeout=120)
+                    if sync_rc != 0:
+                        summary = _log_command_failure("auto_rollback_sync_app_info", sync_rc, sync_out)
+                        raise RuntimeError(f"sync-app-info.js failed (code {sync_rc}): {summary}")
+
+                rb_lock_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package-lock.json")
+                rb_pkg_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package.json")
+                rb_missing_pkgs = _find_missing_frontend_build_packages(root)
+                rb_deps_changed = (rb_lock_hash != failed_lock_hash) or (rb_pkg_hash != failed_pkg_hash)
+                if rb_missing_pkgs or rb_deps_changed:
+                    logger.info(
+                        "Restoring frontend dependencies during automatic rollback (missing=%s).",
+                        ",".join(rb_missing_pkgs) or "none",
+                    )
+                    rb_npm_rc, rb_npm_out = await _run_cmd(
+                        _build_npm_install_argv(root, npm_bin),
+                        cwd=root / "frontend",
+                        extra_env=dict(_NPM_INSTALL_ENV_SANITIZE),
+                        timeout=900,
+                    )
+                    if rb_npm_rc != 0:
+                        summary = _log_command_failure("auto_rollback_npm_install", rb_npm_rc, rb_npm_out)
+                        raise RuntimeError(f"Frontend dependency restore failed (code {rb_npm_rc}): {summary}")
+
+                rb_build_rc, rb_build_out = await _run_cmd(
                     [npm_bin, "run", "build"],
                     cwd=root / "frontend",
                     extra_env={"NEXT_TELEMETRY_DISABLED": "1", "NODE_ENV": "production"},
                     timeout=1200,
                 )
+                if rb_build_rc != 0:
+                    summary = _log_command_failure("auto_rollback_npm_build", rb_build_rc, rb_build_out)
+                    raise RuntimeError(f"Frontend build during rollback failed (code {rb_build_rc}): {summary}")
                 rollback_ok = True
                 logger.info("Automatic rollback to %s completed successfully.", current_version)
             except Exception as rb_exc:  # noqa: BLE001
@@ -1487,8 +1682,8 @@ async def _execute_rollback_pipeline(
 
             req_rel = _select_python_requirements_rel(root)
             pre_py_hash = compute_manifest_text_sha256(root / req_rel)
-            pre_pkg_lock_hash = compute_manifest_text_sha256(root / "frontend" / "package-lock.json")
-            pre_pkg_json_hash = compute_manifest_text_sha256(root / "frontend" / "package.json")
+            pre_pkg_lock_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package-lock.json")
+            pre_pkg_json_hash = compute_node_manifest_deps_sha256(root / "frontend" / "package.json")
 
             TaskManager.update(task_id, 40, f"Restoring snapshot {manifest.get('backup_id')}...")
             _set_job_state(progress=40, step="restore_snapshot", detail="Restoring program files and database")

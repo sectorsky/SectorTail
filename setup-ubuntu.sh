@@ -47,7 +47,7 @@ export PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
 
 python -m pip install --upgrade pip
 python -m pip install -r backend/requirements.txt
-( cd frontend && npm ci )
+( cd frontend && env -u NODE_ENV -u NPM_CONFIG_PRODUCTION -u NPM_CONFIG_OMIT npm ci --include=dev )
 
 # EN: Initialize .env configuration file on first setup with secure random SECRET_KEY.
 # JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。

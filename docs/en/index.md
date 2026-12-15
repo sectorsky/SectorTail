@@ -2,7 +2,7 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/index.md)
 
-Welcome to the official **SectorTail v0.0.5** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
+Welcome to the official **SectorTail v0.0.6** documentation library. Every technical guide is maintained with 1:1 structural parity across English ([`docs/en/`](../en/index.md)) and Japanese ([`docs/ja/`](../ja/index.md)).
 
 ---
 
@@ -15,7 +15,7 @@ Welcome to the official **SectorTail v0.0.5** documentation library. Every techn
 | **Operators & Maintainers** | [Deployment](deployment.md) · [Operations](operations.md) · [Updating & Rollback](updating-and-rollback.md) · [Uninstalling](uninstalling.md) · [Admin Recovery](admin-recovery.md) · [Security Model](security-model.md) · [Troubleshooting & FAQ](troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](architecture.md) · [Development](development.md) · [API & WebSocket](api-and-websocket.md) · [Database](database.md) · [Configuration](configuration.md) · [Testing & Licensing](testing-and-licensing.md) |
 | **Contributors & AI Agents** | [AGENTS.md](../../AGENTS.md) · [backend/AGENTS.md](../../backend/AGENTS.md) · [frontend/AGENTS.md](../../frontend/AGENTS.md) · [DESIGN.md](../../DESIGN.md) · [CONTRIBUTING.md](../../CONTRIBUTING.md) · [Glossary](glossary.md) |
-| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist (v0.0.5)](../release/v0.0.5/RELEASE_CHECKLIST.md) · [Final Release Audit (v0.0.5)](../release/v0.0.5/FINAL_RELEASE_AUDIT.md) |
+| **Release Managers & Auditors** | [Release Guide](release-guide.md) · [Updating & Rollback](updating-and-rollback.md) · [Testing & Licensing](testing-and-licensing.md) · [CHANGELOG.md](../../CHANGELOG.md) · [Release Checklist (v0.0.6)](../release/v0.0.6/RELEASE_CHECKLIST.md) · [Final Release Audit (v0.0.6)](../release/v0.0.6/FINAL_RELEASE_AUDIT.md) |
 
 ---
 
@@ -115,6 +115,12 @@ Welcome to the official **SectorTail v0.0.5** documentation library. Every techn
 | [`docs/release/v0.0.5/RISK_REGISTER.md`](../release/v0.0.5/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.5/RISK_REGISTER.ja.md) | Maintainers | Risk Tracking (`v0.0.5`) | Synced | 2026-12-15 |
 | [`docs/release/v0.0.5/AUDIT_EVIDENCE.md`](../release/v0.0.5/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.5/AUDIT_EVIDENCE.ja.md) | Auditors | Audit Evidence (`v0.0.5`) | Synced | 2026-12-15 |
 | [`docs/release/v0.0.5/FINAL_RELEASE_AUDIT.md`](../release/v0.0.5/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.5/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Audit (`v0.0.5`) | Synced | 2026-12-15 |
+| [`docs/release/v0.0.6/IMPLEMENTATION_PLAN.md`](../release/v0.0.6/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.6/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.6`) | Synced | 2026-12-16 |
+| [`docs/release/v0.0.6/TEST_PLAN.md`](../release/v0.0.6/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.6/TEST_PLAN.ja.md) | QA | Release Snapshot (`v0.0.6`) | Synced | 2026-12-16 |
+| [`docs/release/v0.0.6/RELEASE_CHECKLIST.md`](../release/v0.0.6/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.6/RELEASE_CHECKLIST.ja.md) | Release Mgrs | Release Sign-Off (`v0.0.6`) | Synced | 2026-12-16 |
+| [`docs/release/v0.0.6/RISK_REGISTER.md`](../release/v0.0.6/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.6/RISK_REGISTER.ja.md) | Maintainers | Risk Tracking (`v0.0.6`) | Synced | 2026-12-16 |
+| [`docs/release/v0.0.6/AUDIT_EVIDENCE.md`](../release/v0.0.6/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.6/AUDIT_EVIDENCE.ja.md) | Auditors | Audit Evidence (`v0.0.6`) | Synced | 2026-12-16 |
+| [`docs/release/v0.0.6/FINAL_RELEASE_AUDIT.md`](../release/v0.0.6/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.6/FINAL_RELEASE_AUDIT.ja.md) | Maintainers, Auditors | Final Release Audit (`v0.0.6`) | Synced | 2026-12-16 |
 
 ---
 

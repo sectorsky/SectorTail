@@ -22,7 +22,9 @@ This guide walks administrators and operators through updating SectorTail across
 ### 2.1 Native Online Update (`/admin/update`)
 
 > [!WARNING]
-> **Upgrading from `v0.0.1` / `v0.0.2` / `v0.0.3` vs. `v0.0.4`+:** Earlier builds (`v0.0.1`–`v0.0.3`) contain a modal z-index stacking defect that hides the step-up re-authentication prompt behind the update confirmation dialog, preventing Web UI `/admin/update` (both online and manual ZIP updates) from starting. Upgrade existing `v0.0.1`–`v0.0.3` instances once via CLI/installer (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, Section `2.3` `git pull --ff-only` + OS setup script for native checkouts, or Section `2.4` for Docker). From `v0.0.4` onward (including `v0.0.4` -> `v0.0.5`), Web UI `/admin/update` works normally.
+> **Upgrading from `v0.0.1`–`v0.0.3` and `systemd` / Termux `v0.0.4`–`v0.0.5`:**
+> - **`v0.0.1`–`v0.0.3` (all platforms)**: Earlier builds contain a modal z-index stacking defect that hides the step-up re-authentication prompt, preventing Web UI `/admin/update` from starting. Upgrade once via CLI/installer (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, Section `2.3` `git pull --ff-only` + OS setup script for native checkouts, or Section `2.4` for Docker).
+> - **`v0.0.4`–`v0.0.5` (`systemd` `/opt/sectortail`, `start-termux-prod.sh`, or global `NODE_ENV=production`)**: Those unit/launcher builds set `NODE_ENV=production` on the backend process itself, causing the old updater's `npm install` to prune `devDependencies` (such as `@tailwindcss/postcss`) during app version updates and fail Next.js builds. Upgrade those environments once via CLI/installer (`sudo bash install-ubuntu-service.sh` or Section `2.3`) to reach `v0.0.6`, after which Web UI `/admin/update` operates safely across all platforms.
 
 1. Launch SectorTail with a production supervisor (`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`) or `systemd` (`sectortail.service` running `startup_supervisor.py` with `RestartForceExitStatus=42` and `/var/cache/sectortail` writable cache). Under the dedicated `sectortail` system user, `/opt/sectortail` is included in `ReadWritePaths` so in-app code syncs, `pip`/`npm` updates, and supervisor internal code-`42` restarts succeed without privilege escalation.
 2. Sign in as an administrator and open **System Update** (`/admin/update`).
@@ -33,7 +35,7 @@ This guide walks administrators and operators through updating SectorTail across
 
 1. On an internet-connected machine, download `SectorTail-v<version>.zip` and `SectorTail-v<version>.zip.sha256`, and verify the SHA-256 checksum locally before transferring to the target host.
 2. Open `/admin/update` and upload the ZIP (`POST /api/system/update/inspect-zip` -> `POST /api/system/update/apply-zip`, default upload cap `UPDATE_MAX_ZIP_SIZE_MB=250`).
-3. SectorTail normalizes line endings and compares manifest hashes (`backend/requirements*.txt`, `frontend/package.json`, `frontend/package-lock.json`); if unchanged, `pip install` and `npm install` are skipped so offline rebuilds succeed directly.
+3. SectorTail normalizes line endings, checks Python `requirements*.txt` and Node dependency definitions (ignoring app-only `"version"` changes in `package.json` / `package-lock.json`), and verifies that required frontend build packages (`next`, `@tailwindcss/postcss`, `tailwindcss`, `postcss`, `typescript`, `serwist`) exist in `frontend/node_modules`. When dependencies are unchanged and all build packages are present, `pip` and `npm` installs are skipped for offline-safe rebuilds; otherwise `npm ci --include=dev` runs with `NODE_ENV` cleared.
 
 > [!IMPORTANT]
 > When upgrading offline to a release that adds **new** Python or npm dependencies, pre-populate local wheels/npm caches on a connected host beforehand; if dependency resolution fails, the updater automatically rolls back to the pre-update snapshot.

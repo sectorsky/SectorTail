@@ -18,10 +18,11 @@ Group=sectortail
 WorkingDirectory=/opt/sectortail
 
 # EN: Define service defaults before EnvironmentFile so values in .env take precedence.
+# EN: startup_process_ops.py sets NODE_ENV=production strictly on Next.js child processes so updater npm keeps devDependencies.
 # JA: .env 側の設定による上書きを有効にするため、Environment は EnvironmentFile より前に配置する。
+# JA: 更新時 npm の devDependencies 削除を防ぐため、NODE_ENV=production は startup_process_ops.py 経由で Next.js 子プロセスのみへ付与する。
 Environment="HOME=/opt/sectortail"
 Environment="PYTHONUNBUFFERED=1"
-Environment="NODE_ENV=production"
 Environment="APP_DEBUG=false"
 Environment="APP_HOST=0.0.0.0"
 Environment="APP_PORT=11443"

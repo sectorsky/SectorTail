@@ -46,7 +46,7 @@ export PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
 # JA: Termux のシステム site-packages に直接バックエンド依存パッケージをインストールする。
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install -r "$ROOT_DIR/backend/requirements-termux.txt"
-( cd "$ROOT_DIR/frontend" && npm install )
+( cd "$ROOT_DIR/frontend" && env -u NODE_ENV -u NPM_CONFIG_PRODUCTION -u NPM_CONFIG_OMIT npm install --include=dev )
 
 # EN: Initialize .env configuration file on first setup with secure random SECRET_KEY.
 # JA: 初回セットアップ時に安全な SECRET_KEY を自動生成して .env を作成する (既存 .env は保護)。
