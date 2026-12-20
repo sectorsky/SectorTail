@@ -3380,7 +3380,7 @@
       "custom_content": ""
     },
     "discord_channel_helper": {
-      "inherited_from_credential": "The selected credential set provides channel ID ({channel_id}). Manual input is disabled for this task.",
+      "inherited_from_credential": "The selected credential set provides default channel ID ({channel_id}). Leave this field blank to use the default, or enter a channel ID to override it for this task.",
       "requires_manual_input": "The selected credential set has no default channel ID. Please enter one here.",
       "no_credential_selected": "No Bot credential set is selected yet. Pick one first.",
       "credential_not_found": "The selected credential set was not found. Please reload the list."
@@ -3497,7 +3497,10 @@
       "open_all": "All Executions",
       "open_button": "Execution History",
       "title": "Scheduler Execution History",
-      "title_profile": "Execution History: {name}"
+      "title_profile": "Execution History: {name}",
+      "task_results_toggle": "Task details ({count})",
+      "status_skipped": "Skipped",
+      "http_status": "HTTP {status}"
     },
     "import_default_name": "Imported Schedule",
     "import_error": "Failed to import schedule JSON",
@@ -3560,7 +3563,10 @@
       "task_type_required": "Please select a task type for task #{index}.",
       "task_server_required": "Please select a target server for task #{index}.",
       "task_param_required": "Please fill in required field \"{field}\" for task #{index}.",
-      "condition_server_required": "Please select a target server for condition row #{index}."
+      "condition_server_required": "Please select a target server for condition row #{index}.",
+      "discord_channel_required": "Please enter a Discord channel ID or select a credential set with a default channel ID for task #{index}.",
+      "discord_channel_invalid": "Discord channel ID for task #{index} must be a 17-20 digit number.",
+      "discord_payload_empty": "Please enter a message body, Embed content, or raw JSON payload for task #{index}."
     },
     "interval_presets_label": "Quick presets",
     "interval_preset": {
@@ -3570,6 +3576,34 @@
       "30m": "30m (1800s)",
       "1h": "1h (3600s)",
       "6h": "6h (21600s)"
+    },
+    "run_now_bypass_label": "Ignore trigger conditions and run immediately",
+    "run_now_bypass_hint": "Runs the tasks directly without waiting for events (such as player join). Approval and lock safety controls remain active.",
+    "run_now_failed_detail": "Failed to execute schedule: {detail}",
+    "task_error": {
+      "discord_bot_unauthorized": "Discord authentication failed (invalid Bot token).",
+      "discord_bot_missing_access": "Bot does not have access to the target Discord server or channel (Missing Access).",
+      "discord_bot_missing_permissions": "Bot lacks permission to send messages or embeds in the channel (Missing Permissions).",
+      "discord_bot_forbidden": "Permission denied by Discord API.",
+      "discord_bot_channel_not_found": "Discord channel ID not found.",
+      "discord_bot_bad_request": "Invalid Discord message payload.",
+      "discord_bot_rate_limited": "Discord API rate limit exceeded. Please retry later.",
+      "discord_bot_server_error": "Discord server returned a temporary error.",
+      "discord_bot_timeout": "Connection to Discord API timed out.",
+      "discord_bot_network_error": "Failed to connect to Discord API.",
+      "discord_webhook_blocked": "Webhook URL was blocked by security policy.",
+      "discord_webhook_failed": "Webhook HTTP request failed.",
+      "discord_webhook_http": "Discord Webhook returned an error HTTP status.",
+      "discord_payload_empty": "Message body and Embed content are both empty.",
+      "channel_id_invalid": "Discord channel ID must be a 17-20 digit number.",
+      "discord_channel_id_invalid": "Discord channel ID must be a 17-20 digit number.",
+      "bot_credential_not_found": "Selected Bot credential set is missing or disabled.",
+      "bot_token_empty": "Bot token is empty or could not be decrypted.",
+      "bot_channel_id_required": "No Discord channel ID is configured in the task or credential set.",
+      "webhook_credential_not_found": "Selected Webhook credential set is missing or disabled.",
+      "webhook_url_required": "Discord Webhook URL is empty.",
+      "conditions_not_met": "Execution conditions were not satisfied.",
+      "secret_empty": "Stored credential secret is empty."
     }
   },
   "players": {
@@ -4655,8 +4689,8 @@
     "field_bot_token": "Bot token",
     "field_bot_token_ph": "(Enter Bot token)",
     "field_default_channel_id": "Default channel ID (optional)",
-    "field_default_channel_id_tip": "Only used by Bot sets. When set, task-side channel ID input is disabled and this value is used.",
-    "field_default_channel_id_ph": "1234567890",
+    "field_default_channel_id_tip": "Optional default channel ID (17-20 digit Snowflake) used by Bot tasks when no task-level override channel ID is entered.",
+    "field_default_channel_id_ph": "123456789012345678",
     "field_description": "Description (optional)",
     "field_description_ph": "e.g. Admin alerts in #ops",
     "field_is_enabled": "Enabled",
@@ -4679,8 +4713,17 @@
     "error": {
       "name_required": "Please enter a set name.",
       "secret_required": "Please enter the secret (Webhook URL or Bot token).",
-      "source_required": "Please select a source set."
-    }
+      "source_required": "Please select a source set.",
+      "invalid_channel_id": "Channel ID must be a 17-20 digit number.",
+      "disabled": "This credential set is disabled."
+    },
+    "test_btn": "Test send",
+    "testing": "Sending test...",
+    "test_success": "Test message sent to Discord",
+    "test_failed": "Discord test delivery failed: {detail}",
+    "test_channel_prompt_title": "Test Bot delivery",
+    "test_channel_prompt_desc": "Credential \"{name}\" has no default channel ID. Enter the target Discord channel ID for testing.",
+    "test_channel_label": "Target channel ID (17-20 digits)"
   },
   "uptime": {
     "days_hours": "{d}d {h}h",
@@ -6568,7 +6611,10 @@
     "folia_plugin_warning": "Folia uses regionized multithreading; most standard Paper/Spigot plugins require explicit Folia builds.",
     "java_missing_warning": "Recommended Java {recommended} is not installed yet. Install it under Java Runtimes or verify compatibility.",
     "java_pin_incompatible_warning": "Pinned Java {pinned} differs from target recommended Java {recommended}. Consider switching back to Auto.",
-    "risk_ack_checkbox": "I have backed up the world or understand the upgrade/downgrade risks above"
+    "risk_ack_checkbox": "I have backed up the world or understand the upgrade/downgrade risks above",
+    "already_latest_notice": "Already running version {version}. Running this action will reinstall and repair the server binary while preserving your world and configuration files.",
+    "reinstall_btn": "Reinstall (Repair)",
+    "reinstalling": "Reinstalling..."
   },
   "resource_limits": {
     "title": "Process Hard Resource Limits",
@@ -7134,5 +7180,18 @@
     "contributors_cta_issues": "Submit a GitHub Issue",
     "contributors_privacy_heading": "Display Name & Privacy Policy",
     "contributors_visit_profile": "Open profile"
-  }
+  },
+  "servers.bedrock_channel_stable": "Stable",
+  "servers.bedrock_channel_preview": "Preview",
+  "servers.bedrock_resolved_version": "Latest release auto-selected: {version}",
+  "server_upgrade.error_download_in_progress": "Another download or setup task is already running for this server. Wait for it to finish before upgrading.",
+  "server_upgrade.preview_not_ready": "Waiting for a valid download URL preview before upgrading.",
+  "api.settings.invalid_player_probe_mode": "Invalid player probe mode. Allowed values: auto, log_only, console_list.",
+  "settings.metrics_console_probe_interval": "Console probe command interval (seconds)",
+  "settings.metrics_console_probe_interval_hint": "Minimum interval between stdin TPS/MSPT commands when RCON is disabled (10-3600s, default 60s).",
+  "settings.metrics_player_probe_mode": "Player monitoring mode",
+  "settings.metrics_player_probe_mode_auto": "Auto (Protocol Ping + log events, drift sync only)",
+  "settings.metrics_player_probe_mode_log_only": "Log events only (no Ping or console list)",
+  "settings.metrics_player_probe_mode_console_list": "Legacy console list polling (supported game servers only)",
+  "settings.metrics_player_probe_mode_hint": "Prevents console spam from periodic list commands and never sends list to proxies or MCXboxBroadcast."
 }

@@ -16,8 +16,8 @@ SectorTail のバックエンドは、FastAPI 製の **47 ルーターモジュ�
 | **ネットワーク・UPnP・トンネリング** | `/api/network`, `/api/servers` | `network`（`network_router` ＋ `server_network_router`） |
 | **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
-| **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント） |
-| **スケジューラ・指標・レポート・アラート** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler`, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
+| **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント。CRUD ＋ `POST .../credentials/{credential_id}/test`） |
+| **スケジューラ・指標・レポート・アラート** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
 | **システム・ログ・監査・メタ情報** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses` |
 
 ---
@@ -50,5 +50,6 @@ SectorTail はブラウザ向けの Cookie＋CSRF 認証と非ブラウザ向け
 
 - **レート制限**: `slowapi` がログイン、MFA 検証、パスワード変更（`/api/users/me/password`）、`/api/security/*` MFA/再認証、ファイルダウンロードチケット発行、`/api/admin/logs/*`、メトリクスエクスポート（`/api/metrics/{server_id}/export`）、およびクライアントログ送信（`/api/system/client-logs`）を保護し、超過時は HTTP `429` を返します（`RateLimitExceeded`）。
 - **ダウンロードジョブ制御・重複ガード・通知削除 API**: `POST /api/servers/{server_id}/download-jar`（`admin`、該当サーバーの `server.update`、またはスコープ内 `server.create` 保有者が実行可能）は残存 `.part` 一時ファイルの掃除と同一サーバーの過去失敗／キャンセル通知の整理を行ったうえでダウンロードを開始し、既に進行中の場合は HTTP `409`（`i18n:api.servers.download_already_running`）を返します。`POST /api/servers/{server_id}/download/cancel` は稼働中ジョブとサブプロセスを中断して通知を即座に `cancelled` へ修復します。また終了済み通知整理向けに `DELETE /api/notifications/{notification_id}` および `DELETE /api/notifications`（`menu.notifications.read` 保有者のうち管理者または自分宛て通知所有者のみ許可、実行中・キャンセル中は `409` 保護、セキュリティ通知非対象）を提供します。
+- **Bedrock チャンネル解決・プレビュー・アップグレード・プレイヤー明示同期 API**: `GET /api/servers/bedrock-version?channel=stable|preview` は Mojang 公式リンク API（障害時は `Bedrock-OSS/BDS-Versions` フォールバック）から正規バージョンおよび URL を返却します。`GET|POST /api/servers/download-preview` は `bedrock_channel` を受け付け、`POST /api/servers/{server_id}/upgrade` は任意の `bedrock_manual_url` / `bedrock_channel` を受理（Bedrock 自動最新時は `target_version=""` 可）しつつ、稼働中プロセスや進行中ダウンロードとの競合を遮断します。非 4 セグメントの Bedrock バージョン指定時は警告ログを記録して選択チャンネルの最新版へ安全にフォールバックし（手動 URL の SSRF 検証は厳格維持）、解決済みの 4 セグメントバージョンは新規作成・ダウンロード時とアップグレード時の双方で `minecraft_servers.mc_version` へ永続化されます。`GET /api/players/{server_id}/online` は通常時は共有キャッシュ／ログ追跡値を返し、`refresh=true` 指定時のみ対応ゲームサーバーに対して RCON 優先 `list` 同期を実行します。
 - **翻訳可能エラーレスポンス**: 多くの業務エラーは `detail` に `i18n:` プレフィックス付きキー（例: `i18n:update.container.blocked_error`）を返し、フロントエンドでユーザー言語へ翻訳表示されます。
 - **OpenAPI / Swagger UI 制御**: 本番環境（`APP_DEBUG=false`）では `/api/docs`・`/api/redoc`・`/openapi.json` はすべて無効化（`404`）されます。開発環境でのみ `APP_DEBUG=true` で有効化してください。

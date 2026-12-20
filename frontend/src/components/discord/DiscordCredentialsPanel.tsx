@@ -9,7 +9,7 @@
 
 import { useEffect } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { Copy, Edit, Plus, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
+import { Copy, Edit, Plus, Send, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
@@ -142,6 +142,16 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
                 <div className="flex gap-1">
                   <button
                     type="button"
+                    onClick={() => void state.executeTest(cred)}
+                    disabled={!cred.is_enabled || Boolean(state.testingId)}
+                    className={`${ICON_BUTTON} text-pastel-blue disabled:cursor-not-allowed disabled:opacity-40 dark:text-dream-neon-blue`}
+                    title={state.testingId === cred.id ? t('discord_cred.testing') : t('discord_cred.test_btn')}
+                    aria-label={t('discord_cred.test_btn')}
+                  >
+                    <Send size={15} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void state.toggleEnabled(cred)}
                     className={ICON_BUTTON}
                     title={cred.is_enabled ? t('discord_cred.disable') : t('discord_cred.enable')}
@@ -206,6 +216,29 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
         confirmLabel={t('common.delete')}
         onCancel={() => state.setDeleteTarget(null)}
         onConfirm={state.confirmDelete}
+      />
+
+      <ConfirmActionModal
+        open={Boolean(state.testTarget)}
+        tone="info"
+        loading={Boolean(state.testTarget && state.testingId === state.testTarget.id)}
+        title={t('discord_cred.test_channel_prompt_title')}
+        description={
+          state.testTarget
+            ? t('discord_cred.test_channel_prompt_desc', { name: state.testTarget.name })
+            : ''
+        }
+        confirmLabel={t('discord_cred.test_btn')}
+        inputConfig={{
+          label: t('discord_cred.test_channel_label'),
+          placeholder: t('discord_cred.field_default_channel_id_ph'),
+          required: true,
+          maxLength: 32,
+        }}
+        onCancel={() => state.setTestTarget(null)}
+        onConfirm={(val) => {
+          if (state.testTarget) void state.executeTest(state.testTarget, val)
+        }}
       />
     </section>
   )

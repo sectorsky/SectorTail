@@ -20,7 +20,6 @@ import pytest
 from core import platform_utils
 from core.crypto import decrypt_str, encrypt_str
 from models import AuditLog, MinecraftServer, Notification
-from services import discord_service as ds_module
 from services import minecraft as mc_module
 from services.discord_service import (
     DiscordService,
@@ -427,9 +426,33 @@ async def test_discord_slash_commands_chat_relay_lifecycle_and_scheduler_reuse(d
         sent_content = sent_channel.send.call_args.kwargs["content"]
         assert "@everyone" not in sent_content
 
-        # EN: Verify scheduler task_handler_discord reuses the active managed bot instead of spawning a new Client.
-        # JA: スケジューラの Discord 送信ハンドラが稼働中の統合管理 Bot を再利用することを検証する。
-        monkeypatch.setattr(ds_module, "get_discord_service", lambda: svc)
+        # EN: Verify scheduler task_handler_discord sends directly over Discord REST API without managed bot hijacking.
+        # JA: スケジューラの Discord 送信ハンドラが稼働中別 Bot へ相乗りせず Discord REST API 経由で送信することを検証する。
+        from services.scheduler_engine import task_handler_discord as thd
+
+        captured_rest: dict[str, object] = {}
+
+        class _FakeRestResp:
+            status_code = 200
+            text = '{"id": "999888777666555444"}'
+
+        class _FakeAsyncClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, url, *, headers=None, json=None):
+                captured_rest["url"] = url
+                captured_rest["headers"] = dict(headers or {})
+                captured_rest["json"] = dict(json or {})
+                return _FakeRestResp()
+
+        monkeypatch.setattr(thd.httpx, "AsyncClient", _FakeAsyncClient)
         ctx = TaskExecContext(
             db=db_session,
             profile=SimpleNamespace(id="prof-1"),
@@ -437,15 +460,18 @@ async def test_discord_slash_commands_chat_relay_lifecycle_and_scheduler_reuse(d
             task={"id": "task-1", "params": {"server_id": "srv-dc-svc"}},
             default_server=srv,
         )
-        ok_reuse, msg_reuse = await task_handler_discord._send_via_bot(
+        ok_rest, msg_rest, detail_rest = await task_handler_discord._send_via_bot(
             ctx,
-            "unused-when-reused",
-            "777888999",
+            "  Bot cred-secret-token  ",
+            "777888999000111222",
             {"content": "Scheduled alert"},
         )
-        assert ok_reuse is True
-        assert msg_reuse == "sent_via_managed_bot"
-        assert sent_channel.send.await_count == 2
+        assert ok_rest is True
+        assert msg_rest == "sent"
+        assert detail_rest["status_code"] == 200
+        assert captured_rest["url"] == "https://discord.com/api/v10/channels/777888999000111222/messages"
+        assert captured_rest["headers"]["Authorization"] == "Bot cred-secret-token"
+        assert captured_rest["json"] == {"content": "Scheduled alert"}
     finally:
         MinecraftManager._processes.pop("srv-dc-svc", None)
 

@@ -289,17 +289,25 @@ class DiscordService:
         EN: Build a concise Discord reply summarizing running status, CPU/RAM metrics, and live player count.
         JA: サーバーの稼働状態、CPU・メモリ使用量、および参加プレイヤー数を要約した Discord 応答文字列を生成する。
         """
+        from services.metrics_service import get_cached_player_snapshot
         from services.minecraft import MinecraftManager
+        from services.server_capabilities import get_server_capabilities
 
         proc = MinecraftManager.get(server_id)
         if not proc or proc.status != "running":
             return "🔴 **停止中 / Stopped**"
         usage = proc.get_resource_usage()
         player_count: Optional[int] = None
-        try:
-            player_count = await proc.get_online_player_count(timeout=1.5)
-        except Exception:  # noqa: BLE001
-            player_count = None
+        caps = get_server_capabilities(getattr(proc, "server_type", "vanilla"))
+        if caps.supports_player_tracking:
+            snap = get_cached_player_snapshot(server_id)
+            if snap is not None and snap.get("count") is not None:
+                player_count = int(snap["count"])
+            elif caps.supports_console_list:
+                try:
+                    player_count = await proc.get_online_player_count(timeout=1.5)
+                except Exception:  # noqa: BLE001
+                    player_count = None
         players_line = f"\n👥 プレイヤー: {player_count}" if player_count is not None else ""
         return (
             f"🟢 **稼働中 / Running**\n"
@@ -310,25 +318,44 @@ class DiscordService:
 
     async def _execute_slash_players(self, server_id: str) -> str:
         """
-        EN: Query real online player names/count without disrupting ongoing server output and format Discord reply.
-        JA: 稼働中サーバーから実際のオンラインプレイヤー一覧または人数を取得して Discord 応答文を構築する。
+        EN: Query online player names/count from shared cache first, falling back to process query when supported.
+        JA: 共有キャッシュを優先参照し、未取得かつ対応種別時のみプロセス照会して Discord 応答文を構築する。
         """
+        from services.metrics_service import get_cached_player_snapshot
         from services.minecraft import MinecraftManager
+        from services.server_capabilities import get_server_capabilities
 
         proc = MinecraftManager.get(server_id)
         if not proc or proc.status != "running":
             return "🔴 サーバーが起動していません / Server is offline."
 
-        names = await proc.get_online_player_names(timeout=3.0)
-        if names is not None:
-            if not names:
-                return "👥 オンラインプレイヤー (0)"
-            safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
-            return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+        caps = get_server_capabilities(getattr(proc, "server_type", "vanilla"))
+        if not caps.supports_player_tracking:
+            return "ℹ️ このサーバー種別はプレイヤー一覧取得に対応していません / Player list is not supported for this server type."
 
-        count = await proc.get_online_player_count(timeout=2.0)
-        if count is not None:
-            return f"👥 オンラインプレイヤー数: {count}"
+        snap = get_cached_player_snapshot(server_id)
+        if snap is not None:
+            names = list(snap.get("names") or [])
+            count = snap.get("count")
+            if names:
+                safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
+                return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+            if count == 0:
+                return "👥 オンラインプレイヤー (0)"
+            if count is not None:
+                return f"👥 オンラインプレイヤー数: {count}"
+
+        if caps.supports_console_list:
+            names = await proc.get_online_player_names(timeout=3.0)
+            if names is not None:
+                if not names:
+                    return "👥 オンラインプレイヤー (0)"
+                safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
+                return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+
+            count = await proc.get_online_player_count(timeout=2.0)
+            if count is not None:
+                return f"👥 オンラインプレイヤー数: {count}"
         return "⚠️ プレイヤー一覧を取得できませんでした / Unable to query online players."
 
     async def _execute_slash_server_action(

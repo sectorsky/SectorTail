@@ -114,7 +114,7 @@ const nextConfig = {
       "frame-ancestors 'none'",
     ].join('; ')
 
-    return [
+    const headerRules = [
       {
         // EN: Enforce no-store cache policy and defense-in-depth CSP headers on pages/API routes while sparing static assets.
         // JA: 静的アセットを除外したページおよびAPIレスポンスに対して no-store キャッシュ方針と多層防御 CSP ヘッダーを適用する。
@@ -129,6 +129,20 @@ const nextConfig = {
         ],
       },
     ]
+
+    if (isDev) {
+      // EN: Prevent proxies and browsers from caching unhashed Next.js dev JS chunks across updates.
+      // JA: 開発サーバーのハッシュ無し JS チャンクがプロキシやブラウザにキャッシュ残留しないよう no-store を付与する。
+      headerRules.push({
+        source: '/_next/static/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store, must-revalidate' },
+          { key: 'Pragma',        value: 'no-cache' },
+        ],
+      })
+    }
+
+    return headerRules
   },
 
   /**

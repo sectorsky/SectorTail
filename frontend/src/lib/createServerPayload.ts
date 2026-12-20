@@ -160,10 +160,13 @@ export function buildCreateServerPayload(
   } else if (stype === 'youer') {
     payload.jar_file = `youer-${form.mc_version}.jar`
   } else if (stype === 'bedrock') {
+    payload.mc_version = ''
     payload.jar_file = ''
     payload.launch_file = form.launch_file?.trim() || ''
     if (verState.bedrockManualUrl.trim()) {
       payload.bedrock_manual_url = verState.bedrockManualUrl.trim()
+    } else {
+      payload.bedrock_channel = verState.bedrockChannel
     }
   }
 

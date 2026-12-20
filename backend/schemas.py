@@ -341,6 +341,7 @@ class ServerCreate(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
     neoforge_version: Optional[str] = None
     # EN: RCON integration (Java Edition only). None indicates server default.
     # JA: RCON連携 (Java版のみ)。Noneはサーバー規定値 (有効 / 25575 / 自動生成)。
@@ -560,6 +561,7 @@ class DownloadPreviewRequest(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
 
 
 class DownloadPreviewOut(BaseModel):
@@ -796,11 +798,12 @@ class SchedulerExternalEvent(BaseModel):
 
 class SchedulerRunNowRequest(BaseModel):
     """
-    EN: Optional request payload specifying execution run_mode for immediate scheduler triggers.
-    JA: スケジューラの即時実行時に実行モードを指定するための任意リクエストペイロード。
+    EN: Optional request payload specifying execution run_mode and condition bypass for immediate triggers.
+    JA: スケジューラの即時実行時に実行モードおよび実行条件スキップ可否を指定するためのリクエストペイロード。
     """
 
     run_mode: str = Field(default="manual", pattern=r"^(normal|manual|test_safe)$")
+    bypass_conditions: bool = False
 
 
 SCHEDULER_DRY_RUN_MOCK_EVENTS: tuple[str, ...] = (
@@ -1485,6 +1488,15 @@ class DiscordCredentialSetInherit(BaseModel):
     scope: Optional[str] = None
     server_id: Optional[str] = None
     is_enabled: bool = True
+
+
+class DiscordCredentialTestRequest(BaseModel):
+    """
+    EN: Optional request payload supplying an override Discord channel ID for credential test delivery.
+    JA: 資格情報セットのテスト送信時に送信先チャンネル ID を上書き指定するためのリクエストペイロード。
+    """
+
+    channel_id: Optional[str] = None
 
 
 class DiscordCredentialSetOut(BaseModel):
@@ -2637,7 +2649,7 @@ class ServerUpgradeRequest(BaseModel):
     JA: 既存データ保持インプレース・バージョンまたはサーバーコア更新リクエストペイロード。
     """
 
-    target_version: str
+    target_version: str = ""
     target_type: Optional[str] = None
     target_server_type: Optional[str] = None
     target_build: Optional[str] = None
@@ -2645,6 +2657,8 @@ class ServerUpgradeRequest(BaseModel):
     installer_version: Optional[str] = None
     forge_version: Optional[str] = None
     neoforge_version: Optional[str] = None
+    bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
 
     @model_validator(mode="before")
     @classmethod

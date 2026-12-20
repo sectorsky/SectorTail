@@ -13,17 +13,19 @@ from typing import Annotated, Any, Optional
 
 from core.dependencies import CurrentUser, DbSession
 from core.security import require_permission, require_server_permission
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from models import DiscordCredentialSet, User
 from schemas import (
     DiscordCredentialSetCreate,
     DiscordCredentialSetInherit,
     DiscordCredentialSetUpdate,
+    DiscordCredentialTestRequest,
 )
 from services import audit_service
 from services import discord_credentials as svc
 from services import permission_service as perms
 from services.audit_service import AuditAction
+from services.scheduler_engine.task_handler_discord import test_discord_credential
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -261,6 +263,37 @@ async def inherit_global_credential(
     return svc.to_safe_dict(new_cred)
 
 
+@router.post("/credentials/{credential_id}/test")
+async def test_global_credential(
+    *,
+    credential_id: str,
+    payload: Annotated[Optional[DiscordCredentialTestRequest], Body()] = None,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
+) -> dict[str, Any]:
+    """
+    EN: Execute a test message delivery using a global Discord credential set without exposing secrets.
+    JA: 機密値を露出させずにグローバル Discord 資格情報セットのテスト送信を実行する。
+    """
+    cred = await _fetch_or_404(db, credential_id)
+    _ensure_server_match(cred, None)
+    if not cred.is_enabled:
+        raise HTTPException(400, detail="i18n:discord_cred.error.disabled")
+    ch_override = (payload.channel_id or "").strip() if payload and payload.channel_id else ""
+    if cred.kind == "bot" and ch_override and not svc.SNOWFLAKE_RE.match(ch_override):
+        raise HTTPException(400, detail="i18n:discord_cred.error.invalid_channel_id")
+    result = await test_discord_credential(cred, channel_id_override=ch_override or None)
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_TEST,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": "global", "ok": bool(result.get("ok"))},
+    )
+    await db.commit()
+    return result
+
+
 # ===========================================================================
 # EN: Server-scoped credential endpoints
 # JA: サーバー単位の資格情報エンドポイント
@@ -438,6 +471,39 @@ async def inherit_server_credential(
     )
     await db.commit()
     return svc.to_safe_dict(new_cred)
+
+
+@server_router.post("/{server_id}/discord/credentials/{credential_id}/test")
+async def test_server_credential(
+    *,
+    server_id: str,
+    credential_id: str,
+    payload: Annotated[Optional[DiscordCredentialTestRequest], Body()] = None,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
+) -> dict[str, Any]:
+    """
+    EN: Execute a test message delivery using a server-scoped Discord credential set without exposing secrets.
+    JA: 機密値を露出させずにサーバー専用 Discord 資格情報セットのテスト送信を実行する。
+    """
+    cred = await _fetch_or_404(db, credential_id)
+    _ensure_server_match(cred, server_id)
+    if not cred.is_enabled:
+        raise HTTPException(400, detail="i18n:discord_cred.error.disabled")
+    ch_override = (payload.channel_id or "").strip() if payload and payload.channel_id else ""
+    if cred.kind == "bot" and ch_override and not svc.SNOWFLAKE_RE.match(ch_override):
+        raise HTTPException(400, detail="i18n:discord_cred.error.invalid_channel_id")
+    result = await test_discord_credential(cred, channel_id_override=ch_override or None)
+    audit_service.record(
+        db,
+        AuditAction.DISCORD_CREDENTIAL_TEST,
+        actor=current_user,
+        target=cred.name,
+        detail={"id": cred.id, "kind": cred.kind, "scope": "server", "ok": bool(result.get("ok"))},
+        server_id=server_id,
+    )
+    await db.commit()
+    return result
 
 
 # ===========================================================================

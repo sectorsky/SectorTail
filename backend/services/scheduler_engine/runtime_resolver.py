@@ -44,6 +44,7 @@ def build_runtime_state(server_id: Optional[str], *, read_only: bool = False) ->
         "server_id": server_id or "",
         "metrics": {},
         "recent_logs": [],
+        "online_players": [],
         "dependencies": {},
     }
 
@@ -175,6 +176,28 @@ def build_runtime_state(server_id: Optional[str], *, read_only: bool = False) ->
                         metrics.setdefault("player_count", pc)
                     else:
                         pc = int(metrics["player_count"])
+                    # EN: Prefer shared live player snapshot and log join/leave tracking without stale disconnected names.
+                    # JA: 退出済みプレイヤーの残留を防ぐため共有ライブ状態と入退室ログ追跡を優先参照する。
+                    tracked_players: set[str] = set()
+                    try:
+                        from services import player_presence
+                        from services.metrics_service import get_cached_player_snapshot
+                        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+                        snap = get_cached_player_snapshot(server_id)
+                        tracked = SchedulerStateTracker.instance().get_tracked_online_players(server_id)
+                        if snap is not None:
+                            if pc == 0 or snap.get("count") == 0:
+                                tracked_players = set()
+                            else:
+                                tracked_players = set(snap.get("names") or []) | tracked
+                        else:
+                            tracked_players = set(tracked)
+                        if not tracked_players and pc > 0:
+                            tracked_players = set(player_presence.get_recent_names(server_id))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    state["online_players"] = sorted(tracked_players)
                     # プレイヤー数変化量 (前回値との差分)
                     last_pc = _LAST_PLAYER_COUNT.get(server_id, pc)
                     metrics["player_count_change"] = pc - last_pc
@@ -353,10 +376,13 @@ def _sample_world_size(server_id: str, server_dir: str, *, read_only: bool = Fal
 
 
 def _guess_player_count(logs: list[str]) -> int:
-    """ベストエフォート: ログから「There are X of a max」的な行を拾う。"""
+    """
+    EN: Best-effort fallback parsing online player counts from both Java and Bedrock console list responses.
+    JA: Java版 ('There are X of a max') および統合版 ('There are X/Y players online') の双方から在席人数を推定する。
+    """
     if not logs:
         return 0
-    pattern = re.compile(r"There are (\d+) of a max")
+    pattern = re.compile(r"There are (\d+)(?:\s+of a max(?:\s+of\s+\d+)?|/\d+\s+players\s+online)")
     for line in reversed(logs):
         m = pattern.search(line or "")
         if m:

@@ -445,7 +445,8 @@ export const serverApi = {
   getMcXboxBroadcastVersions: () => api.get('/servers/mc-xbox-broadcast-versions'),
   getWaterdogpeVersions: () => api.get('/servers/waterdogpe-versions'),
   getViaproxyVersions: () => api.get('/servers/viaproxy-versions'),
-  getBedrockVersion: () => api.get('/servers/bedrock-version'),
+  getBedrockVersion: (channel: 'stable' | 'preview' = 'stable') =>
+    api.get('/servers/bedrock-version', { params: { channel } }),
   getDownloadPreview: (
     params: Record<string, string | number | undefined>,
     signal?: AbortSignal,
@@ -511,8 +512,10 @@ export const serverApi = {
       installer_version?: string
       forge_version?: string
       neoforge_version?: string
+      bedrock_manual_url?: string
+      bedrock_channel?: 'stable' | 'preview'
     },
-  ) => api.post(`/servers/${id}/upgrade`, data),
+  ) => api.post(`/servers/${id}/upgrade`, data, { timeout: 600000 }),
   updateResourceLimits: (id: string | number, data: { memory_max_mb?: number | null; cpu_quota_percent?: number | null }) =>
     api.put(`/servers/${id}/resource-limits`, data),
 }
@@ -734,7 +737,8 @@ export const backupDestApi = {
 }
 
 export const playerApi = {
-  online: (serverId: string) => api.get(`/players/${serverId}/online`),
+  online: (serverId: string, refresh = false) =>
+    api.get(`/players/${serverId}/online`, refresh ? { params: { refresh: true } } : undefined),
   whitelist: (serverId: string) => api.get(`/players/${serverId}/whitelist`),
   whitelistAdd: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/add`, { player }),
   whitelistRemove: (serverId: string, player: string) => api.post(`/players/${serverId}/whitelist/remove`, { player }),
@@ -1317,8 +1321,14 @@ export const schedulerApi = {
     server_id?: string | null
     count?: number
   }) => api.post('/scheduler/preview', payload),
-  runNow: (profileId: string) =>
-    api.post(`/scheduler/profiles/${profileId}/run-now`, { run_mode: 'manual' }),
+  runNow: (
+    profileId: string,
+    options: { run_mode?: 'normal' | 'manual' | 'test_safe'; bypass_conditions?: boolean } = {},
+  ) =>
+    api.post(`/scheduler/profiles/${profileId}/run-now`, {
+      run_mode: options.run_mode ?? 'manual',
+      bypass_conditions: options.bypass_conditions ?? false,
+    }),
   dryRun: (profileId: string, payload: SchedulerDryRunPayload = {}) =>
     api.post<SchedulerDryRunResponse>(`/scheduler/profiles/${profileId}/dry-run`, payload),
   dryRunDraft: (payload: {
@@ -1417,6 +1427,11 @@ export const discordCredentialsApi = {
     api.delete(`/servers/${serverId}/discord/credentials/${credentialId}`),
   inheritServer: (serverId: string, credentialId: string, data: any) =>
     api.post(`/servers/${serverId}/discord/credentials/${credentialId}/inherit`, data),
+
+  testGlobal: (credentialId: string, data: { channel_id?: string } = {}) =>
+    api.post(`/discord/credentials/${credentialId}/test`, data),
+  testServer: (serverId: string, credentialId: string, data: { channel_id?: string } = {}) =>
+    api.post(`/servers/${serverId}/discord/credentials/${credentialId}/test`, data),
 
   listForTask: (params: { server_id?: string; kind?: 'webhook' | 'bot' } = {}) =>
     api.get('/discord/credentials/for-task', { params }),

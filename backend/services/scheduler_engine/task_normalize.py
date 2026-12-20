@@ -332,8 +332,8 @@ def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
                     continue
                 return False, f"{field['name']} is required"
 
-    # EN: Additional validation for discord_send tasks (ensuring credential ID or direct URL).
-    # JA: discord_send タスクの追加検証（資格情報IDまたは直接Webhook URLの存在確認）。
+    # EN: Additional validation for discord_send tasks (ensuring credential ID/URL, channel Snowflake, and payload).
+    # JA: discord_send タスクの追加検証（資格情報ID/URL・チャンネルID形式・送信本文の存在確認）。
     if task_type == "discord_send":
         mode = str(params.get("mode") or "webhook").lower()
         if mode == "webhook":
@@ -351,11 +351,22 @@ def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
                 cred = cred.strip()
             if not cred:
                 return False, "discord_bot_credential_required"
-            # params.channel_id が空でも、資格情報セット側に default_channel_id があれば
-            # 実行時に解決できる。保存時点ではこの情報が無いため、params.channel_id の
-            # 空チェックは「警告レベル」とし、保存自体は許容する (= 実行時にハンドラが
-            # 最終チェックする)。
-            # ただし両方欠落しているケースを保存時に拒否したい場合は、フロント側で
-            # channelIdHelper.mode === 'manual' のときに required を強化している。
+            ch = str(params.get("channel_id") or "").strip()
+            if ch and not re.match(r"^\d{17,20}$", ch):
+                return False, "discord_channel_id_invalid"
+        has_content = bool(str(params.get("content") or "").strip())
+        has_raw = bool(str(params.get("raw_payload_json") or "").strip())
+        has_embed = bool(params.get("embed_enabled")) and any(
+            [
+                str(params.get("embed_title") or "").strip(),
+                str(params.get("embed_description") or "").strip(),
+                str(params.get("embed_footer") or "").strip(),
+                str(params.get("embed_thumbnail_url") or "").strip(),
+                str(params.get("embed_image_url") or "").strip(),
+                bool(params.get("embed_fields")),
+            ]
+        )
+        if not (has_content or has_embed or has_raw):
+            return False, "discord_payload_empty"
 
     return True, None

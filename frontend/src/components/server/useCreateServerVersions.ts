@@ -7,7 +7,7 @@
  * JA: サーバー新規作成時におけるバージョン、ビルド、およびローダー候補の取得と選択状態を管理するカスタムフック。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { serverApi } from '@/lib/api'
 import type { ServerType } from '@/types'
 import { isProxyServerType } from '@/lib/serverTypes'
@@ -52,7 +52,17 @@ export function useCreateServerVersions(
   const [showFabricUnstable, setShowFabricUnstable] = useState(false)
   const [fabricLoading, setFabricLoading] = useState(false)
 
-  // Bedrock 手動 URL 状態
+  // EN: Track active serverType in a ref so async Java version manifest responses never overwrite other cores.
+  // JA: 非同期の Java バージョン一覧応答が他サーバー種別の選択値を上書きしないよう ref で現在種別を参照する。
+  const serverTypeRef = useRef<ServerType>(serverType)
+  useEffect(() => {
+    serverTypeRef.current = serverType
+  }, [serverType])
+
+  // Bedrock release channel, latest resolved version, and manual URL state.
+  const [bedrockChannel, setBedrockChannel] = useState<'stable' | 'preview'>('stable')
+  const [bedrockLatestVersion, setBedrockLatestVersion] = useState('')
+  const [bedrockLoading, setBedrockLoading] = useState(false)
   const [bedrockManualUrl, setBedrockManualUrl] = useState('')
   const [showBedrockManual, setShowBedrockManual] = useState(false)
   const [bedrockFetchFailed, setBedrockFetchFailed] = useState(false)
@@ -118,17 +128,51 @@ export function useCreateServerVersions(
         const releases = list.filter((v: any) => v.type === 'release').map((v: any) => v.id)
         const safeReleases = releases.length > 0 ? releases : ['1.21.11', '1.21.4', '1.21.1', '1.20.4']
         setMcVersions(safeReleases)
-        setMcVersion(res.data?.latest_release || safeReleases[0] || '1.21.11')
+        const curType = serverTypeRef.current
+        if (curType === 'vanilla' || curType === 'forge' || curType === 'fabric') {
+          setMcVersion(res.data?.latest_release || safeReleases[0] || '1.21.11')
+        }
       })
       .catch(() => {
         const fallback = ['1.21.11', '1.21.4', '1.21.1', '1.20.4', '1.20.1', '1.19.4', '1.18.2']
         setAllMcVersions(fallback.map((id) => ({ id, type: 'release' })))
         setMcVersions(fallback)
-        setMcVersion(fallback[0])
+        const curType = serverTypeRef.current
+        if (curType === 'vanilla' || curType === 'forge' || curType === 'fabric') {
+          setMcVersion(fallback[0])
+        }
       })
       .finally(() => setVersionsLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (serverType !== 'bedrock') return
+    let cancelled = false
+    setBedrockLoading(true)
+    setBedrockFetchFailed(false)
+    serverApi
+      .getBedrockVersion(bedrockChannel)
+      .then((res) => {
+        if (cancelled) return
+        const resolvedVer = String(res.data?.version || '').trim()
+        setBedrockLatestVersion(resolvedVer)
+        if (!resolvedVer) {
+          setBedrockFetchFailed(true)
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        setBedrockLatestVersion('')
+        setBedrockFetchFailed(true)
+      })
+      .finally(() => {
+        if (!cancelled) setBedrockLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [serverType, bedrockChannel])
 
   useEffect(() => {
     if (allMcVersions.length === 0) return
@@ -233,6 +277,7 @@ export function useCreateServerVersions(
 
   const isAnyVersionLoading =
     versionsLoading ||
+    (serverType === 'bedrock' && bedrockLoading) ||
     (serverType === 'forge' && forgeLoading) ||
     (serverType === 'neoforge' && neoforgeLoading) ||
     (serverType === 'fabric' && fabricLoading) ||
@@ -251,6 +296,7 @@ export function useCreateServerVersions(
     velocity: proxy.velocity,
     bungeecord: proxy.bungeecord,
     proxy,
+    bedrockChannel, setBedrockChannel, bedrockLatestVersion, bedrockLoading,
     bedrockManualUrl, setBedrockManualUrl, showBedrockManual, setShowBedrockManual, bedrockFetchFailed, setBedrockFetchFailed,
     getDefaultVersionForType, isAnyVersionLoading,
   }

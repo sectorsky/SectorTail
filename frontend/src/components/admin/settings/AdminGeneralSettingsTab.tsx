@@ -167,6 +167,29 @@ export default function AdminGeneralSettingsTab({
               className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
             />
           </div>
+          <div>
+            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_player_probe_mode')}</label>
+            <select
+              value={settings.metrics_player_probe_mode}
+              disabled={!canWriteSettings}
+              onChange={(e) => onChangeField('metrics_player_probe_mode', e.target.value)}
+              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            >
+              <option value="auto">{t('settings.metrics_player_probe_mode_auto')}</option>
+              <option value="log_only">{t('settings.metrics_player_probe_mode_log_only')}</option>
+              <option value="console_list">{t('settings.metrics_player_probe_mode_console_list')}</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_player_probe_mode_hint')}</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_console_probe_interval')}</label>
+            <input
+              type="number" value={settings.metrics_console_probe_interval_seconds} disabled={!canWriteSettings} min={10} max={3600}
+              onChange={(e) => onChangeField('metrics_console_probe_interval_seconds', e.target.value)}
+              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_console_probe_interval_hint')}</p>
+          </div>
           <div className="flex items-center gap-3">
             <input
               type="checkbox" id="auto-restart" disabled={!canWriteSettings}

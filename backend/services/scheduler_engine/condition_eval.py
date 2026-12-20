@@ -151,8 +151,12 @@ def _evaluate_leaf_raw(
         return _compare(current, leaf.operator, leaf.value, leaf.value2), current
 
     if leaf.category == "host" and leaf.kind in _HOST_EVENT_KINDS:
-        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"))
+        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"), leaf_key=leaf_key, runtime=runtime)
         return res, res
+
+    if leaf.category == "player" and leaf.kind == "specific_player":
+        res, observed = _evaluate_specific_player(leaf, server_id, runtime, tracker)
+        return res, observed
 
     if (leaf.category, leaf.kind) in _NO_EVENT_FOR_MINUTES:
         target_kind = _NO_EVENT_FOR_MINUTES[(leaf.category, leaf.kind)]
@@ -188,7 +192,7 @@ def _evaluate_leaf_raw(
         return satisfied, current
 
     if _is_event_kind(leaf.category, leaf.kind):
-        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"))
+        res = _evaluate_event(leaf, server_id, tracker, now=runtime.get("now"), leaf_key=leaf_key, runtime=runtime)
         return res, res
 
     if leaf.category == "log" and leaf.kind in ("match_string", "match_regex"):
@@ -346,25 +350,108 @@ def _apply_leaf_modifiers(
     return triggered
 
 
+def _evaluate_specific_player(
+    leaf: ConditionLeaf,
+    server_id: str,
+    runtime: dict[str, Any],
+    tracker: SchedulerStateTracker,
+) -> tuple[bool, list[str]]:
+    """
+    EN: Evaluate player.specific_player against live online players and recent join events.
+    JA: オンラインプレイヤー一覧および直近の参加イベントメタ情報に対して特定プレイヤー条件を評価する。
+    """
+    candidates_map: dict[str, str] = {}
+    for name in runtime.get("online_players") or []:
+        clean = str(name or "").strip()
+        if clean:
+            candidates_map[clean.lower()] = clean
+
+    cur_now = runtime.get("now") or datetime.now(timezone.utc)
+    win_sec = int(leaf.within_seconds or 60)
+    for rec in tracker.recent_event_records(server_id, "player.join", win_sec, now=cur_now):
+        pname = str((rec.get("meta") or {}).get("player") or "").strip()
+        if pname:
+            candidates_map.setdefault(pname.lower(), pname)
+
+    candidates = sorted(candidates_map.values())
+    op = (leaf.operator or "eq").strip().lower()
+    if op == "exists":
+        return bool(candidates), candidates
+    if op == "not_exists":
+        return not candidates, candidates
+
+    target = str(leaf.value or "").strip()
+    if not target and op not in ("one_of", "none_of"):
+        return False, candidates
+
+    if op == "eq":
+        return target.lower() in candidates_map, candidates
+    if op == "ne":
+        return target.lower() not in candidates_map, candidates
+    if op == "one_of":
+        vals = leaf.value if isinstance(leaf.value, (list, tuple)) else [v.strip() for v in str(leaf.value or "").split(",") if v.strip()]
+        wanted = {str(v).strip().lower() for v in vals if str(v).strip()}
+        return any(k in wanted for k in candidates_map), candidates
+    if op == "none_of":
+        vals = leaf.value if isinstance(leaf.value, (list, tuple)) else [v.strip() for v in str(leaf.value or "").split(",") if v.strip()]
+        wanted = {str(v).strip().lower() for v in vals if str(v).strip()}
+        return all(k not in wanted for k in candidates_map), candidates
+    if op == "not_contains":
+        return all(target.lower() not in c.lower() for c in candidates), candidates
+    if op == "contains":
+        return any(target.lower() in c.lower() for c in candidates), candidates
+    if op == "regex":
+        if len(target) > _MAX_REGEX_LEN or _UNSAFE_REGEX_RE.search(target):
+            return False, candidates
+        try:
+            rx = re.compile(target, re.IGNORECASE)
+            return any(bool(rx.search(c)) for c in candidates), candidates
+        except re.error:
+            return False, candidates
+    return any(_compare(c, op, leaf.value, leaf.value2) for c in candidates), candidates
+
+
 def _evaluate_event(
     leaf: ConditionLeaf,
     server_id: str,
     tracker: SchedulerStateTracker,
     *,
     now: Optional[datetime] = None,
+    leaf_key: str = "",
+    runtime: Optional[dict[str, Any]] = None,
 ) -> bool:
     cur_now = now or datetime.now(timezone.utc)
     kind_key = f"{leaf.category}.{leaf.kind}"
     if leaf.occurrences and leaf.occurrences > 0:
         count = tracker.event_count_within(server_id, kind_key, leaf.occurrences_window_seconds or 0, now=cur_now)
         return count >= leaf.occurrences
-    last = tracker.last_event_at(server_id, kind_key)
+
+    rec = tracker.latest_event_record(server_id, kind_key)
+    if rec is not None:
+        last = rec["at"]
+        seq = int(rec["seq"])
+    else:
+        last = tracker.last_event_at(server_id, kind_key)
+        seq = 0
     if not last:
         return False
 
-    if leaf.within_seconds and leaf.within_seconds > 0:
-        return (cur_now - last).total_seconds() <= leaf.within_seconds
-    return (cur_now - last).total_seconds() <= 60
+    win_seconds = leaf.within_seconds if (leaf.within_seconds and leaf.within_seconds > 0) else 60
+    if (cur_now - last).total_seconds() > win_seconds:
+        return False
+
+    if (
+        runtime is not None
+        and runtime.get("consume_events")
+        and not runtime.get("read_only")
+        and seq > 0
+        and leaf_key
+    ):
+        if seq <= tracker.get_leaf_consumed_seq(server_id, leaf_key):
+            return False
+        pending = runtime.setdefault("_pending_consumed_events", [])
+        pending.append((server_id, leaf_key, seq))
+    return True
 
 
 def _evaluate_no_event_for_minutes(

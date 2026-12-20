@@ -462,6 +462,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     run_now_title: 'スケジュール待機や時間帯制限を待たずに、このプロファイルを今すぐ実行します',
     run_now_queued: 'プロファイルを今すぐ実行しました',
     run_now_failed: 'プロファイルの即時実行に失敗しました',
+    run_now_failed_detail: 'スケジュールの実行に失敗しました: {detail}',
     test_console: {
       open_button: 'テスト・シミュレーター',
       open_tooltip: '本番スケジューラーと切り離された完全無副作用のドライラン専用画面を開きます。サーバー起動状態・OS再起動コマンド・条件成立やタスク遷移を実環境へ一切影響を与えずに事前検証できます。',
@@ -1146,6 +1147,9 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     success: 'サーバーのアップグレードが完了しました (旧ファイル: {backup})',
     failed: 'アップグレードに失敗しました',
     cancel: 'キャンセル',
+    already_latest_notice: 'すでにバージョン {version} が導入されています。このまま実行すると、ワールドや設定ファイルを保持したままサーバーバイナリを再インストール（修復）します。',
+    reinstall_btn: '再インストール（修復）',
+    reinstalling: '再インストール中...',
   },
   resource_limits: {
     title: 'プロセス・ハードリソース制限',
@@ -1908,6 +1912,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     run_now_title: 'Run this profile immediately without waiting for the schedule timer or time window',
     run_now_queued: 'Triggered immediate profile execution',
     run_now_failed: 'Failed to trigger immediate profile execution',
+    run_now_failed_detail: 'Failed to execute schedule: {detail}',
     test_console: {
       open_button: 'Test Simulator',
       open_tooltip: 'Open the isolated Dry-Run Simulator separated from the production scheduler. Test server state transitions, OS reboot command handling, trigger conditions, and task chains with zero side effects.',
@@ -2592,6 +2597,9 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     success: 'Server upgrade completed successfully (Backup: {backup})',
     failed: 'Upgrade failed',
     cancel: 'Cancel',
+    already_latest_notice: 'Already running version {version}. Running this action will reinstall and repair the server binary while preserving your world and configuration files.',
+    reinstall_btn: 'Reinstall (Repair)',
+    reinstalling: 'Reinstalling...',
   },
   resource_limits: {
     title: 'Process Hard Resource Limits',

@@ -34,6 +34,14 @@ _DEFAULTS: dict[str, dict[str, str]] = {
         "env_attr": "METRICS_INTERVAL_SECONDS",
         "fallback": "10",
     },
+    "metrics_console_probe_interval_seconds": {
+        "env_attr": "",
+        "fallback": "60",
+    },
+    "metrics_player_probe_mode": {
+        "env_attr": "",
+        "fallback": "auto",
+    },
     "backup_max_count": {
         "env_attr": "BACKUP_MAX_COUNT",
         "fallback": "10",

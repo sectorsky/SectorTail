@@ -38,6 +38,14 @@ class SchedulerStateTracker:
         self._sustained_true: dict[tuple[str, str], datetime] = {}
         self._leaf_states: dict[tuple[str, str], dict[str, Any]] = {}
         self._leaf_cooldowns: dict[tuple[str, str], datetime] = {}
+        # EN: Monotonic sequence numbers and metadata records enabling duplicate-free event consumption.
+        # JA: 単調増加イベント番号と付帯メタ情報を保持し、同一イベントの多重発火と連続参加の取りこぼしを防ぐ。
+        self._event_seq: int = 0
+        self._event_records: dict[tuple[str, str], Deque[dict[str, Any]]] = defaultdict(lambda: deque(maxlen=200))
+        self._consumed_event_seqs: dict[tuple[str, str], int] = {}
+        # EN: Volatile per-server online player names updated immediately from console join/leave logs.
+        # JA: コンソール入退室ログから即時更新されるサーバー単位の揮発性オンラインプレイヤー名集合。
+        self._online_players: dict[str, dict[str, str]] = {}
 
     @classmethod
     def instance(cls) -> "SchedulerStateTracker":
@@ -80,10 +88,128 @@ class SchedulerStateTracker:
 
     # ---- 単発イベント -------------------------------------------------------
 
-    def record_event(self, server_id: str, kind: str, at: Optional[datetime] = None) -> None:
+    def record_event(
+        self,
+        server_id: str,
+        kind: str,
+        at: Optional[datetime] = None,
+        meta: Optional[dict[str, Any]] = None,
+    ) -> int:
+        """
+        EN: Record an occurrence event with monotonic sequence number and optional metadata payload.
+        JA: 単調増加シーケンス番号と任意の付帯メタ情報付きでイベント発生を記録する。
+        """
         at = at or datetime.now(timezone.utc)
         key = (server_id or "_global", kind)
+        self._event_seq += 1
+        seq = self._event_seq
         self._events[key].append(at)
+        self._event_records[key].append({"seq": seq, "at": at, "meta": dict(meta or {})})
+        return seq
+
+    def latest_event_record(self, server_id: str, kind: str) -> Optional[dict[str, Any]]:
+        """
+        EN: Return the latest recorded event entry including sequence number, timestamp, and metadata.
+        JA: 指定サーバー・種別の最新イベント記録（連番・日時・メタ情報）を返す。
+        """
+        key = (server_id or "_global", kind)
+        recs = self._event_records.get(key)
+        if not recs:
+            return None
+        return recs[-1]
+
+    def recent_event_records(
+        self,
+        server_id: str,
+        kind: str,
+        window_seconds: int,
+        now: Optional[datetime] = None,
+    ) -> list[dict[str, Any]]:
+        """
+        EN: Return recorded events matching kind within the specified trailing time window.
+        JA: 指定された直近秒数ウィンドウ内に発生したイベント記録一覧を返す。
+        """
+        key = (server_id or "_global", kind)
+        recs = self._event_records.get(key)
+        if not recs:
+            return []
+        if window_seconds <= 0:
+            return list(recs)
+        cur_now = now or datetime.now(timezone.utc)
+        return [r for r in recs if (cur_now - r["at"]).total_seconds() <= window_seconds]
+
+    def get_leaf_consumed_seq(self, server_id: str, leaf_key: str) -> int:
+        """
+        EN: Return the highest event sequence number already consumed by a condition leaf.
+        JA: 指定条件リーフが消費済みの最大イベント連番を返す。
+        """
+        return int(self._consumed_event_seqs.get((server_id or "_global", leaf_key), 0))
+
+    def mark_leaf_consumed_seq(self, server_id: str, leaf_key: str, seq: int) -> None:
+        """
+        EN: Record an event sequence number as consumed so the same occurrence does not refire on subsequent polls.
+        JA: 同一イベントによる次回評価時の重複発火を防ぐため消費済みイベント連番を記録する。
+        """
+        key = (server_id or "_global", leaf_key)
+        prev = self._consumed_event_seqs.get(key, 0)
+        if seq > prev:
+            self._consumed_event_seqs[key] = seq
+
+    def record_player_join(self, server_id: str, player_name: str) -> None:
+        """
+        EN: Add a player name to the volatile tracked online set upon join log detection.
+        JA: 参加ログ検出時に揮発性オンラインプレイヤー追跡集合へプレイヤー名を登録する。
+        """
+        clean = (player_name or "").strip()
+        if not clean:
+            return
+        bucket = self._online_players.setdefault(server_id or "_global", {})
+        bucket[clean.lower()] = clean
+
+    def record_player_leave(self, server_id: str, player_name: str) -> None:
+        """
+        EN: Remove a player name from the volatile tracked online set upon leave log detection.
+        JA: 退出ログ検出時に揮発性オンラインプレイヤー追跡集合からプレイヤー名を削除する。
+        """
+        clean = (player_name or "").strip()
+        if not clean:
+            return
+        bucket = self._online_players.get(server_id or "_global")
+        if bucket is not None:
+            bucket.pop(clean.lower(), None)
+
+    def get_tracked_online_players(self, server_id: str) -> set[str]:
+        """
+        EN: Return set of currently tracked online player names for a server.
+        JA: 指定サーバーで現在在席として追跡中のプレイヤー名集合を返す。
+        """
+        bucket = self._online_players.get(server_id or "_global")
+        if not bucket:
+            return set()
+        return set(bucket.values())
+
+    def clear_tracked_online_players(self, server_id: str) -> None:
+        """
+        EN: Clear volatile online player tracking state when a server process stops or restarts.
+        JA: サーバー停止・再起動時に揮発性オンラインプレイヤー追跡状態を初期化する。
+        """
+        self._online_players.pop(server_id or "_global", None)
+
+    def sync_tracked_online_players(self, server_id: str, names) -> None:
+        """
+        EN: Replace volatile tracked online player set atomically from an authoritative list query.
+        JA: 権威あるプレイヤー一覧取得結果に基づき、揮発性オンラインプレイヤー追跡集合を一括置換する。
+        """
+        key = server_id or "_global"
+        updated: dict[str, str] = {}
+        for raw in names or ():
+            clean = str(raw or "").strip()
+            if clean:
+                updated[clean.lower()] = clean
+        if updated:
+            self._online_players[key] = updated
+        else:
+            self._online_players.pop(key, None)
 
     def event_count_within(
         self,

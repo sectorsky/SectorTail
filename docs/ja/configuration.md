@@ -41,6 +41,8 @@
 | `SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS` / `SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS` / `SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS` | `30` / `60` / `900` | サーバー JAR・Bedrock・インストーラ取得の接続タイムアウト、無通信ストールタイムアウト、全体許容時間上限（いずれも `> 0` 秒） |
 | `BACKUP_MAX_COUNT` / `BACKUP_ALLOWED_LOCAL_ROOTS` / `BACKUP_ALLOW_PRIVATE_NETWORK` / `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS` | `10` / `""` / `false` / `300` | 保持世代数（`> 0`）、`BACKUP_DIR` 外の許可ローカル保存先、RFC1918/ULA LAN 接続可否（ループバック/メタデータは常時遮断）、フック上限秒（`1〜3600`） |
 | `METRICS_INTERVAL_SECONDS` / `METRICS_RETENTION_DAYS` | `10` / `30` | 指標収集間隔（`> 0`）と設定上の既定保持日数（`> 0`、生 DB 削除は `AppSetting["metrics_retention_days_default"]` 既定 `30` を参照） |
+| `metrics_player_probe_mode` *(`AppSetting`)* | `auto` | 管理画面で変更可能なプレイヤー監視方式: `auto`（SLP/RakNet＋ログ追跡・乖離時 5 分間隔補正）、`log_only`（Ping/list 不使用）、`console_list`（対応ゲームサーバーのみ従来互換 `list` 併用） |
+| `metrics_console_probe_interval_seconds` *(`AppSetting`)* | `60` | 管理画面で変更可能な RCON 無効時 stdin TPS/MSPT 監視コマンドの最短送信間隔（`10〜3600` 秒） |
 | `LOG_LEVEL` / `LOG_DIR` / `LOG_RETENTION_DAYS` / `LOG_MAX_BYTES` | `INFO` / `logs` / `14` / `10485760` | ログレベル名／数値（`DEBUG`〜`CRITICAL`, `FATAL`→`CRITICAL`, `WARN`→`WARNING`, `10〜50`）、出力先ルート、アーカイブ保持日数（`>= 0`）、ローテーション上限（`>= 0`） |
 | `IMPORT_CHUNK_SIZE_BYTES` / `IMPORT_FOLDER_PARALLEL` / `IMPORT_MAX_SESSIONS` | `8388608` / `6` / `3` | チャンクサイズ（`> 0`）、並列数（`> 0`）、同時セッション数目標（`> 0`、※`IMPORT_MAX_SESSIONS` の強制上限は v0.0.6 未適用） |
 | `IMPORT_MAX_EXTRACT_BYTES` / `IMPORT_MAX_COMPRESSION_RATIO` / `IMPORT_MAX_ENTRIES` | `214748364800` / `100` / `200000` | 展開上限バイト（`> 0`, 200 GiB）、圧縮率上限（`> 0`）、展開ファイル数上限（`> 0`） |

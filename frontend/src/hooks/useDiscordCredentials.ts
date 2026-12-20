@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { discordCredentialsApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { DISCORD_SNOWFLAKE_RE, formatSchedulerTaskMessage } from '@/lib/scheduler'
 import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
@@ -35,6 +36,8 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
   const [showInherit, setShowInherit] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<DiscordCredentialSetSafe | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [testTarget, setTestTarget] = useState<DiscordCredentialSetSafe | null>(null)
+  const [testingId, setTestingId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -183,6 +186,43 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
     }
   }
 
+  const executeTest = async (cred: DiscordCredentialSetSafe, channelIdOverride?: string) => {
+    if (testingId) return
+    const cleanCh = (channelIdOverride || '').trim()
+    if (cred.kind === 'bot') {
+      if (cleanCh && !DISCORD_SNOWFLAKE_RE.test(cleanCh)) {
+        toast.error(t('discord_cred.error.invalid_channel_id'))
+        return
+      }
+      if (!cleanCh && !cred.has_default_channel_id) {
+        setTestTarget(cred)
+        return
+      }
+    }
+    setTestingId(cred.id)
+    try {
+      const payload = cleanCh ? { channel_id: cleanCh } : {}
+      const res =
+        scope === 'global'
+          ? await discordCredentialsApi.testGlobal(cred.id, payload)
+          : serverId
+            ? await discordCredentialsApi.testServer(serverId, cred.id, payload)
+            : null
+      const data = res?.data
+      if (data?.ok) {
+        toast.success(t('discord_cred.test_success'))
+        setTestTarget(null)
+      } else {
+        const detail = formatSchedulerTaskMessage(t, data?.message, data || null)
+        toast.error(t('discord_cred.test_failed', { detail: detail || t('common.error') }))
+      }
+    } catch (e: unknown) {
+      toast.error(extractErrorMessage(e, t('discord_cred.test_failed', { detail: t('common.error') }), t))
+    } finally {
+      setTestingId(null)
+    }
+  }
+
   return {
     canWrite,
     kindTab,
@@ -199,11 +239,15 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
     deleteTarget,
     setDeleteTarget,
     deleting,
+    testTarget,
+    setTestTarget,
+    testingId,
     openCreate,
     openEdit,
     handleSubmit,
     handleInheritSubmit,
     confirmDelete,
     toggleEnabled,
+    executeTest,
   }
 }

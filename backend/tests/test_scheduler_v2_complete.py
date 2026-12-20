@@ -1225,8 +1225,6 @@ async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monke
     EN: Verify server-scope IDOR enforcement across API/backup/discord handlers and managed bot reuse via ctx.server_id.
     JA: API・バックアップ・Discord ハンドラにおけるサーバー越境 IDOR 防御と ctx.server_id を用いた稼働中 Bot 再利用を検証する。
     """
-    from unittest.mock import AsyncMock
-
     from core.crypto import encrypt_str
     from models import BackupProfile, DiscordCredentialSet, Permission, Role, RolePermission, RoleServerScope, UserRole
     from services.scheduler_engine.task_handler_discord import _h_discord_send
@@ -1298,7 +1296,7 @@ async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monke
                     scope="server",
                     server_id="srv-a",
                     secret_value=encrypt_str("bot-token-a"),
-                    default_channel_id="123456789",
+                    default_channel_id="123456789012345678",
                     is_enabled=True,
                 ),
             ]
@@ -1424,16 +1422,30 @@ async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monke
             assert res_wh.ok is False
             assert res_wh.message == "webhook_credential_not_found"
 
-            # Verify _send_via_bot reuses running managed bot keyed by srv-a
-            fake_ch = SimpleNamespace(send=AsyncMock())
-            fake_bot = SimpleNamespace(
-                is_closed=lambda: False,
-                get_channel=lambda cid: fake_ch if cid == 123456789 else None,
-            )
-            monkeypatch.setattr(
-                "services.discord_service.get_discord_service",
-                lambda: SimpleNamespace(bots={"srv-a": fake_bot}),
-            )
+            # Verify _h_discord_send sends via Discord REST API with the credential's own token
+            from services.scheduler_engine import task_handler_discord as thd
+
+            rest_calls: list[dict[str, object]] = []
+
+            class _FakeBotResp:
+                status_code = 200
+                text = '{"id": "111222333444555666"}'
+
+            class _FakeRestClient:
+                def __init__(self, *args, **kwargs):
+                    pass
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *args):
+                    return False
+
+                async def post(self, url, *, headers=None, json=None):
+                    rest_calls.append({"url": url, "headers": dict(headers or {}), "json": dict(json or {})})
+                    return _FakeBotResp()
+
+            monkeypatch.setattr(thd.httpx, "AsyncClient", _FakeRestClient)
             ctx_bot = TaskExecContext(
                 db=s,
                 profile=prof_a,
@@ -1443,8 +1455,12 @@ async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monke
             )
             res_bot = await _h_discord_send(ctx_bot)
             assert res_bot.ok is True
-            assert res_bot.message == "discord_bot:sent_via_managed_bot"
-            fake_ch.send.assert_awaited_once_with(content="hello")
+            assert res_bot.message == "discord_bot:sent"
+            assert res_bot.detail["token"] == "********"
+            assert len(rest_calls) == 1
+            assert rest_calls[0]["url"] == "https://discord.com/api/v10/channels/123456789012345678/messages"
+            assert rest_calls[0]["headers"]["Authorization"] == "Bot bot-token-a"
+            assert rest_calls[0]["json"] == {"content": "hello"}
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.router.lifespan_context = orig_lifespan

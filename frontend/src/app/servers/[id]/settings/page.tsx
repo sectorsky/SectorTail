@@ -209,7 +209,11 @@ function ServerSettingsContent() {
           isOpen={showUpgradeModal}
           onClose={() => setShowUpgradeModal(false)}
           serverId={serverId}
-          currentVersion={server.mc_version}
+          currentVersion={
+            settings.savedServerType === 'bedrock'
+              ? server.bedrock_version || server.mc_version
+              : server.mc_version
+          }
           currentServerType={settings.savedServerType}
           currentJavaVersion={server.java_version}
           installedJavas={settings.installedJavas}

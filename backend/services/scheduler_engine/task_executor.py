@@ -174,7 +174,11 @@ async def run_profile_tasks(
             _record_dep_event(default_server, "task_succeeded" if status == "success" else "task_failed")
         progress = int(((len(all_results)) / total) * 100) if aborted else 100
         ok_count = sum(1 for item in all_results if item.get("ok"))
-        summary_text = f"{ok_count}/{len(all_results)}"
+        first_error = next(
+            (str(item.get("message") or "") for item in all_results if not item.get("ok") and item.get("message")),
+            "",
+        )
+        summary_text = f"{ok_count}/{len(all_results)} ({first_error})" if first_error else f"{ok_count}/{len(all_results)}"
         if notif is not None:
             await NotificationService.update(
                 db,
@@ -200,6 +204,7 @@ async def run_profile_tasks(
             "task_total": total,
             "results": all_results,
             "summary": summary_text,
+            "error_message": first_error,
         }
     except Exception as exc:  # noqa: BLE001
         logger.error("Schedule execution failed: %s", exc)

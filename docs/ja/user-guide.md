@@ -51,7 +51,8 @@
 
 ## 4. プレイヤー・3D アイテム描画・Mod / プラグイン・データパック
 
-- **プレイヤー管理 (`/servers/[id]/players`)**: オンライン一覧確認、Kick、ホワイトリスト／Allowlist、OP 権限、BAN/解除を管理します。停止中の設定変更も JSON ファイルへ原子的に反映されます。
+- **既存データ保持バージョン／サーバーコア更新 (`/servers/[id]/settings`)**: 停止中のサーバーに対して安全なインプレース更新を実行できます。Bedrock Dedicated Server では Mojang 公式 API から取得した**安定版**／**プレビュー版**の自動選択または**手動 URL 指定**に対応し、既存の `server.properties`・`allowlist.json`・`permissions.json` を保護しつつ実行バイナリを `.bak` へ退避します（ダウンロード URL プレビューが正常解決するまで実行ボタンは無効化されます）。すでに選択中・最新バージョンが導入済みの場合はその旨の案内バナーを表示し、設定ファイルを保持したまま上書き修復できる**再インストール（修復）**ボタンへ切り替わります。
+- **プレイヤー管理 (`/servers/[id]/players`)**: オンライン一覧確認、Kick、ホワイトリスト／Allowlist、OP 権限、BAN/解除を管理します。自動更新はコンソールログを汚さない共有キャッシュ（Ping＋入退室ログ）を参照し、手動の**更新**ボタン押下時のみ対応ゲームサーバーに対してライブ `list` 同期を行います。停止中の設定変更も JSON ファイルへ原子的に反映されます。
 - **3D アイテム・インベントリ描画**: 対応するプレイヤー詳細画面では `/api/assets` およびプレイヤーアイコン API 経由でブロック／アイテムを 3D 描画します。
 - **Mod・プラグイン・Modpack (`/servers/[id]/mods`)**: **Modrinth**、**CurseForge**（`CURSEFORGE_API_KEY` 設定時）、**Hangar**（PaperMC / Velocity / Waterfall プラグイン）、および **SpigotMC**（Spiget リソース）を検索し、種別に応じた `mods/` または `plugins/` へ自動配置、SSRF 許可リスト・容量上限・ZipSlip/Symlink・起動スクリプト保護を適用した Modpack 導入、および更新チェック・適用（Modrinth 更新照合時は SHA-1 ハッシュ照合）を行えます。
 - **専用データパック管理 (`/servers/[id]/mods` -> データパックタブ)**: `<world_dir>/datapacks/` 配下を対象に、`pack.mcmeta` メタ情報・対応フォーマット表示、`.zip` アップロード、Modrinth からのデータパック検索・導入、`.disabled` 切替・削除、および稼働中サーバーへの確認モーダル付きオンライン `/reload` 適用を提供します。

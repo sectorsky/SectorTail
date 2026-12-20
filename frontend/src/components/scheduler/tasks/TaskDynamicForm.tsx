@@ -153,22 +153,6 @@ export default function TaskDynamicForm({
     [task, credentials, t],
   )
 
-  // EN: Clear params.channel_id when credential set supplies default_channel_id to prevent conflicting specifications.
-  // JA: 資格情報セットに default_channel_id が設定されている場合は、二重指定を防ぐためタスク側の channel_id をクリアする。
-  const lastInheritedRef = useRef<boolean>(false)
-  useEffect(() => {
-    if (definition.task_type !== 'discord_send') return
-    const isInherited = channelIdHelper.mode === 'inherited'
-    if (isInherited && !lastInheritedRef.current) {
-      // inherited に切り替わった瞬間: 値をクリアする (UI 入力欄は非活性で見えなくなる)
-      if (task.params?.channel_id) {
-        onParamChange('channel_id', '')
-      }
-    }
-    lastInheritedRef.current = isInherited
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channelIdHelper.mode])
-
   if (visibleFields.length === 0) {
     return (
       <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
@@ -312,15 +296,7 @@ function FieldRow({
       : task.params?.[field.name] ?? ''
 
   // disabled_when の評価
-  let disabled = isDisabledWhenSatisfied(field.disabled_when, task.params || {})
-  // channel_id 特殊制御
-  if (
-    task.task_type === 'discord_send' &&
-    field.name === 'channel_id' &&
-    channelIdHelper.mode === 'inherited'
-  ) {
-    disabled = true
-  }
+  const disabled = isDisabledWhenSatisfied(field.disabled_when, task.params || {})
 
   const labelEl = (
     <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">

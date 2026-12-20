@@ -132,20 +132,20 @@ export function extractXmxFromJvmArgsMb(jvmArgs: string | null | undefined): num
 }
 
 /**
- * EN: Compare two dotted Minecraft version strings chronologically via numeric major.minor.patch segments.
- * JA: ドット区切りの Minecraft バージョン文字列同士を数値の主要・副・パッチ番号で前後比較する。
+ * EN: Compare two dotted Minecraft version strings chronologically across up to four numeric segments.
+ * JA: ドット区切りの Minecraft バージョン文字列同士を最大 4 セグメントの数値で前後比較する。
  */
 export function compareMcVersions(targetVer: string, currentVer: string): number | null {
   const parseSegs = (v: string): number[] | null => {
     const cleaned = (v || '').trim().replace(/^v/i, '')
-    const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(cleaned)
+    const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?/.exec(cleaned)
     if (!m) return null
-    return [Number(m[1] || 0), Number(m[2] || 0), Number(m[3] || 0)]
+    return [Number(m[1] || 0), Number(m[2] || 0), Number(m[3] || 0), Number(m[4] || 0)]
   }
   const a = parseSegs(targetVer)
   const b = parseSegs(currentVer)
   if (!a || !b) return null
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     if (a[i] !== b[i]) return a[i] - b[i]
   }
   return 0

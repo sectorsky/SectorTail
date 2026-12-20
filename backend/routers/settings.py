@@ -40,6 +40,8 @@ _DEFAULTS = {
     "language": "ja_JP",
     "backup_max_count": "10",
     "metrics_interval_seconds": "10",
+    "metrics_console_probe_interval_seconds": "60",
+    "metrics_player_probe_mode": "auto",
     "auto_restart_on_crash": "true",
     # EN: Alert notification channel settings (empty by default; configured channels become selectable destinations).
     # JA: アラート通知チャネル設定（既定はすべて空。設定されたチャネルのみが通知先として選択可能）。
@@ -71,9 +73,11 @@ _VALID_LANG_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 _NUMERIC_RANGE_RULES: dict[str, tuple[int, int, bool]] = {
     "backup_max_count": (1, 1000, False),
     "metrics_interval_seconds": (5, 3600, False),
+    "metrics_console_probe_interval_seconds": (10, 3600, False),
     "alert_eval_interval_seconds": (10, 3600, False),
     "alert_smtp_port": (1, 65535, True),
 }
+_VALID_PLAYER_PROBE_MODES = frozenset({"auto", "log_only", "console_list"})
 
 
 async def _get_setting(db: AsyncSession, key: str) -> str:
@@ -177,6 +181,11 @@ async def update_settings(
                         detail=f"i18n:api.settings.invalid_range?key={key}&min={lo}&max={hi}",
                     )
                 value = str(parsed_num)
+        if key == "metrics_player_probe_mode":
+            mode_val = str(value or "").strip().lower()
+            if mode_val not in _VALID_PLAYER_PROBE_MODES:
+                raise HTTPException(400, detail="i18n:api.settings.invalid_player_probe_mode")
+            value = mode_val
         if key == "metrics_jmx_enabled":
             value = "true" if str(value).strip().lower() in ("true", "1", "yes", "on") else "false"
         if key == "metrics_jmx_url":

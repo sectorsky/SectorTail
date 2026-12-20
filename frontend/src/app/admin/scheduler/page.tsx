@@ -20,11 +20,13 @@ import SchedulerConfirmationsBanner from '@/components/scheduler/SchedulerConfir
 import SchedulerExecutionHistoryDrawer from '@/components/scheduler/SchedulerExecutionHistoryDrawer'
 import SchedulerProfileCard from '@/components/scheduler/SchedulerProfileCard'
 import SchedulerProfileModal from '@/components/scheduler/SchedulerProfileModal'
+import SchedulerRunNowModal from '@/components/scheduler/SchedulerRunNowModal'
 import Tooltip from '@/components/Tooltip'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { schedulerApi, backupApi, serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { formatRunOutcomeError } from '@/lib/scheduler'
 import { extractErrorMessage, langToBcp47, translateKeySafe } from '@/lib/utils'
 import type { SchedulerConfirmationItem } from '@/types'
 
@@ -152,15 +154,22 @@ export default function AdminSchedulerPage() {
     }
   }
 
-  const runNowProfile = async (id: string) => {
+  const runNowProfile = async (id: string, bypassConditions: boolean) => {
     if (runningIds[id]) return
     setRunningIds((cur) => ({ ...cur, [id]: true }))
     try {
-      const res = await schedulerApi.runNow(id)
+      const res = await schedulerApi.runNow(id, { run_mode: 'manual', bypass_conditions: bypassConditions })
       const outcome = res?.data
-      if (outcome?.status === 'awaiting_confirmation') toast.success(t('scheduler.confirmation_requested'))
-      else if (outcome?.status === 'suppressed' && outcome?.reason) toast(translateKeySafe(t, `scheduler.suppressed_reason_${outcome.reason}`, String(outcome.reason)))
-      else toast.success(t('scheduler.run_now_queued'))
+      if (outcome?.status === 'awaiting_confirmation') {
+        toast.success(t('scheduler.confirmation_requested'))
+      } else if ((outcome?.status === 'suppressed' || outcome?.status === 'skipped') && outcome?.reason) {
+        toast(translateKeySafe(t, `scheduler.suppressed_reason_${outcome.reason}`, String(outcome.reason)))
+      } else if (outcome?.status === 'failed') {
+        const detail = formatRunOutcomeError(t, outcome)
+        toast.error(t('scheduler.run_now_failed_detail', { detail }))
+      } else {
+        toast.success(t('scheduler.run_now_queued'))
+      }
       setRunNowTarget(null)
       setTimeout(() => { void load() }, 600)
     } catch (e: any) {
@@ -275,7 +284,7 @@ export default function AdminSchedulerPage() {
       </AnimatePresence>
 
       <ConfirmActionModal open={Boolean(deleteTarget)} tone="danger" title={t('common.delete')} description={deleteTarget ? t('scheduler.delete_confirm', { name: deleteTarget.name }) : ''} confirmLabel={t('common.delete')} onCancel={() => setDeleteTarget(null)} onConfirm={confirmDeleteProfile} />
-      <ConfirmActionModal open={Boolean(runNowTarget)} tone="warning" title={t('scheduler.run_now')} description={runNowTarget ? t('scheduler.run_now_confirm', { name: runNowTarget.name }) : ''} confirmLabel={t('scheduler.run_now')} loading={Boolean(runNowTarget && runningIds[runNowTarget.id])} onCancel={() => setRunNowTarget(null)} onConfirm={() => { if (runNowTarget) void runNowProfile(runNowTarget.id) }} />
+      <SchedulerRunNowModal profile={runNowTarget} loading={Boolean(runNowTarget && runningIds[runNowTarget.id])} onCancel={() => setRunNowTarget(null)} onConfirm={({ bypassConditions }) => { if (runNowTarget) void runNowProfile(runNowTarget.id, bypassConditions) }} />
     </AppLayout>
   )
 }

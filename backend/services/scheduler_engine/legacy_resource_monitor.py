@@ -9,12 +9,14 @@ JA: リソース駆動型および条件付き手動スケジューラプロフ�
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 from typing import Any, Awaitable, Callable, Optional
 
-from .condition_eval import evaluate_conditions
+from .condition_eval import _is_event_kind, evaluate_conditions
 from .cron_utils import is_within_schedule_window
+from .models import ConditionGroup, ConditionLeaf
 from .normalize import collect_referenced_server_ids, normalize_profile_config
 from .runtime_resolver import build_runtime_state
 from .server_status_bridge import check_server_tag_filter
@@ -22,18 +24,19 @@ from .state_tracker import SchedulerStateTracker
 
 logger = logging.getLogger(__name__)
 
-# 条件評価のポーリング間隔 (秒)。
-_MONITOR_INTERVAL_SECONDS = 10
+# EN: Condition polling interval in seconds balanced for responsive player-join event detection.
+# JA: プレイヤー参加イベント等の条件を迅速に検知するための条件評価ポーリング間隔（秒）。
+_MONITOR_INTERVAL_SECONDS = 5
 
-# manual プロファイルの最小再発火間隔 (秒)。
-# 条件が成立し続ける場合に毎周回発火し続けるのを防ぐ下限。
+# EN: Minimum cooldown floor (seconds) for purely continuous metric manual profiles without explicit period.
+# JA: 明示的な期間制限がない継続メトリクス系手動プロファイルの多重発火防止クールダウン下限（秒）。
 _MANUAL_MIN_COOLDOWN_SECONDS = 60
 
 
 async def monitor_legacy_resource_profiles(
     is_running: Callable[[], bool],
     tracker: SchedulerStateTracker,
-    execute_profile: Callable[[str], Awaitable[Any]],
+    execute_profile: Callable[..., Awaitable[Any]],
     *,
     deps_provider: Optional[Callable[[], dict[str, Any]]] = None,
 ) -> None:
@@ -43,12 +46,12 @@ async def monitor_legacy_resource_profiles(
     """
     while is_running():
         try:
-            from database import AsyncSessionLocal
+            import database as db_module
             from models import MinecraftServer, SchedulerProfile
             from sqlalchemy import select
             from sqlalchemy.orm import selectinload
 
-            async with AsyncSessionLocal() as db:
+            async with db_module.AsyncSessionLocal() as db:
                 result = await db.execute(
                     select(SchedulerProfile).where(SchedulerProfile.is_enabled == True)  # noqa: E712
                 )
@@ -72,14 +75,14 @@ async def monitor_legacy_resource_profiles(
                             deps_snapshot=deps_snapshot,
                         )
         except Exception as exc:  # noqa: BLE001
-            logger.error("Resource/condition monitor error: %s", exc)
+            logger.error("Resource/condition monitor error: %s", str(exc))
         await asyncio.sleep(_MONITOR_INTERVAL_SECONDS)
 
 
 async def _check_legacy_resource(
     profile: Any,
     tracker: SchedulerStateTracker,
-    execute_profile: Callable[[str], Awaitable[None]],
+    execute_profile: Callable[..., Awaitable[Any]],
 ) -> None:
     try:
         cfg = json.loads(profile.trigger_config or "{}")
@@ -103,7 +106,19 @@ async def _check_legacy_resource(
     asyncio.create_task(execute_profile(profile.id))
 
 
-def _manual_cooldown_seconds(profile: Any, normalized: Any) -> int:
+def _has_event_leaf(node: Any) -> bool:
+    """
+    EN: Return True when a condition tree contains at least one event-based leaf condition.
+    JA: 条件ツリー内にイベント型の条件リーフが1つ以上含まれているかを判定する。
+    """
+    if isinstance(node, ConditionGroup):
+        return any(_has_event_leaf(child) for child in node.children)
+    if isinstance(node, ConditionLeaf):
+        return _is_event_kind(node.category, node.kind) or (node.category == "player" and node.kind == "specific_player")
+    return False
+
+
+def _manual_cooldown_seconds(profile: Any, normalized: Any, *, event_driven: bool = False) -> int:
     """
     EN: Determine refire cooldown duration in seconds for condition-driven manual profiles.
     JA: 条件駆動手動プロファイルの再発火抑制クールダウン秒数を決定する。
@@ -111,13 +126,42 @@ def _manual_cooldown_seconds(profile: Any, normalized: Any) -> int:
     period = int(getattr(normalized.execution, "period_seconds", 0) or 0)
     if period > 0:
         return period
+    # EN: Event-driven profiles use monotonic sequence consumption instead of forcing a 60s lockout
+    #     so distinct consecutive player joins still trigger promptly.
+    # JA: イベント駆動プロファイルでは連番消費により同一イベント重複を防ぐため、明示指定が無い限り 60 秒固定ブロックを行わない。
+    if event_driven:
+        return 0
     return _MANUAL_MIN_COOLDOWN_SECONDS
+
+
+def _dispatch_execute_profile(
+    execute_profile: Callable[..., Awaitable[Any]],
+    profile_id: str,
+) -> None:
+    """
+    EN: Dispatch profile execution passing skip_conditions=True when supported to avoid edge double-evaluation.
+    JA: edge 条件等の二重評価破綻を防ぐため、対応している場合は skip_conditions=True を渡して実行を起動する。
+    """
+    supports_skip = False
+    try:
+        sig = inspect.signature(execute_profile)
+        for param in sig.parameters.values():
+            if param.kind == inspect.Parameter.VAR_KEYWORD or param.name == "skip_conditions":
+                supports_skip = True
+                break
+    except (ValueError, TypeError):
+        supports_skip = False
+
+    if supports_skip:
+        asyncio.create_task(execute_profile(profile_id, skip_conditions=True))
+    else:
+        asyncio.create_task(execute_profile(profile_id))
 
 
 async def _check_manual_condition_profile(
     profile: Any,
     tracker: SchedulerStateTracker,
-    execute_profile: Callable[[str], Awaitable[Any]],
+    execute_profile: Callable[..., Awaitable[Any]],
     *,
     all_servers: Optional[list[Any]] = None,
     deps_snapshot: Optional[dict[str, Any]] = None,
@@ -129,7 +173,7 @@ async def _check_manual_condition_profile(
     try:
         normalized = normalize_profile_config(profile.trigger_type, profile.trigger_config, profile.server_id)
     except Exception as exc:  # noqa: BLE001
-        logger.debug("manual profile normalize failed (%s): %s", profile.id, exc)
+        logger.debug("manual profile normalize failed (%s): %s", profile.id, str(exc))
         return
 
     schedule = getattr(normalized, "schedule", None)
@@ -145,8 +189,9 @@ async def _check_manual_condition_profile(
     if not in_win:
         return
 
-    cooldown = _manual_cooldown_seconds(profile, normalized)
-    if tracker.cooldown_active(profile.id, cooldown):
+    event_driven = _has_event_leaf(conditions)
+    cooldown = _manual_cooldown_seconds(profile, normalized, event_driven=event_driven)
+    if cooldown > 0 and tracker.cooldown_active(profile.id, cooldown):
         return
 
     referenced_sids = collect_referenced_server_ids(normalized, profile)
@@ -158,9 +203,12 @@ async def _check_manual_condition_profile(
             return
 
     fired = False
+    pending_consumed: list[tuple[str, str, int]] = []
     try:
         runtime = build_runtime_state(eval_sid)
         runtime["read_only"] = False
+        runtime["consume_events"] = True
+        runtime["_pending_consumed_events"] = pending_consumed
         runtime["dependencies"] = dict(deps_snapshot or {})
         runtime["profile_id"] = profile.id
         if eval_sid is None and len(referenced_sids) == 1:
@@ -174,8 +222,10 @@ async def _check_manual_condition_profile(
             "manual condition evaluation failed (%s, server=%s): %s",
             profile.id,
             eval_sid,
-            exc,
+            str(exc),
         )
 
     if fired:
-        asyncio.create_task(execute_profile(profile.id))
+        for sid, lkey, seq in pending_consumed:
+            tracker.mark_leaf_consumed_seq(sid, lkey, seq)
+        _dispatch_execute_profile(execute_profile, profile.id)

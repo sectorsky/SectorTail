@@ -3380,7 +3380,7 @@
       "custom_content": ""
     },
     "discord_channel_helper": {
-      "inherited_from_credential": "選択中の資格情報セットにチャンネル ID ({channel_id}) が設定されているため、このタスクでは個別入力できません。",
+      "inherited_from_credential": "選択中の資格情報セットの既定チャンネル ID ({channel_id}) があります。空欄時は既定チャンネルへ送信され、ここに入力するとこのタスクのみ上書きされます。",
       "requires_manual_input": "選択中の資格情報セットにはチャンネル ID が設定されていないため、このタスクで入力してください。",
       "no_credential_selected": "Bot 資格情報セットが未選択です。先に資格情報セットを選んでください。",
       "credential_not_found": "選択中の資格情報セットが見つかりません。一覧を再読み込みしてください。"
@@ -3497,7 +3497,10 @@
       "open_all": "全体の実行履歴",
       "open_button": "実行履歴",
       "title": "スケジュール実行履歴",
-      "title_profile": "実行履歴: {name}"
+      "title_profile": "実行履歴: {name}",
+      "task_results_toggle": "タスク実行詳細 ({count}件)",
+      "status_skipped": "スキップ",
+      "http_status": "HTTP {status}"
     },
     "import_default_name": "インポート済みスケジュール",
     "import_error": "スケジュール JSON のインポートに失敗しました",
@@ -3560,7 +3563,10 @@
       "task_type_required": "{index} 番目のタスクの種別を選択してください。",
       "task_server_required": "{index} 番目のタスクの対象サーバーを選択してください。",
       "task_param_required": "{index} 番目のタスクの「{field}」を入力してください。",
-      "condition_server_required": "条件 {index} 行目の対象サーバーを選択してください。"
+      "condition_server_required": "条件 {index} 行目の対象サーバーを選択してください。",
+      "discord_channel_required": "{index} 番目のタスクの Discord チャンネル ID を入力するか、既定チャンネル ID 設定済みの資格情報セットを選択してください。",
+      "discord_channel_invalid": "{index} 番目のタスクの Discord チャンネル ID は 17〜20 桁の半角数字で入力してください。",
+      "discord_payload_empty": "{index} 番目のタスクのメッセージ本文・Embed 内容・raw JSON のいずれかを入力してください。"
     },
     "interval_presets_label": "クイック選択",
     "interval_preset": {
@@ -3570,6 +3576,34 @@
       "30m": "30分 (1800s)",
       "1h": "1時間 (3600s)",
       "6h": "6時間 (21600s)"
+    },
+    "run_now_bypass_label": "実行条件を無視して即時実行する",
+    "run_now_bypass_hint": "プレイヤー参加などの条件成立を待たずタスクを直接実行します（承認ゲート・排他ロック等の安全制御は維持されます）。",
+    "run_now_failed_detail": "スケジュールの実行に失敗しました: {detail}",
+    "task_error": {
+      "discord_bot_unauthorized": "Discord 認証に失敗しました（Bot トークンが無効です）。",
+      "discord_bot_missing_access": "Bot が対象サーバーまたはチャンネルにアクセスできません（Missing Access）。",
+      "discord_bot_missing_permissions": "Bot に該当チャンネルへの送信権限・Embed 権限がありません（Missing Permissions）。",
+      "discord_bot_forbidden": "Discord API からアクセス拒否されました。",
+      "discord_bot_channel_not_found": "指定された Discord チャンネル ID が見つかりません。",
+      "discord_bot_bad_request": "Discord メッセージの形式またはパラメータが不正です。",
+      "discord_bot_rate_limited": "Discord API のレート制限に達しました。時間をおいて再試行してください。",
+      "discord_bot_server_error": "Discord サーバー側で一時的なエラーが発生しました。",
+      "discord_bot_timeout": "Discord API への接続がタイムアウトしました。",
+      "discord_bot_network_error": "Discord API へのネットワーク接続に失敗しました。",
+      "discord_webhook_blocked": "Webhook URL がセキュリティ検証でブロックされました。",
+      "discord_webhook_failed": "Webhook の HTTP 送信に失敗しました。",
+      "discord_webhook_http": "Discord Webhook からエラー応答が返却されました。",
+      "discord_payload_empty": "メッセージ本文と Embed の内容がどちらも空です。",
+      "channel_id_invalid": "Discord チャンネル ID は 17〜20 桁の半角数字で指定してください。",
+      "discord_channel_id_invalid": "Discord チャンネル ID は 17〜20 桁の半角数字で指定してください。",
+      "bot_credential_not_found": "指定された Bot 資格情報セットが見つからないか無効化されています。",
+      "bot_token_empty": "Bot トークンが空、または復号に失敗しました。",
+      "bot_channel_id_required": "送信先 Discord チャンネル ID がタスクにも資格情報セットにも設定されていません。",
+      "webhook_credential_not_found": "指定された Webhook 資格情報セットが見つからないか無効化されています。",
+      "webhook_url_required": "Discord Webhook URL が未設定です。",
+      "conditions_not_met": "実行条件を満たしていないためスキップされました。",
+      "secret_empty": "資格情報セットの機密値が空です。"
     }
   },
   "players": {
@@ -4655,8 +4689,8 @@
     "field_bot_token": "Bot Token",
     "field_bot_token_ph": "(Bot Token を入力)",
     "field_default_channel_id": "既定チャンネル ID (任意)",
-    "field_default_channel_id_tip": "Bot 用セットでのみ有効。設定すると、タスク側のチャンネル ID 入力欄は非活性になり、ここで設定したチャンネルが使われます。",
-    "field_default_channel_id_ph": "1234567890",
+    "field_default_channel_id_tip": "Bot 用セットでのみ使用します。タスク側でチャンネル ID が空欄のときに使われる既定の 17〜20 桁チャンネル ID です（タスク側で個別上書きも可能）。",
+    "field_default_channel_id_ph": "123456789012345678",
     "field_description": "説明 (任意)",
     "field_description_ph": "例: 管理者通知 #ops 専用",
     "field_is_enabled": "有効",
@@ -4679,8 +4713,17 @@
     "error": {
       "name_required": "セット名を入力してください。",
       "secret_required": "機密値 (Webhook URL / Bot Token) を入力してください。",
-      "source_required": "継承元を選択してください。"
-    }
+      "source_required": "継承元を選択してください。",
+      "invalid_channel_id": "チャンネル ID は 17〜20 桁の半角数字で入力してください。",
+      "disabled": "この資格情報セットは無効化されています。"
+    },
+    "test_btn": "テスト送信",
+    "testing": "テスト送信中...",
+    "test_success": "Discord へテストメッセージを送信しました",
+    "test_failed": "Discord テスト送信に失敗しました: {detail}",
+    "test_channel_prompt_title": "Bot テスト送信先の指定",
+    "test_channel_prompt_desc": "資格情報「{name}」には既定チャンネル ID が未設定です。テスト送信先のチャンネル ID を入力してください。",
+    "test_channel_label": "送信先チャンネル ID（17〜20 桁数字）"
   },
   "uptime": {
     "days_hours": "{d}日 {h}時間",
@@ -6568,7 +6611,10 @@
     "folia_plugin_warning": "Folia はマルチスレッド設計のため、一般的な Paper/Spigot プラグインの多くは Folia 対応版でないと動作しません。",
     "java_missing_warning": "推奨 Java {recommended} がこの環境にインストールされていません。「Java 管理」から導入するか確認してください。",
     "java_pin_incompatible_warning": "現在固定中の Java {pinned} はターゲットバージョン推奨の Java {recommended} と一致しません。「推奨に自動追従」へ戻すことをおすすめします。",
-    "risk_ack_checkbox": "ワールドデータのバックアップ済みまたは上記リスクを理解した上で変更を実行する"
+    "risk_ack_checkbox": "ワールドデータのバックアップ済みまたは上記リスクを理解した上で変更を実行する",
+    "already_latest_notice": "すでにバージョン {version} が導入されています。このまま実行すると、ワールドや設定ファイルを保持したままサーバーバイナリを再インストール（修復）します。",
+    "reinstall_btn": "再インストール（修復）",
+    "reinstalling": "再インストール中..."
   },
   "resource_limits": {
     "title": "プロセス・ハードリソース制限",
@@ -7134,5 +7180,18 @@
     "contributors_cta_issues": "GitHub Issues を開く",
     "contributors_privacy_heading": "お名前の表記・匿名希望について",
     "contributors_visit_profile": "プロフィールを開く"
-  }
+  },
+  "servers.bedrock_channel_stable": "安定版",
+  "servers.bedrock_channel_preview": "プレビュー版",
+  "servers.bedrock_resolved_version": "最新版を自動取得: {version}",
+  "server_upgrade.error_download_in_progress": "このサーバーでは別のダウンロードまたはセットアップ処理が実行中です。完了後に再試行してください。",
+  "server_upgrade.preview_not_ready": "有効なダウンロード URL プレビューが解決されるまで実行できません。",
+  "api.settings.invalid_player_probe_mode": "不正なプレイヤー監視方式です。指定可能な値: auto / log_only / console_list",
+  "settings.metrics_console_probe_interval": "コンソール監視コマンド間隔（秒）",
+  "settings.metrics_console_probe_interval_hint": "RCON 無効時に stdin へ TPS/MSPT 監視コマンドを送る最短間隔（10〜3600秒、既定 60 秒）。",
+  "settings.metrics_player_probe_mode": "プレイヤー監視方式",
+  "settings.metrics_player_probe_mode_auto": "自動（プロトコル Ping + 入退室ログ、乖離時のみ補正）",
+  "settings.metrics_player_probe_mode_log_only": "入退室ログのみ（Ping・list コマンド不使用）",
+  "settings.metrics_player_probe_mode_console_list": "従来互換 list 定期送信（対応ゲームサーバーのみ）",
+  "settings.metrics_player_probe_mode_hint": "定期的な list 送信によるログ肥大化を防ぎます。プロキシや MCXboxBroadcast には list を一切送信しません。"
 }

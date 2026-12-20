@@ -9,6 +9,7 @@ JA: Bot トークンおよび Webhook の暗号化保存を管理する Discord 
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -22,6 +23,29 @@ logger = logging.getLogger(__name__)
 
 _KINDS = {"webhook", "bot"}
 _SCOPES = {"global", "server"}
+SNOWFLAKE_RE = re.compile(r"^\d{17,20}$")
+
+
+def normalize_bot_token(raw: str) -> str:
+    """
+    EN: Strip surrounding whitespace/newlines and accidental 'Bot ' prefix from a Discord bot token.
+    JA: Discord Bot トークン前後の空白・改行および誤って含まれた先頭 'Bot ' プレフィックスを除去して正規化する。
+    """
+    token = (raw or "").strip()
+    if token.lower().startswith("bot "):
+        token = token[4:].strip()
+    return token
+
+
+def validate_channel_id(raw: Optional[str]) -> str:
+    """
+    EN: Trim and validate optional Discord channel ID as a 17-20 digit numeric Snowflake string.
+    JA: 任意の Discord チャンネル ID をトリムし、17〜20 桁の数値 Snowflake 形式であることを検証する。
+    """
+    cleaned = (raw or "").strip()
+    if cleaned and not SNOWFLAKE_RE.match(cleaned):
+        raise ValueError("invalid_channel_id")
+    return cleaned
 
 
 def _now() -> datetime:
@@ -57,7 +81,10 @@ def decrypt_secret(cred: DiscordCredentialSet) -> str:
     if not cred or not cred.secret_value:
         return ""
     try:
-        return decrypt_str(cred.secret_value) or ""
+        plain = decrypt_str(cred.secret_value) or ""
+        if getattr(cred, "kind", "") == "bot":
+            return normalize_bot_token(plain)
+        return plain.strip()
     except Exception:  # noqa: BLE001
         logger.warning("decrypt_secret failed for DiscordCredentialSet id=%s", cred.id)
         return ""
@@ -138,16 +165,18 @@ async def create_credential(
     JA: 新規資格情報セットを作成する（平文シークレットは永続化前に必ず暗号化）。
     """
     _validate_basic(name=name, kind=kind, scope=scope, server_id=server_id)
-    if not secret_plain or not secret_plain.strip():
+    cleaned_secret = normalize_bot_token(secret_plain) if kind == "bot" else (secret_plain or "").strip()
+    if not cleaned_secret:
         raise ValueError("secret_value_required")
-    await _validate_webhook_secret_if_needed(kind, secret_plain)
+    await _validate_webhook_secret_if_needed(kind, cleaned_secret)
+    cleaned_channel = validate_channel_id(default_channel_id) if kind == "bot" else (default_channel_id or "").strip()
     cred = DiscordCredentialSet(
         name=name.strip(),
         kind=kind,
         scope=scope,
         server_id=server_id if scope == "server" else None,
-        secret_value=encrypt_str(secret_plain),
-        default_channel_id=(default_channel_id or "").strip(),
+        secret_value=encrypt_str(cleaned_secret),
+        default_channel_id=cleaned_channel,
         description=(description or "").strip(),
         is_enabled=bool(is_enabled),
     )
@@ -179,12 +208,17 @@ async def update_credential(
     if description is not None:
         cred.description = description.strip()
     if default_channel_id is not None:
-        cred.default_channel_id = default_channel_id.strip()
+        cred.default_channel_id = (
+            validate_channel_id(default_channel_id) if cred.kind == "bot" else default_channel_id.strip()
+        )
     if is_enabled is not None:
         cred.is_enabled = bool(is_enabled)
     if secret_plain is not None and secret_plain != "":
-        await _validate_webhook_secret_if_needed(cred.kind, secret_plain)
-        cred.secret_value = encrypt_str(secret_plain)
+        cleaned_secret = normalize_bot_token(secret_plain) if cred.kind == "bot" else secret_plain.strip()
+        if not cleaned_secret:
+            raise ValueError("secret_value_required")
+        await _validate_webhook_secret_if_needed(cred.kind, cleaned_secret)
+        cred.secret_value = encrypt_str(cleaned_secret)
     cred.updated_at = _now()
     await db.commit()
     await db.refresh(cred)
@@ -218,9 +252,12 @@ async def inherit_from(
         scope=scope or source.scope,
         server_id=server_id,
     )
-    if not new_secret_plain or not new_secret_plain.strip():
+    cleaned_secret = normalize_bot_token(new_secret_plain) if source.kind == "bot" else (new_secret_plain or "").strip()
+    if not cleaned_secret:
         raise ValueError("new_secret_value_required")
-    await _validate_webhook_secret_if_needed(source.kind, new_secret_plain)
+    await _validate_webhook_secret_if_needed(source.kind, cleaned_secret)
+    raw_ch = default_channel_id if default_channel_id is not None else source.default_channel_id
+    cleaned_ch = validate_channel_id(raw_ch) if source.kind == "bot" else ((raw_ch or "").strip())
     new_scope = (scope or source.scope).strip()
     if new_scope not in _SCOPES:
         raise ValueError("scope_invalid")
@@ -229,8 +266,8 @@ async def inherit_from(
         kind=source.kind,
         scope=new_scope,
         server_id=server_id if new_scope == "server" else None,
-        secret_value=encrypt_str(new_secret_plain),
-        default_channel_id=(default_channel_id if default_channel_id is not None else source.default_channel_id) or "",
+        secret_value=encrypt_str(cleaned_secret),
+        default_channel_id=cleaned_ch,
         description=(description if description is not None else source.description) or "",
         is_enabled=bool(is_enabled),
     )
