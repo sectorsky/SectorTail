@@ -36,7 +36,7 @@
 
 - [x] `[Automated]` `ruff check backend scripts`, `.venv` Python `3.15.0` `pytest`, and clean-room Python `3.12.16` (`release.yml` parity) pass all `786` backend tests cleanly.
 - [x] `[Automated]` Frontend `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run test:unit` (`23 files / 80 tests`), `npm run build` (`40` route entries / `29` static pages), `npm run sbom`, and Playwright E2E (`4 passed`) all pass cleanly.
-- [x] `[Automated]` `bash -n` across `12` POSIX scripts, `python3 -S scripts/rollback_update.py --help`, `docker compose config --quiet`, and local `SectorTail-v0.0.7.zip` dry-run (`879` files, `version=0.0.7`, zero test/`docs/release/` leaks) pass cleanly with `dist/` and tool noise removed.
+- [x] `[Automated]` `bash -n` across `12` POSIX scripts, `python3 -S scripts/rollback_update.py --help`, `docker compose config --quiet`, and exact `release.yml` packaging dry-run (`SectorTail-v0.0.7.zip` `879` files, Python SBOM `80` components, Node SBOM `670` components, `sha256sum -c` OK, zero test/`docs/release/` leaks) pass cleanly with `dist/` and tool noise removed.
 
 ---
 

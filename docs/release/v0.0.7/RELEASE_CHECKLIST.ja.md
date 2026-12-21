@@ -36,7 +36,7 @@
 
 - [x] `[Automated]` `ruff check backend scripts`、`.venv` Python `3.15.0` `pytest`、およびクリーンルーム Python `3.12.16`（`release.yml` 同等）で全 `786` 件のバックエンドテストが通過。
 - [x] `[Automated]` フロントエンド `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run test:unit`（`23 ファイル / 80 件`）, `npm run build`（`40` ルート項目 / 静的ページ `29` 生成）, `npm run sbom`, および Playwright E2E（`4 passed`）がすべて通過。
-- [x] `[Automated]` POSIX スクリプト `12` 本の `bash -n`、`python3 -S scripts/rollback_update.py --help`、`docker compose config --quiet`、およびローカル `SectorTail-v0.0.7.zip` ドライラン（`879` ファイル、`version=0.0.7`、テスト/`docs/release/` 混入 0）が通過し、`dist/` とツール生成ノイズを撤去済み。
+- [x] `[Automated]` POSIX スクリプト `12` 本の `bash -n`、`python3 -S scripts/rollback_update.py --help`、`docker compose config --quiet`、および `release.yml` 同等ドライラン（`SectorTail-v0.0.7.zip` `879` ファイル、Python SBOM `80` コンポーネント、Node SBOM `670` コンポーネント、`sha256sum -c` OK、テスト/`docs/release/` 混入 0）が通過し、`dist/` とツール生成ノイズを撤去済み。
 
 ---
 

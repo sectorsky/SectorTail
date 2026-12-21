@@ -426,11 +426,12 @@ class MetricsCollector:
                 )
             else:
                 try:
+                    raw_total = getattr(proc, "_total_log_lines", None)
                     log_event_bridge.scan_logs_and_record(
                         server_id,
-                        getattr(proc, "log_buffer", None) or [],
-                        server_type=server_type,
-                        total_lines=getattr(proc, "_total_log_lines", None),
+                        list(getattr(proc, "log_buffer", None) or []),
+                        tracker,
+                        total_lines=raw_total if isinstance(raw_total, int) else None,
                     )
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("log scan failed for %s: %s", server_id, str(exc))
@@ -438,7 +439,7 @@ class MetricsCollector:
                 tracked_names = sorted(tracker.get_tracked_online_players(server_id))
                 drift = _DRIFT_STATE.setdefault(
                     server_id,
-                    {"mismatch_count": 0, "last_reconcile_at": 0.0, "orphan_synced": False},
+                    {"mismatch_count": 0, "last_reconcile_at": None, "orphan_synced": False},
                 )
 
                 if eff_mode == "console_list" and caps.supports_console_list:
@@ -510,7 +511,11 @@ class MetricsCollector:
                             has_mismatch = len(names_snapshot) != player_count
                             if caps.supports_console_list and (has_mismatch or is_orphan):
                                 drift["mismatch_count"] = int(drift.get("mismatch_count", 0)) + 1
-                                cooldown_elapsed = (now_mono - float(drift.get("last_reconcile_at", 0.0))) >= DRIFT_RECONCILE_COOLDOWN_SECONDS
+                                last_reconcile_at = drift.get("last_reconcile_at")
+                                cooldown_elapsed = (
+                                    last_reconcile_at is None
+                                    or (now_mono - float(last_reconcile_at)) >= DRIFT_RECONCILE_COOLDOWN_SECONDS
+                                )
                                 if cooldown_elapsed and (drift["mismatch_count"] >= DRIFT_MISMATCH_THRESHOLD or is_orphan):
                                     try:
                                         reconciled = await probe.probe_player_names(
@@ -568,9 +573,13 @@ class MetricsCollector:
                 )
                 _CONSOLE_TPS_CACHE[server_id] = (tps, mspt, tick_lag_ms, tps_status, _tps_err)
             else:
-                last_console_at = float(_CONSOLE_PROBE_LAST_AT.get(server_id, 0.0))
+                last_console_at = _CONSOLE_PROBE_LAST_AT.get(server_id)
                 cached_tps = _CONSOLE_TPS_CACHE.get(server_id)
-                if cached_tps is not None and (now_mono - last_console_at) < console_probe_interval:
+                if (
+                    cached_tps is not None
+                    and last_console_at is not None
+                    and (now_mono - float(last_console_at)) < console_probe_interval
+                ):
                     tps, mspt, tick_lag_ms, tps_status, _tps_err = cached_tps
                 else:
                     tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)

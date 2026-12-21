@@ -18,9 +18,9 @@
 
 | 監査項目 / スイート | 実行コマンド | 実測結果 |
 |---|---|---|
-| **SSOT 同期・冪等性** | `node frontend/scripts/sync-app-info.js && python3 scripts/check_app_info_sync.py`（2 回実行） | Exit `0` — 全 `9` 対象が `data/app-info.json` と一致（`name=SectorTail`, `version=0.0.7`, `license=GPL-3.0-or-later`）、再実行差分 0 |
+| **SSOT 同期・冪等性** | `node frontend/scripts/sync-app-info.js && python3 scripts/check_app_info_sync.py` ＋ 同期 5 マニフェストの `git diff --exit-code` | Exit `0` — 全 `9` 対象が `data/app-info.json` と一致（`name=SectorTail`, `version=0.0.7`, `license=GPL-3.0-or-later`）、再実行差分 0 |
 | **バックエンド Ruff Lint** | `.venv/bin/ruff check backend scripts` | Exit `0` — `All checks passed!` |
-| **バックエンド Pytest 全件** | `.venv/bin/python -m pytest -W default backend/tests` およびクリーンルーム Python `3.12.16`（`uv`） | Exit `0` — `.venv` Python `3.15.0` で `786 passed, 100 warnings in 86.90s`、クリーンルーム Python `3.12.16` で `786 passed, 9 warnings in 82.23s` |
+| **バックエンド Pytest 全件・低稼働時間検証** | `.venv/bin/python -m pytest -W default backend/tests`、クリーンルーム Python `3.12.16`（`uv`）、および Python `3.11.7`/`3.12.16`/`3.13.16`/`3.15.0` の `test_protocol_ping_and_capabilities.py` | Exit `0` — `.venv` Python `3.15.0` で `786 passed, 100 warnings in 83.91s`、クリーンルーム Python `3.12.16` で `786 passed, 9 warnings in 82.24s`、全 4 バージョンの `time.monotonic() < 300s` 検証で `6 passed` |
 | **Python 依存脆弱性監査** | `uv run --no-project --python 3.12 --with pip-audit -- pip-audit --cache-dir /tmp/pip-audit-cache`（`backend/requirements.txt`・`requirements-termux.txt`） | Exit `0` — 両マニフェストとも `No known vulnerabilities found` |
 | **設定・コメント規約監査** | `python3 scripts/check_config.py && python3 scripts/check_comments.py --strict` | Exit `0` — `check_config` 通過、`check_comments` 監査対象 `866` ファイル違反 0 |
 | **SPDX・i18n・デザイン監査** | `python3 scripts/check_spdx.py && python3 scripts/check_i18n.py && python3 scripts/check_design.py` | Exit `0` — `check_spdx` `891` ファイル、`check_i18n` `en_US=6943` / `ja_JP=6943` キー（対訳フォールバック `1227` 件、欠落 `0`）、`check_design` 通過 |
@@ -28,7 +28,7 @@
 | **シェル構文・stdlib CLI・Compose** | `bash -n *.sh deploy/*.sh`, `python3 -S scripts/rollback_update.py --help`, `docker compose config --quiet` | Exit `0`（POSIX スクリプト `12` 本検証済み） |
 | **フロントエンドビルド・単体・ライセンス** | `cd frontend && npm ci && npm audit --audit-level=high && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js && npm run sbom > /dev/null` | Exit `0` — `607` パッケージ（監査 `608`）、High/Critical CVE `0`（Low `1`: `minimatch`, Moderate `2`: `semver`/`@serwist/next`）、`tsc`・`eslint` 通過、Vitest `23` ファイル / `80` 件通過、Next.js ビルド（`40` ルート項目 / 静的ページ `29` 生成 ＋ `/sw.js`）、`validate-licenses.js` `0 error(s) / 0 warning(s)`、CycloneDX `1.6` SBOM 生成成功 |
 | **Playwright ブラウザ E2E** | `cd frontend && npm run test:e2e`（`0.0.7`） | Exit `0` — `4 passed (22.6s)` |
-| **配布アーカイブドライラン** | `services.update_archive.build_release_archive(..., "0.0.7")` ＋ `inspect_archive_file` | Exit `0` — `SectorTail-v0.0.7.zip`（`879` ファイル、非圧縮 `14078160` バイト、ルート `SectorTail-v0.0.7/`、`version=0.0.7`、`v0.0.7` 新規 BE/FE モジュール収録、`backend/tests/`・`docs/release/` 除外、`sha256=1104e7513882e3a5cbffcaccf8bf343ae6ea8052dfd8b43b7f5ff2c9e7758683`）、確認後 `rm -rf dist` で削除済み |
+| **配布アーカイブ・SBOM・チェックサムドライラン** | `release.yml` 同等の `build_release_archive` ＋ `inspect_archive_file` ＋ `cyclonedx-py --sv 1.6 --validate` ＋ `cyclonedx-npm --sv 1.6` ＋ `sha256sum -c` | Exit `0` — `SectorTail-v0.0.7.zip`（`879` ファイル、ルート `SectorTail-v0.0.7/`、`version=0.0.7`、必須ファイル収録、`backend/tests/`・`docs/release/` 除外、`sha256=29dd0a0387bc677ee54d729ac562b233b3f77e85a987b95225f946629465cee4`）、Python SBOM（`80` コンポーネント）、Node SBOM（`670` コンポーネント）、`SHA256SUMS.txt` と `.sha256` 検証 `OK`、確認後 `rm -rf dist` で削除済み |
 
 ---
 

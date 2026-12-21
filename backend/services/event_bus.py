@@ -165,8 +165,8 @@ class EventBus:
 
         if throttle_key and throttle_seconds > 0:
             now_mono = time.monotonic()
-            last = self._throttle_timestamps.get(throttle_key, 0.0)
-            if (now_mono - last) < throttle_seconds:
+            last = self._throttle_timestamps.get(throttle_key)
+            if last is not None and (now_mono - last) < throttle_seconds:
                 return
             self._throttle_timestamps[throttle_key] = now_mono
             if len(self._throttle_timestamps) > 1000:
