@@ -123,22 +123,45 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
 ]
 
 /**
- * EN: Per-server quick-jump sub-routes surfaced in the command palette.
- * JA: コマンドパレットから直接遷移可能なサーバー個別サブルート定義。
+ * EN: Per-server quick-jump sub-route metadata surfaced in the command palette.
+ * JA: コマンドパレットに表示するサーバー個別サブルート項目の定義。
  */
-export const SERVER_SUBROUTES: Array<{
+export interface ServerSubroute {
   suffix: string
   labelKey: string
   icon: ComponentType<{ size?: number; className?: string }>
-}> = [
+  requiredPermission?: string
+  buildHref?: (serverId: string) => string
+}
+
+/**
+ * EN: Resolve the destination App Router path for a per-server command palette entry.
+ * JA: コマンドパレットのサーバー個別サブルート項目の遷移先パスを解決する。
+ */
+export function resolveServerSubrouteHref(sub: ServerSubroute, serverId: string): string {
+  if (sub.buildHref) return sub.buildHref(serverId)
+  return `/servers/${encodeURIComponent(serverId)}${sub.suffix}`
+}
+
+/**
+ * EN: Per-server quick-jump sub-routes surfaced in the command palette.
+ * JA: コマンドパレットから直接遷移可能なサーバー個別サブルート定義。
+ */
+export const SERVER_SUBROUTES: ServerSubroute[] = [
   { suffix: '', labelKey: 'command_palette.server_overview', icon: Server },
   { suffix: '/console', labelKey: 'command_palette.server_console', icon: Terminal },
   { suffix: '/logs', labelKey: 'command_palette.server_logs', icon: FileText },
   { suffix: '/files', labelKey: 'command_palette.server_files', icon: FolderOpen },
   { suffix: '/mods', labelKey: 'command_palette.server_mods', icon: Package },
-  { suffix: '/backups', labelKey: 'command_palette.server_backups', icon: Archive },
+  { suffix: '/backup', labelKey: 'command_palette.server_backups', icon: Archive },
   { suffix: '/settings', labelKey: 'command_palette.server_settings', icon: Sliders },
-  { suffix: '/metrics', labelKey: 'command_palette.server_metrics', icon: Activity },
+  {
+    suffix: '/metrics',
+    labelKey: 'command_palette.server_metrics',
+    icon: Activity,
+    requiredPermission: 'menu.metrics.read',
+    buildHref: (serverId: string) => `/analytics?server=${encodeURIComponent(serverId)}`,
+  },
 ]
 
 /**

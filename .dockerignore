@@ -23,11 +23,11 @@
 *.sqlite*
 *.sqlite3*
 
-# Persistent host runtime volumes
-servers/
-backups/
-logs/
-java_runtimes/
+# Persistent host runtime volumes (anchored to repository root)
+/servers/
+/backups/
+/logs/
+/java_runtimes/
 
 # Mutable and runtime files under data/
 data/java/

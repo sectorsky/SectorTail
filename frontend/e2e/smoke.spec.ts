@@ -7,64 +7,16 @@
  * JA: 認証リダイレクト、About モーダルと OSS ライセンス表示、初期パスワード変更強制、
  *     ダッシュボード遷移、およびレスポンシブ表示を検証する Playwright スモークテスト。
  */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import {
+  assertNoRawI18nKeys,
+  assertRenderedWithoutNext404,
+  mockE2eDemoServerApis,
+  trackBrowserErrors,
+} from './e2eHelpers'
 
 const INITIAL_PASSWORD = process.env.E2E_INITIAL_PASSWORD || ''
 const ROTATED_PASSWORD = 'SectorTailE2E!2026'
-
-/**
- * EN: Attach browser console, uncaught pageerror, and HTTP 5xx listeners to enforce zero runtime failures.
- * JA: コンソールエラー・未捕捉例外・HTTP 5xx 応答を監視し、テスト終了時にゼロ件であることを検証する。
- */
-function trackBrowserErrors(page: Page): {
-  setExpectPasswordGate403: (enabled: boolean) => void
-  assertNoErrors: () => void
-} {
-  const errors: string[] = []
-  let expectPasswordGate403 = false
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') {
-      const text = msg.text()
-      // Ignore Chromium built-in notice for expected unauthenticated 401 probe on /api/auth/me.
-      if (text.includes('status of 401')) return
-      if (
-        expectPasswordGate403 &&
-        (text.includes('status of 403') || text.includes('password_change_required'))
-      ) {
-        return
-      }
-      errors.push(`console.error: ${text}`)
-    }
-  })
-  page.on('pageerror', (err) => {
-    errors.push(`pageerror: ${err.message}`)
-  })
-  page.on('response', (res) => {
-    if (res.status() >= 500) {
-      errors.push(`http ${res.status()}: ${res.url()}`)
-    }
-  })
-  return {
-    setExpectPasswordGate403: (enabled: boolean) => {
-      expectPasswordGate403 = enabled
-    },
-    assertNoErrors: () => {
-      expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([])
-    },
-  }
-}
-
-/**
- * EN: Assert that no raw `i18n:` translation keys are exposed in visible page text.
- * JA: 画面上に未翻訳の `i18n:` 生キーが露出していないことを検証する。
- */
-async function assertNoRawI18nKeys(page: Page): Promise<void> {
-  const rawMatches = await page.evaluate(() => {
-    const text = document.body?.innerText || ''
-    return text.match(/\bi18n:[A-Za-z0-9_.-]+/g) ?? []
-  })
-  expect(rawMatches, `Raw i18n keys leaked into UI: ${rawMatches.join(', ')}`).toEqual([])
-}
 
 test.describe.serial('SectorTail critical browser smoke flow', () => {
   test('redirects unauthenticated /dashboard visit cleanly to / login and shows Passkey button', async ({ page }) => {
@@ -251,13 +203,7 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
 
     // EN: Intercept Service Worker script via browser context so no-fetch /sw.js prevents SW interception of mocked API calls.
     // JA: ブラウザコンテキストレベルで /sw.js を無害化し、モック対象 API 通信が Service Worker に横取りされないようにする。
-    await page.context().route(/\/sw\.js$/, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/javascript',
-        body: 'self.addEventListener("install", () => self.skipWaiting());',
-      }),
-    )
+    await mockE2eDemoServerApis(page)
 
     await page.goto('/', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 20_000 })
@@ -269,54 +215,6 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     await expect(skipMfaButton).toBeVisible({ timeout: 20_000 })
     await skipMfaButton.click()
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
-
-    await page.context().route(/\/api\/servers\/e2e-demo(?:[/?#]|$)/, (route) => {
-      const pathname = new URL(route.request().url()).pathname
-      if (pathname.endsWith('/mods')) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ mods: [], mod_dir: 'plugins' }),
-        })
-      }
-      if (pathname.endsWith('/mods/updates')) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ updates: {} }),
-        })
-      }
-      if (pathname.endsWith('/datapacks')) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            supported: true,
-            unsupported_reason: null,
-            level_name: 'world',
-            datapacks_dir: 'world/datapacks',
-            server_running: false,
-            items: [],
-          }),
-        })
-      }
-      if (pathname.endsWith('/e2e-demo')) {
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            id: 'e2e-demo',
-            name: 'e2e-demo',
-            display_name: 'E2E Demo Paper',
-            server_type: 'paper',
-            mc_version: '1.21.4',
-            status: 'stopped',
-            port: 25565,
-          }),
-        })
-      }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
-    })
 
     await page.goto('/servers/e2e-demo/mods', { waitUntil: 'networkidle' })
     await page.getByRole('button', { name: /Find & Add Mods|MOD を検索・追加/i }).click()
@@ -332,6 +230,109 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     })
     await expect(page.getByRole('button', { name: /Upload \(\.zip\)|アップロード \(\.zip\)/i })).toBeVisible()
     await assertNoRawI18nKeys(page)
+
+    tracker.assertNoErrors()
+  })
+
+  test('verifies client-side navigation and direct reload return 200 without Next.js 404 across core and admin routes', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000)
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+
+    await mockE2eDemoServerApis(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 20_000 })
+    await page.locator('input[autocomplete="username"]').fill('admin')
+    await page.locator('input[autocomplete="current-password"]').fill(ROTATED_PASSWORD)
+    await page.locator('form button[type="submit"]').click()
+
+    const skipMfaButton = page.getByRole('button', { name: /Skip for now|今は設定しない/i })
+    await expect(skipMfaButton).toBeVisible({ timeout: 20_000 })
+    await skipMfaButton.click()
+    await assertRenderedWithoutNext404(page, /\/dashboard$/, 'post-login /dashboard')
+
+    // EN: 1) Verify client-side navigation via rendered sidebar links.
+    // JA: 1) サイドバーリンクのクリックによるクライアントサイド遷移を検証する。
+    const clientNavTargets = [
+      '/servers',
+      '/files',
+      '/analytics',
+      '/alerts',
+      '/admin/logs',
+      '/admin/update',
+    ]
+    for (const targetPath of clientNavTargets) {
+      const link = page.locator(`aside a[href="${targetPath}"], nav a[href="${targetPath}"]`).first()
+      await expect(link, `sidebar link missing for ${targetPath}`).toBeVisible({ timeout: 10_000 })
+      await link.click()
+      await page.waitForLoadState('networkidle')
+      await assertRenderedWithoutNext404(
+        page,
+        new RegExp(`${targetPath.replace(/\//g, '\\/')}(?:\\?.*)?$`),
+        `client nav ${targetPath}`,
+      )
+    }
+
+    // EN: 2) Verify direct URL visits return HTTP 200 without Next.js 404 across static and dynamic routes.
+    // JA: 2) 静的・動的ルートへの直接 URL アクセスで HTTP 200 かつ Next.js 404 非表示であることを検証する。
+    const directRoutes = [
+      '/dashboard',
+      '/servers',
+      '/files',
+      '/analytics',
+      '/alerts',
+      '/alerts/incidents',
+      '/notifications',
+      '/security',
+      '/admin/logs',
+      '/admin/audit',
+      '/admin/users',
+      '/admin/roles',
+      '/admin/groups',
+      '/admin/delegation',
+      '/admin/java',
+      '/admin/network',
+      '/admin/scheduler',
+      '/admin/security',
+      '/admin/settings',
+      '/admin/update',
+      '/support',
+      '/contributors',
+      '/servers/e2e-demo',
+      '/servers/e2e-demo/logs',
+      '/servers/e2e-demo/files',
+      '/servers/e2e-demo/backup',
+      '/servers/e2e-demo/players',
+      '/servers/e2e-demo/scheduler',
+      '/servers/e2e-demo/settings',
+    ]
+    for (const routePath of directRoutes) {
+      const resp = await page.goto(routePath, { waitUntil: 'networkidle' })
+      expect(resp?.status(), `direct GET ${routePath} status`).toBe(200)
+      await assertRenderedWithoutNext404(
+        page,
+        new RegExp(`${routePath.replace(/\//g, '\\/')}(?:\\?.*)?$`),
+        `direct ${routePath}`,
+      )
+    }
+
+    // EN: 3) Verify full page reload (F5) on formerly affected routes returns HTTP 200 without 404.
+    // JA: 3) 404 発生対象だった主要ルートでのリロード（F5 相当）が HTTP 200 かつ正常描画されることを検証する。
+    for (const reloadPath of ['/servers', '/admin/logs', '/servers/e2e-demo/logs']) {
+      const goResp = await page.goto(reloadPath, { waitUntil: 'networkidle' })
+      expect(goResp?.status(), `pre-reload GET ${reloadPath} status`).toBe(200)
+      const reloadResp = await page.reload({ waitUntil: 'networkidle' })
+      expect(reloadResp?.status(), `reload GET ${reloadPath} status`).toBe(200)
+      await assertRenderedWithoutNext404(
+        page,
+        new RegExp(`${reloadPath.replace(/\//g, '\\/')}(?:\\?.*)?$`),
+        `reload ${reloadPath}`,
+      )
+    }
 
     tracker.assertNoErrors()
   })

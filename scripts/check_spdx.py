@@ -44,32 +44,62 @@ EXCLUDED_EXACT = {
 EXCLUDED_PREFIXES = (
     "frontend/src/generated/",
     "data/",
+    "logs/",
+    "servers/",
+    "backups/",
+    "java_runtimes/",
+    "tmp/",
     "node_modules/",
     ".venv/",
+    "venv/",
+    "env/",
     "backend/.venv/",
+    "backend/venv/",
+    "backend/env/",
+    "backend/logs/",
+    "backend/servers/",
+    "backend/backups/",
+    "backend/java_runtimes/",
     "frontend/node_modules/",
     "frontend/.next/",
     ".tmp-release-qa/",
-    "venv/",
-    "env/",
 )
 
+# EN: Universal VCS, build, and cache directory names excluded at any depth.
+# JA: 全階層で除外する VCS・ビルド・キャッシュディレクトリ名。
 EXCLUDED_DIR_NAMES = {
     ".git",
     "node_modules",
     ".venv",
-    "venv",
-    "env",
     ".next",
+    "__pycache__",
+    "dist",
+    "build",
+}
+
+# EN: Runtime/environment directories excluded only at repository root (or backend/ top level)
+#     so nested source folders such as frontend/src/app/servers/ and logs/ remain audited.
+# JA: frontend/src/app/servers/ や logs/ 等のソースフォルダを誤除外しないよう、
+#     リポジトリルート（および backend/ 直下）限定で除外する実行時・仮想環境ディレクトリ名。
+ROOT_EXCLUDED_DIRS = {
     "data",
     "logs",
     "servers",
     "backups",
+    "java_runtimes",
     "tmp",
     ".tmp-release-qa",
-    "__pycache__",
-    "dist",
-    "build",
+    "venv",
+    "env",
+}
+
+BACKEND_TOP_EXCLUDED_DIRS = {
+    "logs",
+    "servers",
+    "backups",
+    "java_runtimes",
+    "venv",
+    "env",
 }
 
 PYTHON_CODING_RE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-_.a-zA-Z0-9]+")
@@ -129,8 +159,15 @@ def collect_target_files(root: Path) -> list[Path]:
             pass
 
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_DIR_NAMES)
         current_dir = Path(dirpath)
+        rel_dir = current_dir.relative_to(root).as_posix() if current_dir != root else ""
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in EXCLUDED_DIR_NAMES
+            and not (current_dir == root and d in ROOT_EXCLUDED_DIRS)
+            and not (rel_dir == "backend" and d in BACKEND_TOP_EXCLUDED_DIRS)
+        )
         for filename in sorted(filenames):
             candidate = current_dir / filename
             rel_posix = candidate.relative_to(root).as_posix()

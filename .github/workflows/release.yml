@@ -99,7 +99,7 @@ jobs:
           import os
           import pathlib
           import zipfile
-          from services.update_archive import build_release_archive, inspect_archive_file
+          from services.update_archive import REQUIRED_ARCHIVE_FILES, build_release_archive, inspect_archive_file
 
           root = pathlib.Path(".").resolve()
           version = os.environ["RELEASE_VERSION"]
@@ -110,22 +110,23 @@ jobs:
           file_count, digest = build_release_archive(root, out_zip, version)
           info = inspect_archive_file(out_zip)
 
-          mandatory = [
-              "backend/main.py",
-              "frontend/package.json",
-              "data/app-info.json",
-              "LICENSE",
-              "NOTICE",
-              "README.md",
-              "data/license/node-licenses.json",
-              "data/license/python-licenses.json",
-          ]
+          mandatory = list(REQUIRED_ARCHIVE_FILES)
           if (root / "README.ja.md").is_file():
               mandatory.append("README.ja.md")
+          expected_pages = sorted(
+              p.relative_to(root).as_posix()
+              for p in (root / "frontend" / "src" / "app").rglob("page.tsx")
+          )
+          expected_log_components = sorted(
+              p.relative_to(root).as_posix()
+              for p in (root / "frontend" / "src" / "components" / "logs").glob("*.tsx")
+          )
+          assert len(expected_pages) > 0, "No frontend page.tsx files discovered"
+          assert len(expected_log_components) > 0, "No frontend components/logs/*.tsx files discovered"
 
           with zipfile.ZipFile(out_zip, "r") as zf:
               names = set(zf.namelist())
-              for req in mandatory:
+              for req in mandatory + expected_pages + expected_log_components:
                   assert f"{top_prefix}/{req}" in names, f"Missing mandatory file: {req}"
               for bad_prefix in (
                   "backend/tests/",
@@ -140,11 +141,45 @@ jobs:
               parsed = json.loads(zf.read(f"{top_prefix}/data/app-info.json").decode("utf-8-sig"))
               assert parsed["version"] == version
 
-          print(f"Built {out_zip} ({file_count} files, root={info['root_prefix']}, sha256={digest})")
+          print(
+              f"Built {out_zip} ({file_count} files, {len(expected_pages)} pages, "
+              f"{len(expected_log_components)} log components, root={info['root_prefix']}, sha256={digest})"
+          )
           (root / "dist" / f"{archive_name}.sha256").write_text(
               f"{digest}  {archive_name}\n", encoding="utf-8"
           )
           PY
+
+          # EN: Extract the packaged release archive into a clean temp dir and verify next build emits every route.
+          # JA: 生成した配布 ZIP を一時ディレクトリへ展開し、展開物単体の本番 next build で全ルート出力を検証する。
+          QA_DIR=".tmp-release-qa/archive-verify"
+          rm -rf .tmp-release-qa
+          mkdir -p "${QA_DIR}"
+          trap 'rm -rf .tmp-release-qa' EXIT
+          python - <<'PY'
+          import os, pathlib, zipfile
+          with zipfile.ZipFile(pathlib.Path("dist") / os.environ["ARCHIVE_NAME"], "r") as zf:
+              zf.extractall(".tmp-release-qa/archive-verify")
+          PY
+          EXTRACTED_FE="${QA_DIR}/SectorTail-v${RELEASE_VERSION}/frontend"
+          cp -al frontend/node_modules "${EXTRACTED_FE}/node_modules" 2>/dev/null || cp -a frontend/node_modules "${EXTRACTED_FE}/node_modules"
+          (cd "${EXTRACTED_FE}" && NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production npm run build)
+          EXTRACTED_FE="${EXTRACTED_FE}" python - <<'PY'
+          import json, os, pathlib
+          repo_root = pathlib.Path(".").resolve()
+          expected_routes = set()
+          for p in (repo_root / "frontend" / "src" / "app").rglob("page.tsx"):
+              rel = p.relative_to(repo_root / "frontend" / "src" / "app").parent.as_posix()
+              expected_routes.add("/" if rel == "." else f"/{rel}")
+          manifest_path = pathlib.Path(os.environ["EXTRACTED_FE"]) / ".next" / "app-path-routes-manifest.json"
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          built_routes = {str(v) for v in manifest.values()}
+          missing = sorted(expected_routes - built_routes)
+          assert not missing, f"Extracted archive next build missed routes: {missing}"
+          print(f"Verified extracted release archive next build: {len(expected_routes)} routes emitted")
+          PY
+          rm -rf .tmp-release-qa
+          trap - EXIT
 
       # EN: Generate CycloneDX JSON SBOMs for Python runtime and Node.js dependencies plus SHA256SUMS.txt.
       # JA: Python および Node.js 依存関係向けの CycloneDX JSON SBOM と SHA256SUMS.txt を生成する。
