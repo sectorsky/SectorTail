@@ -9,7 +9,18 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.7` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+- Future post-`v0.0.8` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.8] - 2026-12-22
+
+### Fixed
+- **Production `/servers` & `/admin/logs` 404 After Web UI Update (`update_archive.py`, `update_service.py`, `rollback_update.py`, `check_spdx.py`, `.dockerignore`)**: Removed runtime directory names (`servers`, `backups`, `java_runtimes`, `logs`, `env`) from the depth-agnostic `EXCLUDED_DIR_NAMES` set in `update_archive.py` and scoped them strictly to repository root (`PROTECTED_REL_PREFIXES`) and `backend/` top level (`EXCLUDED_BACKEND_TOP_DIRS`), restoring all 18 previously pruned frontend files (`frontend/src/app/servers/**` 12 pages, `frontend/src/app/admin/logs/page.tsx`, and `frontend/src/components/logs/*.tsx` 5 components) in release ZIPs, clean syncs, and rollback snapshots. Added fail-closed `REQUIRED_FRONTEND_ROUTE_FILES` / `REQUIRED_BUILT_APP_ROUTES` validation in archive packaging/inspection and before/after `npm run build` (triggering automatic rollback if missing), aligned `check_spdx.py` and `.dockerignore` with root-anchored exclusions, extended `.github/workflows/release.yml` to verify all repository routes via an extracted-archive `next build`, and added Playwright production route navigation and reload smoke checks.
+- **Command Palette Per-Server Subroute 404 Fix (`sidebarNavConfig.ts`, `CommandPaletteModal.tsx`, `CommandPaletteRoutes.test.tsx`)**: Fixed `SERVER_SUBROUTES` in `sidebarNavConfig.ts` where the Backups entry jumped to non-existent `/servers/[id]/backups` (now `/servers/[id]/backup`) and the Metrics entry jumped to non-existent `/servers/[id]/metrics` (now `/analytics?server=<id>` with `menu.metrics.read` permission gating via `resolveServerSubrouteHref`), and added unit tests verifying every `NAV_ITEMS`, `ADMIN_NAV_GROUPS`, and `SERVER_SUBROUTES` target resolves to a real App Router `page.tsx`.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.8`**: Because `v0.0.7` and earlier running backends execute the old `apply_clean_sync()` exclusion filter (which strips `frontend/src/app/servers/**`, `frontend/src/app/admin/logs/**`, and `frontend/src/components/logs/**`), upgrading to `v0.0.8` requires a one-time CLI/installer/Docker update (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, or `docker compose up -d --build`). Once on `v0.0.8`, Web UI `/admin/update` and snapshot rollbacks preserve all 39 routes safely.
 
 ---
 

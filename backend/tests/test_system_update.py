@@ -101,6 +101,10 @@ def _base_archive_files(
         "frontend/package-lock.json": package_lock,
         "frontend/scripts/sync-app-info.js": "// sync script stub\n",
         "frontend/src/version_marker.ts": f'export const VER = "{version}";\n',
+        **{
+            rel: f"export default function Page() {{ return null; }} // v{version}\n"
+            for rel in update_archive.REQUIRED_FRONTEND_ROUTE_FILES
+        },
         "data/app-info.json": _build_app_info_json(version),
         "data/config/executable_allowlist.default.json": '{"defaults": []}\n',
         "data/lang/ja_JP.json": '{"app.title": "SectorTail"}\n',
@@ -1352,3 +1356,198 @@ def test_build_failure_diagnostics_and_auto_rollback_rc_and_repair(
     rc_cli_2 = cli_mod.run_cli_rollback(root, restore_db=False, skip_build=False)
     assert rc_cli_2 == 0
     assert not [c for c in cli_invocations if len(c[0]) >= 2 and c[0][1] in {"ci", "install"}]
+
+
+def test_release_archive_includes_all_repo_app_routes_and_zero_unexpected_drops(tmp_path: Path):
+    """
+    EN: Verify the real repository release archive contains every Next.js page.tsx route,
+        all components/logs files, and drops zero unexpected git-tracked source files.
+    JA: 実リポジトリから生成した配布アーカイブが全 Next.js page.tsx ルートおよび
+        components/logs 一式を漏れなく収録し、想定外の Git 追跡ファイル欠落が 0 件であることを検証する。
+    """
+    import subprocess
+
+    repo_root = Path(_BACKEND_DIR).parent
+    archive_files = {rel for rel, _ in update_archive.iter_release_archive_files(repo_root)}
+    expected_pages = {
+        p.relative_to(repo_root).as_posix()
+        for p in (repo_root / "frontend" / "src" / "app").rglob("page.tsx")
+    }
+    expected_log_components = {
+        p.relative_to(repo_root).as_posix()
+        for p in (repo_root / "frontend" / "src" / "components" / "logs").glob("*.tsx")
+    }
+
+    assert len(expected_pages) >= 39
+    assert len(expected_log_components) >= 5
+    assert expected_pages <= archive_files
+    assert expected_log_components <= archive_files
+
+    git_files = set(
+        subprocess.check_output(["git", "ls-files"], cwd=repo_root, text=True).splitlines()
+    )
+    in_scope_git = {
+        f
+        for f in git_files
+        if f in update_archive.APP_CODE_FILES
+        or any(f.startswith(d + "/") for d in update_archive.APP_CODE_DIRS)
+    }
+    unexpected_drops = sorted(
+        f
+        for f in (in_scope_git - archive_files)
+        if not update_archive.is_release_excluded_rel_path(f)
+        and not update_archive.is_protected_rel_path(f)
+    )
+    assert unexpected_drops == []
+
+    version = json.loads((repo_root / "data" / "app-info.json").read_text(encoding="utf-8-sig"))["version"]
+    zip_path = tmp_path / f"SectorTail-v{version}.zip"
+    file_count, digest = update_archive.build_release_archive(repo_root, zip_path, version)
+    assert file_count == len(archive_files)
+    assert len(digest) == 64
+    meta = update_archive.inspect_archive_file(zip_path)
+    assert meta["entries_count"] == file_count
+
+
+def test_clean_sync_and_snapshot_preserve_nested_servers_and_logs_sources_while_protecting_runtime_dirs(
+    tmp_path: Path,
+):
+    """
+    EN: Verify snapshots, clean sync, and rollback preserve nested frontend servers/logs source trees
+        while still excluding and protecting root and backend runtime directories.
+    JA: スナップショット・クリーン同期・復元が frontend/src 配下の servers/logs ソース群を完全保全しつつ、
+        ルートおよび backend/ 直下の実行時ディレクトリを確実に除外・保護することを検証する。
+    """
+    proj = tmp_path / "proj"
+    src = tmp_path / "src"
+
+    nested_files = (
+        "frontend/src/app/servers/page.tsx",
+        "frontend/src/app/servers/[id]/logs/page.tsx",
+        "frontend/src/app/admin/logs/page.tsx",
+        "frontend/src/components/logs/AdminLogPreviewPanel.tsx",
+    )
+    for rel, content in _base_archive_files("0.0.1").items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+    for rel in nested_files:
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"// v0.0.1 {rel}\n", encoding="utf-8")
+
+    # Protected root and backend-top runtime data that must never enter snapshots or be overwritten.
+    runtime_paths = {
+        "servers/survival/level.dat": b"WORLD_LEVEL_DATA",
+        "logs/app/api.log": b"RUNTIME_LOG_LINE",
+        "backups/b1.zip": b"BACKUP_DATA",
+        "java_runtimes/jdk21/bin/java": b"JDK_BIN",
+        "backend/servers/stray.txt": b"BACKEND_STRAY_SERVER",
+        "backend/logs/stray.log": b"BACKEND_STRAY_LOG",
+    }
+    for rel, raw in runtime_paths.items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw)
+
+    for rel, content in _base_archive_files("0.0.8").items():
+        p = src / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+    for rel in nested_files:
+        p = src / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"// v0.0.8 {rel}\n", encoding="utf-8")
+
+    snap = update_archive.create_lightweight_snapshot(proj, "0.0.1", keep_generations=2)
+    snap_zip = proj / "data" / "update_backups" / snap["backup_dir"] / snap["app_code_zip"]
+    with zipfile.ZipFile(snap_zip, "r") as zf:
+        snap_names = set(zf.namelist())
+    for rel in nested_files:
+        assert rel in snap_names
+    for rel in runtime_paths:
+        assert rel not in snap_names
+
+    update_archive.apply_clean_sync(src, proj)
+    for rel in nested_files:
+        assert (proj / rel).read_text(encoding="utf-8") == f"// v0.0.8 {rel}\n"
+    for rel, raw in runtime_paths.items():
+        assert (proj / rel).read_bytes() == raw
+
+    update_archive.restore_from_snapshot(proj, snap, restore_db=False)
+    for rel in nested_files:
+        assert (proj / rel).read_text(encoding="utf-8") == f"// v0.0.1 {rel}\n"
+    for rel, raw in runtime_paths.items():
+        assert (proj / rel).read_bytes() == raw
+
+
+def test_update_pipeline_rejects_missing_routes_and_rolls_back_on_incomplete_route_manifest(
+    update_env: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    """
+    EN: Verify ZIPs missing core frontend routes are rejected before extraction, and incomplete
+        built .next route manifests trigger automatic rollback to the previous snapshot.
+    JA: 主要フロントエンドページ欠落 ZIP が展開前に拒否され、ビルド後ルートマニフェストが不完全な場合に
+        自動ロールバックが起動して旧スナップショットへ復帰することを検証する。
+    """
+    for missing_rel in (
+        "frontend/src/app/servers/page.tsx",
+        "frontend/src/app/admin/logs/page.tsx",
+    ):
+        broken_files = _base_archive_files("0.0.8")
+        broken_files.pop(missing_rel)
+        bad_zip = tmp_path / f"missing_{missing_rel.replace('/', '_')}.zip"
+        bad_zip.write_bytes(_make_zip_bytes(broken_files, prefix="SectorTail-v0.0.8"))
+        with pytest.raises(update_archive.UpdateValidationError):
+            update_archive.inspect_archive_file(bad_zip)
+
+    root: Path = update_env["root"]
+    app: FastAPI = update_env["app"]
+    manifest_path = root / "frontend" / ".next" / "app-path-routes-manifest.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    # Seed valid manifest so rollback rebuild passes once restored.
+    valid_manifest = {f"{r.rstrip('/') or ''}/page": r for r in update_archive.REQUIRED_BUILT_APP_ROUTES}
+
+    async def _fake_build_drops_routes(
+        argv: list[str],
+        *,
+        cwd: Path,
+        extra_env: dict[str, str | None] | None = None,
+        timeout: int = 900,
+    ) -> tuple[int, str]:
+        if argv[-2:] == ["run", "build"]:
+            cur_ver = update_service.get_current_version(root)
+            if cur_ver == "0.0.8":
+                incomplete = {k: v for k, v in valid_manifest.items() if v not in {"/servers", "/admin/logs"}}
+                manifest_path.write_text(json.dumps(incomplete), encoding="utf-8")
+            else:
+                manifest_path.write_text(json.dumps(valid_manifest), encoding="utf-8")
+        return 0, "ok"
+
+    monkeypatch.setattr(update_service, "_run_cmd", _fake_build_drops_routes)
+    pkg_v8 = _make_zip_bytes(_base_archive_files("0.0.8"), prefix="SectorTail-v0.0.8")
+
+    async def _run() -> None:
+        async with _client(app) as client:
+            insp = await client.post(
+                "/api/system/update/inspect-zip",
+                files={"file": ("SectorTail-v0.0.8.zip", pkg_v8, "application/zip")},
+            )
+            assert insp.status_code == 200
+            res = await client.post(
+                "/api/system/update/apply-zip",
+                json={"upload_token": insp.json()["upload_token"]},
+                headers={"X-Reauth-Token": create_reauth_token("admin")[0]},
+            )
+            assert res.status_code == 202
+            state = await update_service.wait_for_active_job()
+            assert state is not None
+            assert state["status"] == "failed"
+            assert state["rolled_back"] is True
+            assert "/servers" in (state.get("error") or "")
+            assert "/admin/logs" in (state.get("error") or "")
+
+    asyncio.run(_run())
+    assert update_service.get_current_version(root) == "0.0.1"

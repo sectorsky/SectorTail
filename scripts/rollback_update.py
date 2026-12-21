@@ -103,6 +103,7 @@ BUILTIN_LANG_FILES: frozenset[str] = frozenset(
 # JA: ユーザーデータやランタイムの消失を防ぐため復元対象から保護されるディレクトリ接頭辞。
 PROTECTED_REL_PREFIXES: tuple[str, ...] = (
     "data/java/",
+    "data/tunnels/",
     "java_runtimes/",
     "data/update_backups/",
     "data/update_staging/",
@@ -110,8 +111,10 @@ PROTECTED_REL_PREFIXES: tuple[str, ...] = (
     "backups/",
     ".venv/",
     "venv/",
+    "env/",
     "backend/.venv/",
     "backend/venv/",
+    "backend/env/",
     "frontend/node_modules/",
     "frontend/.next/",
     "logs/",

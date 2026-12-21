@@ -9,7 +9,18 @@
 
 ## [Unreleased]
 
-- `v0.0.7` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.8` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.8] - 2026-12-22
+
+### 修正 (Fixed)
+- **Web UI 更新後に本番 `/servers`・`/admin/logs` が 404 になる不具合の修正 (`update_archive.py`, `update_service.py`, `rollback_update.py`, `check_spdx.py`, `.dockerignore`)**: `update_archive.py` の全階層共通除外セット `EXCLUDED_DIR_NAMES` から実行時ディレクトリ名（`servers`, `backups`, `java_runtimes`, `logs`, `env`）を除去してルート（`PROTECTED_REL_PREFIXES`）および `backend/` 直下（`EXCLUDED_BACKEND_TOP_DIRS`）限定へ修正し、配布 ZIP・クリーン同期・スナップショットから欠落していた計 18 ファイル（`frontend/src/app/servers/**` 12 ページ、`frontend/src/app/admin/logs/page.tsx`、`frontend/src/components/logs/*.tsx` 5 コンポーネント）を完全復元。あわせて `REQUIRED_FRONTEND_ROUTE_FILES` / `REQUIRED_BUILT_APP_ROUTES` によるアーカイブ検査・ビルド前後マニフェスト検証（欠落時自動ロールバック）、`check_spdx.py`・`.dockerignore` のルートアンカー統一、`release.yml` での ZIP 展開 `next build` 全ルート検証、および Playwright 本番主要ルート遷移・リロード E2E 検証を追加しました。
+- **コマンドパレットのサーバー個別サブルート 404 不具合の修正 (`sidebarNavConfig.ts`, `CommandPaletteModal.tsx`, `CommandPaletteRoutes.test.tsx`)**: `sidebarNavConfig.ts` の `SERVER_SUBROUTES` において存在しない `/servers/[id]/backups` へ遷移していたバックアップ項目を `/servers/[id]/backup` へ修正し、存在しない `/servers/[id]/metrics` へ遷移していたメトリクス項目を `resolveServerSubrouteHref` により `/analytics?server=<id>`（`menu.metrics.read` 権限チェック付き）へ修正。あわせて `NAV_ITEMS`・`ADMIN_NAV_GROUPS`・`SERVER_SUBROUTES` の全遷移先が実在する App Router `page.tsx` を指すことを検証する単体テストを追加しました。
+
+### アップグレード時のご注意 (Upgrade Notice)
+- **`v0.0.1`〜`v0.0.7` から `v0.0.8` への更新について**: `v0.0.7` 以前の稼働中バックエンドは旧 `apply_clean_sync()` の除外ルールを実行してしまい、`frontend/src/app/servers/**`・`frontend/src/app/admin/logs/**`・`frontend/src/components/logs/**` を再び除外・削除するため、`v0.0.8` への移行時のみ一度だけ CLI／インストーラ／Docker（`sudo bash install-ubuntu-service.sh`、`git pull --ff-only && bash setup-ubuntu.sh`、`setup-windows.ps1`、`setup-termux.sh`、または `docker compose up -d --build`）で更新してください。`v0.0.8` 到達後は Web UI `/admin/update` およびロールバックが全 39 ルートを安全に保全します。
 
 ---
 

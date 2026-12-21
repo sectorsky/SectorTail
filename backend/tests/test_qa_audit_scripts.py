@@ -22,6 +22,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import check_docs_sync  # noqa: E402
 import check_i18n  # noqa: E402
+import check_spdx  # noqa: E402
 
 
 def test_check_comments_strict_fails_on_monolingual_docstring(tmp_path: Path):
@@ -233,4 +234,38 @@ def test_check_i18n_detects_missing_extract_error_t_raw_last_error_and_zero_matc
     assert "direct .last_error rendering without translateI18nText in frontend/src/bad.tsx:3" in joined
     assert "direct .last_error rendering without translateI18nText in frontend/src/bad.tsx:4" in joined
     assert "template `unknown.dynamic_${x}` matches 0 keys in frontend/src/bad.tsx:4" in joined
+
+
+def test_check_spdx_collects_nested_servers_and_logs_dirs_in_non_git_tree(tmp_path: Path):
+    """
+    EN: Verify check_spdx audits nested frontend servers/logs source files even without .git
+        while still excluding root and backend runtime directories.
+    JA: .git の無い展開ツリーでも check_spdx が frontend/src 配下の servers/logs ソースを検査対象に含め、
+        ルートおよび backend/ 直下の実行時ディレクトリは除外することを検証する。
+    """
+    expected_included = (
+        "frontend/src/app/servers/page.tsx",
+        "frontend/src/app/admin/logs/page.tsx",
+        "frontend/src/components/logs/Panel.tsx",
+    )
+    expected_excluded = (
+        "servers/my_world/plugin.js",
+        "logs/app/sample.js",
+        "backups/old.py",
+        "java_runtimes/jdk/helper.sh",
+        "backend/servers/stray.py",
+        "backend/logs/stray.py",
+        "backend/env/site.py",
+        "data/generated.js",
+    )
+    for rel in expected_included + expected_excluded:
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("// stub\n", encoding="utf-8")
+
+    collected = {p.relative_to(tmp_path).as_posix() for p in check_spdx.collect_target_files(tmp_path)}
+    for rel in expected_included:
+        assert rel in collected
+    for rel in expected_excluded:
+        assert rel not in collected
 

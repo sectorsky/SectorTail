@@ -22,9 +22,9 @@
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
 > [!WARNING]
-> **`v0.0.1`〜`v0.0.3` および `systemd` / Termux 版 `v0.0.4`〜`v0.0.5` からの更新について:**
-> - **`v0.0.1`〜`v0.0.3`（全環境共通）**: 再認証モーダルが確認ダイアログの背面に隠れる不具合があるため、Web UI `/admin/update` から直接更新できません。初回のみ CLI／インストーラ（Ubuntu `systemd` は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker は第 `2.4` 節）で更新してください。
-> - **`v0.0.4`〜`v0.0.5`（Ubuntu `systemd` `/opt/sectortail`・Termux `start-termux-prod.sh`・または環境変数 `NODE_ENV=production` を設定した環境）**: 旧バージョンの起動構成ではバックエンド自体が `NODE_ENV=production` を継承していたため、Web UI 更新時に旧アップデータの `npm install` が `devDependencies`（`@tailwindcss/postcss` 等）を削除してビルドに失敗します。これらに該当する環境も一度 CLI／インストーラ（`sudo bash install-ubuntu-service.sh` または第 `2.3` 節）で `v0.0.6` 以降へ更新すれば、以降の Web UI `/admin/update` は全ネイティブ環境で安全に動作します。
+> **`v0.0.1`〜`v0.0.7` から `v0.0.8` 以降への更新について（初回 CLI／インストーラ更新が必要）:**
+> - **`v0.0.1`〜`v0.0.7`（`servers`/`logs` ソース除外不具合）**: `v0.0.7` 以前で稼働中のアップデータは旧 `apply_clean_sync()` 除外ルールを実行し、`frontend/src/app/servers/**`・`frontend/src/app/admin/logs/page.tsx`・`frontend/src/components/logs/*.tsx` を除外・削除するため、Web UI 更新後にサーバー管理やシステムログが `404` になります。`v0.0.8` 以降への移行時のみ一度 CLI／インストーラ／Docker（Ubuntu `systemd` は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker は第 `2.4` 節）で更新してください。移行後は Web UI `/admin/update` とスナップショットロールバックが全ルートを安全に保全します。
+> - **その他の旧版固有注記**: `v0.0.1`〜`v0.0.3` には再認証モーダルの重なり不具合、`v0.0.4`〜`v0.0.5`（`systemd` `/opt/sectortail`・`start-termux-prod.sh`・グローバル `NODE_ENV=production`）には `npm install` 時の `devDependencies` 削除不具合が含まれます。いずれも `v0.0.8` 以降へ更新することで一括解消されます。
 
 1. 更新後の終了コード `42` による自動再起動を有効にするため、SectorTail を各 OS の本番スーパーバイザー（`start-ubuntu-prod.sh`, `start-windows-prod.bat`, `start-termux-prod.sh`）または `systemd`（`sectortail.service` で `startup_supervisor.py` 監視＋`RestartForceExitStatus=42`＋`/var/cache/sectortail` 構成）で起動しておきます。専用システムユーザー `sectortail` 環境でも `/opt/sectortail` は `ReadWritePaths` により書き込み可能なため、特権昇格なしでコード同期・依存更新・終了コード `42` 内部再起動が完結します。
 2. 管理者でサインインし、管理画面の **システム更新 (`/admin/update`)** を開きます。
@@ -95,12 +95,12 @@ rollback.bat
 
 ## 4. 更新ホワイトリストとユーザーデータの厳格保護
 
-[update_archive.py](../../backend/services/update_archive.py) は必須コアファイル（`backend/main.py`, `frontend/package.json`, `data/app-info.json`, `LICENSE`, `NOTICE`, `README.md`, `data/license/node-licenses.json`, `data/license/python-licenses.json`）の存在検証、ZipSlip・絶対ドライブパス・Symlink 拒否、`2 GiB` 展開上限チェックを行った上で、以下を厳密に分離します:
+[update_archive.py](../../backend/services/update_archive.py) は必須コアファイル（`backend/main.py`, `frontend/package.json`, `data/app-info.json`, `LICENSE`, `NOTICE`, `README.md`, `data/license/node-licenses.json`, `data/license/python-licenses.json`、および主要 Next.js ページ `frontend/src/app/{page,dashboard/page,servers/page,admin/logs/page,admin/update/page}.tsx`）の存在検証、ZipSlip・絶対ドライブパス・Symlink 拒否、`2 GiB` 展開上限チェックを行った上で、`frontend/src/**/{servers,logs}/` ソースを誤除外せずルート／`backend/` 直下の実行時データのみを厳密に分離します:
 
 | 分類 | 対象パス | 更新時の扱い |
 |---|---|---|
 | **同期対象プログラムコード (`APP_CODE_TARGETS` / `CLEAN_SYNC_DIRS`)** | **アーカイブ全対象 (`APP_CODE_TARGETS`)**: `backend/`, `frontend/{src,public,scripts}/`, `data/{lang,license}/`, `scripts/`, `deploy/`, `docs/`（`docs/release/`, `docs/assets/screenshots/`, `backend/tests/`, `frontend/{src/__tests__,e2e}/`, `AGENTS*.md`, `DESIGN*.md`, `sw*.js*` 除外）＋ ルート各種ファイル（`.env.example`, `Dockerfile`, `docker-compose.yml`, `pyproject.toml`, `setup-*`, `install-ubuntu-service.sh`, `start-*`, `rollback.*`, `README*`, `LICENSE`, `NOTICE` 等）<br>**クリーン削除対象 (`CLEAN_SYNC_DIRS`)**: `frontend/{src,public,scripts}`, `backend/{core,routers,services}`, `data/{lang,license}`, `deploy` | 検証済みアーカイブ内容で上書き更新（不要ファイルの自動削除は `CLEAN_SYNC_DIRS` 範囲内のみ実施） |
-| **絶対保護対象データ (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `data/tunnels/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `backend/{.venv,venv}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, カスタム `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **スナップショット走査および上書き対象から完全除外** |
+| **絶対保護対象データ (`PROTECTED_REL_*`)** | `.env`, `.env.local`, `.env.production`, `data/initial_admin_password.txt`, `data/update_backups/`, `data/update_staging/`, `data/tunnels/`, `servers/`, `backups/`, `data/java/`, `java_runtimes/`, `logs/`, `.venv/`, `venv/`, `env/`, `backend/{.venv,venv,env}/`, `frontend/{node_modules,.next,tsconfig.tsbuildinfo,public/sw*.js*,public/swe-worker-*.js*}`, `data/sftp_host_key`, `data/config/executable_allowlist.json`, カスタム `data/lang/*.json`, SQLite DB (`data/sector_tail.db*`) | **スナップショット走査および上書き対象から完全除外** |
 
 ---
 

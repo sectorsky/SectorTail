@@ -485,6 +485,10 @@ def _build_local_archive_files(version: str) -> dict[str, str]:
         "frontend/package-lock.json": '{"lockfileVersion": 3}\n',
         "frontend/scripts/sync-app-info.js": "// stub\n",
         "frontend/src/marker.ts": f'export const V = "{version}";\n',
+        **{
+            rel: f"export default function Page() {{ return null; }} // v{version}\n"
+            for rel in update_archive.REQUIRED_FRONTEND_ROUTE_FILES
+        },
         "data/app-info.json": app_info,
         "data/config/executable_allowlist.default.json": '{"defaults": []}\n',
         "data/lang/ja_JP.json": json.dumps({"app_version": version}) + "\n",

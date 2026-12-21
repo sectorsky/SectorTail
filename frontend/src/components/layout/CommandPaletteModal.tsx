@@ -18,6 +18,7 @@ import {
   NAV_ITEMS,
   SERVER_SUBROUTES,
   canViewNavItem,
+  resolveServerSubrouteHref,
 } from '@/components/layout/sidebarNavConfig'
 
 interface CommandEntry {
@@ -126,15 +127,17 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
         // EN: When query is empty, show only primary server overview rows to keep list scannable.
         // JA: 未入力時は各サーバーの概要ルートのみ表示し、検索入力時に配下ルートを展開。
         if (!hasSearchText && idx > 0) return
+        if (sub.requiredPermission && !isAdmin && !hasPermission(sub.requiredPermission)) return
         const routeLabel = t(sub.labelKey)
+        const targetHref = resolveServerSubrouteHref(sub, srv.id)
         entries.push({
-          id: `server:${srv.id}${sub.suffix}`,
+          id: `server:${srv.id}:${sub.suffix || 'overview'}`,
           label: idx === 0 ? srv.name : `${srv.name} — ${routeLabel}`,
-          subtitle: `/servers/${srv.id}${sub.suffix}`,
-          href: `/servers/${srv.id}${sub.suffix}`,
+          subtitle: targetHref,
+          href: targetHref,
           category: 'server',
           icon: sub.icon,
-          keywords: `${srv.name} ${routeLabel} server ${sub.suffix}`.toLowerCase(),
+          keywords: `${srv.name} ${routeLabel} server ${sub.suffix} ${targetHref}`.toLowerCase(),
         })
       })
     })

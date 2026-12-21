@@ -93,7 +93,12 @@ APP_CODE_FILES: tuple[str, ...] = (
 
 APP_CODE_TARGETS: tuple[str, ...] = APP_CODE_DIRS + APP_CODE_FILES
 
-# backend/ や scripts/ 走査時に除外するディレクトリ名・ファイルパターン
+# EN: Universal VCS, build, cache, and virtualenv directory names excluded at any depth.
+#     Runtime data dirs (servers, backups, java_runtimes, logs, env) are anchored to root/backend/ only
+#     so nested frontend source folders such as frontend/src/app/servers/ and logs/ are never pruned.
+# JA: 全階層で除外する VCS・ビルド・キャッシュ・仮想環境ディレクトリ名。
+#     実行時ディレクトリ (servers, backups, java_runtimes, logs, env) はルートおよび backend/ 直下限定で除外し、
+#     frontend/src/app/servers/ や logs/ 等のソースディレクトリが誤除外されないようにする。
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
     {
         "__pycache__",
@@ -102,15 +107,9 @@ EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
         ".mypy_cache",
         ".venv",
         "venv",
-        "env",
         "node_modules",
         ".next",
         ".git",
-        # 万一 backend/ 配下に旧 CWD 起因の実行時フォルダが存在した場合も除外
-        "servers",
-        "backups",
-        "java_runtimes",
-        "logs",
     }
 )
 
@@ -123,6 +122,7 @@ EXCLUDED_BACKEND_TOP_DIRS: frozenset[str] = frozenset(
         "logs",
         ".venv",
         "venv",
+        "env",
     }
 )
 
@@ -181,6 +181,26 @@ CLEAN_SYNC_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 
+# EN: Core Next.js App Router entry pages required in every valid update package and pre-build tree.
+# JA: すべての有効な更新パッケージおよびビルド前ツリーに必須となる主要 Next.js ページファイル群。
+REQUIRED_FRONTEND_ROUTE_FILES: tuple[str, ...] = (
+    "frontend/src/app/page.tsx",
+    "frontend/src/app/dashboard/page.tsx",
+    "frontend/src/app/servers/page.tsx",
+    "frontend/src/app/admin/logs/page.tsx",
+    "frontend/src/app/admin/update/page.tsx",
+)
+
+# EN: Built route paths expected inside frontend/.next/app-path-routes-manifest.json after next build.
+# JA: next build 後に frontend/.next/app-path-routes-manifest.json に含まれるべき必須ルート一覧。
+REQUIRED_BUILT_APP_ROUTES: tuple[str, ...] = (
+    "/",
+    "/dashboard",
+    "/servers",
+    "/admin/logs",
+    "/admin/update",
+)
+
 # 更新アーカイブの正当性判定に必須のコアファイル
 REQUIRED_ARCHIVE_FILES: tuple[str, ...] = (
     "backend/main.py",
@@ -191,7 +211,7 @@ REQUIRED_ARCHIVE_FILES: tuple[str, ...] = (
     "README.md",
     "data/license/node-licenses.json",
     "data/license/python-licenses.json",
-)
+) + REQUIRED_FRONTEND_ROUTE_FILES
 
 # EN: Built-in language packs updated with releases; all other data/lang/*.json packs are custom user assets.
 # JA: リリースと共に更新される標準言語パック一覧（これ以外の data/lang/*.json はユーザーカスタム資産として保護）。
@@ -248,8 +268,10 @@ PROTECTED_REL_PREFIXES: tuple[str, ...] = (
     "backups/",
     ".venv/",
     "venv/",
+    "env/",
     "backend/.venv/",
     "backend/venv/",
+    "backend/env/",
     "frontend/node_modules/",
     "frontend/.next/",
     "logs/",
