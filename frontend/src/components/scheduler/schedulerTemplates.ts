@@ -23,6 +23,8 @@ export type SchedulerTemplateId =
   | 'idle_auto_restart'
   | 'countdown_restart'
   | 'periodic_save'
+  | 'discord_daily_report'
+  | 'player_join_discord_welcome'
   | 'blank_custom'
 
 /**
@@ -57,6 +59,17 @@ export const SCHEDULER_TEMPLATES: readonly SchedulerTemplateMeta[] = [
     id: 'periodic_save',
     titleKey: 'scheduler.templates.periodic_save_title',
     descKey: 'scheduler.templates.periodic_save_desc',
+  },
+  {
+    id: 'discord_daily_report',
+    titleKey: 'scheduler.templates.discord_daily_report_title',
+    descKey: 'scheduler.templates.discord_daily_report_desc',
+  },
+  {
+    id: 'player_join_discord_welcome',
+    titleKey: 'scheduler.templates.player_join_discord_welcome_title',
+    descKey: 'scheduler.templates.player_join_discord_welcome_desc',
+    hasConditionBadge: true,
   },
   {
     id: 'blank_custom',
@@ -163,17 +176,17 @@ export function buildFormStateFromTemplate(
     return {
       name: t('scheduler.templates.countdown_restart_name'),
       is_enabled: true,
-      config: { ...cfg, schedule: baseCron(4) },
+      config: { ...cfg, schedule: baseCron(5) },
       tasks: migrateTaskArray(
         [
           {
-            task_type: 'send_command',
+            task_type: 'command',
             server_id: targetServerId,
             params: { ...srvParam, command: t('scheduler.templates.countdown_msg_5m') },
           },
           { task_type: 'wait', server_id: targetServerId, params: { seconds: 240 } },
           {
-            task_type: 'send_command',
+            task_type: 'command',
             server_id: targetServerId,
             params: { ...srvParam, command: t('scheduler.templates.countdown_msg_1m') },
           },
@@ -197,11 +210,90 @@ export function buildFormStateFromTemplate(
       tasks: migrateTaskArray(
         [
           {
-            task_type: 'send_command',
+            task_type: 'command',
             server_id: targetServerId,
             params: {
               ...(targetServerId ? { server_id: targetServerId } : {}),
               command: 'save-all',
+            },
+          },
+        ],
+        FALLBACK_TASK_META,
+        serverId ?? null,
+      ),
+    }
+  }
+
+  if (templateId === 'discord_daily_report') {
+    return {
+      name: t('scheduler.templates.discord_daily_report_name'),
+      is_enabled: true,
+      config: { ...cfg, schedule: baseCron(9) },
+      tasks: migrateTaskArray(
+        [
+          {
+            task_type: 'discord_send',
+            server_id: targetServerId,
+            params: {
+              ...(targetServerId ? { server_id: targetServerId } : {}),
+              mode: 'webhook',
+              embed_enabled: true,
+              embed_title: '📊 {server_name} Daily Status',
+              embed_description:
+                'Players: **{online_players}/{max_players}**\nTPS: **{tps}** • CPU: **{cpu_percent}** • RAM: **{memory_mb}**',
+              embed_color: '#5865F2', // design-allow: discord ブランド色 (外部固定色)
+              embed_thumbnail_url: '{server_icon_url}',
+              embed_footer: 'SectorTail • {timestamp}',
+              embed_timestamp: true,
+            },
+          },
+        ],
+        FALLBACK_TASK_META,
+        serverId ?? null,
+      ),
+    }
+  }
+
+  if (templateId === 'player_join_discord_welcome') {
+    const joinConditions = {
+      ...defaultConditions(),
+      children: [
+        {
+          id: newId('c'),
+          type: 'leaf' as const,
+          category: 'player',
+          kind: 'join',
+          operator: 'eq',
+          value: true,
+          ...(!serverId && targetServerId ? { target_server_id: targetServerId } : {}),
+        },
+      ],
+    }
+    return {
+      name: t('scheduler.templates.player_join_discord_welcome_name'),
+      is_enabled: true,
+      config: {
+        ...cfg,
+        schedule: { ...cfg.schedule, kind: 'interval', interval_seconds: 15 },
+        conditions: joinConditions,
+      },
+      tasks: migrateTaskArray(
+        [
+          {
+            task_type: 'discord_send',
+            server_id: targetServerId,
+            params: {
+              ...(targetServerId ? { server_id: targetServerId } : {}),
+              mode: 'webhook',
+              embed_enabled: true,
+              embed_title: '👋 {player} joined {server_name}!',
+              embed_description:
+                'Edition: **{player_edition}** • Online: **{online_players}/{max_players}**',
+              embed_color: '#57F287', // design-allow: discord 埋め込み緑 (外部固定色)
+              embed_thumbnail_url: '{player_avatar_3d_url}',
+              embed_footer: '{server_name}',
+              embed_footer_icon_url: '{server_icon_url}',
+              embed_timestamp: true,
             },
           },
         ],

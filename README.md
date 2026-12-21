@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.6-85C1FF?style=flat-square" alt="Version 0.0.6" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.7-85C1FF?style=flat-square" alt="Version 0.0.7" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
   <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 
 ## Core Capabilities
 
-| Domain | Verified `v0.0.6` Capabilities |
+| Domain | Verified `v0.0.7` Capabilities |
 |---|---|
 | **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
 | **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
@@ -72,7 +72,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Platform & Environment Notes (`v0.0.6`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
+> **Platform & Environment Notes (`v0.0.7`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 
@@ -100,7 +100,7 @@ flowchart LR
     User["Browser / PWA"] -->|"HTTP & Default Same-Origin WS (/api/* Proxy + Cookie/CSRF)"| Next["Next.js Frontend (Port 3000)"]
     User -.->|"Optional Direct WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI Backend (Port 11443)"]
     Next -->|"Proxy /api/*"| API
-    API --> DB["SQLite WAL (43 ORM Models)"]
+    API --> DB["SQLite WAL (44 ORM Models)"]
     API --> MC["Minecraft Java & Bedrock Processes (16 Types)"]
     API --> SFTP["Embedded SFTP (Optional / Port 2222 / Default OFF)"]
     API --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
@@ -216,7 +216,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Uninstalling](docs/en/uninstalling.md) -> [Admin Recovery](docs/en/admin-recovery.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.6)](docs/release/v0.0.6/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.6)](docs/release/v0.0.6/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.7)](docs/release/v0.0.7/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.7)](docs/release/v0.0.7/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 

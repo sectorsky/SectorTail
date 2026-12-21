@@ -11,6 +11,8 @@ export interface AdminSettingsValues {
   language: string
   backup_max_count: string
   metrics_interval_seconds: string
+  metrics_console_probe_interval_seconds: string
+  metrics_player_probe_mode: string
   auto_restart_on_crash: string
   metrics_jmx_enabled: string
   metrics_jmx_url: string
@@ -45,6 +47,8 @@ export const DEFAULT_ADMIN_SETTINGS: AdminSettingsValues = {
   language: 'ja_JP',
   backup_max_count: '10',
   metrics_interval_seconds: '10',
+  metrics_console_probe_interval_seconds: '60',
+  metrics_player_probe_mode: 'auto',
   auto_restart_on_crash: 'true',
   metrics_jmx_enabled: 'false',
   metrics_jmx_url: '',

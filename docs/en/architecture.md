@@ -31,21 +31,21 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # Config SSOT, Argon2/joserfc auth, CSRF middleware, rate limiter, logging
-│   ├── routers/       # 46 HTTP/WS router modules (+ sftp_router = 47 routers / 54 mounts)
+│   ├── routers/       # 48 HTTP/WS router modules (+ sftp_router = 49 routers / 57 mounts)
 │   ├── services/      # Business logic (MC lifecycle, Passkeys/SSO, UPnP/tunnels, event bus, backups, SFTP, updater)
 │   ├── tests/         # Pytest unit and integration test suite
 │   ├── main.py        # FastAPI entrypoint, middleware stack, lifespan worker orchestration
-│   ├── models.py      # 43 SQLAlchemy ORM models
+│   ├── models.py      # 44 SQLAlchemy ORM models
 │   ├── database.py    # Async SQLite engine, WAL pragmas, idempotent startup migrations
 │   └── requirements*.txt
 ├── frontend/
 │   ├── public/images/ # 26 first-party SVGs + 15 PWA PNG icons
 │   ├── scripts/       # app-info SSOT sync, next runner, third-party license generator/validator
 │   ├── src/
-│   │   ├── app/       # 37 App Router pages + @serwist/next service worker source
+│   │   ├── app/       # 39 App Router pages + @serwist/next service worker source
 │   │   ├── components/# Pastel UI components
 │   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext, RealtimeContext
-│   │   ├── hooks/     # 47 hook/helper modules for domain state
+│   │   ├── hooks/     # 49 hook/helper modules for domain state
 │   │   └── lib/       # Axios CSRF/reauth API client, WebAuthn helper, logger, design/server tokens
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache

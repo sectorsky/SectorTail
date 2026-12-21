@@ -16,6 +16,7 @@ import stat
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 from urllib.parse import quote
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -307,12 +308,12 @@ async def execute_transfer_job(
 
     # ── 2. 転送実行処理 ────────────────────────────────────────────────
     transferred = 0
-    last_flush = 0.0
+    last_flush: Optional[float] = None
 
     async def _flush_progress(current_name: str, force: bool = False) -> None:
         nonlocal last_flush
         now = time.monotonic()
-        if not force and (now - last_flush) < _PROGRESS_FLUSH_INTERVAL:
+        if not force and last_flush is not None and (now - last_flush) < _PROGRESS_FLUSH_INTERVAL:
             return
         last_flush = now
         percent = min(100, int(transferred * 100 / result.total_bytes)) if result.total_bytes > 0 else 100

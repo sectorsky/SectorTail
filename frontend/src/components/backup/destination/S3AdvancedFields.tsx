@@ -10,8 +10,9 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
 
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
-import { INPUT } from './DestinationForms'
+import { INPUT } from './DestinationFormPrimitives'
 
 interface S3AdvancedFieldsProps {
   credentials: Record<string, any>
@@ -83,7 +84,10 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
 
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('s3.storage_class')}</span>
+              <span className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+                <span>{t('s3.storage_class')}</span>
+                <Tooltip text={t('s3.tip_storage_class')} />
+              </span>
               <select
                 value={credentials.storage_class || ''}
                 onChange={(e) => onCredentialsChange({ storage_class: e.target.value })}
@@ -98,7 +102,10 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
             </div>
 
             <div>
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('s3.multipart_threshold_mb')}</span>
+              <span className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+                <span>{t('s3.multipart_threshold_mb')}</span>
+                <Tooltip text={t('s3.tip_multipart_threshold_mb')} />
+              </span>
               <input
                 type="number"
                 min={5}
@@ -127,6 +134,7 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
                 className="h-4 w-4 rounded accent-pink-500"
               />
               <span>{t('s3.force_path_style')}</span>
+              <Tooltip text={t('s3.tip_force_path_style')} />
             </label>
 
             <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-gray-700 dark:text-gray-200">
@@ -137,6 +145,7 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
                 className="h-4 w-4 rounded accent-pink-500"
               />
               <span>{t('s3.verify_ssl')}</span>
+              <Tooltip variant="warning" text={t('s3.tip_verify_ssl')} />
             </label>
           </div>
         </div>

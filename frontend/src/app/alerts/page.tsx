@@ -71,6 +71,7 @@ export default function AlertsPage() {
         'alert_eval_interval_seconds',
         'alert_smtp_host', 'alert_smtp_port', 'alert_smtp_user', 'alert_smtp_password',
         'alert_smtp_from', 'alert_smtp_to', 'alert_smtp_tls', 'alert_webhook_url',
+        'alert_discord_template_json',
       ]
       const out: Record<string, string> = {}
       keys.forEach((k) => { out[k] = r.data[k] ?? '' })

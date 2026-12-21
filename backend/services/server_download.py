@@ -126,6 +126,22 @@ NEOFORGE_METADATA_XML_URL = f"{NEOFORGE_MAVEN_BASE}/maven-metadata.xml"
 FORGE_MAVEN_BASE = "https://maven.minecraftforge.net/net/minecraftforge/forge"
 FORGE_METADATA_XML_URL = f"{FORGE_MAVEN_BASE}/maven-metadata.xml"
 FABRIC_META_BASE = "https://meta.fabricmc.net/v2/versions"
+MOJANG_BEDROCK_LINKS_URL = "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links"
+BEDROCK_OSS_VERSIONS_URL = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
+BEDROCK_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+
+
+def normalize_bedrock_version(version: Optional[str]) -> str:
+    """
+    EN: Return a canonical 4-segment Bedrock Dedicated Server version or empty string for automatic latest resolution.
+    JA: Bedrock 専用サーバーの正規 4 セグメントバージョンを返し、空文字・チャンネル予約語・非 4 セグメント値は空文字へ正規化する。
+    """
+    ver_raw = (version or "").strip()
+    if not ver_raw or ver_raw.lower() in {"latest", "stable", "preview"}:
+        return ""
+    if BEDROCK_VERSION_RE.fullmatch(ver_raw):
+        return ver_raw
+    return ""
 
 API_USER_AGENT = "SectorTail/1.0 (https://github.com/Sectorsky/SectorTail)"
 DEFAULT_API_HEADERS: Dict[str, str] = {
@@ -618,65 +634,217 @@ async def _fetch_forge_versions(
         return await _run(owned_client)
 
 
-async def _fetch_bedrock_latest_version(
+def _bedrock_bin_dir(is_win: bool, channel: str) -> str:
+    """
+    EN: Return official Bedrock archive directory segment for OS and release channel.
+    JA: OS およびリリースチャンネルに対応する Bedrock 公式配布ディレクトリ名を返す。
+    """
+    if channel == "preview":
+        return "bin-win-preview" if is_win else "bin-linux-preview"
+    return "bin-win" if is_win else "bin-linux"
+
+
+def _extract_bedrock_version_from_url(url: str) -> str:
+    """
+    EN: Extract dotted numeric Bedrock version from archive filename URL when present.
+    JA: Bedrock アーカイブ URL のファイル名からドット区切りバージョン番号を抽出する。
+    """
+    match = re.search(r"bedrock-server-([\d.]+)\.zip", url or "")
+    return match.group(1) if match else ""
+
+
+async def resolve_bedrock_download_target(
     client: httpx.AsyncClient,
-) -> Optional[str]:
+    *,
+    version: str = "",
+    bedrock_manual_url: Optional[str] = None,
+    bedrock_channel: Optional[str] = None,
+    os_name: Optional[str] = None,
+) -> dict[str, str]:
+    """
+    EN: Resolve Bedrock Dedicated Server download metadata across create, preview, and upgrade flows,
+        falling back to the selected channel's latest release when a non-4-segment version string is supplied.
+    JA: 新規作成・プレビュー・アップグレードで共通利用する Bedrock ダウンロード対象解決ヘルパー。
+        非 4 セグメント文字列が渡された場合は警告ログを記録し、選択チャンネルの最新版へ安全にフォールバックする。
+    """
+    ver_raw = (version or "").strip()
+    eff_ch = (
+        "preview"
+        if (bedrock_channel or "").strip().lower() == "preview" or ver_raw.lower() == "preview"
+        else "stable"
+    )
+    manual_raw = (bedrock_manual_url or "").strip()
+    if manual_raw:
+        safe_url = _validate_safe_download_url(manual_raw)
+        extracted = _extract_bedrock_version_from_url(safe_url)
+        return {
+            "version": extracted or "manual",
+            "download_url": safe_url,
+            "channel": eff_ch,
+            "source": "manual",
+        }
+
+    normalized_ver = normalize_bedrock_version(ver_raw)
+    if ver_raw and ver_raw.lower() not in {"latest", "stable", "preview"} and not normalized_ver:
+        logger.warning(
+            "Ignoring non-4-segment Bedrock version %r; falling back to latest %s release",
+            ver_raw,
+            eff_ch,
+        )
+
+    if normalized_ver:
+        info = await fetch_bedrock_release_info(client, channel=eff_ch, os_name=os_name)
+        if info and info.get("version") == normalized_ver:
+            return {
+                "version": normalized_ver,
+                "download_url": _validate_safe_download_url(info["download_url"]),
+                "channel": eff_ch,
+                "source": info.get("source", "mojang"),
+            }
+        bv_tok = _validate_version_token(normalized_ver, "bedrock_version")
+        bin_dir = _bedrock_bin_dir((os_name or platform.system()).lower() == "windows", eff_ch)
+        explicit_url = _validate_safe_download_url(
+            f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{bv_tok}.zip"
+        )
+        return {
+            "version": normalized_ver,
+            "download_url": explicit_url,
+            "channel": eff_ch,
+            "source": "explicit",
+        }
+
+    info = await fetch_bedrock_release_info(client, channel=eff_ch, os_name=os_name)
+    if not info:
+        raise VersionNotFoundError(_i18n_message("api.servers.bedrock_manual_url_failed"))
+    return {
+        "version": info["version"],
+        "download_url": _validate_safe_download_url(info["download_url"]),
+        "channel": eff_ch,
+        "source": info.get("source", "mojang"),
+    }
+
+
+async def fetch_bedrock_release_info(
+    client: httpx.AsyncClient,
+    *,
+    channel: str = "stable",
+    os_name: Optional[str] = None,
+) -> Optional[dict[str, str]]:
+    """
+    EN: Resolve latest Bedrock Dedicated Server version and canonical URL using Mojang's official links API
+        with fallback to Bedrock-OSS versions metadata when upstream is unavailable.
+    JA: Mojang 公式リンク API を主系として Bedrock 専用サーバーの最新バージョンと正規ダウンロード URL を解決し、
+        上流障害時のみ Bedrock-OSS の versions.json へフォールバックする。
+    """
     import json as _json
     import platform as _platform
     import subprocess as _subprocess
 
-    is_win = _platform.system().lower() == "windows"
+    eff_channel = "preview" if (channel or "").strip().lower() == "preview" else "stable"
+    is_win = (os_name or _platform.system()).lower() == "windows"
     os_key = "windows" if is_win else "linux"
-    GITHUB_JSON_URL = "https://raw.githubusercontent.com/Bedrock-OSS/BDS-Versions/main/versions.json"
-    GITHUB_HEADERS = {
+    if eff_channel == "preview":
+        target_dl_type = "serverBedrockPreviewWindows" if is_win else "serverBedrockPreviewLinux"
+    else:
+        target_dl_type = "serverBedrockWindows" if is_win else "serverBedrockLinux"
+
+    # EN: Query Mojang official Bedrock download links API first so canonical URLs and versions stay exact.
+    # JA: 正規 URL と実バージョン番号を正確に取得するため、最初に Mojang 公式リンク API を参照する。
+    try:
+        resp = await client.get(
+            MOJANG_BEDROCK_LINKS_URL,
+            headers={"User-Agent": API_USER_AGENT, "Accept": "application/json"},
+            follow_redirects=True,
+            timeout=15.0,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            links = ((data or {}).get("result") or {}).get("links") or []
+            if isinstance(links, list):
+                for entry in links:
+                    if not isinstance(entry, dict):
+                        continue
+                    if str(entry.get("downloadType") or "").strip() != target_dl_type:
+                        continue
+                    raw_url = str(entry.get("downloadUrl") or "").strip()
+                    if not raw_url:
+                        continue
+                    safe_url = _validate_safe_download_url(raw_url)
+                    ver = _extract_bedrock_version_from_url(safe_url)
+                    if ver:
+                        logger.info("Bedrock official[%s/%s]: %s", os_key, eff_channel, ver)
+                        return {
+                            "version": ver,
+                            "download_url": safe_url,
+                            "channel": eff_channel,
+                            "source": "mojang",
+                        }
+            logger.warning("Bedrock official API returned 200 without matching link type=%s", target_dl_type)
+        else:
+            logger.warning("Bedrock official API returned HTTP %s", resp.status_code)
+    except (OSError, httpx.HTTPError, ValueError, InvalidDownloadRequestError) as exc:
+        logger.warning("Bedrock official API failed (%s): %s", type(exc).__name__, str(exc))
+
+    # EN: Fall back to Bedrock-OSS metadata when the official API is unreachable.
+    # JA: 公式 API 到達不能時のフォールバックとして Bedrock-OSS の versions.json を参照する。
+    fallback_headers = {
         "User-Agent": "SectorTail-Server-Manager/1.0",
         "Accept": "application/json,text/plain,*/*",
     }
 
-    def _parse_version(json_data: dict) -> Optional[str]:
+    def _build_oss_info(json_data: dict) -> Optional[dict[str, str]]:
         try:
             os_section = json_data.get(os_key, {})
             if not isinstance(os_section, dict):
                 return None
-            stable = os_section.get("stable")
-            if not stable:
-                versions = os_section.get("versions", [])
-                if isinstance(versions, list) and versions:
-                    stable = versions[-1]
-            if not stable:
+            if eff_channel == "preview":
+                candidate = os_section.get("preview")
+            else:
+                candidate = os_section.get("stable")
+                if not candidate:
+                    versions = os_section.get("versions", [])
+                    if isinstance(versions, list) and versions:
+                        candidate = versions[-1]
+            if not candidate:
                 return None
-            version_str = str(stable).strip()
-            logger.info("Bedrock stable[%s]: %s", os_key, version_str)
-            return version_str
-        except Exception as _e:  # noqa: BLE001
-            logger.warning("_parse_version error: %s", _e)
+            version_str = _validate_version_token(str(candidate).strip(), "bedrock_version")
+            bin_dir = _bedrock_bin_dir(is_win, eff_channel)
+            url = _validate_safe_download_url(
+                f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{version_str}.zip"
+            )
+            logger.info("Bedrock fallback[%s/%s]: %s", os_key, eff_channel, version_str)
+            return {
+                "version": version_str,
+                "download_url": url,
+                "channel": eff_channel,
+                "source": "bedrock_oss",
+            }
+        except (ValueError, InvalidDownloadRequestError) as exc:
+            logger.warning("Bedrock fallback parse error: %s", str(exc))
             return None
 
     try:
-        logger.info("Bedrock fetch (httpx) → %s", GITHUB_JSON_URL)
         resp = await client.get(
-            GITHUB_JSON_URL,
-            headers=GITHUB_HEADERS,
+            BEDROCK_OSS_VERSIONS_URL,
+            headers=fallback_headers,
             follow_redirects=True,
             timeout=20,
         )
-        logger.info("Bedrock httpx: HTTP %s", resp.status_code)
         if resp.status_code == 200:
             try:
                 json_data = resp.json()
             except ValueError:
                 json_data = {}
-            version = _parse_version(json_data)
-            if version:
-                return version
-            logger.warning("Bedrock httpx: JSON OK but no stable version found")
+            info = _build_oss_info(json_data)
+            if info:
+                return info
+            logger.warning("Bedrock fallback httpx: JSON OK but no %s version found", eff_channel)
         else:
-            logger.warning("Bedrock httpx: HTTP %s", resp.status_code)
-    except (OSError, httpx.HTTPError) as e:
-        logger.warning("Bedrock httpx failed: %s: %s", type(e).__name__, e)
+            logger.warning("Bedrock fallback httpx: HTTP %s", resp.status_code)
+    except (OSError, httpx.HTTPError) as exc:
+        logger.warning("Bedrock fallback httpx failed: %s: %s", type(exc).__name__, str(exc))
 
     try:
-        logger.info("Bedrock fetch (curl fallback) → %s", GITHUB_JSON_URL)
         curl_cmd = [
             "curl",
             "-s",
@@ -684,10 +852,10 @@ async def _fetch_bedrock_latest_version(
             "--max-time",
             "25",
             "-H",
-            f"User-Agent: {GITHUB_HEADERS['User-Agent']}",
+            f"User-Agent: {fallback_headers['User-Agent']}",
             "-H",
-            f"Accept: {GITHUB_HEADERS['Accept']}",
-            GITHUB_JSON_URL,
+            f"Accept: {fallback_headers['Accept']}",
+            BEDROCK_OSS_VERSIONS_URL,
         ]
         loop = asyncio.get_running_loop()
         proc = await loop.run_in_executor(
@@ -696,28 +864,40 @@ async def _fetch_bedrock_latest_version(
         )
         if proc.returncode == 0:
             curl_output = proc.stdout.decode("utf-8", errors="replace")
-            logger.info("Bedrock curl: OK (%d chars)", len(curl_output))
             try:
                 json_data = _json.loads(curl_output)
             except ValueError:
                 json_data = {}
-            version = _parse_version(json_data)
-            if version:
-                return version
-            logger.warning("Bedrock curl: JSON OK but no stable version found")
+            info = _build_oss_info(json_data)
+            if info:
+                return info
+            logger.warning("Bedrock fallback curl: JSON OK but no %s version found", eff_channel)
         else:
             stderr_out = proc.stderr.decode("utf-8", errors="replace")[:200]
-            logger.warning("Bedrock curl: exit %s: %s", proc.returncode, stderr_out)
+            logger.warning("Bedrock fallback curl: exit %s: %s", proc.returncode, stderr_out)
     except FileNotFoundError:
-        logger.warning("Bedrock curl: not found")
-    except (OSError, _subprocess.SubprocessError) as e:
-        logger.warning("Bedrock curl failed: %s: %s", type(e).__name__, e)
+        logger.warning("Bedrock fallback curl: not found")
+    except (OSError, _subprocess.SubprocessError) as exc:
+        logger.warning("Bedrock fallback curl failed: %s: %s", type(exc).__name__, str(exc))
 
     logger.error(
-        "Bedrock fetch failed: httpx and curl fallbacks both failed. Source: %s. Please provide a manual download URL.",
-        GITHUB_JSON_URL,
+        "Bedrock fetch failed for channel=%s across official API and fallback sources. Please provide a manual download URL.",
+        eff_channel,
     )
     return None
+
+
+async def _fetch_bedrock_latest_version(
+    client: httpx.AsyncClient,
+    *,
+    channel: str = "stable",
+) -> Optional[str]:
+    """
+    EN: Return latest Bedrock Dedicated Server version string for the requested channel.
+    JA: 指定チャンネルの最新 Bedrock Dedicated Server バージョン文字列を返す。
+    """
+    info = await fetch_bedrock_release_info(client, channel=channel)
+    return info["version"] if info else None
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -1587,6 +1767,7 @@ async def resolve_download_url(
     loader_version: Optional[str] = None,
     installer_version: Optional[str] = None,
     bedrock_manual_url: Optional[str] = None,
+    bedrock_channel: Optional[str] = None,
     allow_latest_fallback: bool = False,
     client: Optional[httpx.AsyncClient] = None,
 ) -> str:
@@ -1628,12 +1809,6 @@ async def resolve_download_url(
     if stype == "bedrock":
         if bedrock_manual_url and bedrock_manual_url.strip():
             return _validate_safe_download_url(bedrock_manual_url.strip())
-        if ver_raw and ver_raw.lower() != "latest":
-            bv_tok = _validate_version_token(ver_raw, "bedrock_version")
-            bin_dir = "bin-win" if platform.system().lower() == "windows" else "bin-linux"
-            return _validate_safe_download_url(
-                f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{bv_tok}.zip"
-            )
 
     async def _resolve_with_client(c: httpx.AsyncClient) -> str:
         if stype == "vanilla":
@@ -1801,14 +1976,12 @@ async def resolve_download_url(
             return _validate_safe_download_url(f"{FABRIC_META_BASE}/loader/{mc_tok}/{ld_tok}/{in_tok}/server/jar")
 
         if stype == "bedrock":
-            bedrock_ver = await _fetch_bedrock_latest_version(c)
-            if not bedrock_ver:
-                raise VersionNotFoundError(_i18n_message("api.servers.bedrock_manual_url_failed"))
-            bv_tok = _validate_version_token(bedrock_ver, "bedrock_version")
-            bin_dir = "bin-win" if platform.system().lower() == "windows" else "bin-linux"
-            return _validate_safe_download_url(
-                f"https://www.minecraft.net/bedrockdedicatedserver/{bin_dir}/bedrock-server-{bv_tok}.zip"
+            target = await resolve_bedrock_download_target(
+                c,
+                version=ver_raw,
+                bedrock_channel=bedrock_channel,
             )
+            return target["download_url"]
 
         raise InvalidDownloadRequestError(f"Unsupported server_type: {stype}")
 
@@ -2266,7 +2439,16 @@ def _create_or_reuse_download_task(
     ).id
 
 
-async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str = "") -> bool:
+async def _download_jar_for_server(
+    server: MinecraftServer,
+    initial_task_id: str = "",
+    *,
+    bedrock_manual_url_override: Optional[str] = None,
+    bedrock_channel: Optional[str] = None,
+    preserve_existing_configs: bool = False,
+    persist_resolved_version: bool = True,
+    raise_on_error: bool = False,
+) -> bool:
     server_id = str(server.id)
     server_dir = server.directory
     mc_version = (server.mc_version or "").strip()
@@ -2737,16 +2919,30 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                     raise ValueError(_i18n_message("api.servers.bedrock_not_supported_termux"))
                 is_win = platform.system().lower() == "windows"
 
-                _manual_url = None
-                for _part in (server.jvm_args or "").split():
-                    if _part.startswith("bedrock_manual_url="):
-                        _manual_url = _part.split("=", 1)[1]
-                        break
+                if bedrock_manual_url_override is not None:
+                    _manual_url = bedrock_manual_url_override.strip() or None
+                else:
+                    _manual_url = None
+                    for _part in (server.jvm_args or "").split():
+                        if _part.startswith("bedrock_manual_url="):
+                            _manual_url = _part.split("=", 1)[1]
+                            break
+
+                _eff_channel = (bedrock_channel or "").strip().lower()
+                if _eff_channel not in ("stable", "preview"):
+                    _eff_channel = "stable"
+                    for _part in (server.jvm_args or "").split():
+                        if _part.startswith("bedrock_channel="):
+                            _parsed_ch = _part.split("=", 1)[1].strip().lower()
+                            if _parsed_ch in ("stable", "preview"):
+                                _eff_channel = _parsed_ch
+                            break
 
                 dl_url = await resolve_download_url(
                     "bedrock",
                     mc_version if mc_version and mc_version != "latest" else "latest",
                     bedrock_manual_url=_manual_url,
+                    bedrock_channel=_eff_channel,
                     client=client,
                 )
                 _check_cancelled()
@@ -2842,6 +3038,17 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         sub_label_key="tasks.phase_extracting",
                     )
 
+                    _preserved_configs: dict[str, bytes] = {}
+                    if preserve_existing_configs:
+                        for _cfg_name in ("server.properties", "allowlist.json", "permissions.json"):
+                            _cfg_path = os.path.join(server_dir, _cfg_name)
+                            if os.path.isfile(_cfg_path):
+                                try:
+                                    with open(_cfg_path, "rb") as _cf:
+                                        _preserved_configs[_cfg_name] = _cf.read()
+                                except OSError as _cfg_exc:
+                                    logger.warning("Failed to snapshot %s before Bedrock upgrade: %s", _cfg_name, str(_cfg_exc))
+
                     def _extract_bedrock_zip(zip_file_path: str, dest_dir: str, tid: str) -> None:
                         TaskManager.update(tid, 85, "i18n:tasks.phase_extracting")
                         safe_extract_zip(
@@ -2855,6 +3062,14 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                         TaskManager.update(tid, 98, "i18n:tasks.phase_extracting")
 
                     await asyncio.to_thread(_extract_bedrock_zip, tmp_zip_path, server_dir, task_id)
+                    if _preserved_configs:
+                        for _cfg_name, _cfg_bytes in _preserved_configs.items():
+                            _cfg_path = os.path.join(server_dir, _cfg_name)
+                            try:
+                                with open(_cfg_path, "wb") as _cf:
+                                    _cf.write(_cfg_bytes)
+                            except OSError as _cfg_exc:
+                                logger.warning("Failed to restore %s after Bedrock upgrade: %s", _cfg_name, str(_cfg_exc))
                     _check_cancelled()
                 except asyncio.CancelledError:
                     TaskManager.cancel(task_id, "i18n:tasks.status_cancelled")
@@ -2905,6 +3120,31 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 if bedrock_version:
                     with open(os.path.join(server_dir, ".bedrock_version"), "w", encoding="utf-8") as vf:
                         vf.write(bedrock_version)
+                    try:
+                        server._resolved_bedrock_version = bedrock_version
+                    except (AttributeError, TypeError):
+                        pass
+                    if BEDROCK_VERSION_RE.fullmatch(bedrock_version):
+                        # EN: Sync resolved Bedrock version onto the server record and DB so creation matches upgrades.
+                        # JA: 新規作成直後とアップグレード後の DB 状態を揃えるため、解決済み Bedrock 版数を mc_version へも記録する。
+                        mc_version = bedrock_version
+                        try:
+                            server.mc_version = bedrock_version
+                        except (AttributeError, TypeError):
+                            pass
+                        if persist_resolved_version and server_id:
+                            try:
+                                async with _db_mod.AsyncSessionLocal() as session:
+                                    from sqlalchemy import update as _sa_update
+
+                                    await session.execute(
+                                        _sa_update(MinecraftServer)
+                                        .where(MinecraftServer.id == server.id)
+                                        .values(mc_version=bedrock_version)
+                                    )
+                                    await session.commit()
+                            except Exception as _persist_exc:  # noqa: BLE001
+                                logger.warning("Bedrock version DB persist failed: %s", str(_persist_exc))
 
                 logger.info("Bedrock server ready at %s (v%s)", server_dir, bedrock_version)
                 TaskManager.update(task_id, 100, "i18n:tasks.status_done")
@@ -2973,6 +3213,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
             clear_sub=True,
             extra_detail=retry_detail,
         )
+        if raise_on_error:
+            raise
         return False
     except Exception as e:  # noqa: BLE001
         logger.error("Download failed for server %s: %s", server.id, str(e))
@@ -2994,6 +3236,8 @@ async def _download_jar_for_server(server: MinecraftServer, initial_task_id: str
                 clear_sub=True,
                 extra_detail=retry_detail,
             )
+        if raise_on_error:
+            raise
         return False
     finally:
         cleanup_job_temp_files(server_id)

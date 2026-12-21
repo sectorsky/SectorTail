@@ -250,12 +250,32 @@ class MinecraftProcess:
 
     def _reset_lifecycle_flags(self) -> None:
         """
-        EN: Reset intentional stop and log-crash flags and cancel stale background tasks before starting.
-        JA: サーバー起動前に意図的停止フラグとログ検知クラッシュフラグを初期化し、残存バックグラウンドタスクを停止する。
+        EN: Reset intentional stop, log-crash, log scanner cursor, and tracked players before starting.
+        JA: サーバー起動前に停止フラグ・クラッシュフラグ・ログ走査カーソル・追跡プレイヤー状態を初期化する。
         """
         self._stop_requested = False
         self._crash_detected_by_log = False
         self._cancel_lifecycle_tasks()
+        try:
+            from services.scheduler_engine.log_event_bridge import reset_log_index
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            reset_log_index(self.server_id)
+            SchedulerStateTracker.instance().clear_tracked_online_players(self.server_id)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _clear_tracked_players_safe(self) -> None:
+        """
+        EN: Clear tracked online player names cleanly on process stop or crash exit.
+        JA: サーバープロセス停止時またはクラッシュ終了時に追跡オンラインプレイヤー集合を安全に初期化する。
+        """
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            SchedulerStateTracker.instance().clear_tracked_online_players(self.server_id)
+        except Exception:  # noqa: BLE001
+            pass
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -388,7 +408,7 @@ class MinecraftProcess:
                             try:
                                 from services.discord_service import extract_mc_chat_message, get_discord_service
 
-                                parsed_chat = extract_mc_chat_message(decoded)
+                                parsed_chat = extract_mc_chat_message(decoded, server_type=self.server_type)
                                 if parsed_chat is not None:
                                     chat_player, chat_text = parsed_chat
                                     asyncio.create_task(
@@ -715,6 +735,7 @@ class MinecraftProcess:
         self.last_exit_code = returncode
         release_process_cpu_quota(self.pid)
         await self._clear_runtime_pid()
+        self._clear_tracked_players_safe()
         try:
             from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
@@ -932,6 +953,12 @@ class MinecraftProcess:
         EN: Query online player list via 'list' supporting both single-line Java and multi-line Bedrock output.
         JA: 'list' コマンドを送信して応答を解析し、Java版1行形式・統合版複数行形式の両方からプレイヤー名一覧を取得する。
         """
+        if self.status != "running" or not self.process:
+            return None
+        from services.server_capabilities import get_server_capabilities
+
+        if not get_server_capabilities(self.server_type).supports_console_list:
+            return None
         now = time.monotonic()
         if self._cached_online_names is not None and (now - self._cached_online_names_time) < 2.0:
             return list(self._cached_online_names)
@@ -1019,6 +1046,10 @@ class MinecraftProcess:
         """
         if self.status != "running" or not self.process:
             return None
+        from services.server_capabilities import get_server_capabilities
+
+        if not get_server_capabilities(self.server_type).supports_console_list:
+            return None
         async with self._online_names_lock:
             cursor = self._snapshot_log_cursor()
             if not await self.send_command("list"):
@@ -1077,6 +1108,7 @@ class MinecraftProcess:
 
         release_process_cpu_quota(old_pid)
         await self._clear_runtime_pid()
+        self._clear_tracked_players_safe()
         self.status = "stopped"
         self.started_at = None
         return True
@@ -1329,6 +1361,7 @@ class BedrockProcess(MinecraftProcess):
 
         release_process_cpu_quota(old_pid)
         await self._clear_runtime_pid()
+        self._clear_tracked_players_safe()
         self.status = "stopped"
         self.started_at = None
         return True

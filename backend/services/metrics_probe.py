@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Sequence, Tuple
 
 import psutil
 from core.platform_utils import cpu_percent_safe, is_termux, memory_percent_safe
@@ -222,6 +222,40 @@ def _clamp_tps(value: float) -> float:
     return max(0.0, min(MAX_TPS, value))
 
 
+_RE_LOG_HEADER_LINE = re.compile(r"^\[(?:\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2})")
+
+
+def parse_list_lines(lines: Sequence[str]) -> tuple[Optional[int], Optional[int], list[str]]:
+    """
+    EN: Parse online count, max players, and player names from Java single-line or Bedrock two-line `list` output.
+    JA: Java 版 1 行形式および Bedrock 版 2 行形式の `list` コマンド出力から人数・最大人数・名前一覧を解析する。
+    """
+    cleaned_lines = [strip_console_formatting(str(ln or "")).strip() for ln in lines]
+    for idx, line in enumerate(cleaned_lines):
+        if not line:
+            continue
+        m = _RE_PLAYERS_JAVA.search(line) or _RE_PLAYERS_BEDROCK.search(line)
+        if not m:
+            continue
+        count = int(m.group(1))
+        maxp = int(m.group(2))
+        if count == 0:
+            return count, maxp, []
+        nm = _RE_PLAYER_NAMES.search(line)
+        if nm:
+            tail = nm.group(1).strip()
+            if tail:
+                names = [n.strip() for n in tail.split(",") if n.strip() and not n.strip().isdigit()]
+                return count, maxp, names
+        for cand in cleaned_lines[idx + 1 :]:
+            if not cand or _RE_LOG_HEADER_LINE.match(cand):
+                continue
+            names = [n.strip() for n in cand.split(",") if n.strip() and not n.strip().isdigit()]
+            return count, maxp, names
+        return count, maxp, []
+    return None, None, []
+
+
 def _tick_lag_from_mspt(mspt: Optional[float]) -> Optional[float]:
     """MSPT から tick lag (50ms 超過分) を算出する。"""
     if mspt is None:
@@ -237,15 +271,20 @@ async def _capture_response(
     poll_interval: float = 0.2,
 ):
     """
-    EN: Send command to process and capture response matching matcher from log buffer.
-    JA: プロセスにコマンドを送信し、ログバッファに現れる応答をmatcherで抽出する。
+    EN: Send command to process and capture response matching matcher cleanly even past ring-buffer rotation.
+    JA: プロセスにコマンドを送信し、2000行リングバッファローテーション後も漏れなくログバッファ応答を抽出する。
     """
+    snapshot_fn = getattr(proc, "_snapshot_log_cursor", None)
+    new_lines_fn = getattr(proc, "_get_new_log_lines", None)
+    use_cursor = callable(snapshot_fn) and callable(new_lines_fn)
+    cursor = snapshot_fn() if use_cursor else None
     before = len(proc.log_buffer)
     if not await proc.send_command(command):
         return None, ERR_COMMAND_FAILED
     deadline = time.monotonic() + max(0.2, timeout)
     while time.monotonic() < deadline:
-        for line in proc.log_buffer[before:]:
+        candidates = new_lines_fn(cursor) if use_cursor else proc.log_buffer[before:]
+        for line in candidates:
             matched = matcher(strip_console_formatting(line))
             if matched is not None:
                 return matched, None
@@ -812,11 +851,18 @@ class MetricsProbe:
             return int(m.group(1)), int(m.group(2))
         return None
 
-    async def probe_player_count_ex(self, proc, timeout: float):
+    async def probe_player_count_ex(self, proc, timeout: float, *, rcon=None):
         """
-        EN: Return tuple of player count, max players, probe status, and error code.
-        JA: プレイヤー数、最大プレイヤー数、プローブステータス、およびエラーコードのタプルを返す。
+        EN: Return tuple of player count, max players, probe status, and error code (preferring RCON when configured).
+        JA: プレイヤー数、最大プレイヤー数、プローブステータス、およびエラーコードのタプルを返す（RCON設定時は優先）。
         """
+        if rcon is not None:
+            host, port, password = rcon
+            text, rerr = await rcon_execute(host, port, password, "list", timeout)
+            if rerr is None and text:
+                count, maxp, _names = parse_list_lines(text.splitlines())
+                if count is not None:
+                    return count, maxp, STATUS_OK, None
         result, err = await _capture_response(proc, "list", timeout, self._match_player)
         if err is None:
             count, maxp = result
@@ -879,23 +925,48 @@ class MetricsProbe:
             return []
         return [n.strip() for n in raw.split(",") if n.strip()]
 
-    async def probe_player_names(self, proc, timeout: float):
+    async def probe_player_names(self, proc, timeout: float, *, rcon=None):
         """
-        EN: Return list of active player names retrieved from server list command output.
-        JA: サーバーの list コマンド出力から取得された在席プレイヤー名配列を返す。
+        EN: Return list of active player names preferring RCON `list`, supporting both Java 1-line and Bedrock 2-line output.
+        JA: RCON `list` を優先しつつ、Java 1行形式・Bedrock 2行形式の双方に対応して在席プレイヤー名配列を返す。
         """
+        if rcon is not None:
+            host, port, password = rcon
+            text, rerr = await rcon_execute(host, port, password, "list", timeout)
+            if rerr is None and text:
+                count, _maxp, names = parse_list_lines(text.splitlines())
+                if count is not None:
+                    return names
+        getter = getattr(proc, "get_online_player_names", None)
+        if callable(getter):
+            names = await getter(timeout=timeout)
+            return list(names) if names is not None else []
         result, err = await _capture_response(proc, "list", timeout, self._match_player_names)
         if err is not None or result is None:
             return []
         return result
 
-    async def probe_mspt(self, proc, timeout: float) -> Optional[float]:
+    async def probe_mspt(self, proc, timeout: float, *, rcon=None) -> Optional[float]:
         """
-        EN: Query MSPT when supported by the server process, caching unsupported status per process.
-        JA: 対応サーバーに対して `/mspt` で MSPT を計測し、非対応や連続タイムアウトをプロセス単位で記憶する。
+        EN: Query MSPT when supported (preferring RCON when configured), caching unsupported status per process.
+        JA: 対応サーバーに対して `/mspt` で MSPT を計測し（RCON設定時は優先）、非対応や連続タイムアウトを記憶する。
         """
         if self.mspt_command is None or getattr(proc, "_mspt_unsupported", False):
             return None
+        if rcon is not None:
+            host, port, password = rcon
+            text, rerr = await rcon_execute(host, port, password, self.mspt_command, min(timeout, 2.0))
+            if rerr is None and text:
+                for line in text.splitlines():
+                    parsed = self._match_mspt(line)
+                    if parsed == "UNSUPPORTED":
+                        try:
+                            proc._mspt_unsupported = True
+                        except (AttributeError, TypeError):
+                            pass
+                        return None
+                    if isinstance(parsed, (int, float)):
+                        return float(parsed)
         result, err = await _capture_response(
             proc,
             self.mspt_command,
@@ -926,14 +997,43 @@ class MetricsProbe:
             pass
         return float(result)
 
-    async def probe_tps(self, proc, timeout: float):
+    async def probe_tps(self, proc, timeout: float, *, rcon=None):
         """
-        EN: Probe TPS, MSPT, and tick lag metrics from running Minecraft server process.
-        JA: 稼働中 Minecraft サーバープロセスから TPS、MSPT、および Tick 遅延指標を取得する。
+        EN: Probe TPS, MSPT, and tick lag metrics preferring RCON when configured.
+        JA: RCON 設定時は RCON を優先して稼働中サーバーから TPS、MSPT、Tick 遅延指標を取得する。
         """
         if self.tps_command is None:
             return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
         cmd = getattr(proc, "_resolved_tps_command", None) or self.tps_command
+        if rcon is not None:
+            host, port, password = rcon
+            text, rerr = await rcon_execute(host, port, password, cmd, timeout)
+            if rerr is None and text:
+                parsed_rcon = None
+                for line in text.splitlines():
+                    val = self._match_tps(line)
+                    if val is not None:
+                        parsed_rcon = val
+                        break
+                if parsed_rcon == "UNSUPPORTED" and self.fallback_tps_command and cmd != self.fallback_tps_command:
+                    text2, rerr2 = await rcon_execute(host, port, password, self.fallback_tps_command, timeout)
+                    if rerr2 is None and text2:
+                        for line in text2.splitlines():
+                            val = self._match_tps(line)
+                            if val is not None and val != "UNSUPPORTED":
+                                parsed_rcon = val
+                                try:
+                                    proc._resolved_tps_command = self.fallback_tps_command
+                                except (AttributeError, TypeError):
+                                    pass
+                                break
+                if parsed_rcon == "UNSUPPORTED":
+                    return None, None, None, TPS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
+                if isinstance(parsed_rcon, tuple):
+                    tps, mspt = parsed_rcon
+                    if mspt is None and self.mspt_command is not None:
+                        mspt = await self.probe_mspt(proc, timeout=min(timeout, 1.0), rcon=rcon)
+                    return tps, mspt, _tick_lag_from_mspt(mspt), TPS_MEASURED, None
         result, err = await _capture_response(proc, cmd, timeout, self._match_tps)
         if result == "UNSUPPORTED" and self.fallback_tps_command and cmd != self.fallback_tps_command:
             result, err = await _capture_response(proc, self.fallback_tps_command, timeout, self._match_tps)
@@ -949,7 +1049,7 @@ class MetricsProbe:
             return None, None, None, status, err or ERR_COMMAND_FAILED
         tps, mspt = result
         if mspt is None and self.mspt_command is not None:
-            mspt = await self.probe_mspt(proc, timeout=min(timeout, 1.0))
+            mspt = await self.probe_mspt(proc, timeout=min(timeout, 1.0), rcon=rcon)
         return tps, mspt, _tick_lag_from_mspt(mspt), TPS_MEASURED, None
 
     def _match_entity_total(self, line: str):
@@ -961,13 +1061,23 @@ class MetricsProbe:
             return int(m.group(1))
         return None
 
-    async def probe_world_metrics(self, proc, timeout: float):
+    async def probe_world_metrics(self, proc, timeout: float, *, rcon=None):
         """
-        EN: Probe active entity count, loaded chunks, and world metrics via server console commands.
-        JA: サーバーコンソールコマンド経由でエンティティ数、ロード済みチャンク等のワールド指標を取得する。
+        EN: Probe active entity count preferring RCON when configured before falling back to console commands.
+        JA: RCON 設定時は RCON を優先し、未設定・失敗時のみコンソールコマンドでエンティティ数を取得する。
         """
         if self.entity_command is None:
             return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
+        if rcon is not None:
+            host, port, password = rcon
+            text, rerr = await rcon_execute(host, port, password, self.entity_command, timeout)
+            if rerr is None and text:
+                for line in text.splitlines():
+                    parsed = self._match_entity_total(line)
+                    if parsed == "UNSUPPORTED":
+                        return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
+                    if isinstance(parsed, int):
+                        return parsed, STATUS_OK, None
         result, err = await _capture_response(proc, self.entity_command, timeout, self._match_entity_total)
         if result == "UNSUPPORTED":
             return None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
@@ -981,7 +1091,7 @@ class MetricsProbe:
         EN: Probe extended world metrics including tile entities, chunk counts, and load times via RCON or console fallback.
         JA: RCON連携またはコンソールフォールバックを介してタイルエンティティ数、チャンク数、ワールドロード時間を含む拡張ワールド指標をプローブする。
         """
-        entity_count, status, _err = await self.probe_world_metrics(proc, timeout)
+        entity_count, status, _err = await self.probe_world_metrics(proc, timeout, rcon=rcon)
         if rcon is None:
             combined = STATUS_PARTIAL if entity_count is not None else status
             return entity_count, None, None, None, combined, ERR_RCON_NOT_CONFIGURED
@@ -1068,9 +1178,15 @@ class BedrockMetricsProbe(MetricsProbe):
 
 class ProxyMetricsProbe(MetricsProbe):
     """
-    EN: Telemetry probe for proxy and network auxiliary servers without world simulation.
-    JA: ワールドシミュレーションを持たないプロキシおよびネットワーク補助サーバー向けプローブ。
+    EN: Telemetry probe for proxy and network auxiliary servers without world simulation or console `list`.
+    JA: ワールドシミュレーションおよびコンソール `list` を持たないプロキシ/補助アプリ向けプローブ。
     """
+
+    async def probe_player_count_ex(self, proc, timeout: float, *, rcon=None):
+        return None, None, STATUS_NOT_SUPPORTED, ERR_NOT_SUPPORTED
+
+    async def probe_player_names(self, proc, timeout: float, *, rcon=None):
+        return []
 
 
 _PROXY_EDITIONS: tuple[str, ...] = (
@@ -1138,10 +1254,13 @@ def edition_capabilities(
             "note": note,
         }
 
+    from services.server_capabilities import get_server_capabilities
+
+    caps = get_server_capabilities(st)
     plugin_note = "requires_spark_plugin" if rcon_configured else None
-    # EN: For editions lacking RCON entirely (such as Bedrock), mark capability as edition_not_supported.
-    # JA: Bedrock等のRCON非対応エディションでは理由コードを rcon_not_configured ではなく edition_not_supported とする。
-    rcon_capable = st not in ("bedrock", *_PROXY_EDITIONS)
+    # EN: For editions lacking RCON entirely (such as Bedrock or proxies), mark capability as edition_not_supported.
+    # JA: Bedrock やプロキシ等の RCON 非対応エディションでは理由コードを edition_not_supported とする。
+    rcon_capable = caps.supports_rcon
     rcon_reason = "rcon_not_configured" if rcon_capable else "edition_not_supported"
     rcon_note = plugin_note if rcon_capable else None
     return {
@@ -1149,7 +1268,7 @@ def edition_capabilities(
         "edition": st,
         "metrics": {
             "process_cpu_memory": _cap(True),
-            "player_count": _cap(True),
+            "player_count": _cap(caps.supports_player_tracking, reason="edition_not_supported"),
             "tps_mspt_ticklag": _cap(
                 tps_supported,
                 reason="edition_not_supported",
@@ -1179,8 +1298,8 @@ def edition_capabilities(
             "tile_entity_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "loaded_chunks_count": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
             "world_load_time": _cap(rcon_capable and rcon_configured, reason=rcon_reason, note=rcon_note),
-            "world_size_mb": _cap(True),
-            "player_analysis": _cap(True),
+            "world_size_mb": _cap(caps.supports_world_metrics, reason="edition_not_supported"),
+            "player_analysis": _cap(caps.supports_player_tracking, reason="edition_not_supported"),
         },
         #  連携方式 (Console / RCON / JMX / Plugin) ごとの対応状態。
         "integrations": {

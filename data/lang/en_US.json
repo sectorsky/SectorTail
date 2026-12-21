@@ -1303,7 +1303,11 @@
       "delete_confirm": "Delete stored {provider} OAuth client credentials? Cloud backup destinations may require re-authentication.",
       "redirect_uri_label": "OAuth Redirect URI (register this exact URL in your cloud provider developer console)",
       "copy_redirect_uri": "Copy URI",
-      "redirect_uri_copied": "Copied OAuth Redirect URI to clipboard"
+      "redirect_uri_copied": "Copied OAuth Redirect URI to clipboard",
+      "guide_toggle": "Cloud OAuth Provider Console Setup Guide",
+      "guide_google": "Google Drive: Create a Web Application OAuth client in Google Cloud Console, enable Google Drive API, and register the Redirect URI above.",
+      "guide_onedrive": "OneDrive: Register an App in Microsoft Entra ID / Azure Portal, add the Redirect URI as Web platform, and allow Files.ReadWrite + offline_access.",
+      "guide_dropbox": "Dropbox: Create a Scoped Access app in Dropbox App Console, enable files.content.read/write scopes, and add the Redirect URI above."
     },
     "sftp_host": "Host",
     "sftp_port": "Port",
@@ -1338,7 +1342,13 @@
     "retention_run_confirm": "Purge expired raw metrics and analytics rollup rows now? This action cannot be undone.",
     "retention_run_success": "Retention cleanup completed ({count} rows purged)",
     "sftp_disabled_badge": "Disabled",
-    "sftp_disabled_hint": "Embedded SFTP is disabled by configuration. Set SFTP_ENABLED=true in .env and restart SectorTail to enable it."
+    "sftp_disabled_hint": "Embedded SFTP is disabled by configuration. Set SFTP_ENABLED=true in .env and restart SectorTail to enable it.",
+    "tip_backup_max_count": "Global default limit for retained backup archives when a server profile does not override it.",
+    "tip_metrics_interval": "Polling interval in seconds for collecting host/server CPU, memory, and status telemetry (5-3600s).",
+    "tip_auto_restart": "Global default crash recovery behavior applied when servers exit unexpectedly.",
+    "jmx_guide_toggle": "JMX Exporter JVM Args Setup Guide",
+    "jmx_guide_desc": "Add this flag to your Java server JVM args (bound strictly to 127.0.0.1 loopback) so SectorTail can scrape JMX metrics safely:",
+    "jmx_guide_copied": "JMX JVM snippet copied to clipboard."
   },
   "login": {
     "title": "Welcome back!",
@@ -1774,7 +1784,24 @@
     "error_local_path_not_allowed": "Local backup path is outside the allowed backup directories",
     "error_password_query_forbidden": "Passing decryption password in URL query parameters is not allowed; request a download ticket instead",
     "error_private_network_blocked": "Connecting to private network storage hosts is disabled by server configuration",
-    "error_storage_host_unresolvable": "Could not resolve storage hostname"
+    "error_storage_host_unresolvable": "Could not resolve storage hostname",
+    "retention_presets_title": "Retention Quick Presets",
+    "retention_preset_7": "7 copies",
+    "retention_preset_30d_20gb": "30d / 20 GB",
+    "retention_preset_unlimited": "Unlimited",
+    "tip_retention_rules": "When multiple limits are non-zero, oldest backups are pruned whenever ANY limit (count, GB, or days) is exceeded. Set 0 to disable a limit.",
+    "tip_archive_format": "ZIP: fastest and universally compatible. TAR.GZ: lightweight and Linux-friendly. 7Z: highest compression ratio but higher CPU usage.",
+    "tip_compression_level": "Higher levels reduce file size but increase backup duration and CPU load. Preset Medium is recommended for most worlds.",
+    "tip_retry_limit": "Number of automatic retry attempts when uploading archives to remote storage targets fails transiently.",
+    "target_presets_label": "Quick Select:",
+    "target_preset_recommended": "Apply Recommended Targets",
+    "target_preset_world_only": "World Only",
+    "target_preset_configs_mods": "Configs & Mods",
+    "target_preset_applied": "Applied {count} target path(s).",
+    "target_preset_none_found": "No matching files or folders were found in this server directory.",
+    "target_preset_fetch_error": "Failed to fetch recommended backup targets.",
+    "task_preset_pre_flush": "Safe World Flush (save-off + flush)",
+    "task_preset_post_resume": "Resume Saving (save-on)"
   },
   "users": {
     "title": "User Management",
@@ -1944,6 +1971,9 @@
   "scheduler": {
     "title": "Scheduler",
     "add_task": "Add Task",
+    "tasks_expand_all": "Expand all",
+    "tasks_collapse_all": "Collapse all",
+    "task_unselected": "Select task type",
     "no_tasks": "No scheduled tasks",
     "enabled": "Enabled",
     "disabled": "Disabled",
@@ -3110,7 +3140,13 @@
       "name_template": "Target Server Name Template",
       "port_mode": "Port Mode",
       "overwrite_existing": "Overwrite existing stopped clone with same name",
-      "copy_tags": "Copy Tags"
+      "copy_tags": "Copy Tags",
+      "discord_author_name": "Embed Author Name",
+      "discord_author_icon": "Embed Author Icon URL",
+      "discord_footer_icon": "Embed Footer Icon URL",
+      "discord_webhook_username": "Webhook Display Name",
+      "discord_webhook_avatar": "Webhook Avatar URL",
+      "discord_allow_mentions": "Allow Mentions"
     },
     "task_field_tip": {
       "server_id": "Target server (shown only on the global admin page).",
@@ -3182,7 +3218,13 @@
       "headers": "Additional custom HTTP headers formatted as JSON.",
       "profile_id": "Target scheduler profile to operate on.",
       "timeout_seconds": "Execution timeout in seconds.",
-      "title": "Heading title of the notification message."
+      "title": "Heading title of the notification message.",
+      "discord_author_name": "Optional author header line inside the Embed (supports placeholders like {player}).",
+      "discord_author_icon": "Icon URL shown beside author name (supports {player_avatar_2d_url}, {player_avatar_3d_url}, {server_icon_url}).",
+      "discord_footer_icon": "Small icon URL in the Embed footer (supports {server_icon_url} attachment).",
+      "discord_webhook_username": "Overrides webhook sender display name (supports {player}, {server_name}; reserved words neutralized).",
+      "discord_webhook_avatar": "Overrides webhook sender avatar with an HTTPS URL (attachment:// server icons are omitted here by Discord).",
+      "discord_allow_mentions": "When enabled, permits user and role mentions inside this scheduled message. Disabled by default for safety."
     },
     "task_field_ph": {
       "server_id": "Choose server",
@@ -3255,7 +3297,13 @@
       "port_mode": "auto / inherit",
       "profile_id": "Select target profile",
       "timeout_seconds": "e.g. 30",
-      "title": "e.g. Scheduled Maintenance"
+      "title": "e.g. Scheduled Maintenance",
+      "discord_author_name": "{player}",
+      "discord_author_icon": "{player_avatar_2d_url}",
+      "discord_footer_icon": "{server_icon_url}",
+      "discord_webhook_username": "{player}",
+      "discord_webhook_avatar": "{player_avatar_2d_url}",
+      "discord_allow_mentions": ""
     },
     "task_common_meta": "Common settings",
     "task_common_meta_tip": "Per-task common settings: enable/disable, continue-on-failure, retry, timeout.",
@@ -3380,7 +3428,7 @@
       "custom_content": ""
     },
     "discord_channel_helper": {
-      "inherited_from_credential": "The selected credential set provides channel ID ({channel_id}). Manual input is disabled for this task.",
+      "inherited_from_credential": "The selected credential set provides default channel ID ({channel_id}). Leave this field blank to use the default, or enter a channel ID to override it for this task.",
       "requires_manual_input": "The selected credential set has no default channel ID. Please enter one here.",
       "no_credential_selected": "No Bot credential set is selected yet. Pick one first.",
       "credential_not_found": "The selected credential set was not found. Please reload the list."
@@ -3482,7 +3530,13 @@
       "periodic_save_name": "Periodic Save",
       "idle_auto_restart_title": "Idle Maintenance Restart (Conditional)",
       "idle_auto_restart_desc": "Restarts automatically at night only when 0 players are online.",
-      "idle_auto_restart_name": "Idle Night Restart"
+      "idle_auto_restart_name": "Idle Night Restart",
+      "discord_daily_report_title": "Daily Discord Status Report",
+      "discord_daily_report_desc": "Posts a daily 09:00 Embed with player count, TPS, CPU, RAM, and server icon.",
+      "discord_daily_report_name": "Daily Discord Status Report (09:00)",
+      "player_join_discord_welcome_title": "Player Join Discord Welcome",
+      "player_join_discord_welcome_desc": "Sends a 3D avatar welcome card to Discord whenever a player joins.",
+      "player_join_discord_welcome_name": "Player Join Discord Welcome"
     },
     "draft_dry_run_btn": "Dry-Run Draft",
     "draft_dry_run_default_name": "Draft Profile",
@@ -3497,7 +3551,10 @@
       "open_all": "All Executions",
       "open_button": "Execution History",
       "title": "Scheduler Execution History",
-      "title_profile": "Execution History: {name}"
+      "title_profile": "Execution History: {name}",
+      "task_results_toggle": "Task details ({count})",
+      "status_skipped": "Skipped",
+      "http_status": "HTTP {status}"
     },
     "import_default_name": "Imported Schedule",
     "import_error": "Failed to import schedule JSON",
@@ -3524,6 +3581,7 @@
       "toggle_enable_tip": "Enable this profile so automatic schedules are active",
       "toggle_disable_tip": "Pause (disable) automatic triggers for this profile",
       "tasks_count": "{count} task(s)",
+      "more_tasks": "+{count} more",
       "conditions_count": "{count} condition(s)",
       "no_conditions": "Always (no conditions)",
       "kind_cron": "Cron",
@@ -3560,7 +3618,10 @@
       "task_type_required": "Please select a task type for task #{index}.",
       "task_server_required": "Please select a target server for task #{index}.",
       "task_param_required": "Please fill in required field \"{field}\" for task #{index}.",
-      "condition_server_required": "Please select a target server for condition row #{index}."
+      "condition_server_required": "Please select a target server for condition row #{index}.",
+      "discord_channel_required": "Please enter a Discord channel ID or select a credential set with a default channel ID for task #{index}.",
+      "discord_channel_invalid": "Discord channel ID for task #{index} must be a 17-20 digit number.",
+      "discord_payload_empty": "Please enter a message body, Embed content, or raw JSON payload for task #{index}."
     },
     "interval_presets_label": "Quick presets",
     "interval_preset": {
@@ -3570,6 +3631,56 @@
       "30m": "30m (1800s)",
       "1h": "1h (3600s)",
       "6h": "6h (21600s)"
+    },
+    "run_now_bypass_label": "Ignore trigger conditions and run immediately",
+    "run_now_bypass_hint": "Runs the tasks directly without waiting for events (such as player join). Approval and lock safety controls remain active.",
+    "run_now_failed_detail": "Failed to execute schedule: {detail}",
+    "task_error": {
+      "discord_bot_unauthorized": "Discord authentication failed (invalid Bot token).",
+      "discord_bot_missing_access": "Bot does not have access to the target Discord server or channel (Missing Access).",
+      "discord_bot_missing_permissions": "Bot lacks permission to send messages or embeds in the channel (Missing Permissions).",
+      "discord_bot_forbidden": "Permission denied by Discord API.",
+      "discord_bot_channel_not_found": "Discord channel ID not found.",
+      "discord_bot_bad_request": "Invalid Discord message payload.",
+      "discord_bot_rate_limited": "Discord API rate limit exceeded. Please retry later.",
+      "discord_bot_server_error": "Discord server returned a temporary error.",
+      "discord_bot_timeout": "Connection to Discord API timed out.",
+      "discord_bot_network_error": "Failed to connect to Discord API.",
+      "discord_webhook_blocked": "Webhook URL was blocked by security policy.",
+      "discord_webhook_failed": "Webhook HTTP request failed.",
+      "discord_webhook_http": "Discord Webhook returned an error HTTP status.",
+      "discord_payload_empty": "Message body and Embed content are both empty.",
+      "channel_id_invalid": "Discord channel ID must be a 17-20 digit number.",
+      "discord_channel_id_invalid": "Discord channel ID must be a 17-20 digit number.",
+      "bot_credential_not_found": "Selected Bot credential set is missing or disabled.",
+      "bot_token_empty": "Bot token is empty or could not be decrypted.",
+      "bot_channel_id_required": "No Discord channel ID is configured in the task or credential set.",
+      "webhook_credential_not_found": "Selected Webhook credential set is missing or disabled.",
+      "webhook_url_required": "Discord Webhook URL is empty.",
+      "conditions_not_met": "Execution conditions were not satisfied.",
+      "secret_empty": "Stored credential secret is empty."
+    },
+    "cond_op_tip": "AND requires every condition inside this group to match; OR matches when at least one condition is true.",
+    "cond_negate_tip": "Inverts the evaluated result of this entire group (logical NOT).",
+    "non_discord_presets": {
+      "title": "Quick Presets",
+      "cmd_save_flush": "save-all flush",
+      "cmd_notice": "Maintenance notice",
+      "cmd_whitelist": "whitelist reload",
+      "notify_maint_btn": "Maintenance Notice",
+      "notify_maint_title": "Scheduled Maintenance",
+      "notify_maint_body": "The server will restart shortly for maintenance.",
+      "notify_backup_btn": "Backup Complete",
+      "notify_backup_title": "Backup Completed",
+      "notify_backup_body": "Scheduled backup finished successfully.",
+      "webhook_json_starter": "Insert JSON Starter",
+      "clone_tokens_label": "Insert Name Tokens"
+    },
+    "condition_presets": {
+      "label": "Quick add:",
+      "server_empty": "Server Empty",
+      "memory_high": "Memory > 85%",
+      "tps_low": "TPS < 15"
     }
   },
   "players": {
@@ -4384,7 +4495,22 @@
     "maintenance_mode": "Create in Maintenance Mode",
     "memory_max_mb": "Process RSS Memory Cap (MB)",
     "rcon_enabled_label": "Enable RCON",
-    "rcon_port": "RCON Port"
+    "rcon_port": "RCON Port",
+    "discord_bot_token_tip": "Bot token from the Discord Developer Portal (enable Message Content Intent for chat relay). Encrypted at rest and never shown again after saving.",
+    "discord_channel_tip": "Numeric Discord channel ID (enable Developer Mode in Discord and right-click the channel to Copy Channel ID).",
+    "discord_auto_start_mode_tip": "Choose whether the bot connects when SectorTail starts, follows Minecraft server start/stop, or is started manually.",
+    "discord_webhook_tip": "Optional Discord Webhook URL used for lifecycle notifications and Webhook Persona chat relay (supports player avatars).",
+    "discord_chat_relay_tip": "Forwards messages between Minecraft chat and the configured Discord channel with @everyone/@here mention blocking enforced.",
+    "discord_allowed_role_ids_tip": "Comma-separated Discord Role IDs or User IDs permitted to run the /server start|stop slash command.",
+    "gc_preset_aikars_note": "Best for >= 4 GB RAM (match min = max)",
+    "gc_preset_zgc_note": "Requires Java 21+ (Generational ZGC)",
+    "gc_preset_proxy": "Proxy Lightweight",
+    "gc_preset_proxy_desc": "Tuned low-heap G1GC flags for Velocity, BungeeCord, WaterdogPE, and Geyser.",
+    "gc_preset_proxy_note": "Ideal for 512M-1G proxy heaps",
+    "launch_file_tip": "Executable JAR filename (Java) or server binary (Bedrock) inside the server directory. Leave default unless using a custom launcher filename.",
+    "jvm_args_tip": "Additional JVM flags passed before -jar. Do NOT duplicate -Xmx or -Xms here; those are controlled by the memory inputs above.",
+    "metrics_retention_preset_days": "{days}d",
+    "metrics_retention_preset_unlimited": "Unlimited (0)"
   },
   "motd_editor": {
     "title": "MOTD Editor",
@@ -4427,7 +4553,14 @@
     "copy_failed": "Failed to copy",
     "apply": "Apply",
     "err_too_many_lines": "The MOTD is limited to 2 lines. Remove extra line breaks.",
-    "err_semicolon": "server-name cannot contain semicolons (;)"
+    "err_semicolon": "server-name cannot contain semicolons (;)",
+    "starter_title": "Starter Templates",
+    "starter_survival": "Survival Welcome",
+    "starter_maintenance": "Maintenance Mode",
+    "starter_event": "Seasonal / Event",
+    "starter_overwrite_title": "Overwrite Current MOTD?",
+    "starter_overwrite_desc": "Applying a starter template will replace the text currently in the editor.",
+    "starter_overwrite_confirm": "Overwrite"
   },
   "editor": {
     "title": "Editor",
@@ -4565,7 +4698,11 @@
     "provider_presets": "Provider Presets",
     "storage_class": "Storage Class",
     "storage_class_default": "Provider Default (STANDARD)",
-    "verify_ssl": "Verify SSL / TLS Certificate"
+    "verify_ssl": "Verify SSL / TLS Certificate",
+    "tip_storage_class": "Optional object storage tier (e.g., STANDARD_IA or GLACIER_IR for infrequent-access backups). Leave default for MinIO/R2.",
+    "tip_multipart_threshold_mb": "File size threshold in MB where uploads switch to multipart chunks (default 16 MB; minimum 5 MB).",
+    "tip_force_path_style": "Use bucket paths (host/bucket/key) instead of virtual-hosted subdomains. Usually required for MinIO and Cloudflare R2.",
+    "tip_verify_ssl": "Disable only for trusted self-signed S3 endpoints. Disabling removes TLS certificate verification."
   },
   "ftp": {
     "form": {
@@ -4588,7 +4725,10 @@
     },
     "help": {
       "hostRequired": "Please enter host / username first"
-    }
+    },
+    "tip_active_mode": "Default Passive mode works behind most NAT/firewalls. Enable Active mode only if required by a legacy FTP server.",
+    "tip_implicit_tls": "Off (Explicit FTPS, port 21) negotiates TLS after connect. On (Implicit FTPS, port 990) starts TLS immediately.",
+    "tip_tls_verify": "Validates the remote server TLS certificate. Disable only for trusted internal self-signed servers."
   },
   "sftp": {
     "form": {
@@ -4608,7 +4748,9 @@
     },
     "not_initialised": "SFTP service is not initialised",
     "auth_callback_not_configured": "SFTP authentication callback is not configured",
-    "disabled": "Embedded SFTP server is disabled by server configuration"
+    "disabled": "Embedded SFTP server is disabled by server configuration",
+    "tip_strict_host_key": "Verifies the remote SSH host fingerprint against the configured host key to prevent MITM attacks.",
+    "tip_host_key": "Expected OpenSSH public host key (e.g., ssh-ed25519 AAAA...) when strict host key verification is enabled."
   },
   "smb": {
     "form": {
@@ -4655,8 +4797,8 @@
     "field_bot_token": "Bot token",
     "field_bot_token_ph": "(Enter Bot token)",
     "field_default_channel_id": "Default channel ID (optional)",
-    "field_default_channel_id_tip": "Only used by Bot sets. When set, task-side channel ID input is disabled and this value is used.",
-    "field_default_channel_id_ph": "1234567890",
+    "field_default_channel_id_tip": "Optional default channel ID (17-20 digit Snowflake) used by Bot tasks when no task-level override channel ID is entered.",
+    "field_default_channel_id_ph": "123456789012345678",
     "field_description": "Description (optional)",
     "field_description_ph": "e.g. Admin alerts in #ops",
     "field_is_enabled": "Enabled",
@@ -4679,8 +4821,17 @@
     "error": {
       "name_required": "Please enter a set name.",
       "secret_required": "Please enter the secret (Webhook URL or Bot token).",
-      "source_required": "Please select a source set."
-    }
+      "source_required": "Please select a source set.",
+      "invalid_channel_id": "Channel ID must be a 17-20 digit number.",
+      "disabled": "This credential set is disabled."
+    },
+    "test_btn": "Test send",
+    "testing": "Sending test...",
+    "test_success": "Test message sent to Discord",
+    "test_failed": "Discord test delivery failed: {detail}",
+    "test_channel_prompt_title": "Test Bot delivery",
+    "test_channel_prompt_desc": "Credential \"{name}\" has no default channel ID. Enter the target Discord channel ID for testing.",
+    "test_channel_label": "Target channel ID (17-20 digits)"
   },
   "uptime": {
     "days_hours": "{d}d {h}h",
@@ -5748,6 +5899,15 @@
       "required_failed": "Failed to determine the required Java version",
       "invalid_version": "Enter a valid Java major version",
       "download_failed": "Java download failed"
+    },
+    "quick_ref": {
+      "title": "Minecraft → Recommended Java LTS",
+      "subtitle": "Pick the Java release matching your server version, or click a card to preselect it for download.",
+      "row_25": "Minecraft 26.x snapshots/releases & latest LTS target",
+      "row_21": "Minecraft 1.20.5 - 1.21.x, Velocity, Geyser, modern proxies",
+      "row_17": "Minecraft 1.18 - 1.20.4 (Vanilla, Paper, Forge, Fabric)",
+      "row_8": "Legacy Minecraft 1.7.10 - 1.16.5",
+      "select_btn": "Select Java {major}"
     }
   },
   "players_api": {
@@ -6039,7 +6199,37 @@
     "unsilenced_toast": "Alert rule unsilenced",
     "eval_insufficient_data": "Insufficient Data",
     "eval_invalid_operator": "Invalid Operator",
-    "eval_skipped_schedule": "Skipped (Outside Schedule)"
+    "eval_skipped_schedule": "Skipped (Outside Schedule)",
+    "test_discord": "Test Discord",
+    "discord_template_custom_toggle": "Customize Discord Alert Embed",
+    "discord_template_custom_tip": "When enabled, alerts use your custom message/Embed template instead of the default severity-colored Embed. Placeholders such as {alert_metric}, {alert_value}, and {server_icon_url} are supported.",
+    "discord_template_reset": "Reset to Default",
+    "discord_template_default_hint": "Alerts are delivered as severity-colored Embeds (red/yellow/blue/green) with {server_icon_url} thumbnail.",
+    "preset_high_mspt": "High MSPT (>= 45ms)",
+    "preset_low_uptime": "Low Uptime (< 95%)",
+    "preset_player_spike": "Player Spike (+50%)",
+    "metric_tip_cpu_percent": "Server process CPU utilization percentage (0-100%+ on multi-core hosts).",
+    "metric_tip_memory_mb": "Resident memory consumption (RSS) of the server process in MB.",
+    "metric_tip_tps": "Ticks per second (20.0 is ideal; sustained drops below 16 indicate noticeable lag).",
+    "metric_tip_mspt": "Milliseconds per tick (50 ms equals 20 TPS; values approaching or exceeding 45 ms risk lag).",
+    "metric_tip_player_count": "Number of currently online players on the target server.",
+    "metric_tip_disk_free_mb": "Remaining free disk space in MB on the storage volume holding server files.",
+    "metric_tip_uptime_percent": "Percentage of evaluation samples where the server was healthy and online.",
+    "metric_tip_collection_delay_ms": "Latency in milliseconds for metrics collection cycles.",
+    "metric_tip_missing_rate_percent": "Percentage of missed telemetry samples inside the evaluation window.",
+    "tip_operator": "Choose a threshold comparison or anomaly detector (Z-score standard deviation or sudden % spike).",
+    "tip_duration_seconds": "Condition must remain continuously satisfied for this many seconds before firing (0 fires immediately).",
+    "tip_recover_threshold": "Optional hysteresis threshold required to resolve an active incident, preventing rapid fire/resolve flapping.",
+    "tip_cooldown_seconds": "Minimum wait time in seconds before the same rule can re-open an incident after resolving.",
+    "tip_renotify_interval_seconds": "Interval in seconds to send reminder notifications while an incident stays open (0 disables repeats).",
+    "tip_max_notifications": "Maximum notification count per incident before suppressing further reminders (0 is unlimited).",
+    "tip_action": "Optional automated response when firing: send an in-game warning or propose a backup/restart for approval.",
+    "smtp_presets_title": "SMTP Provider Quick Presets",
+    "smtp_presets_custom": "Custom",
+    "tip_smtp_port": "Standard STARTTLS port is 587 (recommended). Port 465 uses implicit TLS; port 25 is typically unencrypted and blocked by ISPs.",
+    "tip_smtp_tls": "Enables STARTTLS encryption during SMTP delivery (strongly recommended for port 587).",
+    "tip_smtp_to": "Destination email address(es). Separate multiple recipients with commas.",
+    "tip_webhook_url": "Receives HTTP POST JSON with fields: event, severity, server, metric, value, threshold, title, body, fired_at/resolved_at."
   },
   "export": {
     "file_stem": "metrics",
@@ -6500,7 +6690,8 @@
     "bool_false": "Disabled (false)",
     "online_mode_off_warning": "Warning: Setting online-mode=false disables Mojang/Microsoft account verification, allowing impersonation unless running behind a secured proxy.",
     "invalid_int": "Please enter a valid integer.",
-    "range_error": "Value must be between {min} and {max}."
+    "range_error": "Value must be between {min} and {max}.",
+    "common_keys_label": "Common keys:"
   },
   "world_manager": {
     "title": "World Management",
@@ -6568,7 +6759,10 @@
     "folia_plugin_warning": "Folia uses regionized multithreading; most standard Paper/Spigot plugins require explicit Folia builds.",
     "java_missing_warning": "Recommended Java {recommended} is not installed yet. Install it under Java Runtimes or verify compatibility.",
     "java_pin_incompatible_warning": "Pinned Java {pinned} differs from target recommended Java {recommended}. Consider switching back to Auto.",
-    "risk_ack_checkbox": "I have backed up the world or understand the upgrade/downgrade risks above"
+    "risk_ack_checkbox": "I have backed up the world or understand the upgrade/downgrade risks above",
+    "already_latest_notice": "Already running version {version}. Running this action will reinstall and repair the server binary while preserving your world and configuration files.",
+    "reinstall_btn": "Reinstall (Repair)",
+    "reinstalling": "Reinstalling..."
   },
   "resource_limits": {
     "title": "Process Hard Resource Limits",
@@ -6854,7 +7048,10 @@
     "max_size_mb": "Max file size (MB)",
     "no_matching_lines": "No log lines match the filter criteria",
     "search_placeholder": "Filter by text or pattern...",
-    "size_unlimited": "Unlimited"
+    "size_unlimited": "Unlimited",
+    "tip_log_level_debug": "Warning: DEBUG generates verbose diagnostic logs and can consume disk space rapidly. Switch back to INFO after troubleshooting.",
+    "retention_unlimited": "Unlimited",
+    "retention_days_chip": "{days}d"
   },
   "system_status": {
     "starting_badge": "Starting & Health Check",
@@ -6895,7 +7092,9 @@
     },
     "help": {
       "credentialsRequired": "Please enter the WebDAV URL, username, and password first"
-    }
+    },
+    "preset_label": "Provider Templates:",
+    "tip_verify_ssl": "Disable only for trusted self-signed NAS/home-lab certificates. Disabling weakens TLS protection against interception."
   },
   "command_palette": {
     "title": "Quick Jump (Command Palette)",
@@ -6959,7 +7158,11 @@
       "effective_hint": "Effective: rpId={rpId} / origins={origins}",
       "load_error": "Failed to load WebAuthn settings.",
       "save_success": "WebAuthn settings saved.",
-      "save_error": "Failed to save WebAuthn settings."
+      "save_error": "Failed to save WebAuthn settings.",
+      "rp_id_tip": "Domain name only without https:// or port (e.g., panel.example.com). Changing RP ID invalidates all previously registered passkeys.",
+      "rp_name_tip": "Human-readable site name shown by browsers and password managers during passkey prompts.",
+      "origins_tip": "Comma-separated full origin URLs allowed for passkey ceremonies (e.g., https://panel.example.com).",
+      "require_uv_tip": "Requires device PIN or biometric verification during passkey login for stronger security."
     },
     "sso": {
       "title": "SSO / OIDC Login Providers",
@@ -7001,7 +7204,19 @@
       "trust_idp_mfa_label": "Trust IdP MFA (skip local MFA prompt after SSO)",
       "allow_private_label": "Allow private LAN IdP hosts (self-hosted IdP)",
       "save_success": "SSO provider saved.",
-      "save_error": "Failed to save SSO provider."
+      "save_error": "Failed to save SSO provider.",
+      "oidc_quick_title": "Quick OIDC IdP Templates",
+      "oidc_quick_hint": "Selecting a template fills standard issuer URL and scopes. Replace placeholder hosts/tenant IDs and click Discover.",
+      "jit_role_chips_label": "Quick select:",
+      "slug_tip": "Immutable lowercase identifier used in the callback URL path (/auth/sso/callback/{slug}).",
+      "jwks_uri_tip": "Public key endpoint (JWKS) used to verify ID token signatures. Auto-filled by OIDC Discovery.",
+      "scopes_tip": "Space-separated OAuth/OIDC scopes requested during login (typically openid profile email).",
+      "jit_default_role_tip": "Role automatically assigned to first-time Just-in-Time provisioned users.",
+      "pkce_tip": "Enforces Proof Key for Code Exchange (S256) to protect authorization codes. Keep enabled unless legacy IdP breaks.",
+      "jit_enabled_tip": "Automatically creates a local SectorTail user on first valid SSO sign-in.",
+      "jit_approval_tip": "Holds newly provisioned SSO users in pending state until an administrator approves access.",
+      "trust_idp_mfa_tip": "When enabled, local SectorTail MFA is skipped if the Identity Provider asserts MFA. Only enable for trusted IdPs enforcing MFA.",
+      "allow_private_tip": "Relaxes SSRF protection to permit LAN/private IP IdP endpoints (e.g., internal Authentik/Keycloak). Enable only on trusted networks."
     }
   },
   "datapacks": {
@@ -7049,7 +7264,9 @@
     "upnp": {
       "panel_toggle": "Expose management panel port via UPnP (optional)",
       "lease_seconds": "Lease (sec)",
-      "settings_saved": "Network UPnP settings saved."
+      "settings_saved": "Network UPnP settings saved.",
+      "panel_toggle_tip": "Warning: Exposes the SectorTail management panel port to the public internet via router UPnP. Ensure strong passwords, MFA, and HTTPS before enabling.",
+      "lease_seconds_tip": "Duration in seconds for router port-mapping leases before SectorTail refreshes them (300-86400s)."
     },
     "tunnels": {
       "binaries_title": "Tunnel Binaries",
@@ -7097,7 +7314,17 @@
       "field_cf_hostname": "Hostname (optional)",
       "field_secret": "Secret / Auth Token (optional)",
       "secret_keep_placeholder": "Leave blank to keep existing secret",
-      "field_auto_start": "Auto-start when backend launches"
+      "field_auto_start": "Auto-start when backend launches",
+      "guide_playit": "Install or claim your playit.gg agent secret from the playit.gg dashboard. Works well for Java TCP and Bedrock UDP without router port forwarding.",
+      "guide_cloudflared": "Paste the Cloudflare Tunnel token from Zero Trust → Networks → Tunnels. Best for exposing the SectorTail web panel over HTTPS.",
+      "guide_frpc": "Configure your self-hosted frps server address, control port (default 7000), exposed remote port, and matching auth token.",
+      "presets_title": "Quick Target Presets",
+      "preset_java": "Java MC (TCP 25565)",
+      "preset_bedrock": "Bedrock (UDP 19132)",
+      "preset_panel": "SectorTail Panel (HTTPS)",
+      "secret_tip_playit": "Agent secret key from your playit.gg account (stored encrypted).",
+      "secret_tip_cloudflared": "Tunnel connector token from Cloudflare Zero Trust (stored encrypted).",
+      "secret_tip_frpc": "Shared auth token matching frps.toml on your relay server (stored encrypted)."
     }
   },
   "realtime": {
@@ -7134,5 +7361,322 @@
     "contributors_cta_issues": "Submit a GitHub Issue",
     "contributors_privacy_heading": "Display Name & Privacy Policy",
     "contributors_visit_profile": "Open profile"
+  },
+  "servers.bedrock_channel_stable": "Stable",
+  "servers.bedrock_channel_preview": "Preview",
+  "servers.bedrock_resolved_version": "Latest release auto-selected: {version}",
+  "server_upgrade.error_download_in_progress": "Another download or setup task is already running for this server. Wait for it to finish before upgrading.",
+  "server_upgrade.preview_not_ready": "Waiting for a valid download URL preview before upgrading.",
+  "api.settings.invalid_player_probe_mode": "Invalid player probe mode. Allowed values: auto, log_only, console_list.",
+  "settings.metrics_console_probe_interval": "Console probe command interval (seconds)",
+  "settings.metrics_console_probe_interval_hint": "Minimum interval between stdin TPS/MSPT commands when RCON is disabled (10-3600s, default 60s).",
+  "settings.metrics_player_probe_mode": "Player monitoring mode",
+  "settings.metrics_player_probe_mode_auto": "Auto (Protocol Ping + log events, drift sync only)",
+  "settings.metrics_player_probe_mode_log_only": "Log events only (no Ping or console list)",
+  "settings.metrics_player_probe_mode_console_list": "Legacy console list polling (supported game servers only)",
+  "settings.metrics_player_probe_mode_hint": "Prevents console spam from periodic list commands and never sends list to proxies or MCXboxBroadcast.",
+  "discord_tpl": {
+    "error": {
+      "not_found": "Template not found.",
+      "scope_mismatch": "Template scope does not match the requested server.",
+      "name_required": "Template name is required.",
+      "duplicate_name": "A template with the same name already exists in this scope."
+    },
+    "builtin": {
+      "server_start": {
+        "label": "Server Started",
+        "desc": "Embed announcing server startup with icon and online count."
+      },
+      "server_stop": {
+        "label": "Server Stopped",
+        "desc": "Embed announcing server shutdown."
+      },
+      "server_crash": {
+        "label": "Server Crash Alert",
+        "desc": "Warning card highlighting unexpected crash details."
+      },
+      "server_restart": {
+        "label": "Server Restarted",
+        "desc": "Embed confirming completed restart."
+      },
+      "backup_success": {
+        "label": "Backup Completed",
+        "desc": "Embed summarizing archive filename and size."
+      },
+      "backup_failed": {
+        "label": "Backup Failed",
+        "desc": "Error card displaying backup failure details."
+      },
+      "player_join_card_2d": {
+        "label": "Player Join (2D Icon)",
+        "desc": "Join notification card using flat 2D face avatar."
+      },
+      "player_join_card_3d": {
+        "label": "Player Join (3D Cube)",
+        "desc": "Join notification card using isometric 3D head avatar and UUID."
+      },
+      "player_leave_card": {
+        "label": "Player Leave Card",
+        "desc": "Compact card showing leaving player and remaining count."
+      },
+      "chat_plain": {
+        "label": "Chat Relay: Plain",
+        "desc": "Minimal bold player name and chat message."
+      },
+      "chat_embed_2d": {
+        "label": "Chat Relay: Embed (2D)",
+        "desc": "Chat card with flat 2D player avatar in author slot."
+      },
+      "chat_embed_3d": {
+        "label": "Chat Relay: Embed (3D)",
+        "desc": "Rich chat card with isometric 3D player head thumbnail."
+      },
+      "chat_webhook_persona": {
+        "label": "Chat Relay: Webhook Persona",
+        "desc": "Shows player name and avatar as the webhook sender."
+      },
+      "maintenance_notice": {
+        "label": "Maintenance Notice",
+        "desc": "Scheduled task maintenance announcement card."
+      },
+      "periodic_status_card": {
+        "label": "Periodic Status Card",
+        "desc": "Server status dashboard card with CPU, RAM, TPS, and players."
+      },
+      "alert_firing_card": {
+        "label": "Alert Firing Card",
+        "desc": "Embed sent when an alert rule breaches its threshold."
+      },
+      "alert_resolved_card": {
+        "label": "Alert Resolved Card",
+        "desc": "Embed sent when an active alert returns to normal."
+      }
+    }
+  },
+  "discord_ph": {
+    "label": {
+      "player": "Player Name",
+      "player_uuid": "Player UUID",
+      "player_xuid": "Bedrock XUID",
+      "player_avatar_2d_url": "Player Icon (2D URL)",
+      "player_avatar_3d_url": "Player Icon (3D URL)",
+      "player_edition": "Player Edition",
+      "server_name": "Server Name",
+      "server_slug": "Server Internal ID",
+      "server_id": "Server UUID",
+      "server_icon_url": "Server Icon URL",
+      "server_type": "Server Core",
+      "mc_version": "MC Version",
+      "server_status": "Server Status",
+      "server_port": "Server Port",
+      "online_players": "Online Count",
+      "max_players": "Max Players",
+      "player_list": "Online Player List",
+      "cpu_percent": "CPU Usage",
+      "memory_mb": "Memory Usage",
+      "tps": "TPS",
+      "mspt": "MSPT",
+      "uptime": "Uptime",
+      "message": "Chat Message",
+      "event": "Event Key",
+      "event_label": "Event Label",
+      "detail": "Event Detail",
+      "profile_name": "Profile Name",
+      "task_name": "Task Name",
+      "trigger_reason": "Trigger Reason",
+      "backup_filename": "Backup Filename",
+      "backup_size": "Backup Size",
+      "alert_severity": "Alert Severity",
+      "alert_metric": "Alert Metric",
+      "alert_value": "Alert Value",
+      "alert_threshold": "Alert Threshold",
+      "alert_rule_name": "Alert Rule Name",
+      "timestamp": "Full Timestamp",
+      "date": "Date",
+      "time": "Time",
+      "unix_time": "Unix Timestamp",
+      "discord_timestamp": "Discord Timestamp",
+      "discord_relative_time": "Discord Relative Time"
+    },
+    "desc": {
+      "player": "Active player name (Java username or Bedrock gamertag).",
+      "player_uuid": "Java UUID or Floodgate-format UUID derived from Bedrock XUID.",
+      "player_xuid": "Numeric Xbox User ID for Bedrock players.",
+      "player_avatar_2d_url": "Flat 2D face avatar URL (mc-heads.net, Steve fallback).",
+      "player_avatar_3d_url": "3D isometric head avatar URL (mc-heads.net, Steve fallback).",
+      "player_edition": "Edition label (Java or Bedrock).",
+      "server_name": "Display name of the Minecraft server.",
+      "server_slug": "Internal folder/slug name of the server.",
+      "server_id": "Unique SectorTail server record UUID.",
+      "server_icon_url": "Embed-only server-icon.png attachment (omitted if missing or used in webhook avatar_url).",
+      "server_type": "Server software type (vanilla, paper, bedrock, etc.).",
+      "mc_version": "Installed Minecraft version string.",
+      "server_status": "Current runtime state (running, stopped, etc.).",
+      "server_port": "Primary game server port number.",
+      "online_players": "Current number of online players.",
+      "max_players": "Configured max-players capacity.",
+      "player_list": "Comma-separated list of currently online players.",
+      "cpu_percent": "Latest sampled server CPU percentage.",
+      "memory_mb": "Latest sampled server memory usage in MB.",
+      "tps": "Latest sampled ticks per second (Java).",
+      "mspt": "Latest sampled milliseconds per tick (Java).",
+      "uptime": "Elapsed uptime since server start.",
+      "message": "Sanitized Minecraft chat text (chat relay only).",
+      "event": "Lifecycle event identifier (start, stop, crash, restart, force_kill, backup).",
+      "event_label": "Localized lifecycle event name.",
+      "detail": "Additional detail text supplied by the event.",
+      "profile_name": "Scheduler profile name executing the task.",
+      "task_name": "Scheduler task type name.",
+      "trigger_reason": "Reason the scheduler profile triggered.",
+      "backup_filename": "Generated backup archive filename.",
+      "backup_size": "Human-readable backup archive size.",
+      "alert_severity": "Alert severity level (info, warning, critical).",
+      "alert_metric": "Metric key that triggered the alert.",
+      "alert_value": "Observed metric value when alerted.",
+      "alert_threshold": "Configured rule threshold value.",
+      "alert_rule_name": "Alert rule display name.",
+      "timestamp": "Formatted local date, time, and timezone.",
+      "date": "Local date formatted as YYYY-MM-DD.",
+      "time": "Local time formatted as HH:MM:SS.",
+      "unix_time": "UTC Unix epoch timestamp in seconds.",
+      "discord_timestamp": "Dynamic Discord full timestamp (<t:unix:F>).",
+      "discord_relative_time": "Dynamic Discord relative timestamp (<t:unix:R>)."
+    }
+  },
+  "discord_event": {
+    "label": {
+      "start": "Started",
+      "stop": "Stopped",
+      "crash": "Crashed",
+      "restart": "Restarted",
+      "force_kill": "Force Stopped",
+      "backup": "Backup Completed"
+    }
+  },
+  "discord_ui": {
+    "ph_picker_title": "Dynamic Placeholders",
+    "ph_picker_tip": "Click any placeholder to insert it at the cursor position in the active text field. All tokens expand in a single safe pass.",
+    "ph_available_badge": "Available here",
+    "ph_empty_in_context": "Empty in this context",
+    "ph_sample_prefix": "Sample",
+    "ph_cat_all": "All",
+    "ph_cat_player": "Player",
+    "ph_cat_server": "Server",
+    "ph_cat_metrics": "Metrics",
+    "ph_cat_context": "Event / Task",
+    "ph_cat_time": "Time",
+    "url_guide_toggle": "Image & Avatar URL Placeholder Guide",
+    "url_guide_server_icon": "{server_icon_url} attaches local server-icon.png via attachment://server-icon.png inside Embed image slots (thumbnail, image, author/footer icon). It is omitted automatically when used in Webhook avatar_url or when no icon file exists.",
+    "url_guide_avatar_2d_3d": "{player_avatar_2d_url} renders a flat 2D head icon and {player_avatar_3d_url} renders an isometric 3D cube via mc-heads.net (Java UUID/name or Bedrock GeyserMC skin texture, falling back safely to MHF_Steve).",
+    "preview_title": "Live Discord Preview (Sample Data)",
+    "preview_toggle": "Live Discord Preview",
+    "preview_mentions_off": "@mentions blocked",
+    "preview_mentions_on": "@mentions enabled",
+    "preview_empty": "Enter message content or enable an Embed to preview.",
+    "preview_attachment_note": "Local server-icon.png will be uploaded via attachment://server-icon.png",
+    "tpl_bar_label": "Templates",
+    "tpl_select_ph": "Choose a preset or saved template...",
+    "tpl_group_builtin": "Built-in Presets",
+    "tpl_group_custom": "Saved Custom Templates",
+    "tpl_apply_btn": "Apply",
+    "tpl_save_btn": "Save Current",
+    "tpl_delete_btn": "Delete template",
+    "tpl_save_modal_title": "Save Custom Discord Template",
+    "tpl_name_label": "Template Name",
+    "tpl_name_ph": "e.g., Nightly Restart Notice",
+    "tpl_category_label": "Category",
+    "tpl_cat_server_event": "Server Event",
+    "tpl_cat_player": "Player",
+    "tpl_cat_chat_relay": "Chat Relay",
+    "tpl_cat_scheduler": "Scheduler",
+    "tpl_cat_alert": "Alert",
+    "tpl_cat_custom": "Custom",
+    "tpl_scope_label": "Visibility Scope",
+    "tpl_scope_global": "Global",
+    "tpl_scope_server": "Server",
+    "tpl_desc_label": "Description",
+    "tpl_desc_ph": "Optional note about when to use this template",
+    "tpl_saved_toast": "Custom Discord template saved.",
+    "tpl_save_error": "Failed to save Discord template.",
+    "tpl_deleted_toast": "Custom Discord template deleted.",
+    "tpl_delete_error": "Failed to delete Discord template.",
+    "tpl_delete_title": "Delete Custom Template",
+    "tpl_delete_desc": "Delete the saved template \"{name}\"? This cannot be undone.",
+    "tpl_overwrite_title": "Overwrite Current Fields?",
+    "tpl_overwrite_desc": "Applying this template will replace your current message and Embed fields.",
+    "tpl_overwrite_confirm": "Overwrite & Apply",
+    "template_applied": "Template applied to editor.",
+    "field_content": "Message Content",
+    "field_content_ph": "Optional plain text shown above or instead of an Embed",
+    "field_webhook_username": "Webhook Username Override",
+    "field_webhook_avatar_url": "Webhook Avatar URL",
+    "field_embed_enabled": "Enable Embed Card",
+    "field_embed_title": "Embed Title",
+    "field_embed_description": "Embed Description",
+    "field_embed_color": "Embed Color",
+    "field_embed_author_name": "Author Name",
+    "field_embed_author_icon_url": "Author Icon URL",
+    "field_embed_thumbnail_url": "Thumbnail URL",
+    "field_embed_image_url": "Main Image URL",
+    "field_embed_footer": "Footer Text",
+    "field_embed_footer_icon_url": "Footer Icon URL",
+    "field_embed_timestamp": "Include Timestamp",
+    "field_embed_fields": "Embed Fields",
+    "field_allow_mentions": "Allow user/role mentions",
+    "field_allow_mentions_tip": "Disabled by default to prevent accidental pings. Enabling allows <@user> and <@&role> mentions while @everyone and @here remain blocked.",
+    "chat_relay_title": "Bidirectional Chat Relay Customization",
+    "chat_relay_desc": "Customize how Minecraft chat appears on Discord and how Discord messages appear in-game.",
+    "relay_tab_mc_to_discord": "MC → Discord",
+    "relay_tab_discord_to_mc": "Discord → MC",
+    "relay_mode_label": "Relay Format Mode",
+    "relay_mode_tip": "Webhook Persona posts using the player name and avatar when a Webhook URL is configured. If only a Bot is configured, SectorTail automatically falls back to Embed mode.",
+    "relay_mode_plain": "Plain Text",
+    "relay_mode_embed": "Embed Card",
+    "relay_mode_webhook_persona": "Webhook Persona (Player Name & Avatar)",
+    "relay_avatar_style_label": "Player Avatar Style",
+    "relay_avatar_style_tip": "Choose flat 2D head icons or isometric 3D cube avatars rendered via mc-heads.net.",
+    "relay_avatar_2d": "2D Flat Head",
+    "relay_avatar_3d": "3D Isometric Cube",
+    "d2m_format_label": "In-Game Message Format",
+    "d2m_format_tip": "Supports {author}, {display_name}, {role}, {channel}, {message}, and {attachments}. Expanded in a single pass for safety.",
+    "d2m_color_label": "Message Color",
+    "d2m_bedrock_mode_label": "Bedrock Delivery Command",
+    "d2m_bedrock_mode_tip": "Use \"say\" for maximum compatibility across Bedrock versions, or \"tellraw\" for JSON rawtext formatting without the [Server] prefix.",
+    "d2m_bedrock_say": "say (Most Compatible)",
+    "d2m_bedrock_tellraw": "tellraw (Rawtext JSON)",
+    "d2m_preview_label": "Preview:",
+    "events_title": "Server Event Discord Notifications",
+    "events_desc": "Toggle lifecycle event notifications and optionally override each event with a custom template.",
+    "event_enabled_label": "Enabled",
+    "event_use_custom_tpl": "Use Custom Template",
+    "event_default_note": "Uses SectorTail default localized Embed with {server_icon_url} thumbnail and relevant event details.",
+    "insert_var_btn": "+ Var",
+    "insert_var_sheet_title": "Insert variable into {field}",
+    "ph_search_ph": "Search variables by name, key, or description...",
+    "ph_url_only_active": "URL variables only",
+    "ph_show_all_vars": "Show all variables",
+    "ph_no_matches": "No matching variables found.",
+    "tab_edit": "Edit",
+    "tab_preview": "Preview",
+    "preview_fullscreen_btn": "Expand preview",
+    "preview_fullscreen_title": "Discord Live Preview"
+  },
+  "discord_d2m_ph": {
+    "label": {
+      "author": "Discord Username",
+      "display_name": "Display Name",
+      "role": "Top Role Name",
+      "channel": "Channel Name",
+      "message": "Message Body",
+      "attachments": "Attachment Labels"
+    },
+    "desc": {
+      "author": "Discord account username (handle) of the message sender.",
+      "display_name": "Server nickname or display name shown on Discord.",
+      "role": "Highest-priority role name assigned to the sender (empty if none).",
+      "channel": "Discord channel name where the message was posted (without #).",
+      "message": "Plain message text sent from Discord.",
+      "attachments": "Summary tags for attached files or images (e.g., [Attachment: image.png])."
+    }
   }
 }

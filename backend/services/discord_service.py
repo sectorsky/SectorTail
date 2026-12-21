@@ -16,6 +16,17 @@ from typing import Any, Optional
 
 import httpx
 from core.crypto import decrypt_str
+from schemas import ServerDiscordCustomizationConfig, ServerDiscordToMcConfig
+
+from services.discord_delivery_service import (
+    deliver_via_bot_gateway,
+    deliver_via_webhook,
+    render_discord_payload,
+)
+from services.discord_placeholder_service import (
+    _load_app_locale_settings,
+    build_discord_placeholder_context,
+)
 
 try:
     import discord
@@ -38,9 +49,59 @@ _DISCORD_SERVICE_SINGLETON: Optional["DiscordService"] = None
 # EN: Match standard Java, Paper, Forge, Fabric, and Bedrock console chat lines while excluding SectorTail banners.
 # JA: SectorTail システムバナーを除外しつつ Java・Paper・Forge・Fabric・Bedrock 形式のプレイヤーチャット行を抽出する正規表現。
 _MC_CHAT_LINE_RE = re.compile(
-    r"^(?:\[[^\]]+\]\s*:?\s*)+<([A-Za-z0-9_.\-]{1,32})>\s+(.+)$"
+    r"^(?:\[[^\]]+\]\s*:?\s*)+<([A-Za-z0-9_.\-][A-Za-z0-9_.\- ]{0,30}[A-Za-z0-9_.\-]|[A-Za-z0-9_.\-])>\s+(.+)$"
 )
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_MC_COLOR_CODE_RE = re.compile(r"§[0-9a-fk-orA-FK-OR]")
+_DISCORD_TO_MC_PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
+_BEDROCK_COLOR_CODES: dict[str, str] = {
+    "aqua": "§b",
+    "gold": "§6",
+    "green": "§a",
+    "yellow": "§e",
+    "light_purple": "§d",
+    "red": "§c",
+    "blue": "§9",
+    "white": "§f",
+    "gray": "§7",
+    "dark_aqua": "§3",
+    "dark_green": "§2",
+}
+_DEFAULT_EVENT_LABELS_EN: dict[str, str] = {
+    "start": "Started",
+    "stop": "Stopped",
+    "crash": "Crashed",
+    "restart": "Restarted",
+    "force_kill": "Force Stopped",
+    "backup": "Backup Completed",
+}
+_DEFAULT_EVENT_LABELS_JA: dict[str, str] = {
+    "start": "起動",
+    "stop": "停止",
+    "crash": "クラッシュ",
+    "restart": "再起動",
+    "force_kill": "強制停止",
+    "backup": "バックアップ完了",
+}
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def parse_server_discord_config(raw_json: str) -> ServerDiscordCustomizationConfig:
+    """
+    EN: Parse persisted per-server Discord customization JSON safely, returning defaults if empty or malformed.
+    JA: サーバー単位 Discord カスタマイズ JSON を安全に解析し、空文字や破損時は既定設定を返す。
+    """
+    raw = str(raw_json or "").strip()
+    if not raw:
+        return ServerDiscordCustomizationConfig()
+    try:
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            return ServerDiscordCustomizationConfig()
+        return ServerDiscordCustomizationConfig.model_validate(parsed)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Ignoring malformed discord_config_json: %s", str(exc))
+        return ServerDiscordCustomizationConfig()
 
 
 def get_discord_service() -> "DiscordService":
@@ -96,19 +157,70 @@ def sanitize_discord_to_mc_text(author: str, content: str) -> tuple[str, str]:
     return clean_author, clean_content
 
 
-def format_discord_to_mc_command(server_type: str, author: str, content: str) -> Optional[str]:
+def _clean_relay_token(value: str, limit: int = 64) -> str:
+    cleaned = _CONTROL_CHAR_RE.sub(" ", str(value or "")).strip()
+    return re.sub(r"\s+", " ", cleaned)[:limit]
+
+
+def format_discord_to_mc_command(
+    server_type: str,
+    author: str,
+    content: str,
+    *,
+    display_name: str = "",
+    role_name: str = "",
+    channel_name: str = "",
+    attachments_text: str = "",
+    config: Optional[ServerDiscordToMcConfig] = None,
+) -> Optional[str]:
     """
-    EN: Build a safe tellraw (Java) or say (Bedrock) console command relaying a Discord chat message into Minecraft.
-    JA: Discord のチャット発言を Minecraft コンソールへ送信する安全な tellraw（Java）/ say（Bedrock）コマンドを生成する。
+    EN: Build a safe tellraw or say console command relaying a Discord chat message into Minecraft
+        with single-pass template expansion, color customization, and Bedrock tellraw/say selection.
+    JA: 単一パス置換・配色設定・Bedrock tellraw/say 切替に対応した Discord → Minecraft 転送コマンドを生成する。
     """
     clean_author, clean_content = sanitize_discord_to_mc_text(author, content)
-    if not clean_content:
+    clean_attachments = _clean_relay_token(attachments_text, 128)
+    if not clean_content and not clean_attachments:
         return None
+
+    cfg = config or ServerDiscordToMcConfig()
+    clean_display = _clean_relay_token(display_name, 48) or clean_author
+    clean_role = _clean_relay_token(role_name, 32)
+    clean_channel = _clean_relay_token(channel_name, 48)
+
+    eff_message = clean_content
+    if clean_attachments and not eff_message:
+        eff_message = clean_attachments
+    elif clean_attachments and "{attachments}" not in (cfg.format_template or ""):
+        eff_message = f"{eff_message} {clean_attachments}"
+
+    values = {
+        "author": clean_author,
+        "display_name": clean_display,
+        "role": clean_role,
+        "channel": clean_channel,
+        "message": eff_message,
+        "attachments": clean_attachments,
+    }
+    tpl = (cfg.format_template or "[Discord] {display_name}: {message}").strip() or "[Discord] {display_name}: {message}"
+    rendered = _DISCORD_TO_MC_PLACEHOLDER_RE.sub(
+        lambda m: values[m.group(1)] if m.group(1) in values else m.group(0),
+        tpl,
+    )
+    rendered = re.sub(r"\s+", " ", _CONTROL_CHAR_RE.sub(" ", rendered)).strip()[:320]
+    if not rendered:
+        return None
+
+    eff_color = cfg.color if cfg.color in _BEDROCK_COLOR_CODES else "aqua"
     stype = (server_type or "vanilla").strip().lower()
     if stype == "bedrock":
-        return f"say [Discord] {clean_author}: {clean_content}"
+        if cfg.bedrock_mode == "tellraw":
+            code = _BEDROCK_COLOR_CODES.get(eff_color, "§b")
+            payload = json.dumps({"rawtext": [{"text": f"{code}{rendered}"}]}, ensure_ascii=False)
+            return f"tellraw @a {payload}"
+        return f"say {rendered}"
     payload = json.dumps(
-        {"text": f"[Discord] {clean_author}: {clean_content}", "color": "aqua"},
+        {"text": rendered, "color": eff_color},
         ensure_ascii=False,
     )
     return f"tellraw @a {payload}"
@@ -127,14 +239,17 @@ def neutralize_discord_mentions(text: str) -> str:
     return out.strip()[:1800]
 
 
-def extract_mc_chat_message(line: str) -> Optional[tuple[str, str]]:
+def extract_mc_chat_message(line: str, *, server_type: str = "") -> Optional[tuple[str, str]]:
     """
-    EN: Extract (player_name, message) from a Minecraft server console line if it represents player chat.
-    JA: Minecraft サーバーコンソール行からプレイヤーのチャット発言 (player_name, message) を抽出する。
+    EN: Extract (player_name, message) from a Minecraft server console line after stripping ANSI and § codes.
+        Supports Java usernames and Bedrock spaced Gamertags while ignoring system banners.
+    JA: ANSI および § カラーコード除去後にプレイヤーチャット発言 (player_name, message) を抽出する。
+        Java ユーザー名と Bedrock の空白入りゲーマータグの双方に対応する。
     """
+    _ = server_type
     if not line:
         return None
-    stripped = line.strip()
+    stripped = _MC_COLOR_CODE_RE.sub("", _ANSI_ESCAPE_RE.sub("", line)).strip()
     if not stripped or "[SectorTail" in stripped or "[Sector-Tail" in stripped or "[i18n:" in stripped:
         return None
     match = _MC_CHAT_LINE_RE.match(stripped)
@@ -193,10 +308,11 @@ class DiscordService:
         channel_id: Optional[str] = None,
         chat_relay_enabled: Optional[bool] = None,
         allowed_role_ids: Optional[str] = None,
+        discord_config: Optional[ServerDiscordCustomizationConfig] = None,
     ) -> None:
         """
         EN: Synchronize live runtime Discord configuration cached for active event handlers without requiring bot restart.
-        JA: Bot の再起動を待たずにイベントハンドラが参照する設定値（チャンネル・チャット中継・許可ロール）を即時同期する。
+        JA: Bot の再起動を待たずにイベントハンドラが参照する設定値（チャンネル・チャット中継・許可ロール・カスタマイズ設定）を即時同期する。
         """
         state = self._ensure_state(server_id)
         if channel_id is not None:
@@ -205,6 +321,8 @@ class DiscordService:
             state["chat_relay_enabled"] = bool(chat_relay_enabled)
         if allowed_role_ids is not None:
             state["allowed_role_ids"] = str(allowed_role_ids)
+        if discord_config is not None:
+            state["discord_config"] = discord_config
 
     async def _fetch_server_discord_config(self, server_id: str) -> Optional[dict[str, Any]]:
         """
@@ -240,7 +358,9 @@ class DiscordService:
             raw_token = (getattr(server, "discord_bot_token", "") or "").strip()
             plain_token = decrypt_str(raw_token) if raw_token else ""
 
+            discord_cfg = parse_server_discord_config(getattr(server, "discord_config_json", "") or "")
             return {
+                "server": server,
                 "server_id": server.id,
                 "server_name": (server.display_name or server.name or server.id).strip(),
                 "server_type": (server.server_type or "vanilla").strip().lower(),
@@ -250,6 +370,7 @@ class DiscordService:
                 "auto_start_mode": (getattr(server, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
                 "chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
                 "allowed_role_ids": (getattr(server, "discord_allowed_role_ids", "") or "").strip(),
+                "discord_config": discord_cfg,
             }
 
     async def _handle_incoming_discord_message(
@@ -260,6 +381,10 @@ class DiscordService:
         content: str,
         *,
         is_bot: bool = False,
+        display_name: str = "",
+        role_name: str = "",
+        channel_name: str = "",
+        attachments: Optional[list[str]] = None,
     ) -> bool:
         """
         EN: Validate and relay an incoming Discord channel message into the managed Minecraft server console.
@@ -279,7 +404,25 @@ class DiscordService:
         proc = MinecraftManager.get(server_id)
         if not proc or proc.status != "running":
             return False
-        cmd = format_discord_to_mc_command(getattr(proc, "server_type", "vanilla"), author_name, content)
+
+        discord_cfg = state.get("discord_config")
+        if discord_cfg is None:
+            fetched = await self._fetch_server_discord_config(server_id)
+            if fetched is not None:
+                discord_cfg = fetched.get("discord_config")
+                state["discord_config"] = discord_cfg
+        to_mc_cfg = getattr(discord_cfg, "discord_to_mc", None)
+        att_text = " ".join(f"[Attachment: {name}]" for name in (attachments or []) if name)
+        cmd = format_discord_to_mc_command(
+            getattr(proc, "server_type", "vanilla"),
+            author_name,
+            content,
+            display_name=display_name or author_name,
+            role_name=role_name,
+            channel_name=channel_name,
+            attachments_text=att_text,
+            config=to_mc_cfg,
+        )
         if not cmd:
             return False
         return bool(await proc.send_command(cmd))
@@ -289,17 +432,25 @@ class DiscordService:
         EN: Build a concise Discord reply summarizing running status, CPU/RAM metrics, and live player count.
         JA: サーバーの稼働状態、CPU・メモリ使用量、および参加プレイヤー数を要約した Discord 応答文字列を生成する。
         """
+        from services.metrics_service import get_cached_player_snapshot
         from services.minecraft import MinecraftManager
+        from services.server_capabilities import get_server_capabilities
 
         proc = MinecraftManager.get(server_id)
         if not proc or proc.status != "running":
             return "🔴 **停止中 / Stopped**"
         usage = proc.get_resource_usage()
         player_count: Optional[int] = None
-        try:
-            player_count = await proc.get_online_player_count(timeout=1.5)
-        except Exception:  # noqa: BLE001
-            player_count = None
+        caps = get_server_capabilities(getattr(proc, "server_type", "vanilla"))
+        if caps.supports_player_tracking:
+            snap = get_cached_player_snapshot(server_id)
+            if snap is not None and snap.get("count") is not None:
+                player_count = int(snap["count"])
+            elif caps.supports_console_list:
+                try:
+                    player_count = await proc.get_online_player_count(timeout=1.5)
+                except Exception:  # noqa: BLE001
+                    player_count = None
         players_line = f"\n👥 プレイヤー: {player_count}" if player_count is not None else ""
         return (
             f"🟢 **稼働中 / Running**\n"
@@ -310,25 +461,44 @@ class DiscordService:
 
     async def _execute_slash_players(self, server_id: str) -> str:
         """
-        EN: Query real online player names/count without disrupting ongoing server output and format Discord reply.
-        JA: 稼働中サーバーから実際のオンラインプレイヤー一覧または人数を取得して Discord 応答文を構築する。
+        EN: Query online player names/count from shared cache first, falling back to process query when supported.
+        JA: 共有キャッシュを優先参照し、未取得かつ対応種別時のみプロセス照会して Discord 応答文を構築する。
         """
+        from services.metrics_service import get_cached_player_snapshot
         from services.minecraft import MinecraftManager
+        from services.server_capabilities import get_server_capabilities
 
         proc = MinecraftManager.get(server_id)
         if not proc or proc.status != "running":
             return "🔴 サーバーが起動していません / Server is offline."
 
-        names = await proc.get_online_player_names(timeout=3.0)
-        if names is not None:
-            if not names:
-                return "👥 オンラインプレイヤー (0)"
-            safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
-            return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+        caps = get_server_capabilities(getattr(proc, "server_type", "vanilla"))
+        if not caps.supports_player_tracking:
+            return "ℹ️ このサーバー種別はプレイヤー一覧取得に対応していません / Player list is not supported for this server type."
 
-        count = await proc.get_online_player_count(timeout=2.0)
-        if count is not None:
-            return f"👥 オンラインプレイヤー数: {count}"
+        snap = get_cached_player_snapshot(server_id)
+        if snap is not None:
+            names = list(snap.get("names") or [])
+            count = snap.get("count")
+            if names:
+                safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
+                return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+            if count == 0:
+                return "👥 オンラインプレイヤー (0)"
+            if count is not None:
+                return f"👥 オンラインプレイヤー数: {count}"
+
+        if caps.supports_console_list:
+            names = await proc.get_online_player_names(timeout=3.0)
+            if names is not None:
+                if not names:
+                    return "👥 オンラインプレイヤー (0)"
+                safe_names = ", ".join(neutralize_discord_mentions(n) for n in names[:50])
+                return f"👥 オンラインプレイヤー ({len(names)}): {safe_names}"
+
+            count = await proc.get_online_player_count(timeout=2.0)
+            if count is not None:
+                return f"👥 オンラインプレイヤー数: {count}"
         return "⚠️ プレイヤー一覧を取得できませんでした / Unable to query online players."
 
     async def _execute_slash_server_action(
@@ -459,12 +629,23 @@ class DiscordService:
 
         @bot.event
         async def on_message(message: discord.Message):
+            author_obj = getattr(message, "author", None)
+            roles = getattr(author_obj, "roles", None) or []
+            top_role = ""
+            non_default_roles = [r for r in roles if getattr(r, "name", "") and r.name != "@everyone"]
+            if non_default_roles:
+                top_role = str(non_default_roles[-1].name)
+            att_names = [str(getattr(a, "filename", "file")) for a in (getattr(message, "attachments", None) or [])]
             await self._handle_incoming_discord_message(
                 server_id,
                 getattr(message.channel, "id", ""),
-                getattr(message.author, "display_name", str(message.author)),
+                str(getattr(author_obj, "name", "") or str(author_obj)),
                 message.content or "",
-                is_bot=bool(getattr(message.author, "bot", False)),
+                is_bot=bool(getattr(author_obj, "bot", False)),
+                display_name=str(getattr(author_obj, "display_name", "") or str(author_obj)),
+                role_name=top_role,
+                channel_name=str(getattr(message.channel, "name", "") or ""),
+                attachments=att_names,
             )
 
         @bot.tree.command(name="status", description="Minecraftサーバーの状態を確認")
@@ -593,8 +774,10 @@ class DiscordService:
 
     async def relay_mc_chat_to_discord(self, server_id: str, player_name: str, message: str) -> bool:
         """
-        EN: Forward a Minecraft player chat message to Discord via running Bot channel or server webhook safely.
-        JA: Minecraft プレイヤーのチャット発言をメンション無害化済みテキストとして Bot または Webhook 経由で Discord へ中継する。
+        EN: Forward a Minecraft player chat message to Discord supporting plain, Embed, and webhook persona modes
+            with dynamic placeholders, server-icon multipart attachment, and forced mention suppression.
+        JA: プレーンテキスト・Embed・Webhook なりすましモードおよび動的プレースホルダーに対応し、
+            全メンション抑止を強制した上で Minecraft チャット発言を Discord へ中継する。
         """
         state = self._ensure_state(server_id)
         if not state.get("chat_relay_enabled", True):
@@ -608,30 +791,102 @@ class DiscordService:
         safe_msg = neutralize_discord_mentions(message)
         if not safe_player or not safe_msg:
             return False
-        formatted = f"**{safe_player}**: {safe_msg}"
 
+        discord_cfg: ServerDiscordCustomizationConfig = cfg.get("discord_config") or ServerDiscordCustomizationConfig()
+        state["discord_config"] = discord_cfg
+        mc_cfg = discord_cfg.mc_to_discord
+        avatar_token = "{player_avatar_3d_url}" if mc_cfg.avatar_style == "3d" else "{player_avatar_2d_url}"
+
+        values, server_icon_path = await build_discord_placeholder_context(
+            server=cfg.get("server"),
+            server_id=server_id,
+            player_name=safe_player,
+            message=safe_msg,
+        )
+
+        webhook_url = cfg.get("webhook_url") or ""
         bot = self.bots.get(server_id)
         ch_id = cfg.get("channel_id") or state.get("channel_id") or ""
+
+        custom_tpl = mc_cfg.template.model_dump()
+        eff_mode = mc_cfg.mode
+        prefer_webhook = eff_mode == "webhook_persona" and bool(webhook_url)
+        if eff_mode == "webhook_persona" and not webhook_url:
+            # EN: Fall back gracefully to rich Embed mode when only a Bot connection is configured.
+            # JA: Webhook 未設定（Bot のみ構成）の場合は自動的に Embed モードへフォールバックする。
+            eff_mode = "embed"
+
+        if eff_mode == "plain":
+            tpl_to_render = {
+                **custom_tpl,
+                "content": (custom_tpl.get("content") or "").strip() or "**{player}**: {message}",
+                "embed_enabled": False,
+                "webhook_username": "",
+                "webhook_avatar_url": "",
+            }
+        elif eff_mode == "embed":
+            has_custom_embed = any(
+                str(custom_tpl.get(k) or "").strip()
+                for k in ("embed_title", "embed_description", "embed_author_name")
+            )
+            if has_custom_embed:
+                tpl_to_render = {**custom_tpl, "embed_enabled": True}
+            else:
+                tpl_to_render = {
+                    **custom_tpl,
+                    "content": "",
+                    "embed_enabled": True,
+                    "embed_author_name": "{player}",
+                    "embed_author_icon_url": avatar_token,
+                    "embed_description": "{message}",
+                    "embed_color": custom_tpl.get("embed_color") or "#5865F2",
+                    "embed_footer": "{server_name}",
+                    "embed_footer_icon_url": "{server_icon_url}",
+                }
+        else:
+            tpl_to_render = {
+                **custom_tpl,
+                "content": (custom_tpl.get("content") or "").strip() or "{message}",
+                "webhook_username": (custom_tpl.get("webhook_username") or "").strip() or "{player}",
+                "webhook_avatar_url": (custom_tpl.get("webhook_avatar_url") or "").strip() or avatar_token,
+            }
+
+        payload, attachments = render_discord_payload(
+            tpl_to_render,
+            values,
+            server_icon_path=server_icon_path,
+            context_kind="chat_relay",
+            allow_mentions=False,
+        )
+
+        if prefer_webhook and webhook_url:
+            ok, _, _, _ = await deliver_via_webhook(
+                webhook_url,
+                payload,
+                attachments=attachments,
+                timeout=10.0,
+                http_client_cls=httpx.AsyncClient,
+            )
+            if ok:
+                return True
+
         if bot and ch_id:
             ch = await self._resolve_channel(bot, ch_id)
             if ch is not None:
                 try:
-                    kwargs: dict[str, Any] = {"content": formatted}
-                    if DISCORD_AVAILABLE and hasattr(discord, "AllowedMentions"):
-                        kwargs["allowed_mentions"] = discord.AllowedMentions.none()
-                    await ch.send(**kwargs)
-                    return True
+                    return await deliver_via_bot_gateway(ch, payload, attachments=attachments)
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("Discord bot chat relay failed for %s: %s", server_id, exc)
+                    logger.warning("Discord bot chat relay failed for %s: %s", server_id, str(exc))
 
-        webhook_url = cfg.get("webhook_url") or ""
         if webhook_url:
-            await self.send_webhook(
+            ok, _, _, _ = await deliver_via_webhook(
                 webhook_url,
-                content=formatted,
-                allowed_mentions={"parse": []},
+                payload,
+                attachments=attachments,
+                timeout=10.0,
+                http_client_cls=httpx.AsyncClient,
             )
-            return True
+            return ok
         return False
 
     # ── Webhook 通知 / Webhook Delivery ───────────────────────────
@@ -644,16 +899,10 @@ class DiscordService:
         allowed_mentions: Optional[dict] = None,
     ) -> bool:
         """
-        EN: Validate target webhook URL against SSRF rules and post notification payload without following redirects.
-        JA: SSRF ルールで送信先 Webhook URL を検証し、リダイレクトを追跡せずに通知ペイロードを送信する。
+        EN: Validate target webhook URL against SSRF rules and post notification payload via shared delivery engine.
+        JA: 共通配信エンジンを通じて SSRF 検証付きで Discord Webhook ペイロードを送信する。
         """
         if not webhook_url:
-            return False
-        from services import webhook_guard
-
-        ok, reason = await webhook_guard.validate_webhook_url(webhook_url, resolve_dns=True)
-        if not ok:
-            logger.warning("Webhook blocked by SSRF guard: %s", reason)
             return False
         payload: dict[str, Any] = {}
         if content:
@@ -662,16 +911,13 @@ class DiscordService:
             payload["embeds"] = [embed]
         if allowed_mentions is not None:
             payload["allowed_mentions"] = allowed_mentions
-        try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-                resp = await client.post(webhook_url, json=payload)
-                if resp.status_code not in (200, 204):
-                    logger.warning("Webhook returned %s: %s", resp.status_code, resp.text)
-                    return False
-                return True
-        except Exception as e:  # noqa: BLE001
-            logger.warning("Webhook send error: %s", e)
-            return False
+        ok, _, _, _ = await deliver_via_webhook(
+            webhook_url,
+            payload,
+            timeout=10.0,
+            http_client_cls=httpx.AsyncClient,
+        )
+        return ok
 
     async def notify_server_event(
         self,
@@ -680,55 +926,116 @@ class DiscordService:
         event: str = "start",
         server_name: str = "",
         webhook_url: Optional[str] = None,
+        detail: str = "",
+        backup_filename: str = "",
+        backup_size: str = "",
     ) -> None:
         """
-        EN: Broadcast server lifecycle event (start, stop, crash, restart, force_kill, backup) to Discord.
-        JA: サーバーライフサイクルイベント（起動・停止・クラッシュ・再起動・強制停止・バックアップ）を Discord へ通知する。
+        EN: Broadcast customizable server lifecycle events (start, stop, crash, restart, force_kill, backup) to Discord.
+        JA: カスタマイズ対応のサーバーライフサイクルイベント通知を Discord へ送信する。
         """
         cfg: Optional[dict[str, Any]] = None
-        if not channel_id or not webhook_url or not server_name:
-            try:
-                cfg = await self._fetch_server_discord_config(server_id)
-            except Exception as exc:  # noqa: BLE001
-                logger.debug("Discord config resolve skipped for %s: %s", server_id, exc)
-                cfg = None
+        try:
+            cfg = await self._fetch_server_discord_config(server_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Discord config resolve skipped for %s: %s", server_id, str(exc))
+            cfg = None
 
-        eff_name = (server_name or (cfg or {}).get("server_name") or server_id).strip()
+        discord_cfg: ServerDiscordCustomizationConfig = (
+            (cfg or {}).get("discord_config") or ServerDiscordCustomizationConfig()
+        )
+        event_rule = discord_cfg.events.get(event)
+        if event_rule is not None and not event_rule.enabled:
+            return
+
         eff_channel = (channel_id or (cfg or {}).get("channel_id") or "").strip()
         eff_webhook = (webhook_url or (cfg or {}).get("webhook_url") or "").strip()
+        if not eff_webhook and not (self.bots.get(server_id) and eff_channel):
+            return
 
+        _, lang = await _load_app_locale_settings()
+        is_ja = lang.lower().startswith("ja")
         event_map = {
-            "start": ("🟢", "起動", 0x57F287),
-            "stop": ("🔴", "停止", 0xED4245),
-            "crash": ("⚠️", "クラッシュ", 0xFEE75C),
-            "restart": ("🔄", "再起動", 0x5865F2),
-            "force_kill": ("⛔", "強制停止", 0xED4245),
-            "backup": ("💾", "バックアップ完了", 0x3BA55D),
+            "start": ("🟢", "#57F287"),
+            "stop": ("🔴", "#ED4245"),
+            "crash": ("⚠️", "#FEE75C"),
+            "restart": ("🔄", "#5865F2"),
+            "force_kill": ("⛔", "#ED4245"),
+            "backup": ("💾", "#3BA55D"),
         }
-        icon, label, color = event_map.get(event, ("ℹ️", event, 0x99AAB5))
-        title = f"{icon} {eff_name} が {label} しました"
+        icon, color_hex = event_map.get(event, ("ℹ️", "#99AAB5"))
+        label = (
+            _DEFAULT_EVENT_LABELS_JA.get(event, event)
+            if is_ja
+            else _DEFAULT_EVENT_LABELS_EN.get(event, event)
+        )
 
-        embed = {
-            "title": title,
-            "color": color,
-            "footer": {"text": "SectorTail"},
-        }
+        values, server_icon_path = await build_discord_placeholder_context(
+            server=(cfg or {}).get("server"),
+            server_id=server_id,
+            event=event,
+            event_label=label,
+            detail=detail,
+            backup_filename=backup_filename,
+            backup_size=backup_size,
+            lang=lang,
+        )
+        if server_name and not values.get("server_name"):
+            values["server_name"] = server_name.strip()
+
+        if event_rule is not None and event_rule.use_custom_template:
+            tpl_to_render = event_rule.template.model_dump()
+            allow_mentions = bool(event_rule.allow_mentions)
+        else:
+            eff_title = (
+                f"{icon} {{server_name}} が {{event_label}} しました"
+                if is_ja
+                else f"{icon} {{server_name}} — {{event_label}}"
+            )
+            tpl_to_render = {
+                "embed_enabled": True,
+                "embed_title": eff_title,
+                "embed_description": "{detail}" if detail else "",
+                "embed_color": color_hex,
+                "embed_thumbnail_url": "{server_icon_url}",
+                "embed_fields": (
+                    [
+                        {"name": "File" if not is_ja else "ファイル", "value": "`{backup_filename}`", "inline": True},
+                        {"name": "Size" if not is_ja else "サイズ", "value": "{backup_size}", "inline": True},
+                    ]
+                    if event == "backup" and (backup_filename or backup_size)
+                    else []
+                ),
+                "embed_footer": "SectorTail",
+                "embed_timestamp": True,
+            }
+            allow_mentions = bool(event_rule.allow_mentions) if event_rule is not None else False
+
+        payload, attachments = render_discord_payload(
+            tpl_to_render,
+            values,
+            server_icon_path=server_icon_path,
+            context_kind="server_event",
+            allow_mentions=allow_mentions,
+        )
 
         if eff_webhook:
-            await self.send_webhook(eff_webhook, embed=embed)
+            await deliver_via_webhook(
+                eff_webhook,
+                payload,
+                attachments=attachments,
+                timeout=10.0,
+                http_client_cls=httpx.AsyncClient,
+            )
 
         bot = self.bots.get(server_id)
         if bot and eff_channel:
             channel = await self._resolve_channel(bot, eff_channel)
             if channel is not None:
                 try:
-                    if DISCORD_AVAILABLE and discord is not None:
-                        dc_embed = discord.Embed(title=title, color=color)
-                        await channel.send(embed=dc_embed)
-                    else:
-                        await channel.send(content=title)
-                except Exception as e:  # noqa: BLE001
-                    logger.warning("Discord bot embed send error: %s", e)
+                    await deliver_via_bot_gateway(channel, payload, attachments=attachments)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Discord bot embed send error: %s", str(exc))
 
     async def send_embed(self, server_id: str, channel_id: str, title: str, description: str, color: int = 0x00FF99):
         """

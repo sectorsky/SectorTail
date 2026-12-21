@@ -41,7 +41,8 @@
 
 `/servers/[id]/settings`、`/admin/network`、および `/servers/[id]/files` で以下の操作が可能です:
 
-- **`server.properties`・起動パラメータ**: ポート、難易度、MOTD（Minecraft カラープレビュー付）、メモリ上限（`-Xms`/`-Xmx`）、検証済み JVM 引数、クラッシュ時自動再起動を設定します。
+- **`server.properties`・起動パラメータ**: ポート、難易度、MOTD（Minecraft カラープレビュー・上書き確認付きスターターテンプレート付）、よく使う `server.properties` キーチップ、メモリ上限（`-Xms`/`-Xmx`）、ランタイム GC プリセット（`proxy_lightweight` 含む）、検証済み JVM 引数、保持日数ピル、クラッシュ時自動再起動を設定します。
+- **Discord カスタマイズ・テンプレート・運用ヒント (`/servers/[id]/settings` 連携タブ, `/admin/scheduler`, `/alerts`, `/admin/java`, `/admin/security`, `/admin/network`, バックアップ)**: 各入力欄（`embed_fields` や Discord→MC 形式含む）横の **`+ 変数`** ボタン（PC ポップオーバー／スマホ ボトムシート、キーワード検索・日英説明／サンプル表示・URL 欄の自動優先絞り込み対応）、上書き確認付きテンプレートライブラリ（組み込み／カスタム）、およびレスポンシブ単一パスライブプレビュー（PC は 2 カラム追従、スマホは編集／プレビュータブ切替、スケジューラ内は全画面プレビュー対応）を使って、双方向チャット中継（`plain` / `embed` / `webhook_persona`・2D/3D アバター・Discord→MC 書式／色／Bedrock `tellraw|say`）およびイベント別通知を編集できます。スケジューラでも全幅折りたたみタスクカード（1 行要約・一括開閉）・2 カラム整理・一覧カードのタスク要約チップを提供します。あわせてスケジューラ・アラート・セキュリティ（WebAuthn / SSO）・ネットワーク（トンネル / UPnP）・バックアップ（WebDAV / S3 / FTP-SFTP / パス / フック）・ログ管理・Java LTS 早見表（`/admin/java`）の各画面でインラインツールチップと 1 クリックプリセットを利用できます。
 - **外部公開・トンネリング (`/servers/[id]/settings`・`/admin/network`)**: サーバーごとの **UPnP / NAT-PMP / PCP** 自動ポートマッピング（リース自動更新・ゲートウェイ／CGNAT 診断付）、および SHA-256 検証済み公式バイナリを `data/tunnels/bin/` へ導入して管理する 3 方式トンネル（`playit.gg`・Cloudflare `cloudflared`・FRP `frpc`、操作は `X-Reauth-Token` 必須）を構成できます。
 - **ファイルマネージャー**: 一覧閲覧、UTF-8 テキスト編集、アップロード、移動/改名/コピー/削除、`.zip` / `.tar.gz` 圧縮および `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` 展開（ZipSlip・Symlink・展開容量攻撃を遮断）、単体ファイルの短命ワンタイムチケット経由ダウンロード（`POST /api/files/{server_id}/download-ticket`）および `POST /api/files/{server_id}/batch-download` 直接ストリーミングに対応します。すべてのパスは `resolve_within` によりサーバー配下に隔離されます。
 - **サーバー間ファイル転送**: `/files` 画面（`/api/transfer/...`）から管理中の別サーバーへワールドや設定、JAR を直接コピー・移動できます。
@@ -51,7 +52,8 @@
 
 ## 4. プレイヤー・3D アイテム描画・Mod / プラグイン・データパック
 
-- **プレイヤー管理 (`/servers/[id]/players`)**: オンライン一覧確認、Kick、ホワイトリスト／Allowlist、OP 権限、BAN/解除を管理します。停止中の設定変更も JSON ファイルへ原子的に反映されます。
+- **既存データ保持バージョン／サーバーコア更新 (`/servers/[id]/settings`)**: 停止中のサーバーに対して安全なインプレース更新を実行できます。Bedrock Dedicated Server では Mojang 公式 API から取得した**安定版**／**プレビュー版**の自動選択または**手動 URL 指定**に対応し、既存の `server.properties`・`allowlist.json`・`permissions.json` を保護しつつ実行バイナリを `.bak` へ退避します（ダウンロード URL プレビューが正常解決するまで実行ボタンは無効化されます）。すでに選択中・最新バージョンが導入済みの場合はその旨の案内バナーを表示し、設定ファイルを保持したまま上書き修復できる**再インストール（修復）**ボタンへ切り替わります。
+- **プレイヤー管理 (`/servers/[id]/players`)**: オンライン一覧確認、Kick、ホワイトリスト／Allowlist、OP 権限、BAN/解除を管理します。自動更新はコンソールログを汚さない共有キャッシュ（Ping＋入退室ログ）を参照し、手動の**更新**ボタン押下時のみ対応ゲームサーバーに対してライブ `list` 同期を行います。停止中の設定変更も JSON ファイルへ原子的に反映されます。
 - **3D アイテム・インベントリ描画**: 対応するプレイヤー詳細画面では `/api/assets` およびプレイヤーアイコン API 経由でブロック／アイテムを 3D 描画します。
 - **Mod・プラグイン・Modpack (`/servers/[id]/mods`)**: **Modrinth**、**CurseForge**（`CURSEFORGE_API_KEY` 設定時）、**Hangar**（PaperMC / Velocity / Waterfall プラグイン）、および **SpigotMC**（Spiget リソース）を検索し、種別に応じた `mods/` または `plugins/` へ自動配置、SSRF 許可リスト・容量上限・ZipSlip/Symlink・起動スクリプト保護を適用した Modpack 導入、および更新チェック・適用（Modrinth 更新照合時は SHA-1 ハッシュ照合）を行えます。
 - **専用データパック管理 (`/servers/[id]/mods` -> データパックタブ)**: `<world_dir>/datapacks/` 配下を対象に、`pack.mcmeta` メタ情報・対応フォーマット表示、`.zip` アップロード、Modrinth からのデータパック検索・導入、`.disabled` 切替・削除、および稼働中サーバーへの確認モーダル付きオンライン `/reload` 適用を提供します。
@@ -70,10 +72,10 @@
 <a id="既知の制約とロードマップ"></a>
 ## 6. 既知の制約とロードマップ
 
-**SectorTail v0.0.6** における環境・運用上の主な制約は以下のとおりです:
+**SectorTail v0.0.7** における環境・運用上の主な制約は以下のとおりです:
 
 - **Passkeys / WebAuthn の実行要件**: ブラウザ標準の WebAuthn API は HTTPS（または `localhost` / `127.0.0.1`）でのみ動作します。リバースプロキシ配下で公開する場合は `WEBAUTHN_RP_ID` と `WEBAUTHN_ORIGINS`（または `/admin/security`）を公開ドメインと一致させてください。
 - **UPnP / NAT-PMP / PCP のネットワーク要件**: ルーター側で UPnP IGD または NAT-PMP/PCP が有効であり CGNAT や二重ルーター配下でない環境が必要です（Docker コンテナから SSDP マルチキャスト探索を行う場合は `--network host` が必要）。利用できない環境では `/admin/network` の内蔵 **トンネリング**（`playit.gg`・`cloudflared`・`frpc`）をご利用ください。
 - **CurseForge API キー**: CurseForge 検索・導入には任意の `CURSEFORGE_API_KEY` 設定が必要です（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
 - **Android Termux（実験的対応）の制限**: Mojang Bedrock Dedicated Server および Eclipse Adoptium 自動取得は非対応であり（`pkg` OpenJDK を使用）、Android SELinux 制約により一部プロセス CPU 指標が制限されます。
-- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.6` では同時実行数・帯域のハード制限は適用されません。
+- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.7` では同時実行数・帯域のハード制限は適用されません。

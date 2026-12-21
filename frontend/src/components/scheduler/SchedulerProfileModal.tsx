@@ -133,7 +133,7 @@ export default function SchedulerProfileModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 backdrop-blur-sm sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <motion.div
@@ -141,7 +141,7 @@ export default function SchedulerProfileModal({
         animate={{ scale: 1, y: 0 }}
         exit={{ scale: 0.9, y: 20 }}
         transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy relative flex max-h-[92vh] w-full max-w-5xl flex-col p-6"
+        className="card-puffy relative flex max-h-[92vh] w-full max-w-5xl flex-col p-3.5 sm:p-6"
       >
         <button
           type="button"
@@ -230,7 +230,11 @@ export default function SchedulerProfileModal({
 
             <form
               onSubmit={submit}
-              className="grid flex-1 gap-3 overflow-y-auto pr-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+              className={`grid flex-1 gap-3 overflow-y-auto pr-1 sm:pr-2 ${
+                tab === 'tasks'
+                  ? 'grid-cols-1'
+                  : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
+              }`}
             >
               <SchedulerProfileFormBody
                 tab={tab}
@@ -252,7 +256,7 @@ export default function SchedulerProfileModal({
                 updateConfig={updateConfig}
               />
 
-              <div className="mt-2 flex gap-3 lg:col-span-2">
+              <div className={`mt-2 flex gap-3 ${tab === 'tasks' ? '' : 'lg:col-span-2'}`}>
                 <button
                   type="button"
                   onClick={onClose}

@@ -108,7 +108,7 @@ export default function PlayersPage() {
             </button>
             <button
               type="button"
-              onClick={() => void mgr.refreshLists()}
+              onClick={() => void mgr.refreshLists(true)}
               disabled={mgr.refreshing}
               className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-45"
             >

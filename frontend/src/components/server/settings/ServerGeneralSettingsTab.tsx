@@ -60,7 +60,10 @@ export default function ServerGeneralSettingsTab({
   const category = getCategoryByServerType(savedServerType)
   const categoryLabel = t(`server.category.${category}`) || category
   const appLabel = t(`server.type.${savedServerType}`) || savedServerType
-  const descKey = `server.type_desc.${savedServerType}`
+  const displayVersion = isBedrockType
+    ? server.bedrock_version || server.mc_version
+    : server.mc_version
+  const descKey = `server.description.${savedServerType}`
   const descRaw = t(descKey)
   const appDesc = descRaw !== descKey ? descRaw : ''
 
@@ -107,9 +110,9 @@ export default function ServerGeneralSettingsTab({
                     >
                       {appLabel}
                     </span>
-                    {server.mc_version && (
+                    {displayVersion && (
                       <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-white/70 dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-blue/25 dark:border-dream-border">
-                        v{server.mc_version}
+                        v{displayVersion}
                       </span>
                     )}
                   </div>

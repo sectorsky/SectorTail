@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Three-tier scheduler profile summary card with full title visibility and labeled action controls.
- * JA: タイトル全文の視認性とラベル付き操作ボタンを備えた3段構成の共有スケジューラプロファイルカード。
+ * EN: Three-tier scheduler profile summary card with task pipeline chips, full title visibility, and responsive action bars.
+ * JA: タスク要約チップ・タイトル全文の視認性・スマホ対応操作バーを備えた 3 段構成の共有スケジューラプロファイルカード。
  */
 
 import Link from 'next/link'
@@ -26,11 +26,15 @@ import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { countConditionLeaves, migrateTriggerConfig } from '@/lib/scheduler'
-import { buildSchedulerLastRunLabel, buildSchedulerTriggerSummary } from '@/lib/schedulerUi'
+import {
+  buildSchedulerLastRunLabel,
+  buildSchedulerTriggerSummary,
+  summarizeSchedulerTask,
+} from '@/lib/schedulerUi'
 import { formatDate, langToBcp47 } from '@/lib/utils'
 
 const PRIMARY_BTN =
-  'inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-xs transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
+  'inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-xs transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
 
 const SECONDARY_BTN =
   'inline-flex items-center gap-1 rounded-xl border border-pastel-blue/30 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200 dark:hover:bg-dream-surface'
@@ -50,10 +54,6 @@ interface SchedulerProfileCardProps {
   onDelete: () => void
 }
 
-/**
- * EN: Render unified three-tier scheduler profile card across global and server-scoped management pages.
- * JA: 全体およびサーバー個別スケジューラー管理画面で共通利用する3段構成プロファイルカードを描画する。
- */
 export default function SchedulerProfileCard({
   profile,
   testHref,
@@ -72,21 +72,25 @@ export default function SchedulerProfileCard({
   const { timezone } = useAppSettings()
   const locale = langToBcp47(lang)
 
-  let taskCount = 0
+  let parsedTasks: any[] = []
   try {
-    taskCount = JSON.parse(profile.tasks || '[]').length
+    const raw = JSON.parse(profile.tasks || '[]')
+    parsedTasks = Array.isArray(raw) ? raw : []
   } catch {
-    taskCount = 0
+    parsedTasks = []
   }
+  const taskCount = parsedTasks.length
+  const previewTasks = parsedTasks.slice(0, 3)
+  const remainingTasks = Math.max(0, taskCount - previewTasks.length)
 
   const normalized = migrateTriggerConfig(profile.trigger_type, profile.trigger_config, profile.server_id)
   const conditionCount = countConditionLeaves(normalized.conditions)
   const scheduleKind = normalized.schedule.kind || 'cron'
 
   return (
-    <div className={`card-puffy flex flex-col justify-between gap-3 p-5 ${!profile.is_enabled ? 'opacity-75' : ''}`}>
+    <div className={`card-puffy flex flex-col justify-between gap-3 p-4 sm:p-5 ${!profile.is_enabled ? 'opacity-75' : ''}`}>
       {/* Tier 1: Full-width title + enabled state switch */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5 sm:gap-3">
         <h3
           className="line-clamp-2 min-w-0 flex-1 break-words text-base font-black leading-snug text-gray-800 dark:text-white"
           title={profile.name}
@@ -127,7 +131,7 @@ export default function SchedulerProfileCard({
         </div>
       </div>
 
-      {/* Tier 2: Schedule summary badges, condition indicator, and last run timestamp */}
+      {/* Tier 2: Schedule summary badges, task pipeline chips, condition indicator, and last run timestamp */}
       <div className="space-y-2 text-xs text-gray-500 dark:text-gray-400">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="rounded-xl bg-pastel-blue/25 px-2.5 py-0.5 text-[11px] font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
@@ -143,13 +147,37 @@ export default function SchedulerProfileCard({
           </span>
         </div>
 
-        <p className="break-words rounded-2xl bg-pastel-blue/15 px-3 py-2 font-mono text-[11.5px] text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">
+        {previewTasks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            {previewTasks.map((task, idx) => {
+              const info = summarizeSchedulerTask(t, task)
+              return (
+                <span
+                  key={idx}
+                  className="max-w-full truncate rounded-lg border border-pastel-blue/30 bg-white/75 px-2 py-0.5 text-[10.5px] font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface/80 dark:text-gray-200"
+                  title={info.detail ? `${info.typeLabel} — ${info.detail}` : info.typeLabel}
+                >
+                  {idx + 1}. {info.typeLabel}
+                </span>
+              )
+            })}
+            {remainingTasks > 0 && (
+              <span className="rounded-lg bg-pastel-blue/15 px-2 py-0.5 text-[10.5px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                {t('scheduler.card.more_tasks', { count: remainingTasks })}
+              </span>
+            )}
+          </div>
+        )}
+
+        <p className="break-words rounded-2xl bg-pastel-blue/15 px-3 py-2 font-mono text-[11.5px] text-gray-700 [overflow-wrap:anywhere] dark:bg-dream-bg/80 dark:text-gray-200">
           {buildSchedulerTriggerSummary(t, profile.trigger_type, profile.trigger_config)}
         </p>
 
         <p className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
           <Clock size={12} className="shrink-0" />
-          <span>{buildSchedulerLastRunLabel(t, profile.last_run, (v) => formatDate(v, timezone, locale))}</span>
+          <span className="min-w-0 break-words">
+            {buildSchedulerLastRunLabel(t, profile.last_run, (v) => formatDate(v, timezone, locale))}
+          </span>
         </p>
       </div>
 
@@ -203,32 +231,17 @@ export default function SchedulerProfileCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onHistory}
-            title={t('scheduler.card.history_tip')}
-            className={SECONDARY_BTN}
-          >
+          <button type="button" onClick={onHistory} title={t('scheduler.card.history_tip')} className={SECONDARY_BTN}>
             <History size={12} />
             <span>{t('scheduler.card.history_btn')}</span>
           </button>
-          <button
-            type="button"
-            onClick={onExport}
-            title={t('scheduler.card.export_tip')}
-            className={SECONDARY_BTN}
-          >
+          <button type="button" onClick={onExport} title={t('scheduler.card.export_tip')} className={SECONDARY_BTN}>
             <Download size={12} />
             <span>{t('scheduler.card.export_btn')}</span>
           </button>
           {canWrite && (
             <>
-              <button
-                type="button"
-                onClick={onDuplicate}
-                title={t('scheduler.card.duplicate_tip')}
-                className={SECONDARY_BTN}
-              >
+              <button type="button" onClick={onDuplicate} title={t('scheduler.card.duplicate_tip')} className={SECONDARY_BTN}>
                 <Copy size={12} />
                 <span>{t('scheduler.card.duplicate_btn')}</span>
               </button>

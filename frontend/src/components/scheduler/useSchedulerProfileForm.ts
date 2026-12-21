@@ -203,6 +203,7 @@ export function useSchedulerProfileForm(profile: any, serverId?: string) {
       tasks: state.tasks,
       serverId,
       taskDefs,
+      credentials,
       t,
     })
 

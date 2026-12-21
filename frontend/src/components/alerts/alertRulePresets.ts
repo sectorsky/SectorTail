@@ -9,7 +9,7 @@
 import type { AlertRuleFormData } from './AlertRuleModal'
 
 export interface AlertRulePreset {
-  id: 'high_cpu' | 'high_memory' | 'low_tps' | 'low_disk'
+  id: 'high_cpu' | 'high_memory' | 'low_tps' | 'low_disk' | 'high_mspt' | 'low_uptime' | 'player_spike'
   labelKey: string
   patch: Partial<AlertRuleFormData>
 }
@@ -61,6 +61,42 @@ export const ALERT_RULE_PRESETS: AlertRulePreset[] = [
       unit: 'MB',
       duration_seconds: 300,
       severity: 'warning',
+    },
+  },
+  {
+    id: 'high_mspt',
+    labelKey: 'alerts.preset_high_mspt',
+    patch: {
+      metric: 'mspt',
+      operator: 'ge',
+      threshold: 45,
+      unit: 'ms',
+      duration_seconds: 120,
+      severity: 'warning',
+    },
+  },
+  {
+    id: 'low_uptime',
+    labelKey: 'alerts.preset_low_uptime',
+    patch: {
+      metric: 'uptime_percent',
+      operator: 'lt',
+      threshold: 95,
+      unit: '%',
+      duration_seconds: 300,
+      severity: 'critical',
+    },
+  },
+  {
+    id: 'player_spike',
+    labelKey: 'alerts.preset_player_spike',
+    patch: {
+      metric: 'player_count',
+      operator: 'anomaly_spike',
+      threshold: 50,
+      unit: '%',
+      duration_seconds: 60,
+      severity: 'info',
     },
   },
 ]

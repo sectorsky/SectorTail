@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Fingerprint, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { passkeysApi } from '@/lib/api/passkeys'
 import { isReauthCancelled } from '@/lib/reauth'
@@ -95,8 +96,9 @@ export default function AdminWebAuthnSettingsCard() {
         <form onSubmit={handleSave} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">
-                {t('admin.webauthn.rp_id_label')}
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+                <span>{t('admin.webauthn.rp_id_label')}</span>
+                <Tooltip variant="warning" text={t('admin.webauthn.rp_id_tip')} />
               </label>
               <input
                 type="text"
@@ -107,8 +109,9 @@ export default function AdminWebAuthnSettingsCard() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">
-                {t('admin.webauthn.rp_name_label')}
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+                <span>{t('admin.webauthn.rp_name_label')}</span>
+                <Tooltip text={t('admin.webauthn.rp_name_tip')} />
               </label>
               <input
                 type="text"
@@ -121,8 +124,9 @@ export default function AdminWebAuthnSettingsCard() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">
-              {t('admin.webauthn.origins_label')}
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+              <span>{t('admin.webauthn.origins_label')}</span>
+              <Tooltip text={t('admin.webauthn.origins_tip')} />
             </label>
             <input
               type="text"
@@ -141,6 +145,7 @@ export default function AdminWebAuthnSettingsCard() {
               className="h-4 w-4 accent-pastel-blue"
             />
             <span>{t('admin.webauthn.require_uv_label')}</span>
+            <Tooltip text={t('admin.webauthn.require_uv_tip')} />
           </label>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

@@ -12,12 +12,14 @@ import { motion } from 'framer-motion'
 import { SlidersHorizontal, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { adminLogsApi, type AdminLogSettings } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 
 const LOG_LEVEL_OPTIONS = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL'] as const
 const MAX_SIZE_PRESETS_MB = [0, 5, 10, 25, 50, 100] as const
+const RETENTION_DAY_PRESETS = [0, 7, 14, 30, 90, 365] as const
 
 interface AdminLogSettingsModalProps {
   initialSettings: AdminLogSettings
@@ -109,8 +111,9 @@ export default function AdminLogSettingsModal({
         </div>
 
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
-            {t('admin_logs.log_level')}
+          <label className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-300">
+            <span>{t('admin_logs.log_level')}</span>
+            <Tooltip variant="warning" text={t('admin_logs.tip_log_level_debug')} />
           </label>
           <select
             value={logLevel}
@@ -125,10 +128,29 @@ export default function AdminLogSettingsModal({
           </select>
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-2">
           <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
             {t('admin_logs.retention_days')}
           </label>
+          <div className="flex flex-wrap gap-1.5">
+            {RETENTION_DAY_PRESETS.map((preset) => {
+              const active = Number(retentionDays) === preset
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setRetentionDays(String(preset))}
+                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
+                      : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'
+                  }`}
+                >
+                  {preset === 0 ? t('admin_logs.retention_unlimited') : t('admin_logs.retention_days_chip', { days: preset })}
+                </button>
+              )
+            })}
+          </div>
           <input
             type="number"
             min={0}

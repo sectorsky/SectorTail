@@ -63,6 +63,15 @@ def unique_count(server_id: str) -> int:
         return len(_SEEN.get(server_id, {}))
 
 
+def get_recent_names(server_id: str) -> List[str]:
+    """
+    EN: Return volatile list of recently observed active player names without reading DB history.
+    JA: DB 履歴を参照せず、直近テレメトリで観測された在席プレイヤー名一覧を揮発メモリから返す。
+    """
+    with _LOCK:
+        return list((_SEEN.get(server_id) or {}).keys())
+
+
 def reset(server_id: str) -> None:
     with _LOCK:
         _SEEN.pop(server_id, None)

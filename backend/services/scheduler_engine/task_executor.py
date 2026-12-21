@@ -99,6 +99,8 @@ async def run_profile_tasks(
 
     all_results: list[dict[str, Any]] = []
     aborted = False
+    trigger_meta: dict[str, Any] = {"trigger_reason": str(getattr(profile, "schedule_type", "") or run_mode)}
+    shared_vars: dict[str, Any] = {}
     try:
         for index, task in enumerate(runnable):
             if notif is not None:
@@ -140,7 +142,14 @@ async def run_profile_tasks(
                 task=task,
                 default_server=default_server,
                 run_mode=run_mode,
+                trigger_meta=trigger_meta,
+                shared_vars=shared_vars,
             )
+            if result.ok and task.get("task_type") == "backup_run_profile" and isinstance(result.detail, dict):
+                if result.detail.get("filename"):
+                    shared_vars["backup_filename"] = str(result.detail["filename"])
+                if result.detail.get("size"):
+                    shared_vars["backup_size"] = str(result.detail["size"])
             all_results.append(
                 {
                     "task": mask_task_for_log(task),
@@ -174,7 +183,11 @@ async def run_profile_tasks(
             _record_dep_event(default_server, "task_succeeded" if status == "success" else "task_failed")
         progress = int(((len(all_results)) / total) * 100) if aborted else 100
         ok_count = sum(1 for item in all_results if item.get("ok"))
-        summary_text = f"{ok_count}/{len(all_results)}"
+        first_error = next(
+            (str(item.get("message") or "") for item in all_results if not item.get("ok") and item.get("message")),
+            "",
+        )
+        summary_text = f"{ok_count}/{len(all_results)} ({first_error})" if first_error else f"{ok_count}/{len(all_results)}"
         if notif is not None:
             await NotificationService.update(
                 db,
@@ -200,6 +213,7 @@ async def run_profile_tasks(
             "task_total": total,
             "results": all_results,
             "summary": summary_text,
+            "error_message": first_error,
         }
     except Exception as exc:  # noqa: BLE001
         logger.error("Schedule execution failed: %s", exc)
@@ -237,6 +251,9 @@ async def _exec_with_retry(
     task: dict[str, Any],
     default_server: Optional[str],
     run_mode: str,
+    *,
+    trigger_meta: Optional[dict[str, Any]] = None,
+    shared_vars: Optional[dict[str, Any]] = None,
 ) -> TaskExecResult:
     """
     EN: Execute a single task dispatch with configured retry count and exponential backoff delay.
@@ -254,6 +271,8 @@ async def _exec_with_retry(
             task=task,
             default_server=default_server,
             run_mode=run_mode,
+            trigger_meta=dict(trigger_meta or {}),
+            shared_vars=dict(shared_vars or {}),
         )
         try:
             last_result = await run_task(ctx)

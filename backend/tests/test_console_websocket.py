@@ -16,6 +16,7 @@ from pathlib import Path
 
 import database as db_mod
 import pytest
+from core.config import settings
 from core.security import create_access_token, decode_access_token, hash_password
 from database import Base, get_db
 from fastapi.testclient import TestClient
@@ -169,9 +170,14 @@ def test_console_ws_rejects_raw_query_token_and_allows_single_use_ticket(tmp_pat
         assert ticket_res2.status_code == 200
         ticket_ok = ticket_res2.json()["ticket"]
 
+        allowed_origin = (
+            settings.CORS_ORIGINS[0]
+            if isinstance(settings.CORS_ORIGINS, list) and settings.CORS_ORIGINS
+            else "http://localhost:3000"
+        )
         with tc.websocket_connect(
             f"/api/console/srv-a/ws?ticket={ticket_ok}",
-            headers={"Origin": "http://localhost:3000"},
+            headers={"Origin": allowed_origin},
         ) as ws:
             msg = json.loads(ws.receive_text())
             assert msg == {"type": "server_stopped"}

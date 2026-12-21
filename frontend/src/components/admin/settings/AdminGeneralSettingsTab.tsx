@@ -12,6 +12,7 @@ import { Check, Clock, Globe, RefreshCw } from 'lucide-react'
 
 import LanguageSelector from '@/components/LanguageSelector'
 import TimezonePicker from '@/components/TimezonePicker'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AdminSettingsValues } from '@/hooks/useAdminSettings'
 
@@ -152,7 +153,10 @@ export default function AdminGeneralSettingsTab({
         </h2>
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.backup_max_count')}</label>
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+              <span>{t('settings.backup_max_count')}</span>
+              <Tooltip text={t('settings.tip_backup_max_count')} />
+            </label>
             <input
               type="number" value={settings.backup_max_count} disabled={!canWriteSettings} min={1} max={1000}
               onChange={(e) => onChangeField('backup_max_count', e.target.value)}
@@ -160,12 +164,38 @@ export default function AdminGeneralSettingsTab({
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_interval')}</label>
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+              <span>{t('settings.metrics_interval')}</span>
+              <Tooltip text={t('settings.tip_metrics_interval')} />
+            </label>
             <input
               type="number" value={settings.metrics_interval_seconds} disabled={!canWriteSettings} min={5} max={3600}
               onChange={(e) => onChangeField('metrics_interval_seconds', e.target.value)}
               className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
             />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_player_probe_mode')}</label>
+            <select
+              value={settings.metrics_player_probe_mode}
+              disabled={!canWriteSettings}
+              onChange={(e) => onChangeField('metrics_player_probe_mode', e.target.value)}
+              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            >
+              <option value="auto">{t('settings.metrics_player_probe_mode_auto')}</option>
+              <option value="log_only">{t('settings.metrics_player_probe_mode_log_only')}</option>
+              <option value="console_list">{t('settings.metrics_player_probe_mode_console_list')}</option>
+            </select>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_player_probe_mode_hint')}</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_console_probe_interval')}</label>
+            <input
+              type="number" value={settings.metrics_console_probe_interval_seconds} disabled={!canWriteSettings} min={10} max={3600}
+              onChange={(e) => onChangeField('metrics_console_probe_interval_seconds', e.target.value)}
+              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_console_probe_interval_hint')}</p>
           </div>
           <div className="flex items-center gap-3">
             <input
@@ -175,6 +205,7 @@ export default function AdminGeneralSettingsTab({
               className="h-4 w-4 accent-blue-400 disabled:opacity-50"
             />
             <label htmlFor="auto-restart" className="text-sm font-bold text-gray-700 dark:text-white">{t('settings.auto_restart')}</label>
+            <Tooltip text={t('settings.tip_auto_restart')} />
           </div>
         </div>
       </div>

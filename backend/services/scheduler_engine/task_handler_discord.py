@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Scheduler task handler executing Discord webhook notifications and bot message dispatches.
-JA: Discord Webhook通知およびBotメッセージ送信タスクを実行するスケジューラハンドラ。
+EN: Scheduler task handler executing Discord webhook notifications and bot message dispatches via REST API.
+JA: Discord Webhook 通知および REST API 経由の Bot メッセージ送信を実行するスケジューラタスクハンドラ。
 """
 
 from __future__ import annotations
@@ -14,16 +14,35 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx
+from core.config import APP_VERSION
 from core.crypto import decrypt_str
-from models import DiscordCredentialSet
+from models import DiscordCredentialSet, MinecraftServer
 from sqlalchemy import select
 
+from services.discord_credentials import normalize_bot_token
+from services.discord_delivery_service import (
+    deliver_via_bot_rest,
+    deliver_via_webhook,
+    render_discord_payload,
+)
+from services.discord_placeholder_service import build_discord_placeholder_context
+
+from .state_tracker import SchedulerStateTracker
 from .task_handlers import TaskExecContext, TaskExecResult, register
 
 logger = logging.getLogger(__name__)
 
 
 _MASK = "********"
+_DISCORD_API_BASE = "https://discord.com/api/v10"
+
+
+def _discord_user_agent() -> str:
+    """
+    EN: Build compliant Discord REST User-Agent string derived from SectorTail version metadata.
+    JA: SectorTail バージョンメタデータから Discord REST API 準拠の User-Agent ヘッダ文字列を生成する。
+    """
+    return f"DiscordBot (https://github.com/sectorsky/SectorTail, {APP_VERSION})"
 
 
 # ---------------------------------------------------------------------------
@@ -56,10 +75,17 @@ async def _resolve_credential(
 
 
 def _decrypt_secret(cred: DiscordCredentialSet) -> str:
+    """
+    EN: Decrypt credential secret at execution time and normalize bot tokens or trim URLs safely.
+    JA: 実行時にのみ資格情報の暗号化シークレットを復号し、Bot トークン正規化または URL トリムを行う。
+    """
     if not cred or not cred.secret_value:
         return ""
     try:
-        return decrypt_str(cred.secret_value) or ""
+        plain = decrypt_str(cred.secret_value) or ""
+        if getattr(cred, "kind", "") == "bot":
+            return normalize_bot_token(plain)
+        return plain.strip()
     except Exception:  # noqa: BLE001
         logger.warning("discord credential decrypt failed (id=%s)", cred.id)
         return ""
@@ -155,6 +181,25 @@ def _build_payload(params: dict[str, Any]) -> dict[str, Any]:
     return payload
 
 
+def _parse_discord_error_body(text: str) -> tuple[Optional[int], str]:
+    """
+    EN: Safely extract Discord API numeric error code and sanitized message string without secrets.
+    JA: Discord API 応答 JSON から秘密情報を含まないエラーコードと簡易エラーメッセージを抽出する。
+    """
+    if not text:
+        return None, ""
+    try:
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None, text[:300]
+    if not isinstance(parsed, dict):
+        return None, text[:300]
+    code_raw = parsed.get("code")
+    code: Optional[int] = int(code_raw) if isinstance(code_raw, int) else None
+    msg = str(parsed.get("message") or "")[:300]
+    return code, msg
+
+
 # ---------------------------------------------------------------------------
 # Webhook 送信
 # ---------------------------------------------------------------------------
@@ -162,173 +207,202 @@ async def _send_webhook(
     url: str,
     payload: dict[str, Any],
     timeout: float,
+    *,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
 ) -> tuple[Optional[int], Optional[str], Optional[str]]:
-    try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            resp = await client.post(url, json=payload)
-        text = resp.text or ""
-        if len(text) > 2000:
-            text = text[:2000] + "...(truncated)"
-        return int(resp.status_code), text, None
-    except httpx.TimeoutException as exc:
-        return None, None, f"timeout:{exc}"
-    except httpx.HTTPError as exc:
-        return None, None, f"http_error:{exc}"
-    except Exception as exc:  # noqa: BLE001
-        return None, None, f"error:{exc}"
-
-
-def _build_discord_embeds(payload: dict[str, Any]) -> list[Any]:
-    """
-    EN: Convert normalized Discord embed dictionaries into discord.Embed objects for bot client transmission.
-    JA: 正規化済み Embed 辞書配列を Bot クライアント送信用の discord.Embed オブジェクト群へ変換する。
-    """
-    from discord import Embed
-
-    embeds_raw = payload.get("embeds") or []
-    embeds: list[Any] = []
-    for e in embeds_raw if isinstance(embeds_raw, list) else []:
-        if not isinstance(e, dict):
-            continue
-        eb = Embed(
-            title=e.get("title") or None,
-            description=e.get("description") or None,
-            color=e.get("color") if isinstance(e.get("color"), int) else None,
-        )
-        for f in e.get("fields") or []:
-            if not isinstance(f, dict):
-                continue
-            eb.add_field(
-                name=str(f.get("name") or "")[:256],
-                value=str(f.get("value") or "")[:1024],
-                inline=bool(f.get("inline")),
-            )
-        if isinstance(e.get("footer"), dict):
-            eb.set_footer(text=str(e["footer"].get("text") or "")[:2048])
-        if isinstance(e.get("thumbnail"), dict):
-            eb.set_thumbnail(url=str(e["thumbnail"].get("url") or ""))
-        if isinstance(e.get("image"), dict):
-            eb.set_image(url=str(e["image"].get("url") or ""))
-        embeds.append(eb)
-    return embeds
+    ok, status, msg, detail = await deliver_via_webhook(
+        url,
+        payload,
+        attachments=attachments,
+        timeout=timeout,
+        http_client_cls=httpx.AsyncClient,
+    )
+    if status:
+        return status, str(detail.get("error") or ""), None if ok or status < 400 else None
+    if msg == "discord_webhook_timeout":
+        return None, None, f"timeout:{detail.get('error', '')}"
+    return None, None, str(detail.get("error") or msg)
 
 
 # ---------------------------------------------------------------------------
-# Bot 送信 (services.discord_service.DiscordService を再利用)
+# Bot REST API 送信 (Gateway 接続を行わず POST /channels/{id}/messages を直接実行)
 # ---------------------------------------------------------------------------
-async def _send_via_bot(
-    ctx: TaskExecContext,
+async def _send_bot_rest(
     token: str,
     channel_id: str,
     payload: dict[str, Any],
-) -> tuple[bool, str]:
+    timeout: float = 15.0,
+    *,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
+) -> tuple[bool, str, dict[str, Any]]:
     """
-    EN: Send a message using an active managed DiscordService bot when running, otherwise fall back to an ephemeral client.
-    JA: 稼働中の DiscordService 管理 Bot が存在する場合はそれを再利用して送信し、未稼働時のみ一時クライアントを起動する。
+    EN: Send a message as a Discord bot using Discord REST API v10 via the shared delivery engine.
+    JA: 共通配信エンジンを通じて Discord REST API v10 経由の Bot メッセージを送信する。
     """
-    try:
-        import discord
-    except ImportError:
-        return False, "discord_lib_unavailable"
+    ok, _status, msg, detail = await deliver_via_bot_rest(
+        token,
+        channel_id,
+        payload,
+        attachments=attachments,
+        timeout=timeout,
+        http_client_cls=httpx.AsyncClient,
+    )
+    return ok, msg, detail
 
-    content = payload.get("content") or None
-    embeds = _build_discord_embeds(payload)
 
-    target_server_id = ctx.server_id or (ctx.params.get("server_id") if isinstance(ctx.params, dict) else None)
-    if target_server_id:
-        try:
-            from services.discord_service import get_discord_service
+async def _send_via_bot(
+    ctx: Optional[TaskExecContext],
+    token: str,
+    channel_id: str,
+    payload: dict[str, Any],
+    *,
+    timeout: float = 15.0,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
+) -> tuple[bool, str, dict[str, Any]]:
+    """
+    EN: Dispatch scheduled Discord bot message strictly using credential token over REST API.
+    JA: スケジューラ資格情報のトークンを使用して Discord REST API 経由で確実に Bot メッセージを送信する。
+    """
+    _ = ctx
+    if attachments:
+        return await _send_bot_rest(token, channel_id, payload, timeout=timeout, attachments=attachments)
+    return await _send_bot_rest(token, channel_id, payload, timeout=timeout)
 
-            svc = get_discord_service()
-            running_bot = svc.bots.get(str(target_server_id))
-            is_closed = bool(running_bot.is_closed()) if running_bot and hasattr(running_bot, "is_closed") else False
-            if running_bot is not None and not is_closed:
-                try:
-                    ch_id_int = int(channel_id)
-                except Exception:  # noqa: BLE001
-                    return False, "channel_id_invalid"
-                ch = running_bot.get_channel(ch_id_int)
-                if ch is None and hasattr(running_bot, "fetch_channel"):
-                    ch = await running_bot.fetch_channel(ch_id_int)
-                if ch is not None:
-                    kwargs: dict[str, Any] = {}
-                    if content:
-                        kwargs["content"] = content
-                    if embeds:
-                        if len(embeds) == 1:
-                            kwargs["embed"] = embeds[0]
-                        else:
-                            kwargs["embeds"] = embeds
-                    await ch.send(**{k: v for k, v in kwargs.items() if v is not None})
-                    return True, "sent_via_managed_bot"
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("Managed Discord bot reuse failed; falling back to ephemeral client: %s", exc)
 
-    intents = discord.Intents.default()
-    client = discord.Client(intents=intents)
-    sent_result = {"ok": False, "msg": "not_started"}
+async def test_discord_credential(
+    cred: DiscordCredentialSet,
+    *,
+    channel_id_override: Optional[str] = None,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    """
+    EN: Verify a saved DiscordCredentialSet (Bot REST or SSRF-checked Webhook) by sending a test message.
+    JA: 保存済み Discord 資格情報セット（Bot REST または SSRF 検証済み Webhook）へテストメッセージを送信して疎通確認する。
+    """
+    secret = _decrypt_secret(cred)
+    if not secret:
+        return {"ok": False, "message": "secret_empty", "status_code": None}
 
-    @client.event
-    async def on_ready():  # type: ignore
-        try:
-            try:
-                ch_id_int = int(channel_id)
-            except Exception:  # noqa: BLE001
-                sent_result["msg"] = "channel_id_invalid"
-                return
-            ch = client.get_channel(ch_id_int)
-            if ch is None:
-                ch = await client.fetch_channel(ch_id_int)
-            kwargs: dict[str, Any] = {}
-            if content:
-                kwargs["content"] = content
-            if embeds:
-                if len(embeds) == 1:
-                    kwargs["embed"] = embeds[0]
-                else:
-                    kwargs["embeds"] = embeds
-            await ch.send(**{k: v for k, v in kwargs.items() if v is not None})
-            sent_result["ok"] = True
-            sent_result["msg"] = "sent"
-        except Exception as exc:  # noqa: BLE001
-            sent_result["ok"] = False
-            sent_result["msg"] = f"bot_send_failed:{exc}"
-        finally:
-            try:
-                await client.close()
-            except Exception:  # noqa: BLE001
-                pass
+    embed_payload: dict[str, Any] = {
+        "embeds": [
+            {
+                "title": "SectorTail Discord Test",
+                "description": f"Credential: {cred.name}",
+                "color": 0x57F287,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+    }
 
-    try:
-        await client.start(token)
-    except Exception as exc:  # noqa: BLE001
-        return False, f"bot_login_failed:{exc}"
-    finally:
-        # タイムアウト / キャンセル経路で close が走らなかった場合のセーフティネット。
-        try:
-            if not client.is_closed():
-                await client.close()
-        except Exception:  # noqa: BLE001
-            pass
-    return bool(sent_result["ok"]), str(sent_result["msg"])
+    if cred.kind == "bot":
+        eff_channel = str(channel_id_override or "").strip() or (cred.default_channel_id or "").strip()
+        if not eff_channel:
+            return {"ok": False, "message": "bot_channel_id_required", "status_code": None}
+        ok, msg, detail = await _send_bot_rest(secret, eff_channel, embed_payload, timeout=timeout)
+        return {
+            "ok": ok,
+            "message": msg,
+            "status_code": detail.get("status_code"),
+            "discord_code": detail.get("discord_code"),
+            "error": detail.get("error"),
+            "channel_id": detail.get("channel_id") or eff_channel,
+        }
+
+    from services.webhook_guard import validate_webhook_url
+
+    is_safe, reason = await validate_webhook_url(secret, resolve_dns=True)
+    if not is_safe:
+        return {"ok": False, "message": f"discord_webhook_blocked:{reason}", "status_code": None, "error": reason}
+
+    status, resp_text, error = await _send_webhook(secret, embed_payload, timeout=timeout)
+    if error:
+        return {"ok": False, "message": f"discord_webhook_failed:{error}", "status_code": status, "error": error}
+    if status is None:
+        return {"ok": False, "message": "discord_no_response", "status_code": None}
+    ok = status < 400
+    _code, err_msg = _parse_discord_error_body(resp_text or "")
+    return {
+        "ok": ok,
+        "message": "sent" if ok else f"discord_webhook_{status}",
+        "status_code": status,
+        "error": err_msg if not ok else None,
+    }
 
 
 # ---------------------------------------------------------------------------
 # discord_send ハンドラ
 # ---------------------------------------------------------------------------
+async def _resolve_target_server(ctx: TaskExecContext) -> Any:
+    sid = ctx.server_id
+    if not sid or ctx.db is None:
+        return None
+    try:
+        return (await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == str(sid)))).scalar_one_or_none()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _extract_recent_player_meta(server_id: str, trigger_meta: dict[str, Any]) -> tuple[str, str, str]:
+    player_name = str(trigger_meta.get("player") or "").strip()
+    xuid = str(trigger_meta.get("xuid") or "").strip()
+    edition = str(trigger_meta.get("edition") or "").strip()
+    if player_name or not server_id:
+        return player_name, xuid, edition
+    try:
+        tracker = SchedulerStateTracker.instance()
+        events = tracker.get_recent_events(server_id, ("player.join", "player.leave"), window_seconds=120)
+        if events:
+            latest_meta = getattr(events[-1], "meta", None) or {}
+            if isinstance(latest_meta, dict):
+                return (
+                    str(latest_meta.get("player") or "").strip(),
+                    str(latest_meta.get("xuid") or "").strip(),
+                    str(latest_meta.get("edition") or "").strip(),
+                )
+    except Exception:  # noqa: BLE001
+        pass
+    return "", "", ""
+
+
 @register("discord_send")
 async def _h_discord_send(ctx: TaskExecContext) -> TaskExecResult:
     params = ctx.params
     mode = str(params.get("mode") or "webhook").lower().strip()
     timeout = max(1, int(params.get("timeout_seconds") or 15))
-    payload = _build_payload(params)
-    if not payload:
+    server = await _resolve_target_server(ctx)
+    eff_sid = str(getattr(server, "id", "") or ctx.server_id or "").strip()
+    tmeta = getattr(ctx, "trigger_meta", None) or {}
+    svars = getattr(ctx, "shared_vars", None) or {}
+    player_name, player_xuid, player_edition = _extract_recent_player_meta(eff_sid, tmeta)
+
+    values, server_icon_path = await build_discord_placeholder_context(
+        server=server,
+        server_id=eff_sid,
+        player_name=player_name,
+        player_xuid=player_xuid,
+        player_edition=player_edition,
+        profile_name=str(getattr(ctx.profile, "name", "") or ""),
+        task_name=str(ctx.task_type or "discord_send"),
+        trigger_reason=str(tmeta.get("trigger_reason") or ctx.run_mode or ""),
+        backup_filename=str(svars.get("backup_filename") or tmeta.get("backup_filename") or ""),
+        backup_size=str(svars.get("backup_size") or tmeta.get("backup_size") or ""),
+        db=ctx.db,
+    )
+    payload, attachments = render_discord_payload(
+        params,
+        values,
+        server_icon_path=server_icon_path,
+        context_kind="scheduler",
+        allow_mentions=bool(params.get("allow_mentions")),
+        raw_payload_json=str(params.get("raw_payload_json") or ""),
+    )
+    if not payload.get("content") and not payload.get("embeds") and not attachments:
         return TaskExecResult(ok=False, message="discord_payload_empty")
 
     if mode == "webhook":
-        return await _exec_webhook(ctx, payload, timeout)
+        return await _exec_webhook(ctx, payload, timeout, attachments=attachments)
     if mode == "bot":
-        return await _exec_bot(ctx, payload, timeout)
+        return await _exec_bot(ctx, payload, timeout, attachments=attachments)
     return TaskExecResult(ok=False, message=f"unknown_mode:{mode}")
 
 
@@ -336,6 +410,8 @@ async def _exec_webhook(
     ctx: TaskExecContext,
     payload: dict[str, Any],
     timeout: int,
+    *,
+    attachments: list[tuple[str, bytes, str]] | tuple[tuple[str, bytes, str], ...] = (),
 ) -> TaskExecResult:
     params = ctx.params
     cred_id = str(params.get("webhook_credential_id") or "").strip()
@@ -374,7 +450,10 @@ async def _exec_webhook(
             },
         )
 
-    status, response_text, error = await _send_webhook(url, payload, float(timeout))
+    if attachments:
+        status, response_text, error = await _send_webhook(url, payload, float(timeout), attachments=attachments)
+    else:
+        status, response_text, error = await _send_webhook(url, payload, float(timeout))
     detail: dict[str, Any] = {
         "mode": "webhook",
         "status_code": status,
@@ -401,9 +480,9 @@ async def _exec_bot(
     ctx: TaskExecContext,
     payload: dict[str, Any],
     timeout: int,
+    *,
+    attachments: list[tuple[str, bytes, str]] | tuple[tuple[str, bytes, str], ...] = (),
 ) -> TaskExecResult:
-    import asyncio
-
     params = ctx.params
     cred_id = str(params.get("bot_credential_id") or "").strip()
     if not cred_id:
@@ -420,10 +499,11 @@ async def _exec_bot(
     token = _decrypt_secret(cred)
     if not token:
         return TaskExecResult(ok=False, message="bot_token_empty")
-    # チャンネルID: 資格情報セット側 > params 側
-    channel_id = (cred.default_channel_id or "").strip()
+    # EN: Prefer task-level channel_id override when provided, falling back to credential's default_channel_id.
+    # JA: タスク側でチャンネル ID が指定されていれば優先し、空欄時は資格情報セットの既定チャンネル ID を使用する。
+    channel_id = str(params.get("channel_id") or "").strip()
     if not channel_id:
-        channel_id = str(params.get("channel_id") or "").strip()
+        channel_id = (cred.default_channel_id or "").strip()
     if not channel_id:
         return TaskExecResult(
             ok=False,
@@ -431,42 +511,18 @@ async def _exec_bot(
             detail={"mode": "bot", "credential_id": cred_id, "token": _MASK},
         )
 
-    try:
-        ok, msg = await asyncio.wait_for(
-            _send_via_bot(ctx, token, channel_id, payload),
-            timeout=float(timeout),
-        )
-    except asyncio.TimeoutError:
-        return TaskExecResult(
-            ok=False,
-            message="discord_bot_timeout",
-            detail={
-                "mode": "bot",
-                "credential_id": cred_id,
-                "channel_id": channel_id,
-                "token": _MASK,
-                "timeout_seconds": timeout,
-            },
-        )
-    except Exception as exc:  # noqa: BLE001
-        return TaskExecResult(
-            ok=False,
-            message=f"discord_bot_failed:{exc}",
-            detail={
-                "mode": "bot",
-                "credential_id": cred_id,
-                "channel_id": channel_id,
-                "token": _MASK,
-            },
-        )
-
+    ok, msg, rest_detail = await _send_via_bot(
+        ctx, token, channel_id, payload, timeout=float(timeout), attachments=attachments
+    )
+    detail: dict[str, Any] = {
+        "mode": "bot",
+        "credential_id": cred_id,
+        "channel_id": channel_id,
+        "token": _MASK,
+        **rest_detail,
+    }
     return TaskExecResult(
         ok=ok,
         message=f"discord_bot:{msg}",
-        detail={
-            "mode": "bot",
-            "credential_id": cred_id,
-            "channel_id": channel_id,
-            "token": _MASK,
-        },
+        detail=detail,
     )

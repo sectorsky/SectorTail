@@ -307,6 +307,89 @@ _SCHEMA_SERVER_CATEGORY_MAP: Dict[str, str] = {
 }
 
 
+class DiscordEmbedFieldSpec(BaseModel):
+    """
+    EN: Single name/value field entry inside a Discord Embed card.
+    JA: Discord Embed カード内の単一 name/value フィールド項目定義。
+    """
+
+    name: str = ""
+    value: str = ""
+    inline: bool = False
+
+
+class DiscordMessageTemplatePayload(BaseModel):
+    """
+    EN: Structured message, Embed, webhook persona, and mention policy payload for Discord dispatches.
+    JA: Discord 送信向けの本文、Embed 各要素、Webhook 表示設定、およびメンション方針ペイロード。
+    """
+
+    content: str = ""
+    embed_enabled: bool = False
+    embed_title: str = ""
+    embed_description: str = ""
+    embed_color: str = "#5865F2"
+    embed_author_name: str = ""
+    embed_author_icon_url: str = ""
+    embed_thumbnail_url: str = ""
+    embed_image_url: str = ""
+    embed_footer: str = ""
+    embed_footer_icon_url: str = ""
+    embed_timestamp: bool = False
+    embed_fields: List[DiscordEmbedFieldSpec] = Field(default_factory=list)
+    webhook_username: str = ""
+    webhook_avatar_url: str = ""
+    allow_mentions: bool = False
+
+
+class ServerDiscordMcToDiscordConfig(BaseModel):
+    """
+    EN: Per-server customization for relaying Minecraft chat messages to Discord.
+    JA: Minecraft から Discord へのチャット中継フォーマット・モード設定。
+    """
+
+    mode: str = Field(default="plain", pattern=r"^(plain|embed|webhook_persona)$")
+    avatar_style: str = Field(default="2d", pattern=r"^(2d|3d)$")
+    template: DiscordMessageTemplatePayload = Field(default_factory=DiscordMessageTemplatePayload)
+
+
+class ServerDiscordToMcConfig(BaseModel):
+    """
+    EN: Per-server customization for relaying Discord chat messages into Minecraft.
+    JA: Discord から Minecraft へのチャット中継フォーマット・配色・Bedrock 送信方式設定。
+    """
+
+    format_template: str = "[Discord] {display_name}: {message}"
+    color: str = Field(
+        default="aqua",
+        pattern=r"^(aqua|gold|green|yellow|light_purple|red|blue|white|gray|dark_aqua|dark_green)$",
+    )
+    bedrock_mode: str = Field(default="say", pattern=r"^(tellraw|say)$")
+
+
+class ServerDiscordEventRule(BaseModel):
+    """
+    EN: Per-event Discord notification toggle, mention rule, and optional custom template override.
+    JA: サーバーイベント単位の Discord 通知有効フラグ、メンション許可、およびカスタムテンプレート設定。
+    """
+
+    enabled: bool = True
+    allow_mentions: bool = False
+    use_custom_template: bool = False
+    template: DiscordMessageTemplatePayload = Field(default_factory=DiscordMessageTemplatePayload)
+
+
+class ServerDiscordCustomizationConfig(BaseModel):
+    """
+    EN: Combined per-server Discord customization bundle covering bidirectional chat relay and lifecycle events.
+    JA: 双方向チャット中継およびサーバーイベント通知を統合したサーバー単位 Discord カスタマイズ設定。
+    """
+
+    mc_to_discord: ServerDiscordMcToDiscordConfig = Field(default_factory=ServerDiscordMcToDiscordConfig)
+    discord_to_mc: ServerDiscordToMcConfig = Field(default_factory=ServerDiscordToMcConfig)
+    events: Dict[str, ServerDiscordEventRule] = Field(default_factory=dict)
+
+
 class ServerCreate(BaseModel):
     """
     EN: Request payload for creating and configuring a new Minecraft server instance.
@@ -341,6 +424,7 @@ class ServerCreate(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
     neoforge_version: Optional[str] = None
     # EN: RCON integration (Java Edition only). None indicates server default.
     # JA: RCON連携 (Java版のみ)。Noneはサーバー規定値 (有効 / 25575 / 自動生成)。
@@ -360,6 +444,7 @@ class ServerCreate(BaseModel):
     discord_auto_start_mode: str = Field(default="backend_boot", pattern=r"^(backend_boot|server_lifecycle|manual)$")
     discord_chat_relay_enabled: bool = True
     discord_allowed_role_ids: str = ""
+    discord_config: Optional[ServerDiscordCustomizationConfig] = None
     eula_accepted: bool = False
     upnp_enabled: bool = False
 
@@ -400,6 +485,7 @@ class ServerUpdate(BaseModel):
     )
     discord_chat_relay_enabled: Optional[bool] = None
     discord_allowed_role_ids: Optional[str] = None
+    discord_config: Optional[ServerDiscordCustomizationConfig] = None
     maintenance_mode: Optional[bool] = None
     dynmap_url: Optional[str] = None
     # EN: RCON integration (Java Edition only). Passwords must be regenerated via dedicated API.
@@ -452,6 +538,7 @@ class ServerOut(BaseModel):
     discord_chat_relay_enabled: bool = True
     discord_allowed_role_ids: str = ""
     discord_bot_token_set: bool = False
+    discord_config: Optional[ServerDiscordCustomizationConfig] = None
     maintenance_mode: bool = False
     upnp_enabled: bool = False
     dynmap_url: str
@@ -560,6 +647,7 @@ class DownloadPreviewRequest(BaseModel):
     fabric_loader_version: Optional[str] = None
     fabric_installer_version: Optional[str] = None
     bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
 
 
 class DownloadPreviewOut(BaseModel):
@@ -796,11 +884,12 @@ class SchedulerExternalEvent(BaseModel):
 
 class SchedulerRunNowRequest(BaseModel):
     """
-    EN: Optional request payload specifying execution run_mode for immediate scheduler triggers.
-    JA: スケジューラの即時実行時に実行モードを指定するための任意リクエストペイロード。
+    EN: Optional request payload specifying execution run_mode and condition bypass for immediate triggers.
+    JA: スケジューラの即時実行時に実行モードおよび実行条件スキップ可否を指定するためのリクエストペイロード。
     """
 
     run_mode: str = Field(default="manual", pattern=r"^(normal|manual|test_safe)$")
+    bypass_conditions: bool = False
 
 
 SCHEDULER_DRY_RUN_MOCK_EVENTS: tuple[str, ...] = (
@@ -1487,6 +1576,15 @@ class DiscordCredentialSetInherit(BaseModel):
     is_enabled: bool = True
 
 
+class DiscordCredentialTestRequest(BaseModel):
+    """
+    EN: Optional request payload supplying an override Discord channel ID for credential test delivery.
+    JA: 資格情報セットのテスト送信時に送信先チャンネル ID を上書き指定するためのリクエストペイロード。
+    """
+
+    channel_id: Optional[str] = None
+
+
 class DiscordCredentialSetOut(BaseModel):
     """
     EN: Response payload representing Discord credential metadata without exposing raw secrets.
@@ -1506,6 +1604,68 @@ class DiscordCredentialSetOut(BaseModel):
     is_enabled: bool
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+
+
+class DiscordCustomTemplateCreate(BaseModel):
+    """
+    EN: Request payload for saving a reusable custom Discord message template.
+    JA: 再利用可能なカスタム Discord メッセージテンプレートの作成リクエスト。
+    """
+
+    name: str = Field(..., min_length=1, max_length=128)
+    category: str = Field(default="custom", pattern=r"^(server_event|player|chat_relay|scheduler|alert|custom)$")
+    scope: str = Field(default="global", pattern=r"^(global|server)$")
+    server_id: Optional[str] = None
+    description: str = Field(default="", max_length=256)
+    template: DiscordMessageTemplatePayload
+
+
+class DiscordCustomTemplateUpdate(BaseModel):
+    """
+    EN: Request payload for updating an existing custom Discord message template.
+    JA: 既存のカスタム Discord メッセージテンプレート更新リクエスト。
+    """
+
+    name: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    category: Optional[str] = Field(default=None, pattern=r"^(server_event|player|chat_relay|scheduler|alert|custom)$")
+    description: Optional[str] = Field(default=None, max_length=256)
+    template: Optional[DiscordMessageTemplatePayload] = None
+
+
+class DiscordTemplateOut(BaseModel):
+    """
+    EN: Response payload representing either a built-in preset or a DB-persisted custom Discord template.
+    JA: 組み込みプリセットまたは DB 保存済みカスタム Discord テンプレートを表すレスポンス。
+    """
+
+    id: str
+    name: str
+    category: str
+    scope: str
+    server_id: Optional[str] = None
+    description: str = ""
+    is_builtin: bool = False
+    label_key: str = ""
+    description_key: str = ""
+    template: DiscordMessageTemplatePayload
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class DiscordPlaceholderDefOut(BaseModel):
+    """
+    EN: Metadata descriptor for a dynamic Discord template placeholder variable.
+    JA: Discord テンプレート用動的プレースホルダー変数のメタデータ定義。
+    """
+
+    key: str
+    token: str
+    category: str
+    label_key: str
+    description_key: str
+    is_url: bool
+    available_in: List[str]
+    sample_value: str
 
 
 # ────────────────────────────────────────────────────────────
@@ -2139,7 +2299,7 @@ class AlertChannelTestRequest(BaseModel):
     JA: メールまたは汎用 Webhook 通知チャネルのテスト送信を実行するリクエスト。
     """
 
-    channel: Literal["email", "webhook"]
+    channel: Literal["email", "webhook", "discord"]
 
 
 class MetricEventOut(BaseModel):
@@ -2637,7 +2797,7 @@ class ServerUpgradeRequest(BaseModel):
     JA: 既存データ保持インプレース・バージョンまたはサーバーコア更新リクエストペイロード。
     """
 
-    target_version: str
+    target_version: str = ""
     target_type: Optional[str] = None
     target_server_type: Optional[str] = None
     target_build: Optional[str] = None
@@ -2645,6 +2805,8 @@ class ServerUpgradeRequest(BaseModel):
     installer_version: Optional[str] = None
     forge_version: Optional[str] = None
     neoforge_version: Optional[str] = None
+    bedrock_manual_url: Optional[str] = None
+    bedrock_channel: Optional[str] = None
 
     @model_validator(mode="before")
     @classmethod

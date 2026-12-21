@@ -12,6 +12,7 @@ import { Router, RefreshCw, AlertTriangle, CheckCircle2, XCircle, Save } from 'l
 import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   networkApi,
@@ -183,11 +184,13 @@ export default function GatewayDiagnosticsCard() {
                 className="rounded border-pastel-blue/50"
               />
               <span>{t('network.upnp.panel_toggle')}</span>
+              <Tooltip variant="warning" text={t('network.upnp.panel_toggle_tip')} />
             </label>
 
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1.5 text-xs font-bold text-gray-600 dark:text-gray-300">
                 <span>{t('network.upnp.lease_seconds')}</span>
+                <Tooltip text={t('network.upnp.lease_seconds_tip')} />
                 <input
                   type="number"
                   min={300}

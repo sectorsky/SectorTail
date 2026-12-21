@@ -337,6 +337,7 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "users", "recovery_password_expires_at", "DATETIME DEFAULT NULL")
     await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
     await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
+    await _ensure_column(conn, "minecraft_servers", "discord_config_json", "TEXT NOT NULL DEFAULT ''")
 
 
 async def _ensure_column(conn, table: str, column: str, ddl: str) -> None:

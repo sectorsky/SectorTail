@@ -234,6 +234,9 @@ class MinecraftServer(Base):
     )
     discord_chat_relay_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     discord_allowed_role_ids: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # EN: Per-server JSON customization for Discord chat relay and lifecycle event notification templates.
+    # JA: サーバー単位の Discord チャット中継およびライフサイクルイベント通知カスタマイズ JSON。
+    discord_config_json: Mapped[str] = mapped_column(Text, default="", server_default="")
     # EN: Operational maintenance mode flag evaluated by scheduled task guards.
     # JA: スケジュール実行ガードによって評価されるサーバーメンテナンスモード状態フラグ。
     maintenance_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
@@ -269,6 +272,12 @@ class MinecraftServer(Base):
     tags = relationship("ServerTag", back_populates="server", lazy="select", cascade="all, delete-orphan")
     discord_credentials = relationship(
         "DiscordCredentialSet",
+        back_populates="server",
+        lazy="select",
+        cascade="all, delete-orphan",
+    )
+    discord_templates = relationship(
+        "DiscordMessageTemplate",
         back_populates="server",
         lazy="select",
         cascade="all, delete-orphan",
@@ -316,6 +325,31 @@ class DiscordCredentialSet(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     server = relationship("MinecraftServer", back_populates="discord_credentials")
+
+
+class DiscordMessageTemplate(Base):
+    """
+    EN: User-defined reusable Discord message and embed templates scoped globally or per server.
+    JA: グローバルまたはサーバー単位で再利用可能なユーザー定義 Discord メッセージ・Embed テンプレート。
+    """
+
+    __tablename__ = "discord_message_templates"
+    __table_args__ = (UniqueConstraint("scope", "server_id", "name", name="uq_discord_tpl_scope_server_name"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(128))
+    category: Mapped[str] = mapped_column(String(32), default="custom")
+    scope: Mapped[str] = mapped_column(String(16), default="global")
+    server_id: Mapped[str | None] = mapped_column(
+        String,
+        ForeignKey("minecraft_servers.id"),
+        nullable=True,
+        index=True,
+    )
+    description: Mapped[str] = mapped_column(String(256), default="")
+    template_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    server = relationship("MinecraftServer", back_populates="discord_templates")
 
 
 # EN: Legacy storage configs table was eliminated; storage targets are stored in BackupProfile.storage_targets.

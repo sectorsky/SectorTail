@@ -65,6 +65,8 @@ export function useAdminSettings() {
         language: String(sRes.data?.language ?? DEFAULT_ADMIN_SETTINGS.language),
         backup_max_count: String(sRes.data?.backup_max_count ?? DEFAULT_ADMIN_SETTINGS.backup_max_count),
         metrics_interval_seconds: String(sRes.data?.metrics_interval_seconds ?? DEFAULT_ADMIN_SETTINGS.metrics_interval_seconds),
+        metrics_console_probe_interval_seconds: String(sRes.data?.metrics_console_probe_interval_seconds ?? DEFAULT_ADMIN_SETTINGS.metrics_console_probe_interval_seconds),
+        metrics_player_probe_mode: String(sRes.data?.metrics_player_probe_mode ?? DEFAULT_ADMIN_SETTINGS.metrics_player_probe_mode),
         auto_restart_on_crash: String(sRes.data?.auto_restart_on_crash ?? DEFAULT_ADMIN_SETTINGS.auto_restart_on_crash),
         metrics_jmx_enabled: String(sRes.data?.metrics_jmx_enabled ?? DEFAULT_ADMIN_SETTINGS.metrics_jmx_enabled),
         metrics_jmx_url: String(sRes.data?.metrics_jmx_url ?? DEFAULT_ADMIN_SETTINGS.metrics_jmx_url),

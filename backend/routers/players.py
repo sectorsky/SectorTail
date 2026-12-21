@@ -115,20 +115,61 @@ def _whitelist_filename(server: MinecraftServer) -> str:
     return "allowlist.json" if _is_bedrock(server) else "whitelist.json"
 
 
-async def _get_online_names(server_id: str) -> list[str]:
+async def _get_online_names(
+    server_id: str,
+    *,
+    force_command: bool = False,
+    server_dir: str = "",
+    server=None,
+) -> list[str]:
     """
-    EN: Retrieve list of currently online player usernames for a server instance.
-    JA: サーバーインスタンスで現在オンラインのプレイヤー名一覧を取得する。
+    EN: Retrieve currently online player names using shared cache and log tracking; only issue `list` when forced.
+    JA: 共有キャッシュおよび入退室ログ追跡からオンラインプレイヤー名を取得し、明示的な更新時のみ `list` を実行する。
     """
+    from services.metrics_probe import get_probe_for_server
+    from services.metrics_service import get_cached_player_snapshot, resolve_rcon_config, update_cached_player_snapshot
+    from services.scheduler_engine.state_tracker import SchedulerStateTracker
+    from services.server_capabilities import get_server_capabilities
+
     proc = MinecraftManager.get(server_id)
-    if not proc:
+    if not proc or getattr(proc, "status", "") != "running":
         return []
-    try:
-        names = await proc.get_online_player_names()
-        if names is not None:
-            return list(names)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to query online player names via command for %s: %s", server_id, exc)
+    stype = getattr(proc, "server_type", None) or getattr(server, "server_type", "vanilla")
+    caps = get_server_capabilities(stype)
+    if not caps.supports_player_tracking:
+        return []
+
+    if force_command and caps.supports_console_list:
+        try:
+            rcon_cfg = await resolve_rcon_config(server_dir or "", server=server) if caps.supports_rcon else None
+            names: list[str] | None = None
+            if rcon_cfg is not None:
+                probe = get_probe_for_server(stype)
+                names = await probe.probe_player_names(proc, timeout=3.0, rcon=rcon_cfg)
+            else:
+                names = await proc.get_online_player_names()
+            if names is not None:
+                clean_names = list(names)
+                SchedulerStateTracker.instance().sync_tracked_online_players(server_id, clean_names)
+                prev_snap = get_cached_player_snapshot(server_id) or {}
+                update_cached_player_snapshot(
+                    server_id,
+                    count=len(clean_names),
+                    max_players=prev_snap.get("max_players"),
+                    names=clean_names,
+                    source="manual_list",
+                )
+                return clean_names
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to query online player names via command for %s: %s", server_id, str(exc))
+
+    snap = get_cached_player_snapshot(server_id)
+    if snap is not None and (snap.get("names") or snap.get("count") == 0):
+        return list(snap.get("names") or [])
+
+    tracked = sorted(SchedulerStateTracker.instance().get_tracked_online_players(server_id))
+    if tracked:
+        return tracked
 
     players: set[str] = set()
     for line in proc.log_buffer:
@@ -161,27 +202,29 @@ async def _get_online_names(server_id: str) -> list[str]:
 async def online_players(
     *,
     server_id: str,
+    refresh: bool = Query(False, description="Force live list synchronization for supported server types"),
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission(PLAYER_READ))],
 ):
     """
-    EN: Get online player list, prioritizing live query command and falling back to log parsing.
-    JA: オンラインプレイヤー一覧を取得する（ライブ照会コマンド優先、ログ解析へフォールバック）。
+    EN: Get online player list from shared cache/log tracking, issuing live `list` only when refresh=true.
+    JA: 共有キャッシュ・ログ追跡からオンラインプレイヤー一覧を返し、refresh=true 指定時のみライブ `list` 同期を行う。
     """
-    proc = MinecraftManager.get(server_id)
-    if not proc:
-        return {"players": [], "count": 0, "source": "stopped"}
-    try:
-        names = await proc.get_online_player_names()
-        if names is not None:
-            return {"players": names, "count": len(names), "source": "live"}
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to fetch online player list for %s: %s", server_id, exc)
+    from services.metrics_service import get_cached_player_snapshot
 
-    # EN: Parse join/leave events from process log buffer as fallback.
-    # JA: フォールバックとしてプロセスログバッファから参加・退出イベントを解析する。
-    players = await _get_online_names(server_id)
-    return {"players": players, "count": len(players), "source": "log_buffer"}
+    proc = MinecraftManager.get(server_id)
+    if not proc or getattr(proc, "status", "") != "running":
+        return {"players": [], "count": 0, "source": "stopped"}
+    server = await _get_server(server_id, db) if refresh else None
+    players = await _get_online_names(
+        server_id,
+        force_command=refresh,
+        server_dir=(server.directory if server else ""),
+        server=server,
+    )
+    snap = get_cached_player_snapshot(server_id)
+    source = "live" if refresh else str((snap or {}).get("source") or "log_buffer")
+    return {"players": players, "count": len(players), "source": source}
 
 
 @router.get("/{server_id}/history", response_model=list[PlayerSummaryOut])

@@ -8,7 +8,6 @@ JA: ダッシュボード概要サービスが利用するプレイヤー在席�
 
 from __future__ import annotations
 
-import asyncio
 import re
 from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
@@ -115,25 +114,31 @@ async def build_online_players_widget(
     rows: list[dict[str, Any]] = []
     total_players = 0
 
+    from services.metrics_service import get_cached_player_snapshot
+    from services.scheduler_engine.state_tracker import SchedulerStateTracker
+    from services.server_capabilities import get_server_capabilities
+
     for srv in servers:
+        if not get_server_capabilities(getattr(srv, "server_type", "vanilla")).supports_player_tracking:
+            continue
         if not is_admin and not await perms.user_has_server_permission(db, current_user, "server.player.read", srv.id):
             continue
         proc = MinecraftManager.get(srv.id)
         if not proc or proc.status != "running":
             continue
 
-        players: list[str] = []
-        source = "log_buffer"
-        try:
-            live = await asyncio.wait_for(proc.get_online_player_names(), timeout=1.5)
-            if live is not None:
-                players = list(live)
-                source = "live"
+        snap = get_cached_player_snapshot(srv.id)
+        if snap is not None:
+            players = list(snap.get("names") or [])
+            source = str(snap.get("source") or "cache")
+        else:
+            tracked = sorted(SchedulerStateTracker.instance().get_tracked_online_players(srv.id))
+            if tracked:
+                players = tracked
+                source = "log_tracker"
             else:
                 players = _names_from_log_buffer(proc)
-        except Exception as exc:  # noqa: BLE001
-            logger.debug("Online player probe timed out or failed for %s: %s", srv.id, exc)
-            players = _names_from_log_buffer(proc)
+                source = "log_buffer"
 
         total_players += len(players)
         rows.append(

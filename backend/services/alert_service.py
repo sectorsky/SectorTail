@@ -216,6 +216,7 @@ async def _notify(
             resolved_at=_iso(resolved_at),
             link=link,
             incident_id=incident_id,
+            rule_name=str(getattr(rule, "name", "") or ""),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("alert notify failed (rule=%s): %s", rule.id, type(exc).__name__)

@@ -63,6 +63,7 @@ from schemas import (
     LaunchPreviewRequest,
     ServerCloneRequest,
     ServerCreate,
+    ServerDiscordCustomizationConfig,
     ServerOut,
     ServerPropertiesResponse,
     ServerPropertiesUpdate,
@@ -133,10 +134,10 @@ from services.server_download import (
     InvalidDownloadRequestError,
     VersionNotFoundError,
     _download_jar_for_server,
-    _fetch_bedrock_latest_version,
     default_jar_filename_for_type,
     extract_filename_from_resolved_url,
     fetch_bedrock_connect_versions,
+    fetch_bedrock_release_info,
     fetch_bungeecord_versions,
     fetch_folia_builds,
     fetch_folia_versions,
@@ -154,6 +155,7 @@ from services.server_download import (
     fetch_youer_builds,
     fetch_youer_versions,
     get_server_category,
+    normalize_bedrock_version,
     resolve_download_url,
 )
 from services.server_download_jobs import (
@@ -336,11 +338,19 @@ def _get_bedrock_version(server_dir: str) -> Optional[str]:
     return None
 
 
+def _parse_server_discord_config(raw_json: str) -> Dict[str, Any]:
+    from services.discord_service import parse_server_discord_config
+
+    return parse_server_discord_config(raw_json).model_dump()
+
+
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
     bv = None
-    if server.server_type == "bedrock" and server.directory:
-        bv = _get_bedrock_version(server.directory)
+    if server.server_type == "bedrock":
+        bv = _get_bedrock_version(server.directory) if server.directory else None
+        if not bv:
+            bv = normalize_bedrock_version(server.mc_version) or None
     return {
         "id": server.id,
         "name": server.name,
@@ -383,6 +393,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "discord_chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
         "discord_allowed_role_ids": getattr(server, "discord_allowed_role_ids", "") or "",
         "discord_bot_token_set": bool(getattr(server, "discord_bot_token", "") or ""),
+        "discord_config": _parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
         "bedrock_version": bv,
@@ -1030,22 +1041,35 @@ async def get_youer_builds(
 
 
 @router.get("/bedrock-version")
-async def get_bedrock_latest_version(*, current_user: CurrentUser):
+async def get_bedrock_latest_version(
+    *,
+    channel: str = Query("stable"),
+    current_user: CurrentUser,
+):
     """
-    EN: Fetch latest stable Bedrock Dedicated Server release version and download URL.
-    JA: Bedrock 公式配布の最新安定バージョンとダウンロード URL を取得する。
+    EN: Fetch latest Bedrock Dedicated Server version and canonical download URL for stable or preview channel.
+    JA: 指定チャンネル（stable / preview）の最新 Bedrock Dedicated Server バージョンと正規ダウンロード URL を取得する。
     """
+    eff_channel = "preview" if (channel or "").strip().lower() == "preview" else "stable"
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            latest_ver = await _fetch_bedrock_latest_version(client)
-            if not latest_ver:
-                raise HTTPException(502, detail="Failed to resolve latest Bedrock version")
-            dl_url = await resolve_download_url("bedrock", latest_ver, client=client)
-        return {"version": latest_ver, "download_url": dl_url}
+            stable_info = await fetch_bedrock_release_info(client, channel="stable")
+            preview_info = await fetch_bedrock_release_info(client, channel="preview")
+        primary = preview_info if eff_channel == "preview" else stable_info
+        if not primary:
+            raise HTTPException(502, detail="i18n:api.servers.bedrock_manual_url_failed")
+        return {
+            "version": primary["version"],
+            "download_url": primary["download_url"],
+            "channel": primary["channel"],
+            "source": primary["source"],
+            "stable": stable_info,
+            "preview": preview_info,
+        }
     except HTTPException:
         raise
     except (httpx.HTTPError, OSError, ValueError) as exc:
-        logger.warning("Bedrock version lookup failed: %s", exc)
+        logger.warning("Bedrock version lookup failed: %s", str(exc))
         raise HTTPException(502, detail=f"Bedrock version lookup failed: {exc}") from None
 
 
@@ -1170,6 +1194,7 @@ async def _handle_download_preview(
     fabric_loader_version: Optional[str] = None,
     fabric_installer_version: Optional[str] = None,
     bedrock_manual_url: Optional[str] = None,
+    bedrock_channel: Optional[str] = None,
 ) -> DownloadPreviewOut:
     """
     EN: Internal helper resolving final download URL and filename across all server types.
@@ -1195,32 +1220,39 @@ async def _handle_download_preview(
             loader_version=eff_loader,
             installer_version=eff_installer,
             bedrock_manual_url=bedrock_manual_url,
+            bedrock_channel=bedrock_channel,
         )
     except InvalidDownloadRequestError as exc:
         raise HTTPException(400, detail=str(exc)) from None
     except VersionNotFoundError as exc:
         raise HTTPException(404, detail=str(exc)) from None
     except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
-        logger.warning("Download preview resolution failed for %s (%s): %s", stype, eff_version, exc)
+        logger.warning("Download preview resolution failed for %s (%s): %s", stype, eff_version, str(exc))
         raise HTTPException(502, detail=f"Download URL resolution failed: {exc}") from None
 
     category = get_server_category(stype) or "official"
-    resolved_ver = eff_version or (
-        "latest"
-        if stype
-        in (
-            "bungeecord",
-            "bedrock",
-            "velocity",
-            "vanilla",
-            "waterdogpe",
-            "geyser_standalone",
-            "bedrock_connect",
-            "mc_xbox_broadcast",
-            "viaproxy",
+    resolved_ver = eff_version
+    if stype == "bedrock":
+        _bm = re.search(r"bedrock-server-([\d.]+)\.zip", dl_url)
+        if _bm:
+            resolved_ver = _bm.group(1)
+    if not resolved_ver:
+        resolved_ver = (
+            "latest"
+            if stype
+            in (
+                "bungeecord",
+                "bedrock",
+                "velocity",
+                "vanilla",
+                "waterdogpe",
+                "geyser_standalone",
+                "bedrock_connect",
+                "mc_xbox_broadcast",
+                "viaproxy",
+            )
+            else ""
         )
-        else ""
-    )
     filename = extract_filename_from_resolved_url(stype, dl_url, resolved_ver)
     return DownloadPreviewOut(
         server_type=stype,
@@ -1246,6 +1278,7 @@ async def get_download_preview(
     fabric_loader_version: Optional[str] = None,
     fabric_installer_version: Optional[str] = None,
     bedrock_manual_url: Optional[str] = None,
+    bedrock_channel: Optional[str] = None,
     current_user: CurrentUser,
 ):
     """
@@ -1265,6 +1298,7 @@ async def get_download_preview(
         fabric_loader_version=fabric_loader_version,
         fabric_installer_version=fabric_installer_version,
         bedrock_manual_url=bedrock_manual_url,
+        bedrock_channel=bedrock_channel,
     )
 
 
@@ -1291,6 +1325,7 @@ async def post_download_preview(
         fabric_loader_version=payload.fabric_loader_version,
         fabric_installer_version=payload.fabric_installer_version,
         bedrock_manual_url=payload.bedrock_manual_url,
+        bedrock_channel=payload.bedrock_channel,
     )
 
 
@@ -1614,10 +1649,10 @@ async def create_server(
         if not jar_file or jar_file == "server.jar":
             jar_file = "fabric-server.jar"
     elif stype == "bedrock":
-        # EN: Enforce empty jar_file for Bedrock servers.
-        # schemas.ServerCreate.jar_file の既定値 "server.jar" がそのまま DB に
-        # 流入すると launch_file_exists が server.jar を探して起動不可となる。
+        # EN: Enforce empty jar_file and sanitize mc_version for Bedrock servers.
+        # JA: Bedrock サーバーでは jar_file を空にし、mc_version から非 4 セグメント文字列を除外する。
         jar_file = ""
+        mc_ver = normalize_bedrock_version(mc_ver)
         # 手動 URL が指定されている場合は SSRF 検査後に jvm_args に埋め込む
         manual_url = (getattr(payload, "bedrock_manual_url", None) or "").strip()
         if manual_url:
@@ -1630,6 +1665,10 @@ async def create_server(
             except InvalidDownloadRequestError:
                 raise HTTPException(400, detail="i18n:api.servers.invalid_download_url") from None
             extra_jvm = f"bedrock_manual_url={manual_url}"
+        else:
+            req_channel = (getattr(payload, "bedrock_channel", None) or "").strip().lower()
+            if req_channel == "preview":
+                extra_jvm = "bedrock_channel=preview"
 
     # EN: Enforce basename-only JAR and launch filenames during creation to block path traversal.
     # JA: 作成時にもパストラバーサルを防止するため JAR および起動ファイル名を単一ファイル名へ制限する。
@@ -1724,6 +1763,11 @@ async def create_server(
         discord_auto_start_mode=(getattr(payload, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
         discord_chat_relay_enabled=bool(getattr(payload, "discord_chat_relay_enabled", True)),
         discord_allowed_role_ids=(getattr(payload, "discord_allowed_role_ids", "") or "").strip(),
+        discord_config_json=(
+            payload.discord_config.model_dump_json()
+            if getattr(payload, "discord_config", None) is not None
+            else ""
+        ),
         upnp_enabled=bool(getattr(payload, "upnp_enabled", False)),
         directory=server_dir,
         status="stopped",
@@ -2345,12 +2389,14 @@ async def upgrade_server_endpoint(
             installer_version=payload.installer_version,
             forge_version=payload.forge_version,
             neoforge_version=payload.neoforge_version,
+            bedrock_manual_url=payload.bedrock_manual_url,
+            bedrock_channel=payload.bedrock_channel,
         )
         await _log_audit(
             db,
             current_user,
             "server_version_upgrade",
-            f"{server.name} -> {payload.target_version}",
+            f"{server.name} -> {res.get('new_version') or payload.target_version or 'latest'}",
             ip=request.client.host if request.client else "",
             server_id=server.id,
         )
@@ -2502,6 +2548,12 @@ async def update_server(
     if "discord_allowed_role_ids" in update_data and update_data["discord_allowed_role_ids"] is not None:
         update_data["discord_allowed_role_ids"] = str(update_data["discord_allowed_role_ids"]).strip()
 
+    if "discord_config" in update_data:
+        raw_dc_cfg = update_data.pop("discord_config")
+        if raw_dc_cfg is not None:
+            validated_dc = ServerDiscordCustomizationConfig.model_validate(raw_dc_cfg)
+            update_data["discord_config_json"] = validated_dc.model_dump_json()
+
     # EN: Validate dynmap_url ensuring only http/https URLs are permitted to prevent stored XSS.
     # JA: ストアド XSS を防止するため、dynmap_url に http/https スキームのみを許容する。
     if "dynmap_url" in update_data and update_data["dynmap_url"]:
@@ -2637,13 +2689,14 @@ async def update_server(
     await db.commit()
     await db.refresh(server)
     try:
-        from services.discord_service import get_discord_service
+        from services.discord_service import get_discord_service, parse_server_discord_config
 
         get_discord_service().update_runtime_config(
             server.id,
             channel_id=getattr(server, "discord_channel_id", "") or "",
             chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
             allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+            discord_config=parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         )
     except Exception:  # noqa: BLE001
         pass
@@ -3610,11 +3663,38 @@ async def server_status(
     uptime = 0
     if proc.started_at:
         uptime = int((datetime.now(timezone.utc) - proc.started_at).total_seconds())
-    # EN: Query active player count via live list command.
-    # (停止中・タイムアウト時は None = 取得不可)。
+    # EN: Read online player count from shared telemetry cache or lightweight SLP/RakNet ping (zero console `list`).
+    # JA: コンソール肥大化を避けるため、共有キャッシュまたは軽量 SLP/RakNet Ping・ログ追跡から人数を取得する。
     online_players = None
     if proc.status == "running":
-        online_players = await proc.get_online_player_count()
+        from services.metrics_service import get_cached_player_snapshot, get_latest_metrics
+        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.server_capabilities import get_server_capabilities
+        from services.server_protocol_ping import probe_server_protocol
+
+        caps = get_server_capabilities(getattr(proc, "server_type", "vanilla"))
+        if caps.supports_player_tracking:
+            snap = get_cached_player_snapshot(server_id)
+            if snap is not None and snap.get("count") is not None:
+                online_players = int(snap["count"])
+                if max_players is None and snap.get("max_players") is not None:
+                    max_players = int(snap["max_players"])
+            else:
+                latest_cnt = get_latest_metrics(server_id).get("player_count")
+                if latest_cnt is not None:
+                    online_players = int(latest_cnt)
+                else:
+                    ping_res = await probe_server_protocol(
+                        getattr(proc, "server_type", "vanilla"),
+                        int(getattr(proc, "port", 0) or 0),
+                        timeout=1.0,
+                    )
+                    if ping_res is not None:
+                        online_players = ping_res.online
+                        if max_players is None and ping_res.max_players is not None:
+                            max_players = ping_res.max_players
+                    elif caps.supports_console_list:
+                        online_players = len(SchedulerStateTracker.instance().get_tracked_online_players(server_id))
     return {
         "status": proc.status,
         "uptime_seconds": uptime,

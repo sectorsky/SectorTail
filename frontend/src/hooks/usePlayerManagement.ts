@@ -42,12 +42,12 @@ export function usePlayerManagement(
   const [pendingAction, setPendingAction] = useState<PendingPlayerAction>(null)
   const [actionBusy, setActionBusy] = useState(false)
 
-  const refreshLists = useCallback(async () => {
+  const refreshLists = useCallback(async (forceLive = false) => {
     setRefreshing(true)
     try {
       await Promise.allSettled([
         serverApi.get(serverId).then((r) => setServerType(String(r.data?.server_type || 'vanilla'))),
-        playerApi.online(serverId).then((r) => setOnline(r.data?.players ?? [])),
+        playerApi.online(serverId, forceLive).then((r) => setOnline(r.data?.players ?? [])),
         playerApi.whitelist(serverId).then((r) => setWhitelist(r.data?.whitelist ?? [])),
         playerApi.banned(serverId).then((r) => setBanned(r.data?.banned ?? [])),
         playerApi.bannedIps(serverId).then((r) => {

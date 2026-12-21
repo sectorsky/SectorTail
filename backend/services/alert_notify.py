@@ -99,27 +99,35 @@ async def available_channels() -> Dict[str, bool]:
     JA: 現在設定済みで利用可能な通知チャネルの一覧辞書を返す。
     """
     from database import AsyncSessionLocal
-    from models import DiscordCredentialSet
+    from models import DiscordCredentialSet, MinecraftServer
     from sqlalchemy import select
 
     channels = {c: False for c in ALL_CHANNELS}
     channels[CHANNEL_WEB] = True  # 通知センターは常に利用可能
     try:
         async with AsyncSessionLocal() as db:
-            row = (
-                (
-                    await db.execute(
-                        select(DiscordCredentialSet)
-                        .where(
-                            DiscordCredentialSet.is_enabled == True  # noqa: E712
-                        )
-                        .limit(1)
+            creds = (
+                await db.execute(
+                    select(DiscordCredentialSet).where(
+                        DiscordCredentialSet.is_enabled == True  # noqa: E712
                     )
                 )
-                .scalars()
-                .first()
+            ).scalars().all()
+            has_cred = any(
+                c.kind == "webhook" or (c.kind == "bot" and bool((c.default_channel_id or "").strip()))
+                for c in creds
             )
-            channels[CHANNEL_DISCORD] = row is not None
+            if has_cred:
+                channels[CHANNEL_DISCORD] = True
+            else:
+                srv_wh = (
+                    await db.execute(
+                        select(MinecraftServer)
+                        .where(MinecraftServer.discord_webhook_url != "")
+                        .limit(1)
+                    )
+                ).scalars().first()
+                channels[CHANNEL_DISCORD] = srv_wh is not None
     except Exception:  # noqa: BLE001
         channels[CHANNEL_DISCORD] = False
     smtp_host = await _get_setting("alert_smtp_host", "")
@@ -290,53 +298,178 @@ async def _send_web(
         return "delivery_error"
 
 
-async def _send_discord(title: str, body: str, server_id: Optional[str]) -> str:
+async def _resolve_alert_discord_target(server_id: Optional[str]) -> tuple[Optional[dict[str, str]], Any]:
     """
-    EN: Send notification via Discord webhook (prioritizing server-scoped webhook over global).
-    JA: Discord Webhook 経由で通知を送信する（サーバー個別 Webhook をグローバルより優先）。
+    EN: Resolve the highest-priority Discord delivery target for alert notifications and the target server object.
+        Priority: server webhook cred -> server bot cred -> server.discord_webhook_url -> global webhook -> global bot.
+    JA: アラート通知用の Discord 送信先を優先順で解決する
+        （サーバー Webhook 資格情報 → サーバー Bot → サーバー直設定 Webhook → グローバル Webhook → グローバル Bot）。
     """
     from database import AsyncSessionLocal
-    from models import DiscordCredentialSet
+    from models import DiscordCredentialSet, MinecraftServer
     from sqlalchemy import select
 
-    try:
-        async with AsyncSessionLocal() as db:
-            stmt = select(DiscordCredentialSet).where(
-                DiscordCredentialSet.is_enabled == True  # noqa: E712
-            )
-            creds = (await db.execute(stmt)).scalars().all()
-        from services import webhook_guard
-        from services.discord_credentials import decrypt_secret
+    from services.discord_credentials import decrypt_secret
 
-        webhook_url = ""
-        # EN: Prefer server-scoped webhook credentials over global fallback entries.
-        # JA: サーバー固有 (scope=server かつ server_id 一致) の Webhook をグローバル設定より優先する。
+    async with AsyncSessionLocal() as db:
+        creds = (
+            await db.execute(
+                select(DiscordCredentialSet).where(
+                    DiscordCredentialSet.is_enabled == True  # noqa: E712
+                )
+            )
+        ).scalars().all()
+        server_obj = None
+        if server_id:
+            server_obj = (
+                await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
+            ).scalar_one_or_none()
+
+    # 1. Server-scoped webhook cred
+    if server_id:
         for cred in creds:
-            if cred.kind == "webhook" and cred.scope == "server" and server_id and cred.server_id == server_id:
-                webhook_url = decrypt_secret(cred)
-                break
-        if not webhook_url:
-            for cred in creds:
-                if cred.kind == "webhook" and cred.scope == "global":
-                    webhook_url = decrypt_secret(cred)
-                    break
-        if not webhook_url:
+            if cred.kind == "webhook" and cred.scope == "server" and cred.server_id == server_id:
+                url = decrypt_secret(cred)
+                if url:
+                    return {"mode": "webhook", "webhook_url": url}, server_obj
+        # 2. Server-scoped bot cred with default_channel_id
+        for cred in creds:
+            ch = (cred.default_channel_id or "").strip()
+            if cred.kind == "bot" and cred.scope == "server" and cred.server_id == server_id and ch:
+                token = decrypt_secret(cred)
+                if token:
+                    return {"mode": "bot", "bot_token": token, "channel_id": ch}, server_obj
+        # 3. Legacy/direct per-server webhook URL
+        direct_wh = (getattr(server_obj, "discord_webhook_url", "") or "").strip() if server_obj else ""
+        if direct_wh:
+            return {"mode": "webhook", "webhook_url": direct_wh}, server_obj
+
+    # 4. Global webhook cred
+    for cred in creds:
+        if cred.kind == "webhook" and cred.scope == "global":
+            url = decrypt_secret(cred)
+            if url:
+                return {"mode": "webhook", "webhook_url": url}, server_obj
+    # 5. Global bot cred with default_channel_id
+    for cred in creds:
+        ch = (cred.default_channel_id or "").strip()
+        if cred.kind == "bot" and cred.scope == "global" and ch:
+            token = decrypt_secret(cred)
+            if token:
+                return {"mode": "bot", "bot_token": token, "channel_id": ch}, server_obj
+
+    return None, server_obj
+
+
+async def _send_discord(
+    title: str,
+    body: str,
+    server_id: Optional[str],
+    *,
+    alert_context: Optional[Dict[str, Any]] = None,
+) -> str:
+    """
+    EN: Deliver alert notification as a severity-colored Discord Embed (or custom admin template)
+        via the shared delivery engine, supporting both Webhooks and REST Bot credentials.
+    JA: 共通配信エンジンを通じて重要度別カラー Embed（または管理者カスタムテンプレート）で
+        Webhook / REST Bot のいずれかへアラート通知を送信する。
+    """
+    from services.discord_delivery_service import (
+        deliver_via_bot_rest,
+        deliver_via_webhook,
+        render_discord_payload,
+    )
+    from services.discord_placeholder_service import build_discord_placeholder_context
+
+    try:
+        target, server_obj = await _resolve_alert_discord_target(server_id)
+        if not target:
             return "not_configured"
-        try:
-            ok, _reason = await webhook_guard.validate_webhook_url(webhook_url)
-        except Exception:  # noqa: BLE001
-            ok = False
-        if not ok:
-            logger.warning("discord webhook blocked by SSRF guard (%s)", mask_url(webhook_url))
+
+        ctx_in = alert_context or {}
+        kind = str(ctx_in.get("kind") or "fire")
+        severity = str(ctx_in.get("severity") or "info").lower()
+        color_hex = "#57F287" if kind == "resolve" else {
+            "critical": "#ED4245",
+            "warning": "#FEE75C",
+            "info": "#5865F2",
+        }.get(severity, "#5865F2")
+
+        raw_custom_tpl = await _get_setting("alert_discord_template_json", "")
+        custom_tpl: Optional[Dict[str, Any]] = None
+        if raw_custom_tpl and raw_custom_tpl.strip():
+            try:
+                parsed = json.loads(raw_custom_tpl)
+                if isinstance(parsed, dict) and (
+                    parsed.get("content") or parsed.get("embed_enabled") or parsed.get("embed_title")
+                ):
+                    custom_tpl = parsed
+            except (json.JSONDecodeError, TypeError):
+                custom_tpl = None
+
+        values, server_icon_path = await build_discord_placeholder_context(
+            server=server_obj,
+            server_id=server_id or "",
+            alert_severity=str(ctx_in.get("severity") or ""),
+            alert_metric=str(ctx_in.get("metric") or ""),
+            alert_value=str(ctx_in.get("value") if ctx_in.get("value") is not None else "-"),
+            alert_threshold=str(ctx_in.get("threshold") if ctx_in.get("threshold") is not None else "-"),
+            alert_rule_name=str(ctx_in.get("rule_name") or title),
+            detail=body,
+        )
+        if ctx_in.get("server_name") and not values.get("server_name"):
+            values["server_name"] = str(ctx_in["server_name"])
+
+        if custom_tpl is not None:
+            tpl_to_render = custom_tpl
+        else:
+            tpl_to_render = {
+                "embed_enabled": True,
+                "embed_title": title,
+                "embed_description": body,
+                "embed_color": color_hex,
+                "embed_thumbnail_url": "{server_icon_url}",
+                "embed_footer": "SectorTail Alerts",
+                "embed_timestamp": True,
+            }
+
+        payload, attachments = render_discord_payload(
+            tpl_to_render,
+            values,
+            server_icon_path=server_icon_path,
+            context_kind="alert",
+            allow_mentions=bool(tpl_to_render.get("allow_mentions")),
+        )
+
+        if target["mode"] == "webhook":
+            ok, _status, msg, _detail = await deliver_via_webhook(
+                target["webhook_url"],
+                payload,
+                attachments=attachments,
+                timeout=_SEND_TIMEOUT_SECONDS,
+                http_client_cls=httpx.AsyncClient,
+            )
+            if ok:
+                return "ok"
+            if msg == "discord_webhook_timeout":
+                return "delivery_timeout"
             return "delivery_error"
-        async with httpx.AsyncClient(timeout=_SEND_TIMEOUT_SECONDS, follow_redirects=False) as client:
-            resp = await client.post(webhook_url, json={"content": f"**{title}**\n{body}"})
-            if resp.status_code not in (200, 204):
-                logger.warning("discord webhook returned %s", resp.status_code)
-                return "delivery_error"
-        return "ok"
+
+        ok, _status, msg, _detail = await deliver_via_bot_rest(
+            target["bot_token"],
+            target["channel_id"],
+            payload,
+            attachments=attachments,
+            timeout=_SEND_TIMEOUT_SECONDS,
+            http_client_cls=httpx.AsyncClient,
+        )
+        if ok:
+            return "ok"
+        if msg == "discord_bot_timeout":
+            return "delivery_timeout"
+        return "delivery_error"
     except asyncio.TimeoutError:
-        logger.warning("discord webhook timeout")
+        logger.warning("discord alert delivery timeout")
         return "delivery_timeout"
     except Exception as exc:  # noqa: BLE001
         logger.warning("discord send failed: %s", type(exc).__name__)
@@ -455,6 +588,7 @@ async def deliver(
     resolved_at: str = "",
     link: str = "",
     incident_id: Optional[str] = None,
+    rule_name: str = "",
 ) -> Dict[str, str]:
     """
     EN: Dispatch alert notification across all specified channels with isolated error handling.
@@ -510,7 +644,22 @@ async def deliver(
                 )
             )
         elif ch == CHANNEL_DISCORD:
-            tasks.append(_send_discord(title, body, server_id))
+            tasks.append(
+                _send_discord(
+                    title,
+                    body,
+                    server_id,
+                    alert_context={
+                        "kind": kind,
+                        "severity": severity,
+                        "server_name": server_name,
+                        "metric": metric,
+                        "value": f"{value}{unit}" if value is not None else "-",
+                        "threshold": f"{threshold}{unit}" if threshold is not None else "-",
+                        "rule_name": rule_name or metric,
+                    },
+                )
+            )
         elif ch == CHANNEL_EMAIL:
             tasks.append(_send_email(title, body))
         elif ch == CHANNEL_WEBHOOK:
@@ -549,6 +698,20 @@ async def send_test_channel(channel: str, lang: Optional[str] = None) -> str:
 
     if channel == CHANNEL_EMAIL:
         return await _send_email(title, body)
+    if channel == CHANNEL_DISCORD:
+        return await _send_discord(
+            title,
+            body,
+            None,
+            alert_context={
+                "kind": "test",
+                "severity": "info",
+                "metric": "test_metric",
+                "value": "42%",
+                "threshold": "80%",
+                "rule_name": title,
+            },
+        )
     if channel == CHANNEL_WEBHOOK:
         payload = {
             "type": "sectortail.alert.test",

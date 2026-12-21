@@ -11,6 +11,7 @@ import { Download, Info, RefreshCw, Search, X } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import JavaInstalledTable from '@/components/admin/JavaInstalledTable'
+import JavaVersionQuickRefCard from '@/components/admin/JavaVersionQuickRefCard'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/contexts/I18nContext'
 import { useJavaManager } from '@/hooks/useJavaManager'
@@ -69,13 +70,11 @@ export default function JavaManagementPage() {
         </div>
 
         <JavaInstalledTable
-          javas={javas}
-          loading={loading}
-          isTermux={isTermux}
-          systemInfo={systemInfo}
-          deletingVersion={deletingVersion}
-          onRequestDelete={requestDelete}
+          javas={javas} loading={loading} isTermux={isTermux} systemInfo={systemInfo}
+          deletingVersion={deletingVersion} onRequestDelete={requestDelete}
         />
+
+        <JavaVersionQuickRefCard onSelectMajor={(v) => { setIsCustomDownloadVersion(false); setDownloadVersion(String(v)) }} />
 
         <div className="grid items-stretch gap-6 md:grid-cols-2">
           <section className="card-puffy flex flex-col p-6">

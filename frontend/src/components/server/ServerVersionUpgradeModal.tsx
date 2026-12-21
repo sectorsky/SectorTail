@@ -7,12 +7,14 @@
  * JA: ダウングレード検知、推奨 Java 互換性チェック、およびコア切替・Folia 警告を備えたバージョンアップグレードモーダル。
  */
 
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, ArrowUpCircle, Info, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpCircle, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import CreateServerVersionFields from '@/components/server/CreateServerVersionFields'
+import type { DownloadPreviewStatus } from '@/components/server/DownloadUrlPreview'
+import ServerUpgradeNotices from '@/components/server/ServerUpgradeNotices'
 import { compareMcVersions } from '@/components/server/createServerPresets'
 import { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
 import { useI18n } from '@/contexts/I18nContext'
@@ -56,34 +58,50 @@ export default function ServerVersionUpgradeModal({
   const [targetVersion, setTargetVersion] = useState<string>('')
   const [acknowledgedRisk, setAcknowledgedRisk] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [previewStatus, setPreviewStatus] = useState<DownloadPreviewStatus>({ state: 'idle', preview: null, error: '' })
 
   const effectiveServerType = (targetCore || currentServerType || 'vanilla') as ServerType
   const setMcVersion = useCallback((nextVer: string) => setTargetVersion(nextVer), [])
   const verState = useCreateServerVersions(effectiveServerType, targetVersion, setMcVersion)
-
+  const isBedrock = effectiveServerType === 'bedrock'
   const isRunning = (serverStatus || '').toLowerCase() === 'running'
-  const effectiveTargetVersion = (
-    effectiveServerType === 'neoforge' ? verState.neoforgeMcVersion || targetVersion : targetVersion
-  ).trim()
+  const hasManualBedrockUrl = isBedrock && Boolean(verState.bedrockManualUrl.trim())
+  const rawBedrockTarget = isBedrock
+    ? (previewStatus.preview?.version || verState.bedrockLatestVersion || '').trim()
+    : ''
+  const comparableBedrockTarget = /^\d+\.\d+\.\d+\.\d+$/.test(rawBedrockTarget) ? rawBedrockTarget : ''
+  const effectiveTargetVersion = isBedrock
+    ? comparableBedrockTarget
+    : (effectiveServerType === 'neoforge' ? verState.neoforgeMcVersion || targetVersion : targetVersion).trim()
+
+  const prevSyncRef = useRef({ isOpen, currentServerType })
+  useEffect(() => {
+    const prev = prevSyncRef.current
+    prevSyncRef.current = { isOpen, currentServerType }
+    if (!isOpen) return
+    if (!prev.isOpen || prev.currentServerType !== currentServerType) {
+      setTargetCore(currentServerType || 'vanilla')
+      setTargetVersion('')
+      setAcknowledgedRisk(false)
+      setPreviewStatus({ state: 'idle', preview: null, error: '' })
+    }
+  }, [isOpen, currentServerType])
 
   const cmp = effectiveTargetVersion && currentVersion ? compareMcVersions(effectiveTargetVersion, currentVersion) : null
   const isDowngrade = cmp !== null && cmp < 0
   const isCoreSwitch = Boolean(targetCore && currentServerType && targetCore !== currentServerType)
+  const isAlreadyUpToDate = !isCoreSwitch && !hasManualBedrockUrl && cmp === 0 && Boolean(effectiveTargetVersion)
   const isSwitchingToFolia = isCoreSwitch && effectiveServerType === 'folia'
   const needsRiskAck = isDowngrade || isSwitchingToFolia
+  const previewBlocked = previewStatus.state !== 'resolved' || !previewStatus.preview?.download_url
 
-  useEffect(() => {
-    setAcknowledgedRisk(false)
-  }, [targetCore, effectiveTargetVersion])
+  useEffect(() => { setAcknowledgedRisk(false) }, [targetCore, effectiveTargetVersion])
 
-  const recJava = effectiveServerType === 'bedrock' ? null : getRecommendedJava(effectiveTargetVersion, effectiveServerType)
+  const recJava = isBedrock ? null : getRecommendedJava(effectiveTargetVersion, effectiveServerType)
   const pinnedMajorMatch = /^(\d+)/.exec((currentJavaVersion || '').trim())
   const pinnedMajor = pinnedMajorMatch ? Number(pinnedMajorMatch[1]) : null
   const javaPinIncompatible = recJava !== null && pinnedMajor !== null && pinnedMajor < recJava
-  const javaMissingRecommended =
-    recJava !== null &&
-    installedJavas.length > 0 &&
-    !installedJavas.some((j) => Number(j.major) >= recJava)
+  const javaMissingRecommended = recJava !== null && installedJavas.length > 0 && !installedJavas.some((j) => Number(j.major) >= recJava)
 
   const coreOptions = (() => {
     const stype = (currentServerType || '').toLowerCase()
@@ -100,14 +118,17 @@ export default function ServerVersionUpgradeModal({
 
   const handleUpgrade = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!effectiveTargetVersion && effectiveServerType !== 'bedrock') return
-    if (needsRiskAck && !acknowledgedRisk) return
-
+    if (previewBlocked || (!effectiveTargetVersion && !isBedrock) || (needsRiskAck && !acknowledgedRisk)) return
     setLoading(true)
     try {
-      const payload: Record<string, string | undefined> = { target_version: effectiveTargetVersion }
+      const payload: Record<string, string | undefined> = {
+        target_version: isBedrock ? '' : effectiveTargetVersion,
+      }
       if (isCoreSwitch) payload.target_type = targetCore
-
+      if (isBedrock) {
+        if (verState.bedrockManualUrl.trim()) payload.bedrock_manual_url = verState.bedrockManualUrl.trim()
+        else payload.bedrock_channel = verState.bedrockChannel
+      }
       const activeBuild =
         effectiveServerType === 'paper' ? verState.paper.selectedBuild
         : effectiveServerType === 'purpur' ? verState.purpur.selectedBuild
@@ -116,7 +137,6 @@ export default function ServerVersionUpgradeModal({
         : effectiveServerType === 'geyser_standalone' ? verState.proxy.geyser.selectedBuild
         : undefined
       if (activeBuild) payload.target_build = activeBuild
-
       if (effectiveServerType === 'fabric') {
         if (verState.fabricLoaderVer) payload.loader_version = verState.fabricLoaderVer
         if (verState.fabricInstallerVer) payload.installer_version = verState.fabricInstallerVer
@@ -125,7 +145,6 @@ export default function ServerVersionUpgradeModal({
       } else if (effectiveServerType === 'neoforge' && verState.neoforgeVersion) {
         payload.neoforge_version = verState.neoforgeVersion
       }
-
       const res = await serverApi.upgradeVersion(serverId, payload as { target_version: string })
       toast.success(t('server_upgrade.success', { backup: res.data?.backup_file || '.bak' }))
       onUpgraded?.()
@@ -177,15 +196,9 @@ export default function ServerVersionUpgradeModal({
             )}
 
             <div className="p-3.5 rounded-2xl border border-pastel-blue/20 dark:border-dream-border/50 bg-pastel-blue/5 dark:bg-dream-surface/30 flex items-center justify-around text-xs">
-              <div>
-                <span className="text-gray-400 block mb-0.5">{t('server_upgrade.current_type')}</span>
-                <span className="font-bold text-gray-800 dark:text-white uppercase">{currentServerType}</span>
-              </div>
+              <div><span className="text-gray-400 block mb-0.5">{t('server_upgrade.current_type')}</span><span className="font-bold text-gray-800 dark:text-white uppercase">{currentServerType}</span></div>
               <div className="w-px h-8 bg-pastel-blue/20" />
-              <div>
-                <span className="text-gray-400 block mb-0.5">{t('server_upgrade.current_version')}</span>
-                <span className="font-bold text-gray-800 dark:text-white font-mono">{currentVersion || '-'}</span>
-              </div>
+              <div><span className="text-gray-400 block mb-0.5">{t('server_upgrade.current_version')}</span><span className="font-bold text-gray-800 dark:text-white font-mono">{currentVersion || '-'}</span></div>
             </div>
 
             <form onSubmit={handleUpgrade} className="space-y-4">
@@ -215,62 +228,31 @@ export default function ServerVersionUpgradeModal({
                 onChangeMcVersion={setTargetVersion}
                 verState={verState}
                 inputClassName={INPUT_CLS}
+                onPreviewStatusChange={setPreviewStatus}
               />
 
-              {isDowngrade && (
-                <div className="flex items-start gap-2 p-3 rounded-2xl border-2 border-red-300/70 bg-red-50 dark:border-red-700/50 dark:bg-red-900/25 text-xs font-semibold text-red-700 dark:text-red-300">
-                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                  <span>{t('server_upgrade.downgrade_warning')}</span>
-                </div>
+              <ServerUpgradeNotices
+                isAlreadyUpToDate={isAlreadyUpToDate}
+                effectiveTargetVersion={effectiveTargetVersion}
+                isDowngrade={isDowngrade}
+                javaPinIncompatible={javaPinIncompatible}
+                javaMissingRecommended={javaMissingRecommended}
+                recJava={recJava}
+                pinnedMajor={pinnedMajor}
+                isCoreSwitch={isCoreSwitch}
+                currentServerType={currentServerType}
+                effectiveServerType={effectiveServerType}
+                isSwitchingToFolia={isSwitchingToFolia}
+                needsRiskAck={needsRiskAck}
+                acknowledgedRisk={acknowledgedRisk}
+                onChangeAcknowledgedRisk={setAcknowledgedRisk}
+              />
+
+              {previewBlocked && !verState.isAnyVersionLoading && (
+                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                  {t('server_upgrade.preview_not_ready')}
+                </p>
               )}
-
-              {(javaPinIncompatible || javaMissingRecommended) && recJava !== null && (
-                <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                  <span>
-                    {javaPinIncompatible
-                      ? t('server_upgrade.java_pin_incompatible_warning', { pinned: pinnedMajor ?? '', recommended: recJava })
-                      : t('server_upgrade.java_missing_warning', { recommended: recJava })}
-                  </span>
-                </div>
-              )}
-
-              {isCoreSwitch && (
-                <div className="flex items-start gap-2 p-3 rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg/60 text-xs text-gray-700 dark:text-gray-200">
-                  <Info size={16} className="text-pastel-blue shrink-0 mt-0.5" />
-                  <span>
-                    {t('server_upgrade.core_switch_notice', {
-                      from: currentServerType.toUpperCase(),
-                      to: effectiveServerType.toUpperCase(),
-                    })}
-                  </span>
-                </div>
-              )}
-
-              {isSwitchingToFolia && (
-                <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                  <span>{t('server_upgrade.folia_plugin_warning')}</span>
-                </div>
-              )}
-
-              {needsRiskAck && (
-                <label className="flex items-start gap-2.5 p-3 rounded-2xl border border-red-200/70 dark:border-red-700/40 bg-red-50/60 dark:bg-red-900/15 cursor-pointer text-xs font-bold text-gray-700 dark:text-gray-200">
-                  <input
-                    type="checkbox"
-                    checked={acknowledgedRisk}
-                    onChange={(e) => setAcknowledgedRisk(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded cursor-pointer shrink-0"
-                  />
-                  <span>{t('server_upgrade.risk_ack_checkbox')}</span>
-                </label>
-              )}
-
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-pastel-blue/10 border border-pastel-blue/20 text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-                <ShieldCheck size={16} className="text-pastel-blue shrink-0 mt-0.5" />
-                <span>{t('server_upgrade.backup_notice')}</span>
-              </div>
-
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -280,13 +262,15 @@ export default function ServerVersionUpgradeModal({
                 >
                   {t('server_upgrade.cancel')}
                 </button>
-              <button
-                type="submit"
-                disabled={isRunning || loading || verState.isAnyVersionLoading || (needsRiskAck && !acknowledgedRisk) || (effectiveServerType !== 'bedrock' && !targetVersion.trim() && !verState.neoforgeMcVersion)}
-                className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white disabled:opacity-50 flex items-center gap-1.5"
-              >
+                <button
+                  type="submit"
+                  disabled={isRunning || loading || verState.isAnyVersionLoading || previewBlocked || (needsRiskAck && !acknowledgedRisk) || (!isBedrock && !targetVersion.trim() && !verState.neoforgeMcVersion)}
+                  className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white disabled:opacity-50 flex items-center gap-1.5"
+                >
                   <ArrowUpCircle size={14} />
-                  {loading ? t('server_upgrade.executing') : t('server_upgrade.btn')}
+                  {loading
+                    ? (isAlreadyUpToDate ? t('server_upgrade.reinstalling') : t('server_upgrade.executing'))
+                    : (isAlreadyUpToDate ? t('server_upgrade.reinstall_btn') : t('server_upgrade.btn'))}
                 </button>
               </div>
             </form>

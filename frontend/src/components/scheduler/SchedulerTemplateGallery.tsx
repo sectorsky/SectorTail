@@ -7,7 +7,7 @@
  * JA: スケジューラプロファイル新規作成時に表示するインタラクティブテンプレートギャラリー。
  */
 
-import { Clock, FilePlus2, HardDrive, RotateCw, Save, Sparkles } from 'lucide-react'
+import { Bell, Clock, FilePlus2, HardDrive, MessageSquare, RotateCw, Save, Sparkles } from 'lucide-react'
 
 import {
   SCHEDULER_TEMPLATES,
@@ -24,6 +24,8 @@ const TEMPLATE_ICONS = {
   idle_auto_restart: RotateCw,
   countdown_restart: Clock,
   periodic_save: Save,
+  discord_daily_report: Bell,
+  player_join_discord_welcome: MessageSquare,
   blank_custom: FilePlus2,
 } as const
 

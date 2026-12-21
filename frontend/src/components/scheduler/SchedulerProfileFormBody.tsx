@@ -162,15 +162,17 @@ export default function SchedulerProfileFormBody({
         )}
       </div>
 
-      <div className="min-w-0 space-y-3">
-        <SchedulerPreviewPanel
-          config={state.config}
-          serverId={serverId}
-          servers={servers}
-          definitions={definitions}
-          isAdminMode={isAdminMode}
-        />
-      </div>
+      {tab !== 'tasks' && (
+        <div className="min-w-0 space-y-3">
+          <SchedulerPreviewPanel
+            config={state.config}
+            serverId={serverId}
+            servers={servers}
+            definitions={definitions}
+            isAdminMode={isAdminMode}
+          />
+        </div>
+      )}
     </>
   )
 }

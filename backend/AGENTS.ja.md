@@ -13,7 +13,7 @@
 - **認証・暗号実装**:
   - JWT は `joserfc`、パスワードハッシュは `argon2-cffi` のみを使用します（`backend/core/security.py`）。`python-jose` や `passlib` の利用・追加は禁止です。
   - `HttpOnly` 認証 Cookie ＋ Double-Submit CSRF（`X-CSRF-Token`、[`backend/core/csrf.py`](../backend/core/csrf.py)）、初回管理者パスワード強制変更（`must_change_password`）、TOTP MFA＋ワンタイムリカバリーコード、Passkeys/WebAuthn（`webauthn_service.py`）、バックアップ用 OAuth と分離したユーザーログイン SSO（`sso_service.py`：PKCE・`alg` 許可リスト・JIT 既定 OFF）、高危険操作の再認証（`X-Reauth-Token`）を厳守します。
-- **データベース・セッション管理**: `backend/models.py` の 43 モデルとの整合を保ち、冪等な起動時マイグレーションは `backend/database.py`（`_run_migrations`）へ実装します。バックグラウンドサービスでは `database.AsyncSessionLocal` を動的解決してテスト用セッション差し替えと常に同期させ、補助的な進捗通知更新は例外捕捉で保護して本処理（サーバー復元等）を中断させないでください。また同期 SQLite 利用時は問い合わせ前に必ず `init_db` を呼び出し、`contextlib.closing(sqlite3.connect(...))` で接続を確実に閉じて `ResourceWarning` と Windows ファイルロックを防止します。リクエストコンテキスト内で `get_app_setting*` を呼ぶ場合は極力アクティブな `db` セッションを引き渡し、`expire_on_commit=False` の共有セッション上では Core の `Table.update()` / `Table.delete()` を使わず必ず ORM `update(Model)` / `delete(Model)` を用いて、無関係な `current_user` 等を期限切れにせず `identity_map` を整合同期してください。
+- **データベース・セッション管理**: `backend/models.py` の 44 モデルとの整合を保ち、冪等な起動時マイグレーションは `backend/database.py`（`_run_migrations`）へ実装します。バックグラウンドサービスでは `database.AsyncSessionLocal` を動的解決してテスト用セッション差し替えと常に同期させ、補助的な進捗通知更新は例外捕捉で保護して本処理（サーバー復元等）を中断させないでください。また同期 SQLite 利用時は問い合わせ前に必ず `init_db` を呼び出し、`contextlib.closing(sqlite3.connect(...))` で接続を確実に閉じて `ResourceWarning` と Windows ファイルロックを防止します。リクエストコンテキスト内で `get_app_setting*` を呼ぶ場合は極力アクティブな `db` セッションを引き渡し、`expire_on_commit=False` の共有セッション上では Core の `Table.update()` / `Table.delete()` を使わず必ず ORM `update(Model)` / `delete(Model)` を用いて、無関係な `current_user` 等を期限切れにせず `identity_map` を整合同期してください。
 
 ---
 

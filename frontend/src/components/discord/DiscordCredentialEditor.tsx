@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
+import { DISCORD_SNOWFLAKE_RE } from '@/lib/scheduler'
 import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
@@ -91,6 +92,11 @@ export default function DiscordCredentialEditor({
       setError(t('discord_cred.error.secret_required'))
       return
     }
+    const cleanChannelId = kind === 'bot' ? defaultChannelId.trim() : ''
+    if (kind === 'bot' && cleanChannelId && !DISCORD_SNOWFLAKE_RE.test(cleanChannelId)) {
+      setError(t('discord_cred.error.invalid_channel_id'))
+      return
+    }
     setSubmitting(true)
     try {
       await onSubmit({
@@ -99,7 +105,7 @@ export default function DiscordCredentialEditor({
         scope,
         server_id: scope === 'server' ? serverId ?? null : null,
         secret_value: secret, // 空文字なら更新時は変更しない (バック側でハンドリング)
-        default_channel_id: kind === 'bot' ? defaultChannelId.trim() : '',
+        default_channel_id: cleanChannelId,
         description: description.trim(),
         is_enabled: isEnabled,
       })

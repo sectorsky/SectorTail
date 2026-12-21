@@ -7,13 +7,19 @@
  * JA: 解決されたサーバーバイナリのダウンロード URL および保存ファイル名を表示・確認するプレビューコンポーネント。
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { AlertCircle, Link2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import type { DownloadPreview, ServerType } from '@/types'
+
+export interface DownloadPreviewStatus {
+  state: 'idle' | 'loading' | 'resolved' | 'error'
+  preview: DownloadPreview | null
+  error: string
+}
 
 export interface DownloadUrlPreviewProps {
   serverType: ServerType | string
@@ -53,11 +59,23 @@ export interface DownloadUrlPreviewProps {
    */
   bedrockManualUrl?: string
   /**
+   * EN: Bedrock release channel ('stable' or 'preview').
+   * JA: 統合版（Bedrock）のリリースチャンネル（stable / preview）。
+   */
+  bedrockChannel?: 'stable' | 'preview'
+  /**
    * EN: Whether parent component is currently fetching version candidates.
    * JA: 親コンポーネント側でバージョン一覧を取得中であるかを示す待機フラグ。
    */
   parentLoading?: boolean
+  /**
+   * EN: Optional callback notifying parent forms about preview resolution state.
+   * JA: プレビュー解決状態を親フォームへ通知するための任意コールバック。
+   */
+  onStatusChange?: (status: DownloadPreviewStatus) => void
 }
+
+const BEDROCK_FOUR_SEG_RE = /^\d+\.\d+\.\d+\.\d+$/
 
 /**
  * EN: Evaluates whether prerequisite parameters are present to query download URL preview.
@@ -89,13 +107,25 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
     fabricLoaderVersion,
     fabricInstallerVersion,
     bedrockManualUrl,
+    bedrockChannel = 'stable',
     parentLoading = false,
+    onStatusChange,
   } = props
 
   const { t } = useI18n()
   const [preview, setPreview] = useState<DownloadPreview | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const onStatusChangeRef = useRef(onStatusChange)
+  const tRef = useRef(t)
+
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange
+  }, [onStatusChange])
+
+  useEffect(() => {
+    tRef.current = t
+  }, [t])
 
   const ready = !parentLoading && canRequestPreview(props)
 
@@ -104,12 +134,18 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
       setPreview(null)
       setErrorMsg('')
       setLoading(false)
+      onStatusChangeRef.current?.({
+        state: parentLoading ? 'loading' : 'idle',
+        preview: null,
+        error: '',
+      })
       return
     }
 
     const controller = new AbortController()
     setLoading(true)
     setErrorMsg('')
+    onStatusChangeRef.current?.({ state: 'loading', preview: null, error: '' })
 
     const timer = setTimeout(async () => {
       try {
@@ -117,11 +153,20 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
         const params: Record<string, string | number | undefined> = {
           server_type: st,
         }
-        if (version) {
+        if (st === 'bedrock') {
+          if (bedrockManualUrl?.trim()) {
+            params.bedrock_manual_url = bedrockManualUrl.trim()
+          } else {
+            params.bedrock_channel = bedrockChannel
+            if (version && BEDROCK_FOUR_SEG_RE.test(version.trim())) {
+              params.version = version.trim()
+            }
+          }
+        } else if (version) {
           params.version = version
           params.mc_version = version
         }
-        if (build !== undefined && String(build).trim() !== '') {
+        if (st !== 'bedrock' && build !== undefined && String(build).trim() !== '') {
           params.build = String(build).trim()
         }
         if (st === 'forge' && forgeVersion) {
@@ -134,19 +179,20 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           if (fabricLoaderVersion) params.fabric_loader_version = fabricLoaderVersion
           if (fabricInstallerVersion) params.fabric_installer_version = fabricInstallerVersion
         }
-        if (st === 'bedrock' && bedrockManualUrl?.trim()) {
-          params.bedrock_manual_url = bedrockManualUrl.trim()
-        }
 
         const res = await serverApi.getDownloadPreview(params, controller.signal)
         if (!controller.signal.aborted) {
-          setPreview(res.data as DownloadPreview)
+          const data = res.data as DownloadPreview
+          setPreview(data)
           setErrorMsg('')
+          onStatusChangeRef.current?.({ state: 'resolved', preview: data, error: '' })
         }
       } catch (err) {
         if (controller.signal.aborted || axios.isCancel(err)) return
+        const msg = extractErrorMessage(err, tRef.current('servers.download_preview_error'), tRef.current)
         setPreview(null)
-        setErrorMsg(extractErrorMessage(err, t('servers.download_preview_error'), t))
+        setErrorMsg(msg)
+        onStatusChangeRef.current?.({ state: 'error', preview: null, error: msg })
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false)
@@ -160,6 +206,7 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
     }
   }, [
     ready,
+    parentLoading,
     serverType,
     version,
     build,
@@ -168,12 +215,14 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
     fabricLoaderVersion,
     fabricInstallerVersion,
     bedrockManualUrl,
-    t,
+    bedrockChannel,
   ])
 
   if (!ready && !parentLoading) {
     return null
   }
+
+  const showLoading = loading || parentLoading || (!errorMsg && !preview?.download_url)
 
   return (
     <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-gray-50 to-pastel-blue/10 dark:from-dream-bg dark:to-dream-surface border border-pastel-blue/30 dark:border-dream-border shadow-sm space-y-1">
@@ -182,14 +231,14 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           <Link2 size={12} className="text-pastel-blue shrink-0" />
           {t('servers.download_preview_label')}
         </span>
-        {preview?.filename && !loading && !errorMsg && (
+        {preview?.filename && !showLoading && !errorMsg && (
           <span className="text-[11px] font-mono text-gray-400 dark:text-gray-400 truncate max-w-[55%]">
             {t('servers.download_preview_filename', { filename: preview.filename })}
           </span>
         )}
       </div>
 
-      {loading || parentLoading ? (
+      {showLoading ? (
         <div className="flex items-center gap-2 py-0.5 text-xs text-gray-400 dark:text-gray-400">
           <span className="inline-flex items-center gap-1">
             <span className="loading-dot" />
@@ -203,11 +252,11 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           <AlertCircle size={14} className="shrink-0 mt-0.5" />
           <span className="break-words">{errorMsg}</span>
         </div>
-      ) : preview?.download_url ? (
+      ) : (
         <div className="text-[11px] font-mono text-gray-600 dark:text-gray-300 break-all select-all leading-relaxed">
-          {preview.download_url}
+          {preview?.download_url}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

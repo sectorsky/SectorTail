@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, ChevronRight, FlaskConical, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import AlertRuleDryRunModal from '@/components/alerts/AlertRuleDryRunModal'
+import Tooltip from '@/components/Tooltip'
 import AlertRuleAdvancedFields, { type AlertNumericDrafts } from './AlertRuleAdvancedFields'
 import { ALERT_RULE_PRESETS } from './alertRulePresets'
 
@@ -104,8 +105,13 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
   }, [initial, isAdmin, servers])
 
   const set = <K extends keyof AlertRuleFormData>(key: K, value: AlertRuleFormData[K]) => setForm(f => ({ ...f, [key]: value }))
-  const applyPreset = (patch: Partial<AlertRuleFormData>) => {
-    setForm(f => { const next = { ...f, ...patch }; next.unit = resolveUnit(next.metric, next.operator); return next })
+  const applyPreset = (patch: Partial<AlertRuleFormData>, labelKey: string) => {
+    setForm(f => {
+      const next = { ...f, ...patch }
+      if (!f.name.trim()) next.name = t(labelKey)
+      next.unit = resolveUnit(next.metric, next.operator)
+      return next
+    })
     if (patch.threshold !== undefined) setDrafts(d => ({ ...d, threshold: String(patch.threshold) }))
     if (patch.duration_seconds !== undefined) setDrafts(d => ({ ...d, duration: String(patch.duration_seconds) }))
   }
@@ -165,7 +171,7 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
               <div className="flex flex-wrap gap-1.5">
                 {ALERT_RULE_PRESETS.map(p => (
                   <button
-                    key={p.id} type="button" onClick={() => applyPreset(p.patch)}
+                    key={p.id} type="button" onClick={() => applyPreset(p.patch, p.labelKey)}
                     className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
                   >
                     {t(p.labelKey)}
@@ -188,10 +194,16 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
               </select>
             </div>
             <div>
-              <label className={labelCls}>{t('alerts.metric')}</label>
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+                <span>{t('alerts.metric')}</span>
+                <Tooltip text={t(`alerts.metric_tip_${form.metric}`)} />
+              </label>
               <select className={inputCls} value={form.metric} onChange={e => { const m = e.target.value; setForm(f => ({ ...f, metric: m, unit: resolveUnit(m, f.operator) })) }}>
                 {METRICS.map(m => <option key={m} value={m}>{t(`alerts.metric_${m}`)}</option>)}
               </select>
+              <p className="mt-1 text-[10.5px] leading-snug text-gray-500 dark:text-gray-400">
+                {t(`alerts.metric_tip_${form.metric}`)}
+              </p>
             </div>
             <div>
               <label className={labelCls}>{t('alerts.threshold')}{unitLabel ? ` (${unitLabel})` : ''}</label>
@@ -230,7 +242,7 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
                 {showAdvanced ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
               </button>
               {showAdvanced && (
-                <AlertRuleAdvancedFields form={form} setForm={setForm} drafts={drafts} setDrafts={setDrafts} resolveUnit={resolveUnit} inputCls={inputCls} labelCls={labelCls} />
+                <AlertRuleAdvancedFields form={form} setForm={setForm} drafts={drafts} setDrafts={setDrafts} resolveUnit={resolveUnit} inputCls={inputCls} />
               )}
             </div>
           </div>

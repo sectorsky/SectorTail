@@ -12,7 +12,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import type { ServerType } from '@/types'
 import { isProxyServerType } from '@/lib/serverTypes'
-import DownloadUrlPreview from '@/components/server/DownloadUrlPreview'
+import DownloadUrlPreview, { type DownloadPreviewStatus } from '@/components/server/DownloadUrlPreview'
 import CreateServerModBedrockFields from '@/components/server/CreateServerModBedrockFields'
 import CreateServerProxyFields from '@/components/server/CreateServerProxyFields'
 import type { useCreateServerVersions } from '@/components/server/useCreateServerVersions'
@@ -23,6 +23,7 @@ interface Props {
   onChangeMcVersion: (v: string) => void
   verState: ReturnType<typeof useCreateServerVersions>
   inputClassName: string
+  onPreviewStatusChange?: (status: DownloadPreviewStatus) => void
 }
 
 export default function CreateServerVersionFields({
@@ -31,6 +32,7 @@ export default function CreateServerVersionFields({
   onChangeMcVersion,
   verState,
   inputClassName,
+  onPreviewStatusChange,
 }: Props) {
   const { t } = useI18n()
   const isBedrock = serverType === 'bedrock'
@@ -121,40 +123,65 @@ export default function CreateServerVersionFields({
         </label>
 
         {isBedrock ? (
-          <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-sm overflow-hidden">
-            <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
-              <YumekawaIcon name="package" tone="blue" size={15} />
-              <span className="text-gray-600 dark:text-gray-300 text-xs font-semibold truncate">
-                {t('servers.bedrock_auto_download')}
-              </span>
-              {verState.bedrockFetchFailed && (
-                <YumekawaIcon name="warning" tone="danger" size={14} />
-              )}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              {(['stable', 'preview'] as const).map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => {
+                    verState.setBedrockChannel(ch)
+                    verState.setBedrockManualUrl('')
+                    verState.setShowBedrockManual(false)
+                  }}
+                  className={[
+                    'px-3 py-1 rounded-xl text-[11px] font-black transition-all border',
+                    verState.bedrockChannel === ch && !verState.showBedrockManual
+                      ? 'bg-gradient-to-r from-pastel-blue/40 to-pastel-pink/30 border-pastel-blue text-gray-800 dark:from-dream-neon-blue/30 dark:to-dream-neon-pink/30 dark:border-dream-neon-blue dark:text-white shadow-sm'
+                      : 'bg-white/80 dark:bg-dream-surface border-pastel-blue/25 dark:border-dream-border text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/10',
+                  ].join(' ')}
+                >
+                  {ch === 'stable' ? t('servers.bedrock_channel_stable') : t('servers.bedrock_channel_preview')}
+                </button>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                verState.setShowBedrockManual((v) => !v)
-                verState.setBedrockFetchFailed(false)
-              }}
-              className={[
-                'flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
-                verState.showBedrockManual
-                  ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-inner'
-                  : verState.bedrockFetchFailed
-                    ? 'bg-gradient-to-r from-red-400/80 to-pastel-pink text-white shadow-btn animate-pulse'
-                    : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-dream-neon-pink dark:to-dream-neon-blue text-gray-800 shadow-btn hover:shadow-puffy-pink',
-              ].join(' ')}
-            >
-              {verState.showBedrockManual ? <X size={12} /> : <Link2 size={12} />}
-              <span>
-                {verState.showBedrockManual
-                  ? t('servers.bedrock_hide_manual')
-                  : verState.bedrockFetchFailed
-                    ? t('servers.bedrock_fetch_failed_short')
-                    : t('servers.bedrock_use_manual')}
-              </span>
-            </button>
+            <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-sm overflow-hidden">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                <YumekawaIcon name="package" tone="blue" size={15} />
+                <span className="text-gray-600 dark:text-gray-300 text-xs font-semibold truncate">
+                  {verState.bedrockLatestVersion
+                    ? t('servers.bedrock_resolved_version', { version: verState.bedrockLatestVersion })
+                    : t('servers.bedrock_auto_download')}
+                </span>
+                {verState.bedrockFetchFailed && (
+                  <YumekawaIcon name="warning" tone="danger" size={14} />
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  verState.setShowBedrockManual((v) => !v)
+                  verState.setBedrockFetchFailed(false)
+                }}
+                className={[
+                  'flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
+                  verState.showBedrockManual
+                    ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-inner'
+                    : verState.bedrockFetchFailed
+                      ? 'bg-gradient-to-r from-red-400/80 to-pastel-pink text-white shadow-btn animate-pulse'
+                      : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-dream-neon-pink dark:to-dream-neon-blue text-gray-800 shadow-btn hover:shadow-puffy-pink',
+                ].join(' ')}
+              >
+                {verState.showBedrockManual ? <X size={12} /> : <Link2 size={12} />}
+                <span>
+                  {verState.showBedrockManual
+                    ? t('servers.bedrock_hide_manual')
+                    : verState.bedrockFetchFailed
+                      ? t('servers.bedrock_fetch_failed_short')
+                      : t('servers.bedrock_use_manual')}
+                </span>
+              </button>
+            </div>
           </div>
         ) : isProxy ? (
           <CreateServerProxyFields
@@ -250,14 +277,16 @@ export default function CreateServerVersionFields({
       {/* サーバーアプリケーション共通のダウンロード URL プレビュー */}
       <DownloadUrlPreview
         serverType={serverType}
-        version={previewVersion}
+        version={isBedrock ? '' : previewVersion}
         build={activeBuild}
         forgeVersion={verState.forgeVersion}
         neoforgeVersion={verState.neoforgeVersion}
         fabricLoaderVersion={verState.fabricLoaderVer}
         fabricInstallerVersion={verState.fabricInstallerVer}
         bedrockManualUrl={verState.bedrockManualUrl}
+        bedrockChannel={verState.bedrockChannel}
         parentLoading={verState.isAnyVersionLoading}
+        onStatusChange={onPreviewStatusChange}
       />
     </div>
   )

@@ -74,9 +74,10 @@ export default function ServerSettingsTabBar({
             <p className="text-xs text-gray-500 dark:text-gray-400 font-mono truncate">
               {server.name} · {serverTypeLabel}
               {server.server_type === 'bedrock'
-                ? server.bedrock_version
-                  ? ` · v${server.bedrock_version}`
-                  : ''
+                ? (() => {
+                    const bedrockVer = server.bedrock_version || server.mc_version
+                    return bedrockVer ? ` · v${bedrockVer}` : ''
+                  })()
                 : server.mc_version
                   ? ` · ${server.mc_version}`
                   : ''}

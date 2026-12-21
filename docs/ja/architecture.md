@@ -31,21 +31,21 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # 設定 SSOT、Argon2/joserfc 認証、CSRF ミドルウェア、レート制限、ロギング
-│   ├── routers/       # 46 個の HTTP/WS ルーター (+ sftp_router = 47 ルーター / 54 マウント)
+│   ├── routers/       # 48 個の HTTP/WS ルーター (+ sftp_router = 49 ルーター / 57 マウント)
 │   ├── services/      # 業務ロジック（MC 制御、Passkeys/SSO、UPnP/トンネル、イベントバス、SFTP、更新等）
 │   ├── tests/         # pytest 単体・統合テストスイート
 │   ├── main.py        # FastAPI エントリーポイント、ミドルウェア層、lifespan タスク管理
-│   ├── models.py      # 43 個の SQLAlchemy ORM モデル定義
+│   ├── models.py      # 44 個の SQLAlchemy ORM モデル定義
 │   ├── database.py    # 非同期 SQLite エンジン、WAL Pragma、冪等な起動時マイグレーション
 │   └── requirements*.txt
 ├── frontend/
 │   ├── public/images/ # 一次創作 SVG 26 種 + PWA PNG アイコン 15 種
 │   ├── scripts/       # app-info SSOT 同期、Next.js 起動制御、ライセンス抽出／検証スクリプト
 │   ├── src/
-│   │   ├── app/       # 37 画面の App Router ページ + @serwist/next Service Worker ソース
+│   │   ├── app/       # 39 画面の App Router ページ + @serwist/next Service Worker ソース
 │   │   ├── components/# UI コンポーネント群
 │   │   ├── contexts/  # AuthContext、I18nContext、SettingsContext、RealtimeContext
-│   │   ├── hooks/     # 状態管理・API 連携用の 47 フック／ヘルパーモジュール
+│   │   ├── hooks/     # 状態管理・API 連携用の 49 フック／ヘルパーモジュール
 │   │   └── lib/       # CSRF/再認証対応 Axios クライアント、WebAuthn 補助、logger、デザイン定義
 │   ├── e2e/           # Playwright E2E スモークテスト
 │   └── next.config.js # セキュリティヘッダー/CSP、/api リライト、Serwist PWA、Termux キャッシュ切替

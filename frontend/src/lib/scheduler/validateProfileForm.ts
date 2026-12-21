@@ -8,8 +8,10 @@
 
 import { validateCronSyntax } from './cron'
 import { findTaskDefinition, visibleFieldsForParams } from './taskDefinitions'
-import type { SchedulerTaskItem, TaskDefinition } from './taskTypes'
+import type { DiscordCredentialSetSafe, SchedulerTaskItem, TaskDefinition } from './taskTypes'
 import type { ConditionLeaf, ConditionNode, NormalizedProfileConfig } from './types'
+
+export const DISCORD_SNOWFLAKE_RE = /^\d{17,20}$/
 
 export type SchedulerFormTabId = 'basic' | 'schedule' | 'conditions' | 'execution' | 'tasks'
 
@@ -81,6 +83,7 @@ export interface ValidateProfileFormInput {
   tasks: SchedulerTaskItem[]
   serverId?: string
   taskDefs: TaskDefinition[]
+  credentials?: DiscordCredentialSetSafe[]
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
@@ -94,6 +97,7 @@ export function validateProfileForm({
   tasks,
   serverId,
   taskDefs,
+  credentials = [],
   t,
 }: ValidateProfileFormInput): { error: string | null; tab?: SchedulerFormTabId } {
   if (!name || !name.trim()) {
@@ -163,6 +167,45 @@ export function validateProfileForm({
             index: i + 1,
             field: t(field.label_key),
           }),
+          tab: 'tasks',
+        }
+      }
+    }
+    if (task.task_type === 'discord_send') {
+      const p = task.params || {}
+      const mode = String(p.mode || 'webhook').toLowerCase()
+      if (mode === 'bot') {
+        const ch = String(p.channel_id || '').trim()
+        if (ch && !DISCORD_SNOWFLAKE_RE.test(ch)) {
+          return {
+            error: t('scheduler.validation.discord_channel_invalid', { index: i + 1 }),
+            tab: 'tasks',
+          }
+        }
+        const credId = String(p.bot_credential_id || '').trim()
+        const cred = credentials.find((c) => c.id === credId && c.kind === 'bot')
+        if (!ch && cred && !cred.has_default_channel_id) {
+          return {
+            error: t('scheduler.validation.discord_channel_required', { index: i + 1 }),
+            tab: 'tasks',
+          }
+        }
+      }
+      const hasContent = typeof p.content === 'string' && p.content.trim().length > 0
+      const hasRaw = typeof p.raw_payload_json === 'string' && p.raw_payload_json.trim().length > 0
+      const hasEmbed =
+        Boolean(p.embed_enabled) &&
+        Boolean(
+          (typeof p.embed_title === 'string' && p.embed_title.trim()) ||
+            (typeof p.embed_description === 'string' && p.embed_description.trim()) ||
+            (typeof p.embed_footer === 'string' && p.embed_footer.trim()) ||
+            (typeof p.embed_thumbnail_url === 'string' && p.embed_thumbnail_url.trim()) ||
+            (typeof p.embed_image_url === 'string' && p.embed_image_url.trim()) ||
+            (Array.isArray(p.embed_fields) && p.embed_fields.length > 0),
+        )
+      if (!hasContent && !hasEmbed && !hasRaw) {
+        return {
+          error: t('scheduler.validation.discord_payload_empty', { index: i + 1 }),
           tab: 'tasks',
         }
       }

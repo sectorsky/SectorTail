@@ -9,7 +9,9 @@ JA: サーバーテレメトリを定期計測し、DB レコード保存およ�
 import asyncio
 import os
 import sqlite3
+import time
 from datetime import datetime, timezone
+from typing import Optional
 
 from core.logging import get_logger
 from sqlalchemy.exc import IntegrityError
@@ -48,11 +50,84 @@ DEFAULT_RETRY_BACKOFF_MS = 500  # metrics_retry_backoff_ms (指数バックオ�
 # EN: Throttle heavy world telemetry (entity listing / disk scan) to run once every N collection cycles.
 # JA: 負荷抑制のためエンティティ走査・ディスク集計などの重いワールド指標を N 周回に 1 回へ間引く既定間隔。
 DEFAULT_WORLD_PROBE_EVERY = 6  # metrics_world_probe_interval_samples
+DEFAULT_CONSOLE_PROBE_INTERVAL_SECONDS = 60  # metrics_console_probe_interval_seconds
+DEFAULT_PLAYER_PROBE_MODE = "auto"  # metrics_player_probe_mode ("auto" | "log_only" | "console_list")
+VALID_PLAYER_PROBE_MODES = frozenset({"auto", "log_only", "console_list"})
+DRIFT_RECONCILE_COOLDOWN_SECONDS = 300.0
+DRIFT_MISMATCH_THRESHOLD = 2
 
 # EN: Volatile in-memory cache of the most recent telemetry sample per server for synchronous condition evaluation.
 # JA: 条件評価層が同期的に参照できるよう各サーバーの最新テレメトリサンプルを保持する揮発性インメモリキャッシュ。
 _LATEST_METRICS: dict[str, dict] = {}
 _PREV_WORLD_SIZE_MB: dict[str, float] = {}
+_ONLINE_PLAYER_STATE: dict[str, dict] = {}
+_DRIFT_STATE: dict[str, dict] = {}
+_CONSOLE_PROBE_LAST_AT: dict[str, float] = {}
+_CONSOLE_TPS_CACHE: dict[str, tuple] = {}
+
+
+def get_cached_player_snapshot(server_id: str) -> Optional[dict]:
+    """
+    EN: Return shallow copy of shared in-memory player state snapshot (count, max_players, names, source).
+    JA: 共有インメモリ上の最新オンラインプレイヤー状態スナップショットの浅いコピーを返す。
+    """
+    if not server_id:
+        return None
+    snap = _ONLINE_PLAYER_STATE.get(server_id)
+    if not isinstance(snap, dict):
+        return None
+    out = dict(snap)
+    out["names"] = list(snap.get("names") or [])
+    return out
+
+
+def update_cached_player_snapshot(
+    server_id: str,
+    *,
+    count: Optional[int],
+    max_players: Optional[int],
+    names: list[str],
+    source: str,
+) -> dict:
+    """
+    EN: Store normalized shared online player snapshot so API/widget callers avoid sending console commands.
+    JA: 各 API / ウィジェットがコンソールコマンドを送らずに参照できるよう正規化済みプレイヤー状態を保存する。
+    """
+    dedup: list[str] = []
+    seen: set[str] = set()
+    for raw in names or ():
+        clean = str(raw or "").strip()
+        low = clean.lower()
+        if clean and low not in seen:
+            seen.add(low)
+            dedup.append(clean)
+    snap = {
+        "count": count,
+        "max_players": max_players,
+        "names": dedup,
+        "source": source,
+        "updated_at": time.monotonic(),
+    }
+    _ONLINE_PLAYER_STATE[server_id] = snap
+    return dict(snap)
+
+
+def _normalize_player_probe_mode(raw: Optional[str]) -> str:
+    mode = str(raw or DEFAULT_PLAYER_PROBE_MODE).strip().lower()
+    return mode if mode in VALID_PLAYER_PROBE_MODES else DEFAULT_PLAYER_PROBE_MODE
+
+
+def _merge_player_names(*groups) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        for raw in group or ():
+            clean = str(raw or "").strip()
+            low = clean.lower()
+            if clean and low not in seen:
+                seen.add(low)
+                merged.append(clean)
+    return sorted(merged, key=lambda n: n.lower())
 
 
 def get_latest_metrics(server_id: str) -> dict:
@@ -67,11 +142,15 @@ def get_latest_metrics(server_id: str) -> dict:
 
 def clear_latest_metrics(server_id: str) -> None:
     """
-    EN: Clear cached telemetry snapshot for a server (used on process stop or test reset).
-    JA: 指定サーバーのキャッシュ済みテレメトリスナップショットを消去する（停止時またはテスト初期化用）。
+    EN: Clear cached telemetry snapshots and probe throttles for a server (used on process stop or test reset).
+    JA: 指定サーバーのキャッシュ済みテレメトリ・プレイヤー状態・プローブ間引き状態を消去する。
     """
     _LATEST_METRICS.pop(server_id, None)
     _PREV_WORLD_SIZE_MB.pop(server_id, None)
+    _ONLINE_PLAYER_STATE.pop(server_id, None)
+    _DRIFT_STATE.pop(server_id, None)
+    _CONSOLE_PROBE_LAST_AT.pop(server_id, None)
+    _CONSOLE_TPS_CACHE.pop(server_id, None)
 
 
 def _read_properties_sync(server_dir: str) -> dict:
@@ -202,6 +281,14 @@ class MetricsCollector:
         world_every = max(
             1, await get_app_setting_int("metrics_world_probe_interval_samples", DEFAULT_WORLD_PROBE_EVERY)
         )
+        console_probe_interval = max(
+            10,
+            await get_app_setting_int(
+                "metrics_console_probe_interval_seconds",
+                DEFAULT_CONSOLE_PROBE_INTERVAL_SECONDS,
+            ),
+        )
+        player_probe_mode = _normalize_player_probe_mode(await get_app_setting("metrics_player_probe_mode"))
 
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(MinecraftServer))
@@ -223,6 +310,8 @@ class MetricsCollector:
                         retry_max=retry_max,
                         backoff_ms=backoff_ms,
                         world_every=world_every,
+                        console_probe_interval=float(console_probe_interval),
+                        player_probe_mode=player_probe_mode,
                         # EN: Pass server record to prioritize DB RCON settings.
                         # JA: DB上のRCON設定を優先解決するためサーバーレコードを渡す。
                         server=server,
@@ -244,6 +333,8 @@ class MetricsCollector:
         retry_max: int,
         backoff_ms: int,
         world_every: int,
+        console_probe_interval: float = float(DEFAULT_CONSOLE_PROBE_INTERVAL_SECONDS),
+        player_probe_mode: str = DEFAULT_PLAYER_PROBE_MODE,
         server=None,
     ):
         """
@@ -300,76 +391,222 @@ class MetricsCollector:
             collection_status = STATUS_NOT_RUNNING
             error_code = ERR_PROCESS_NOT_RUNNING
         else:
+            from services.scheduler_engine import log_event_bridge
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.server_capabilities import get_server_capabilities
+            from services.server_properties import read_server_properties_max_players
+            from services.server_protocol_ping import probe_server_protocol
+
             server_state = "running"
+            caps = get_server_capabilities(server_type)
+            now_mono = time.monotonic()
+
             # CPU/メモリは既存の psutil ベースの実測値を使う。
             try:
                 usage = proc.get_resource_usage()
                 cpu_percent = usage.get("cpu")
                 memory_mb = usage.get("memory_mb")
             except Exception as exc:  # noqa: BLE001
-                logger.debug("resource usage failed for %s: %s", server_id, exc)
+                logger.debug("resource usage failed for %s: %s", server_id, str(exc))
 
             probe = get_probe_for_server(server_type)
+            rcon_cfg = await resolve_rcon_config(server_dir or "", server=server) if caps.supports_rcon else None
+            eff_mode = _normalize_player_probe_mode(player_probe_mode)
+            target_port = int(getattr(server, "port", 0) or getattr(proc, "port", 0) or 0)
+            tracker = SchedulerStateTracker.instance()
+            player_source = "none"
 
-            # プレイヤー数は再試行 + 指数バックオフ付きで取得する。
-            # 失敗時は 0 ではなく NULL + error_code で記録する。
-            attempt = 0
-            while True:
-                count, maxp, p_status, p_err = await probe.probe_player_count_ex(proc, timeout=sample_timeout)
-                if p_err is None:
-                    player_count = count
-                    player_max = maxp
-                    error_code = None
-                    break
-                error_code = p_err
-                if attempt >= retry_max:
-                    break
-                attempt += 1
-                await asyncio.sleep((backoff_ms / 1000.0) * (2 ** (attempt - 1)))
-
-            # TPS / MSPT / tick lag を実測する (非対応なら not_supported)。
-            tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)
-
-            #  プレイヤー名スナップショットの保持。
-            # list 応答から名前だけを抽出し、ハッシュ化せず生のまま保持する。
-            # 保持方針 (同意・保持・匿名化) はプライバシー設定および保持ポリシー定義を参照。
-            #  プレイヤー在席の記録。
-            # list 応答から名前を抽出し、メモリ内一時スナップショットを更新。
-            # 管理者が同意・有効化している場合のみ、後続のトランザクションで
-            # ソルト付き SHA-256 ハッシュとして永続化する (平文は一切保存しない)。
-            if player_count is not None:
+            if not caps.supports_player_tracking:
+                player_count = None
+                player_max = None
+                error_code = None
+                names_snapshot = []
+                update_cached_player_snapshot(
+                    server_id, count=None, max_players=None, names=[], source="unsupported"
+                )
+            else:
                 try:
-                    names = await probe.probe_player_names(proc, timeout=sample_timeout)
-                    names_snapshot = names or []
-                    from services import player_presence
-
-                    player_presence.record_names(server_id, names)
+                    raw_total = getattr(proc, "_total_log_lines", None)
+                    log_event_bridge.scan_logs_and_record(
+                        server_id,
+                        list(getattr(proc, "log_buffer", None) or []),
+                        tracker,
+                        total_lines=raw_total if isinstance(raw_total, int) else None,
+                    )
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("player presence snapshot failed for %s: %s", server_id, exc)
+                    logger.debug("log scan failed for %s: %s", server_id, str(exc))
+
+                tracked_names = sorted(tracker.get_tracked_online_players(server_id))
+                drift = _DRIFT_STATE.setdefault(
+                    server_id,
+                    {"mismatch_count": 0, "last_reconcile_at": None, "orphan_synced": False},
+                )
+
+                if eff_mode == "console_list" and caps.supports_console_list:
+                    attempt = 0
+                    while True:
+                        count, maxp, _p_status, p_err = await probe.probe_player_count_ex(
+                            proc, timeout=sample_timeout, rcon=rcon_cfg
+                        )
+                        if p_err is None:
+                            player_count = count
+                            player_max = maxp
+                            error_code = None
+                            break
+                        error_code = p_err
+                        if attempt >= retry_max:
+                            break
+                        attempt += 1
+                        await asyncio.sleep((backoff_ms / 1000.0) * (2 ** (attempt - 1)))
+                    player_source = "console_list"
+                    if player_count is not None and player_count > 0:
+                        try:
+                            names = await probe.probe_player_names(proc, timeout=sample_timeout, rcon=rcon_cfg)
+                            names_snapshot = list(names or [])
+                        except Exception as exc:  # noqa: BLE001
+                            logger.debug("player names query failed for %s: %s", server_id, str(exc))
+                            names_snapshot = tracked_names
+                    elif player_count == 0:
+                        tracker.clear_tracked_online_players(server_id)
+                        names_snapshot = []
+                    else:
+                        names_snapshot = tracked_names
+                elif eff_mode == "log_only":
+                    names_snapshot = tracked_names
+                    player_count = len(tracked_names) if caps.supports_console_list else None
+                    player_max = read_server_properties_max_players(server_dir) if (server_dir and caps.supports_console_list) else None
+                    error_code = None
+                    player_source = "log_only"
+                else:
+                    # EN: Default hybrid monitoring queries SLP/RakNet without touching stdin/logs,
+                    #     falling back to log-tracked names and issuing a single rate-limited `list`
+                    #     reconciliation only when sustained drift or orphan adoption requires syncing.
+                    # JA: 既定ハイブリッド方式は stdin/ログを汚さず SLP/RakNet で人数を取得し、
+                    #     ログ追跡人数との連続乖離またはオーファン回収直後のみ 5 分クールダウン付きで 1 回だけ list 同期する。
+                    ping = None
+                    attempt = 0
+                    while caps.ping_protocol != "none" and 1 <= target_port <= 65535:
+                        ping = await probe_server_protocol(
+                            server_type,
+                            target_port,
+                            timeout=min(sample_timeout, 2.0),
+                        )
+                        if ping is not None or attempt >= retry_max:
+                            break
+                        attempt += 1
+                        await asyncio.sleep((backoff_ms / 1000.0) * (2 ** (attempt - 1)))
+
+                    if ping is not None:
+                        player_count = ping.online
+                        player_max = ping.max_players
+                        error_code = None
+                        player_source = ping.protocol or "protocol_ping"
+                        if player_count == 0:
+                            tracker.clear_tracked_online_players(server_id)
+                            names_snapshot = []
+                            drift["mismatch_count"] = 0
+                        else:
+                            names_snapshot = _merge_player_names(tracked_names, ping.sample_names)
+                            is_orphan = bool(getattr(proc, "is_orphan_adopted", False)) and not drift["orphan_synced"]
+                            has_mismatch = len(names_snapshot) != player_count
+                            if caps.supports_console_list and (has_mismatch or is_orphan):
+                                drift["mismatch_count"] = int(drift.get("mismatch_count", 0)) + 1
+                                last_reconcile_at = drift.get("last_reconcile_at")
+                                cooldown_elapsed = (
+                                    last_reconcile_at is None
+                                    or (now_mono - float(last_reconcile_at)) >= DRIFT_RECONCILE_COOLDOWN_SECONDS
+                                )
+                                if cooldown_elapsed and (drift["mismatch_count"] >= DRIFT_MISMATCH_THRESHOLD or is_orphan):
+                                    try:
+                                        reconciled = await probe.probe_player_names(
+                                            proc,
+                                            timeout=min(sample_timeout, 3.0),
+                                            rcon=rcon_cfg,
+                                        )
+                                        if reconciled is not None:
+                                            tracker.sync_tracked_online_players(server_id, reconciled)
+                                            names_snapshot = _merge_player_names(reconciled)
+                                            player_source = "drift_reconcile"
+                                    except Exception as exc:  # noqa: BLE001
+                                        logger.debug("drift reconcile failed for %s: %s", server_id, str(exc))
+                                    finally:
+                                        drift["last_reconcile_at"] = now_mono
+                                        drift["mismatch_count"] = 0
+                                        drift["orphan_synced"] = True
+                            else:
+                                drift["mismatch_count"] = 0
+                    elif caps.supports_console_list:
+                        names_snapshot = tracked_names
+                        player_count = len(tracked_names)
+                        player_max = read_server_properties_max_players(server_dir) if server_dir else None
+                        error_code = None
+                        player_source = "log_fallback"
+                    else:
+                        names_snapshot = []
+                        player_count = None
+                        player_max = None
+                        error_code = None
+                        player_source = "ping_unavailable"
+
+                update_cached_player_snapshot(
+                    server_id,
+                    count=player_count,
+                    max_players=player_max,
+                    names=names_snapshot,
+                    source=player_source,
+                )
+                if names_snapshot:
+                    try:
+                        from services import player_presence
+
+                        player_presence.record_names(server_id, names_snapshot)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug("player presence snapshot failed for %s: %s", server_id, str(exc))
+
+            # EN: Prefer RCON for TPS/MSPT every cycle; throttle stdin console probes to console_probe_interval.
+            # JA: RCON 設定時は毎周回 RCON で TPS/MSPT を計測し、stdin コマンド経路のみ指定間隔へ間引く。
+            if not caps.supports_tps_probe:
+                tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)
+            elif rcon_cfg is not None:
+                tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(
+                    proc, timeout=sample_timeout, rcon=rcon_cfg
+                )
+                _CONSOLE_TPS_CACHE[server_id] = (tps, mspt, tick_lag_ms, tps_status, _tps_err)
+            else:
+                last_console_at = _CONSOLE_PROBE_LAST_AT.get(server_id)
+                cached_tps = _CONSOLE_TPS_CACHE.get(server_id)
+                if (
+                    cached_tps is not None
+                    and last_console_at is not None
+                    and (now_mono - float(last_console_at)) < console_probe_interval
+                ):
+                    tps, mspt, tick_lag_ms, tps_status, _tps_err = cached_tps
+                else:
+                    tps, mspt, tick_lag_ms, tps_status, _tps_err = await probe.probe_tps(proc, timeout=sample_timeout)
+                    _CONSOLE_PROBE_LAST_AT[server_id] = now_mono
+                    _CONSOLE_TPS_CACHE[server_id] = (tps, mspt, tick_lag_ms, tps_status, _tps_err)
 
             # ホスト/ディスク/ネットワーク指標。
             # 計測は別スレッドで行い、失敗しても None + status で表現する。
             host = await probe_host_metrics(server_dir or None)
 
-            # ワールド指標は間引き実行 (負荷軽減)。
-            counter = self._world_counters.get(server_id, 0) + 1
-            self._world_counters[server_id] = counter
-            # EN: Prioritize DB settings (rcon_enabled / rcon_port / rcon_password) falling back to server.properties.
-            # JA: DB設定を優先し、未設定時のみ server.properties へフォールバックして取得を試みる。
-            rcon_cfg = await resolve_rcon_config(server_dir or "", server=server)
-            if (counter - 1) % world_every == 0:
-                (
-                    entity_count,
-                    tile_entity_count,
-                    loaded_chunks_count,
-                    world_load_time_ms,
-                    world_probe_status,
-                    _w_err,
-                ) = await probe.probe_world_metrics_ex(proc, timeout=sample_timeout, rcon=rcon_cfg)
-                world_size_mb = await probe_world_size_mb(server_dir or None)
+            # ワールド指標は対応サーバーのみ間引き実行 (負荷軽減)。
+            if caps.supports_world_metrics:
+                counter = self._world_counters.get(server_id, 0) + 1
+                self._world_counters[server_id] = counter
+                if (counter - 1) % world_every == 0:
+                    (
+                        entity_count,
+                        tile_entity_count,
+                        loaded_chunks_count,
+                        world_load_time_ms,
+                        world_probe_status,
+                        _w_err,
+                    ) = await probe.probe_world_metrics_ex(proc, timeout=sample_timeout, rcon=rcon_cfg)
+                    world_size_mb = await probe_world_size_mb(server_dir or None)
 
-            # EN: JVM Heap and GC telemetry via JMX, or zero-config local jcmd probe fallback when unconfigured.
-            # JA: JMX設定時はJMX経由、未設定時はゼロコンフィグのローカルjcmdプローブでヒープ・GC指標を取得する。
+            # EN: JVM Heap and GC telemetry via JMX, or zero-config local jcmd probe fallback when supported.
+            # JA: JMX設定時はJMX経由、未設定時は対応する稼働中Javaプロセスのみローカル計測（jcmd）を実行する。
             jmx_url = await resolve_jmx_url(server_id)
             if jmx_url:
                 (
@@ -380,16 +617,12 @@ class MetricsCollector:
                     jvm_error_code,
                 ) = await probe_jvm_metrics(jmx_url, timeout=sample_timeout)
             else:
-                # EN: Local JVM measurement probe fallback (jcmd) for active Java processes.
-                # JA: 稼働中Javaプロセスに対するローカル計測（jcmd）フォールバック。
-                _is_bedrock = (server_type or "").lower() == "bedrock"
                 _proc_running = proc is not None and getattr(proc, "status", "") == "running"
                 _pid = getattr(proc, "pid", None) if _proc_running else None
                 _java_hint = getattr(proc, "java_path", "") if _proc_running else ""
-                if _is_bedrock or not _proc_running or _pid is None:
-                    # 停止中は not_measured のまま (エラーにしない)
-                    jvm_status = "not_measured" if not _proc_running else jvm_status
-                    jvm_error_code = None if not _proc_running else jvm_error_code
+                if not caps.supports_local_jcmd or not _proc_running or _pid is None:
+                    jvm_status = "not_measured"
+                    jvm_error_code = None
                 else:
                     (
                         jvm_heap_used_mb,
@@ -399,7 +632,9 @@ class MetricsCollector:
                         jvm_error_code,
                     ) = await probe_jvm_metrics_local(_pid, java_path_hint=_java_hint, timeout=sample_timeout)
 
-            if player_count is not None and cpu_percent is not None:
+            if not caps.supports_player_tracking:
+                collection_status = STATUS_OK if cpu_percent is not None else STATUS_FAILED
+            elif player_count is not None and cpu_percent is not None:
                 collection_status = STATUS_OK
             elif player_count is None and cpu_percent is None:
                 collection_status = STATUS_FAILED

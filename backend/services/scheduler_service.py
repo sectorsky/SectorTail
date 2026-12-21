@@ -205,19 +205,64 @@ class SchedulerService:
 
                 for sid, proc in MinecraftManager.all().items():
                     try:
-                        scan_logs_and_record(sid, list(getattr(proc, "log_buffer", []) or []), self.tracker)
+                        scan_logs_and_record(
+                            sid,
+                            list(getattr(proc, "log_buffer", []) or []),
+                            self.tracker,
+                            total_lines=getattr(proc, "_total_log_lines", None),
+                        )
                     except Exception as exc:  # noqa: BLE001
-                        logger.debug("scan_logs_and_record failed for %s: %s", sid, exc)
+                        logger.debug("scan_logs_and_record failed for %s: %s", sid, str(exc))
                     cur = getattr(proc, "status", "stopped") or "stopped"
                     last = self._last_server_status.get(sid)
                     if cur != last:
                         emit_server_status_change(self.tracker, sid, last, cur)
                         self._last_server_status[sid] = cur
             except Exception as exc:  # noqa: BLE001
-                logger.debug("log scanner error: %s", exc)
+                logger.debug("log scanner error: %s", str(exc))
             await asyncio.sleep(2)
 
     # ------------------------------------------------------------------ execute
+
+    async def _persist_skipped_execution_log(
+        self,
+        db: Any,
+        profile: Any,
+        *,
+        run_mode: str,
+        summary: str,
+        task_results: Optional[list[dict[str, Any]]] = None,
+    ) -> None:
+        """
+        EN: Persist a skipped execution log entry so manual or guarded skips remain visible in history.
+        JA: 手動実行や保護制御でスキップされた実行も履歴画面から原因追跡できるよう実行ログへ記録する。
+        """
+        try:
+            from models import SchedulerExecutionLog
+
+            now_dt = datetime.now(timezone.utc)
+            db.add(
+                SchedulerExecutionLog(
+                    profile_id=profile.id,
+                    server_id=profile.server_id,
+                    profile_name=profile.name,
+                    trigger_type=profile.trigger_type,
+                    run_mode=run_mode,
+                    status="skipped",
+                    started_at=now_dt,
+                    finished_at=now_dt,
+                    duration_ms=0,
+                    summary=summary,
+                    task_results_json=json.dumps(task_results or [], ensure_ascii=False),
+                )
+            )
+            await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("skipped execution log persist failed: %s", str(exc))
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
 
     async def _execute_profile(
         self,
@@ -225,19 +270,21 @@ class SchedulerService:
         *,
         run_mode: str = "normal",
         skip_confirmation: bool = False,
+        skip_conditions: bool = False,
+        include_details: bool = False,
     ) -> Optional[dict[str, Any]]:
         """
         EN: Execute a scheduler profile honoring concurrency policy, schedule windows, confirmations, conditions, and exclusive locks.
         JA: 同時実行制御・スケジュール時間帯・承認フロー・実行条件・排他ロックを検証してスケジューラプロファイルを実行する。
         """
-        from database import AsyncSessionLocal
+        import database as db_module
         from models import MinecraftServer, SchedulerProfile
         from sqlalchemy import select, update
         from sqlalchemy.orm import selectinload
 
         deps_snapshot = dict(self._run_history_status)
 
-        async with AsyncSessionLocal() as db:
+        async with db_module.AsyncSessionLocal() as db:
             result = await db.execute(select(SchedulerProfile).where(SchedulerProfile.id == profile_id))
             profile = result.scalar_one_or_none()
             if not profile:
@@ -272,6 +319,7 @@ class SchedulerService:
                 run_started_at = run_started_dt.isoformat()
                 collected_results: list[dict[str, Any]] = []
                 exec_summary = ""
+                first_error_msg = ""
                 try:
                     if run_mode == "normal":
                         if normalized.schedule.delay_seconds and normalized.schedule.delay_seconds > 0:
@@ -313,6 +361,14 @@ class SchedulerService:
                     if suppressed:
                         if run_mode != "test_safe":
                             await self._record_suppression(profile, suppressed)
+                            if run_mode == "manual":
+                                await self._persist_skipped_execution_log(
+                                    db,
+                                    profile,
+                                    run_mode=run_mode,
+                                    summary=f"suppressed:{suppressed}",
+                                    task_results=[{"ok": False, "skipped": True, "message": suppressed}],
+                                )
                         return {"status": "suppressed", "reason": suppressed}
 
                     exclusive_acquired = bool(normalized.execution.exclusive_group) and run_mode != "test_safe"
@@ -324,6 +380,16 @@ class SchedulerService:
                         if blocked_by_tag:
                             if run_mode != "test_safe":
                                 await self._record_suppression(profile, blocked_by_tag, server_id=server_id)
+                                if run_mode == "manual":
+                                    await self._persist_skipped_execution_log(
+                                        db,
+                                        profile,
+                                        run_mode=run_mode,
+                                        summary=f"suppressed:{blocked_by_tag}",
+                                        task_results=[{"ok": False, "skipped": True, "message": blocked_by_tag}],
+                                    )
+                            if include_details and run_mode == "manual":
+                                return {"status": "suppressed", "reason": blocked_by_tag}
                             continue
                         runtime = build_runtime_state(server_id, read_only=(run_mode == "test_safe"))
                         runtime["read_only"] = run_mode == "test_safe"
@@ -332,7 +398,11 @@ class SchedulerService:
                         if server_id is None and len(referenced_sids) == 1:
                             runtime["default_target_server_id"] = referenced_sids[0]
                         reasons: list[str] = []
-                        ok = evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
+                        ok = (
+                            True
+                            if skip_conditions
+                            else evaluate_conditions(normalized.conditions, runtime, self.tracker, reasons)
+                        )
                         if not ok:
                             logger.info(
                                 "Profile %s skipped on server=%s reasons=%s",
@@ -344,6 +414,22 @@ class SchedulerService:
                                 await self._record_suppression(
                                     profile, "conditions_not_met", server_id=server_id, reasons=reasons
                                 )
+                                await self._persist_skipped_execution_log(
+                                    db,
+                                    profile,
+                                    run_mode=run_mode,
+                                    summary="conditions_not_met",
+                                    task_results=[
+                                        {
+                                            "ok": False,
+                                            "skipped": True,
+                                            "message": "conditions_not_met",
+                                            "detail": {"reasons": reasons},
+                                        }
+                                    ],
+                                )
+                            if include_details and run_mode == "manual":
+                                return {"status": "suppressed", "reason": "conditions_not_met"}
                             continue
                         blocked: Optional[str] = None
                         if server_id is None and referenced_sids:
@@ -368,6 +454,16 @@ class SchedulerService:
                         if blocked:
                             if run_mode != "test_safe":
                                 await self._record_suppression(profile, blocked, server_id=server_id)
+                                if run_mode == "manual":
+                                    await self._persist_skipped_execution_log(
+                                        db,
+                                        profile,
+                                        run_mode=run_mode,
+                                        summary=f"suppressed:{blocked}",
+                                        task_results=[{"ok": False, "skipped": True, "message": blocked}],
+                                    )
+                            if include_details and run_mode == "manual":
+                                return {"status": "suppressed", "reason": blocked}
                             continue
                         exec_out = await run_profile_tasks(db, profile, server_id, run_mode=run_mode)
                         executed_any = True
@@ -378,6 +474,8 @@ class SchedulerService:
                                 collected_results.extend(exec_out["results"])
                             if exec_out.get("summary") and not exec_summary:
                                 exec_summary = str(exec_out["summary"])
+                            if exec_out.get("error_message") and not first_error_msg:
+                                first_error_msg = str(exec_out["error_message"])
 
                     if executed_any and run_mode != "test_safe":
                         self.tracker.mark_run(profile.id)
@@ -393,7 +491,8 @@ class SchedulerService:
                 except Exception as exc:  # noqa: BLE001
                     run_status = "failed"
                     exec_summary = exec_summary or str(exc)
-                    logger.error("Profile %s execution error: %s", profile.id, exc)
+                    first_error_msg = first_error_msg or str(exc)
+                    logger.error("Profile %s execution error: %s", profile.id, str(exc))
                 finally:
                     if exclusive_acquired and normalized.execution.exclusive_group:
                         self.tracker.release_exclusive(normalized.execution.exclusive_group, profile.id)
@@ -432,6 +531,15 @@ class SchedulerService:
                         "exit_code": 0 if run_status == "success" else 1,
                         "timed_out": False,
                     }
+                if include_details:
+                    out_payload: dict[str, Any] = {
+                        "status": run_status,
+                        "summary": exec_summary,
+                        "results": collected_results,
+                    }
+                    if first_error_msg:
+                        out_payload["error_message"] = first_error_msg
+                    return out_payload
                 return {"status": run_status}
 
     # --- 抑制チェック / 実行前承認 -------------------------------------------
@@ -721,12 +829,23 @@ class SchedulerService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("record_suppression failed: %s", exc)
 
-    async def run_now(self, profile_id: str, run_mode: str = "manual") -> Optional[dict[str, Any]]:
+    async def run_now(
+        self,
+        profile_id: str,
+        run_mode: str = "manual",
+        *,
+        bypass_conditions: bool = False,
+    ) -> Optional[dict[str, Any]]:
         """
         EN: Trigger immediate on-demand manual execution of scheduled task in specified run mode.
         JA: 指定された実行モードでスケジュールタスクのオンデマンド即時手動実行を起動する。
         """
-        return await self._execute_profile(profile_id, run_mode=run_mode or "manual")
+        return await self._execute_profile(
+            profile_id,
+            run_mode=run_mode or "manual",
+            skip_conditions=bool(bypass_conditions),
+            include_details=True,
+        )
 
     # ------------------------------------------------------------------ external hooks
 

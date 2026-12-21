@@ -9,6 +9,7 @@ JA: スケジュールプロファイルのCRUD、定義情報、プレビュー
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 from typing import Annotated, Any, List, Optional
 
@@ -197,6 +198,9 @@ async def _validate_task_permissions(
                 ok, _ = await webhook_guard.validate_webhook_url(wh_url, resolve_dns=False)
                 if not ok:
                     raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
+            ch_id = str(params.get("channel_id") or "").strip()
+            if ch_id and not re.match(r"^\d{17,20}$", ch_id):
+                raise HTTPException(400, detail="i18n:scheduler.validation.discord_channel_invalid")
 
         if is_admin:
             continue
@@ -473,15 +477,20 @@ async def run_now(
     _check_script_task_permission(current_user, profile.tasks, profile.server_id)
     await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
     run_mode = payload.run_mode if payload is not None else "manual"
+    bypass_conditions = bool(payload.bypass_conditions) if payload is not None else False
     if run_mode != "test_safe":
         SchedulerStateTracker.instance().record_event(profile.server_id or "", "manual.manual_run")
-    outcome = await request.app.state.scheduler.run_now(profile_id, run_mode=run_mode)
+    outcome = await request.app.state.scheduler.run_now(
+        profile_id,
+        run_mode=run_mode,
+        bypass_conditions=bypass_conditions,
+    )
     audit_service.record(
         db,
         AuditAction.SCHEDULER_PROFILE_DRY_RUN if run_mode == "test_safe" else AuditAction.SCHEDULER_PROFILE_RUN,
         actor=current_user,
         target=profile.name,
-        detail={"profile_id": profile.id, "run_mode": run_mode},
+        detail={"profile_id": profile.id, "run_mode": run_mode, "bypass_conditions": bypass_conditions},
         request=request,
         server_id=profile.server_id,
     )
