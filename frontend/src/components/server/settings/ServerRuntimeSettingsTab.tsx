@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Launch & Resources settings tab grouping memory/GC presets, Java runtime, crash recovery, and collapsible advanced process limits.
- * JA: 起動・リソースタブ。メモリ・GCプリセット、Javaランタイム、クラッシュ復旧、および折りたたみ式の詳細起動設定を統合管理する。
+ * EN: Launch & Resources settings tab grouping memory/GC presets, Java runtime, crash recovery, and process limits.
+ * JA: 起動・リソースタブ（メモリ・GCプリセット、Javaランタイム、クラッシュ復旧、詳細起動設定）。
  */
 
 import Link from 'next/link'
@@ -18,6 +18,7 @@ import { parseJvmMemoryMb } from '@/components/server/createServerPresets'
 import { evaluateHeapVsRssSafety } from '@/components/server/runtimePresets'
 import RuntimePresetsSection from '@/components/server/settings/RuntimePresetsSection'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { ServerSettingsForm, SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
 import { JavaRuntime } from '@/types'
@@ -41,33 +42,16 @@ interface Props {
   onDiscard: () => void
 }
 
-/**
- * EN: Render tiered runtime settings with heap/RSS safety checks and one-click GC presets.
- * JA: ヒープ/RSS整合性検証とワンクリックGCプリセットを備えた2階層のランタイム設定画面を描画する。
- */
 export default function ServerRuntimeSettingsTab({
-  form,
-  savedServerType,
-  effectiveServerType,
-  installedJavas,
-  cpuQuotaMode = null,
-  hostMemoryTotalMb = null,
-  recommendedMajor,
-  javaSelectOptions,
-  launchPreview,
-  launchFileExists,
-  canUpdateServer,
-  isDirty,
-  saving,
-  onChangeForm,
-  onSave,
-  onDiscard,
+  form, savedServerType, effectiveServerType, installedJavas,
+  cpuQuotaMode = null, hostMemoryTotalMb = null, recommendedMajor,
+  javaSelectOptions, launchPreview, launchFileExists,
+  canUpdateServer, isDirty, saving, onChangeForm, onSave, onDiscard,
 }: Props) {
   const { t } = useI18n()
   const isBedrockType = savedServerType === 'bedrock'
   const isModdedLauncher = savedServerType === 'forge' || savedServerType === 'neoforge'
   const hasPendingTypeChange = effectiveServerType !== savedServerType
-
   const safety = evaluateHeapVsRssSafety({
     maxMemory: form.max_memory,
     jvmArgs: form.jvm_args,
@@ -98,19 +82,19 @@ export default function ServerRuntimeSettingsTab({
   return (
     <div className="space-y-6">
       {hasPendingTypeChange && (
-        <div className="p-3.5 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-start gap-2">
-          <Info size={15} className="shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-2xl border border-amber-300/60 bg-amber-50 p-3.5 text-xs font-semibold text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
+          <Info size={15} className="mt-0.5 shrink-0" />
           <span>{t('server_settings.runtime_server_type_pending_note')}</span>
         </div>
       )}
 
-      <div className="card-puffy p-6 space-y-5">
+      <div className="card-puffy space-y-5 p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
+          <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
             <Cpu size={20} className="text-pastel-blue" /> {t('server_settings.runtime_section_title')}
           </h2>
           {hostMemoryTotalMb !== null && (
-            <span className="px-3 py-1 rounded-full text-xs font-bold border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg text-gray-700 dark:text-gray-200">
+            <span className="rounded-full border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-1 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
               {t('servers.host_ram_label', { gb: (hostMemoryTotalMb / 1024).toFixed(1) })}
             </span>
           )}
@@ -119,45 +103,28 @@ export default function ServerRuntimeSettingsTab({
         <div className="space-y-4">
           {!isBedrockType && (
             <>
-              <RuntimePresetsSection
-                form={form}
-                canUpdateServer={canUpdateServer}
-                memoryRangeInvalid={memoryRangeInvalid}
-                onChangeForm={onChangeForm}
-              />
-
+              <RuntimePresetsSection form={form} canUpdateServer={canUpdateServer} memoryRangeInvalid={memoryRangeInvalid} onChangeForm={onChangeForm} />
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
                   <Coffee size={16} className="text-pastel-pink" />
                   <span>{t('server_settings.java_version')}</span>
                 </label>
-                <select
-                  value={form.java_version}
-                  onChange={(e) => onChangeForm({ java_version: e.target.value })}
-                  disabled={!canUpdateServer}
-                  className={SETTINGS_INPUT_CLS + ' font-medium disabled:opacity-60'}
-                >
+                <select value={form.java_version} onChange={(e) => onChangeForm({ java_version: e.target.value })} disabled={!canUpdateServer} className={SETTINGS_INPUT_CLS + ' font-medium disabled:opacity-60'}>
                   <option value="">
-                    {recommendedMajor
-                      ? t('server_settings.java_version_auto', { major: recommendedMajor })
-                      : t('server_settings.java_version_auto_plain')}
+                    {recommendedMajor ? t('server_settings.java_version_auto', { major: recommendedMajor }) : t('server_settings.java_version_auto_plain')}
                   </option>
-                  {javaSelectOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
+                  {javaSelectOptions.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
                   {isCustomJavaMissing && !javaSelectOptions.some((o) => o.value === form.java_version) && (
                     <option value={form.java_version}>Java {form.java_version} ({t('common.unknown')})</option>
                   )}
                 </select>
                 {isCustomJavaMissing && (
-                  <div className="mt-2 p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 space-y-1">
+                  <div className="mt-2 space-y-1 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
                     <div className="flex items-start gap-1.5 font-semibold">
-                      <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                      <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                       <span>{t('server_settings.java_version_missing_warning', { version: form.java_version })}</span>
                     </div>
-                    <Link href="/admin/java" className="underline hover:text-amber-800 dark:hover:text-amber-200 inline-block">
-                      {t('server_settings.java_manage_link')} →
-                    </Link>
+                    <Link href="/admin/java" className="inline-block underline hover:text-amber-800 dark:hover:text-amber-200">{t('server_settings.java_manage_link')} →</Link>
                   </div>
                 )}
               </div>
@@ -165,14 +132,12 @@ export default function ServerRuntimeSettingsTab({
           )}
 
           <div>
-            <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-              {t('server_settings.launch_preview_title')}
-            </label>
-            <div className="w-full px-4 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border bg-gray-50 dark:bg-dream-bg font-mono text-xs text-gray-700 dark:text-gray-200 break-all select-all">
+            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('server_settings.launch_preview_title')}</label>
+            <div className="w-full select-all break-all rounded-2xl border-2 border-gray-200 bg-gray-50 px-4 py-2.5 font-mono text-xs text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
               {launchPreview || '…'}
             </div>
             {!launchFileExists && (
-              <p className="text-xs text-red-500 font-semibold mt-1">
+              <p className="mt-1 text-xs font-semibold text-red-500">
                 {t('server_settings.launch_file_missing_warning', { file: (form.launch_file || '').trim() })}
               </p>
             )}
@@ -196,7 +161,7 @@ export default function ServerRuntimeSettingsTab({
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
-          className="w-full px-6 py-4 flex items-center justify-between text-sm font-black text-gray-800 dark:text-white hover:bg-pastel-blue/10 dark:hover:bg-dream-bg/40 transition-colors"
+          className="flex w-full items-center justify-between px-6 py-4 text-sm font-black text-gray-800 transition-colors hover:bg-pastel-blue/10 dark:text-white dark:hover:bg-dream-bg/40"
         >
           <span className="flex items-center gap-2">
             <SlidersHorizontal size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
@@ -205,11 +170,12 @@ export default function ServerRuntimeSettingsTab({
           {showAdvanced ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </button>
         {showAdvanced && (
-          <div className="p-6 pt-2 space-y-5 border-t border-pastel-blue/25 dark:border-dream-border">
+          <div className="space-y-5 border-t border-pastel-blue/25 p-6 pt-2 dark:border-dream-border">
             {!isModdedLauncher && (
               <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                  {t('server_settings.launch_file')}
+                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+                  <span>{t('server_settings.launch_file')}</span>
+                  <Tooltip text={t('server_settings.launch_file_tip')} />
                 </label>
                 <input
                   value={form.launch_file}
@@ -222,8 +188,9 @@ export default function ServerRuntimeSettingsTab({
             )}
             {!isBedrockType && (
               <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                  {t('server_settings.jvm_args')}
+                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+                  <span>{t('server_settings.jvm_args')}</span>
+                  <Tooltip text={t('server_settings.jvm_args_tip')} />
                 </label>
                 <input
                   value={form.jvm_args}
@@ -249,9 +216,9 @@ export default function ServerRuntimeSettingsTab({
       </div>
 
       {safety.isUnsafe && safety.effectiveXmxMb !== null && safety.recommendedRssMb !== null && (
-        <div className="p-4 rounded-2xl border-2 border-amber-300/70 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
-          <div className="flex items-start gap-2.5 max-w-2xl">
-            <AlertTriangle size={18} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/25 dark:text-amber-200">
+          <div className="flex max-w-2xl items-start gap-2.5">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
             <span>
               {t('server_settings.rss_below_xmx_warning', {
                 rss: safety.configuredRssMb ?? 0,
@@ -264,7 +231,7 @@ export default function ServerRuntimeSettingsTab({
             <button
               type="button"
               onClick={() => onChangeForm({ memory_max_mb: String(safety.recommendedRssMb) })}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 font-black text-amber-900 dark:text-amber-100 transition-colors"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/20 px-3.5 py-1.5 font-black text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-100"
             >
               {t('server_settings.apply_recommended_rss_btn', { recommended: safety.recommendedRssMb })}
             </button>
@@ -292,10 +259,7 @@ export default function ServerRuntimeSettingsTab({
         })}
         confirmLabel={t('server_settings.unsafe_rss_confirm_btn')}
         onCancel={() => setConfirmUnsafeSave(false)}
-        onConfirm={() => {
-          setConfirmUnsafeSave(false)
-          onSave()
-        }}
+        onConfirm={() => { setConfirmUnsafeSave(false); onSave() }}
       />
     </div>
   )

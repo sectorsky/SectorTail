@@ -19,6 +19,14 @@ interface Props {
   disabled?: boolean
 }
 
+const COMMON_CUSTOM_KEYS: readonly { key: string; defaultVal: string }[] = [
+  { key: 'simulation-distance', defaultVal: '10' },
+  { key: 'enforce-secure-profile', defaultVal: 'true' },
+  { key: 'resource-pack', defaultVal: '' },
+  { key: 'resource-pack-sha1', defaultVal: '' },
+  { key: 'hide-online-players', defaultVal: 'false' },
+]
+
 export default function ServerPropertiesCustomKeysTab({
   customKeys,
   onAdd,
@@ -41,6 +49,25 @@ export default function ServerPropertiesCustomKeysTab({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+          {t('server_properties.common_keys_label')}
+        </span>
+        {COMMON_CUSTOM_KEYS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setNewKey(item.key)
+              if (!newVal.trim() && item.defaultVal) setNewVal(item.defaultVal)
+            }}
+            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:bg-dream-surface dark:text-dream-neon-blue"
+          >
+            {item.key}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
         <input
           type="text"

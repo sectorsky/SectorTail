@@ -6,7 +6,8 @@
  * JA: サーバー個別設定画面のタブ定義、フォーム初期化、およびタブ別未保存判定ヘルパー。
  */
 
-import { MinecraftServer } from '@/types'
+import { MinecraftServer, ServerDiscordCustomizationConfig } from '@/types'
+import { createDefaultServerDiscordConfig } from '@/lib/discordHelpers'
 import { decodeMotdFromProperties } from '@/lib/motd'
 
 export type ServerSettingsTabId =
@@ -73,6 +74,7 @@ export interface ServerSettingsForm {
   discord_auto_start_mode: 'backend_boot' | 'server_lifecycle' | 'manual'
   discord_chat_relay_enabled: boolean
   discord_allowed_role_ids: string
+  discord_config: ServerDiscordCustomizationConfig
   dynmap_url: string
   rcon_enabled: boolean
   rcon_port: string
@@ -105,6 +107,7 @@ const TAB_FIELDS: Record<SaveableTabId, (keyof ServerSettingsForm)[]> = {
     'discord_auto_start_mode',
     'discord_chat_relay_enabled',
     'discord_allowed_role_ids',
+    'discord_config',
   ],
   maintenance: ['server_type', 'metrics_retention_days', 'maintenance_mode'],
 }
@@ -163,6 +166,7 @@ export function createInitialServerSettingsForm(server: MinecraftServer): Server
     discord_auto_start_mode: server.discord_auto_start_mode || 'backend_boot',
     discord_chat_relay_enabled: server.discord_chat_relay_enabled ?? true,
     discord_allowed_role_ids: server.discord_allowed_role_ids || '',
+    discord_config: createDefaultServerDiscordConfig(server.discord_config),
     dynmap_url: server.dynmap_url || '',
     rcon_enabled: Boolean(extServer.rcon_enabled),
     rcon_port: extServer.rcon_port != null ? String(extServer.rcon_port) : '',
@@ -174,7 +178,14 @@ function hasFieldDiff(
   baseline: ServerSettingsForm,
   fields: (keyof ServerSettingsForm)[],
 ): boolean {
-  return fields.some((key) => form[key] !== baseline[key])
+  return fields.some((key) => {
+    const a = form[key]
+    const b = baseline[key]
+    if (typeof a === 'object' || typeof b === 'object') {
+      return JSON.stringify(a) !== JSON.stringify(b)
+    }
+    return a !== b
+  })
 }
 
 export function computeDirtyMap(

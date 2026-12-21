@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bell, Play, RefreshCw, Square } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { discordApi } from '@/lib/api'
 import {
@@ -141,8 +142,9 @@ export default function ServerDiscordSettingsSection({
 
       <div>
         <div className="flex items-center justify-between mb-1">
-          <label className="block text-sm font-bold text-gray-700 dark:text-white">
-            {t('server_settings.discord_bot_token')}
+          <label className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+            <span>{t('server_settings.discord_bot_token')}</span>
+            <Tooltip text={t('server_settings.discord_bot_token_tip')} />
           </label>
           {botTokenConfigured && (
             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
@@ -162,8 +164,9 @@ export default function ServerDiscordSettingsSection({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-            {t('server_settings.discord_channel')}
+          <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+            <span>{t('server_settings.discord_channel')}</span>
+            <Tooltip text={t('server_settings.discord_channel_tip')} />
           </label>
           <input
             value={form.discord_channel_id}
@@ -175,8 +178,9 @@ export default function ServerDiscordSettingsSection({
         </div>
 
         <div>
-          <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-            {t('server_settings.discord_auto_start_mode')}
+          <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+            <span>{t('server_settings.discord_auto_start_mode')}</span>
+            <Tooltip text={t('server_settings.discord_auto_start_mode_tip')} />
           </label>
           <select
             value={form.discord_auto_start_mode}
@@ -196,8 +200,9 @@ export default function ServerDiscordSettingsSection({
       </div>
 
       <div>
-        <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-          {t('server_settings.discord_webhook')}
+        <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+          <span>{t('server_settings.discord_webhook')}</span>
+          <Tooltip text={t('server_settings.discord_webhook_tip')} />
         </label>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -228,9 +233,12 @@ export default function ServerDiscordSettingsSection({
           className="w-4 h-4 mt-0.5 cursor-pointer disabled:opacity-60"
         />
         <div>
-          <label htmlFor="discord-chat-relay" className="text-sm font-bold text-gray-700 dark:text-white cursor-pointer">
-            {t('server_settings.discord_chat_relay_enabled')}
-          </label>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="discord-chat-relay" className="text-sm font-bold text-gray-700 dark:text-white cursor-pointer">
+              {t('server_settings.discord_chat_relay_enabled')}
+            </label>
+            <Tooltip text={t('server_settings.discord_chat_relay_tip')} />
+          </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             {t('server_settings.discord_chat_relay_hint')}
           </p>
@@ -238,8 +246,9 @@ export default function ServerDiscordSettingsSection({
       </div>
 
       <div>
-        <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-          {t('server_settings.discord_allowed_role_ids')}
+        <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+          <span>{t('server_settings.discord_allowed_role_ids')}</span>
+          <Tooltip text={t('server_settings.discord_allowed_role_ids_tip')} />
         </label>
         <input
           value={form.discord_allowed_role_ids}

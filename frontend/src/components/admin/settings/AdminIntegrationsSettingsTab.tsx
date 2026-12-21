@@ -7,8 +7,8 @@
  * JA: 管理者設定の「外部連携」タブ（Discord Webhook・クラウド OAuth クライアント保管庫・SFTP サービス制御）。
  */
 
-import { type Dispatch, type SetStateAction, useSyncExternalStore } from 'react'
-import { Copy, Link, RefreshCw } from 'lucide-react'
+import { type Dispatch, type SetStateAction, useState, useSyncExternalStore } from 'react'
+import { ChevronDown, ChevronRight, Copy, HelpCircle, Link, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
@@ -67,6 +67,7 @@ export default function AdminIntegrationsSettingsTab({
   onRequestRestartSftp,
 }: Props) {
   const { t } = useI18n()
+  const [showOauthGuide, setShowOauthGuide] = useState(false)
   const { origin, host } = useBrowserHost()
   const redirectUri = origin ? `${origin}/oauth/callback` : '/oauth/callback'
 
@@ -100,6 +101,27 @@ export default function AdminIntegrationsSettingsTab({
           >
             <Copy size={12} /> {t('settings.oauth_section.copy_redirect_uri')}
           </button>
+        </div>
+
+        <div className="mb-4 overflow-hidden rounded-2xl border border-pastel-pink/35 bg-pastel-pink/5 dark:border-dream-border dark:bg-dream-bg/50">
+          <button
+            type="button"
+            onClick={() => setShowOauthGuide((v) => !v)}
+            className="flex w-full items-center justify-between px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-pastel-pink/10 dark:text-gray-200"
+          >
+            <span className="flex items-center gap-1.5">
+              <HelpCircle size={13} className="text-pastel-pink dark:text-dream-neon-pink" />
+              <span>{t('settings.oauth_section.guide_toggle')}</span>
+            </span>
+            {showOauthGuide ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+          {showOauthGuide && (
+            <ul className="list-inside list-disc space-y-1.5 border-t border-pastel-pink/20 px-4 py-3 text-xs leading-relaxed text-gray-600 dark:border-dream-border dark:text-gray-300">
+              <li>{t('settings.oauth_section.guide_google')}</li>
+              <li>{t('settings.oauth_section.guide_onedrive')}</li>
+              <li>{t('settings.oauth_section.guide_dropbox')}</li>
+            </ul>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

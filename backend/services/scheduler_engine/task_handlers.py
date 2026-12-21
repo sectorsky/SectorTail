@@ -26,6 +26,8 @@ class TaskExecContext:
     task: dict[str, Any]
     default_server: Optional[str] = None
     run_mode: str = "normal"  # "normal" | "manual" | "test_safe" | "compensate"
+    trigger_meta: dict[str, Any] = field(default_factory=dict)
+    shared_vars: dict[str, Any] = field(default_factory=dict)
 
     @property
     def task_type(self) -> str:

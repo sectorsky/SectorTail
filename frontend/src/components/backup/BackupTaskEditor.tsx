@@ -15,7 +15,11 @@ interface Props {
   label: string
   tasks: BackupTaskItem[]
   onChange: (tasks: BackupTaskItem[]) => void
+  phase?: 'pre' | 'post'
 }
+
+const PRE_FLUSH_COMMANDS = ['say [Backup] Starting...', 'save-off', 'save-all flush']
+const POST_RESUME_COMMANDS = ['save-on', 'say [Backup] Complete!']
 
 type SelectedKind = 'none' | 'stop_server' | 'start_server' | 'restart_server' | 'command'
 
@@ -59,9 +63,13 @@ function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandT
  */
 const COMMAND_SENTINEL: BackupTaskItem = { type: 'command', command: '' }
 
-export default function BackupTaskEditor({ label, tasks, onChange }: Props) {
+export default function BackupTaskEditor({ label, tasks, onChange, phase }: Props) {
   const { t } = useI18n()
   const { kind, commandText } = deriveSelected(tasks)
+
+  const applyCommandPreset = (lines: string[]) => {
+    onChange(lines.map((command) => ({ type: 'command' as const, command })))
+  }
 
   const optionLabel = (k: SelectedKind): string => {
     switch (k) {
@@ -114,6 +122,29 @@ export default function BackupTaskEditor({ label, tasks, onChange }: Props) {
       <div>
         <p className="text-sm font-black text-gray-700 dark:text-white">{label}</p>
         <p className="text-xs text-gray-400">{t('backup.task_phase_hint')}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {phase !== 'post' && (
+          <button
+            type="button"
+            onClick={() => applyCommandPreset(PRE_FLUSH_COMMANDS)}
+            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+          >
+            <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+            <span>{t('backup.task_preset_pre_flush')}</span>
+          </button>
+        )}
+        {phase !== 'pre' && (
+          <button
+            type="button"
+            onClick={() => applyCommandPreset(POST_RESUME_COMMANDS)}
+            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+          >
+            <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+            <span>{t('backup.task_preset_post_resume')}</span>
+          </button>
+        )}
       </div>
 
       <label className="block">

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Dynamic parameter form renderer constructing task input fields from schema definitions.
- * JA: スキーマ定義に基づきタスクのパラメータ入力フィールドを動的に構築・描画するフォームコンポーネント。
+ * EN: Dynamic parameter form renderer constructing responsive 2-column task fields from schema definitions.
+ * JA: スキーマ定義に基づきレスポンシブ 2 カラム構成のタスクパラメータ入力欄を描画する動的フォーム。
  */
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
@@ -13,15 +13,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import {
-  isDisabledWhenSatisfied,
-  isShowWhenSatisfied,
-  splitBasicAdvanced,
-} from '@/lib/scheduler/taskDefinitions'
-import {
   FALLBACK_DISCORD_TEMPLATES,
   applyDiscordTemplate,
   findDiscordTemplate,
 } from '@/lib/scheduler/discordTemplates'
+import { isShowWhenSatisfied, splitBasicAdvanced } from '@/lib/scheduler/taskDefinitions'
 import type {
   DiscordCredentialSetSafe,
   DiscordTemplateDef,
@@ -30,56 +26,22 @@ import type {
   TaskDefinition,
   TaskFieldDef,
 } from '@/lib/scheduler/taskTypes'
+import { isCompactSchedulerTaskField } from '@/lib/schedulerUi'
 
-import {
-  BackupProfileSelectInput,
-  BoolInput,
-  ColorInput,
-  DateTimeInput,
-  DiscordCredentialSelectInput,
-  EmbedFieldsInput,
-  EnumInput,
-  HeadersInput,
-  IntInput,
-  SchedulerProfileSelectInput,
-  SecretInput,
-  ServerSelectInput,
-  StringInput,
-  TextareaInput,
-  TimeInput,
-  WeekdaysInput,
-} from './TaskFieldInputs'
+import DiscordSendTaskEnhancer from './DiscordSendTaskEnhancer'
+import NonDiscordTaskPresetsBar from './NonDiscordTaskPresetsBar'
+import TaskFieldRow, { computeChannelIdHelper } from './TaskFieldRow'
 
 interface Props {
   task: SchedulerTaskItem
   definition: TaskDefinition
   servers: any[]
   backupProfiles: any[]
-  /**
-   * EN: Filtered field set constrained by server/global context.
-   * JA: サーバー単位またはグローバル文脈に応じて絞り込まれたフィールド定義配列。
-   */
   fields: TaskFieldDef[]
-  /**
-   * EN: Available Discord credential sets.
-   * JA: 利用可能な Discord 資格情報セット一覧。
-   */
   credentials: DiscordCredentialSetSafe[]
-  /**
-   * EN: Available scheduler profiles for cross-profile tasks.
-   * JA: 連携タスク用の利用可能なスケジューラープロファイル一覧。
-   */
   schedulerProfiles: SchedulerProfileLite[]
-  /**
-   * EN: Predefined Discord message templates.
-   * JA: 定型 Discord メッセージテンプレート定義一覧。
-   */
   discordTemplates: DiscordTemplateDef[]
   onParamChange: (key: string, value: any) => void
-  /**
-   * EN: Batch replaces multiple task parameters (used during template application).
-   * JA: テンプレート適用時などに複数のタスクパラメータを一括で差し替えるコールバック。
-   */
   onParamsReplace?: (next: Record<string, any>) => void
   onServerIdChange: (value: string) => void
 }
@@ -99,59 +61,64 @@ export default function TaskDynamicForm({
 }: Props) {
   const { t } = useI18n()
   const [showAdvanced, setShowAdvanced] = useState(false)
-  // EN: Stable ID linking the advanced toggle button (`aria-controls`) with its collapsible panel.
-  // JA: 開閉ボタンの `aria-controls` と詳細設定パネルを紐付ける安定 ID。
   const advancedPanelId = useId()
+  const isDiscordSend = definition.task_type === 'discord_send'
 
-  // サーバー連動: server_id が指定されていればバックアッププロファイルを絞る
   const effectiveBackups = useMemo(() => {
     if (!task.server_id) return backupProfiles
     return backupProfiles.filter((bp: any) => bp.server_id === task.server_id)
   }, [backupProfiles, task.server_id])
 
-  // show_when を満たす field のみに絞り、basic / advanced に仕分け
+  // EN: Hide the legacy template dropdown on discord_send because DiscordTemplateBar replaces it cleanly.
+  // JA: discord_send では共通 DiscordTemplateBar へ一本化するため重複する旧 template 項目を非表示にする。
   const visibleFields = useMemo(
     () =>
-      fields.filter((f) => isShowWhenSatisfied(f.show_when, task.params || {})),
-    [fields, task.params],
+      fields.filter((f) => {
+        if (isDiscordSend && f.name === 'template') return false
+        return isShowWhenSatisfied(f.show_when, task.params || {})
+      }),
+    [fields, isDiscordSend, task.params],
   )
   const { basic, advanced } = useMemo(
     () => splitBasicAdvanced(visibleFields),
     [visibleFields],
   )
 
-  // ── テンプレート選択 watcher (Discord送信タスク) ───────────────────────
-  // template が変わった瞬間に空欄だけ埋める
   const prevTemplateRef = useRef<string>(String(task.params?.template || ''))
   useEffect(() => {
-    if (definition.task_type !== 'discord_send') return
+    if (!isDiscordSend) return
     const cur = String(task.params?.template || '')
     if (cur === prevTemplateRef.current) return
     prevTemplateRef.current = cur
     if (!cur) return
-    const tplList = discordTemplates && discordTemplates.length
-      ? discordTemplates
-      : FALLBACK_DISCORD_TEMPLATES
+    const tplList = discordTemplates?.length ? discordTemplates : FALLBACK_DISCORD_TEMPLATES
     const tpl = findDiscordTemplate(tplList, cur)
     if (!tpl) return
     const nextParams = applyDiscordTemplate(tpl, task.params || {}, t)
     if (onParamsReplace) {
       onParamsReplace(nextParams)
     } else {
-      // フォールバック: 1 件ずつ反映
       for (const [k, v] of Object.entries(nextParams)) {
         if ((task.params || {})[k] !== v) onParamChange(k, v)
       }
     }
-    // [意図] discordTemplates / t の変更で再発火しないよう deps を絞る
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.params?.template])
 
-  // ── channel_id の特別制御 (Bot 方式 + 資格情報セット.default_channel_id) ─
   const channelIdHelper = useMemo(
     () => computeChannelIdHelper(task, credentials, t),
     [task, credentials, t],
   )
+
+  const replaceParams = (nextParams: Record<string, any>) => {
+    if (onParamsReplace) {
+      onParamsReplace(nextParams)
+      return
+    }
+    for (const [k, v] of Object.entries(nextParams)) {
+      if ((task.params || {})[k] !== v) onParamChange(k, v)
+    }
+  }
 
   if (visibleFields.length === 0) {
     return (
@@ -162,35 +129,39 @@ export default function TaskDynamicForm({
   }
 
   const renderField = (field: TaskFieldDef) => (
-    <FieldRow
+    <div
       key={field.name}
-      field={field}
-      task={task}
-      servers={servers}
-      backupProfiles={effectiveBackups}
-      credentials={credentials}
-      schedulerProfiles={schedulerProfiles}
-      channelIdHelper={channelIdHelper}
-      onParamChange={onParamChange}
-      onServerIdChange={onServerIdChange}
-    />
+      className={isCompactSchedulerTaskField(field) ? 'min-w-0' : 'min-w-0 md:col-span-2'}
+    >
+      <TaskFieldRow
+        field={field}
+        task={task}
+        servers={servers}
+        backupProfiles={effectiveBackups}
+        credentials={credentials}
+        schedulerProfiles={schedulerProfiles}
+        channelIdHelper={channelIdHelper}
+        onParamChange={onParamChange}
+        onServerIdChange={onServerIdChange}
+      />
+    </div>
   )
 
-  return (
-    <div className="space-y-2">
-      {basic.map(renderField)}
+  const fieldsBlock = (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+        {basic.map(renderField)}
+      </div>
 
       {advanced.length > 0 && (
-        <div className="rounded-2xl border border-pastel-blue/20 bg-white/40 p-2 dark:border-dream-border dark:bg-dream-bg/40">
-          {/* EN: Place the toggle `<button>` and `<Tooltip>` as flex siblings (keeping `aria-expanded` / `aria-controls`) so interactive controls never nest inside a button.
-              JA: ボタン内部への入れ子を避けるため開閉 `<button>` と `<Tooltip>` を兄弟要素として並べ、`aria-expanded` / `aria-controls` を付与する。 */}
-          <div className="flex w-full items-center gap-1 px-2 py-1 text-[11px] font-black text-gray-500 dark:text-gray-300">
+        <div className="rounded-2xl border border-pastel-blue/25 bg-white/40 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+          <div className="flex w-full items-center gap-1 px-1 py-0.5 text-[11px] font-black text-gray-500 dark:text-gray-300">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
               aria-expanded={showAdvanced}
               aria-controls={advancedPanelId}
-              className="-mx-2 -my-1 flex flex-1 items-center gap-1 rounded-2xl px-2 py-1 text-left transition hover:bg-pastel-blue/20 dark:hover:bg-dream-surface"
+              className="-mx-1 -my-0.5 flex flex-1 items-center gap-1 rounded-xl px-1.5 py-1 text-left transition hover:bg-pastel-blue/20 dark:hover:bg-dream-surface"
             >
               {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
               <span>{t('scheduler.task_advanced_section')}</span>
@@ -198,294 +169,39 @@ export default function TaskDynamicForm({
             <Tooltip text={t('scheduler.task_advanced_section_tip')} />
           </div>
           {showAdvanced && (
-            <div id={advancedPanelId} className="mt-2 space-y-2">
+            <div id={advancedPanelId} className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {advanced.map(renderField)}
             </div>
           )}
         </div>
       )}
+    </div>
+  )
+
+  return (
+    <div className="space-y-2.5">
+      {isDiscordSend ? (
+        <DiscordSendTaskEnhancer
+          task={task}
+          servers={servers}
+          onReplaceParams={replaceParams}
+        >
+          {fieldsBlock}
+        </DiscordSendTaskEnhancer>
+      ) : (
+        <>
+          <NonDiscordTaskPresetsBar
+            task={task}
+            onParamChange={onParamChange}
+            onParamsReplace={replaceParams}
+          />
+          {fieldsBlock}
+        </>
+      )}
 
       {!definition.implemented && (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
           {t('scheduler.task_pending_impl')}
-        </p>
-      )}
-    </div>
-  )
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// channel_id helper 計算
-// ─────────────────────────────────────────────────────────────────────
-interface ChannelIdHelper {
-  mode: 'inherited' | 'manual' | 'missing' | 'na'
-  message: string | null
-  inheritedChannelId?: string
-}
-
-function computeChannelIdHelper(
-  task: SchedulerTaskItem,
-  credentials: DiscordCredentialSetSafe[],
-  t: (k: string, p?: any) => string,
-): ChannelIdHelper {
-  const params = task.params || {}
-  if (task.task_type !== 'discord_send') return { mode: 'na', message: null }
-  if ((params.mode || 'webhook') !== 'bot') return { mode: 'na', message: null }
-  const credId = String(params.bot_credential_id || '')
-  if (!credId) {
-    return {
-      mode: 'manual',
-      message: t('scheduler.discord_channel_helper.no_credential_selected'),
-    }
-  }
-  const cred = (credentials || []).find((c) => c.id === credId && c.kind === 'bot')
-  if (!cred) {
-    return {
-      mode: 'manual',
-      message: t('scheduler.discord_channel_helper.credential_not_found'),
-    }
-  }
-  if (cred.has_default_channel_id) {
-    return {
-      mode: 'inherited',
-      inheritedChannelId: cred.default_channel_id,
-      message: t('scheduler.discord_channel_helper.inherited_from_credential', {
-        channel_id: cred.default_channel_id,
-      }),
-    }
-  }
-  return {
-    mode: 'manual',
-    message: t('scheduler.discord_channel_helper.requires_manual_input'),
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// 1 フィールド行
-// ─────────────────────────────────────────────────────────────────────
-interface FieldRowProps {
-  field: TaskFieldDef
-  task: SchedulerTaskItem
-  servers: any[]
-  backupProfiles: any[]
-  credentials: DiscordCredentialSetSafe[]
-  schedulerProfiles: SchedulerProfileLite[]
-  channelIdHelper: ChannelIdHelper
-  onParamChange: (key: string, value: any) => void
-  onServerIdChange: (value: string) => void
-}
-
-function FieldRow({
-  field,
-  task,
-  servers,
-  backupProfiles,
-  credentials,
-  schedulerProfiles,
-  channelIdHelper,
-  onParamChange,
-  onServerIdChange,
-}: FieldRowProps) {
-  const { t } = useI18n()
-  const label = t(field.label_key)
-  const tip = t(field.tooltip_key)
-  const example = t(`${field.tooltip_key}_example`)
-  const value =
-    field.name === 'server_id'
-      ? task.server_id ?? ''
-      : task.params?.[field.name] ?? ''
-
-  // disabled_when の評価
-  const disabled = isDisabledWhenSatisfied(field.disabled_when, task.params || {})
-
-  const labelEl = (
-    <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
-      <span>
-        {label}
-        {field.required ? ' *' : ''}
-      </span>
-      {tip && tip !== field.tooltip_key && (
-        <Tooltip
-          text={tip}
-          example={example && example !== `${field.tooltip_key}_example` ? example : undefined}
-        />
-      )}
-    </label>
-  )
-
-  let input: React.ReactNode = null
-  const kindFilter = (field.meta && field.meta.credential_kind) as
-    | 'webhook'
-    | 'bot'
-    | undefined
-
-  if (field.value_type === 'server') {
-    input = (
-      <ServerSelectInput
-        value={value || ''}
-        servers={servers}
-        onChange={onServerIdChange}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'backup_profile') {
-    input = (
-      <BackupProfileSelectInput
-        value={value || ''}
-        backupProfiles={backupProfiles}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'discord_credential') {
-    input = (
-      <DiscordCredentialSelectInput
-        value={value || ''}
-        credentials={credentials}
-        kindFilter={kindFilter}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'scheduler_profile') {
-    input = (
-      <SchedulerProfileSelectInput
-        value={value || ''}
-        profiles={schedulerProfiles}
-        servers={servers}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'embed_fields') {
-    input = (
-      <EmbedFieldsInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'color') {
-    input = (
-      <ColorInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'enum') {
-    input = (
-      <EnumInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'bool') {
-    input = (
-      <BoolInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'int') {
-    input = (
-      <IntInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'textarea') {
-    input = (
-      <TextareaInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'secret' || field.secret) {
-    input = (
-      <SecretInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'datetime') {
-    input = (
-      <DateTimeInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'time') {
-    input = (
-      <TimeInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'weekdays') {
-    input = (
-      <WeekdaysInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else if (field.value_type === 'headers') {
-    input = (
-      <HeadersInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  } else {
-    input = (
-      <StringInput
-        field={field}
-        value={value}
-        onChange={(v) => onParamChange(field.name, v)}
-        disabled={disabled}
-      />
-    )
-  }
-
-  // channel_id 補助説明
-  const showChannelHelper =
-    task.task_type === 'discord_send' &&
-    field.name === 'channel_id' &&
-    channelIdHelper.message
-
-  return (
-    <div className="min-w-0">
-      {labelEl}
-      {input}
-      {showChannelHelper && (
-        <p
-          className={`mt-1 rounded-2xl px-3 py-1.5 text-[10.5px] ${
-            channelIdHelper.mode === 'inherited'
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200'
-              : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-200'
-          }`}
-        >
-          {channelIdHelper.message}
         </p>
       )}
     </div>

@@ -16,9 +16,10 @@ import {
  * JA: JVM ガベージコレクションおよび最適化フラグのプリセット定義。
  */
 export interface JvmGcPreset {
-  id: 'standard' | 'aikars' | 'zgc'
+  id: 'standard' | 'aikars' | 'zgc' | 'proxy_lightweight'
   labelKey: string
   descKey: string
+  noteKey?: string
   args: string
 }
 
@@ -33,13 +34,22 @@ export const JVM_GC_PRESETS: readonly JvmGcPreset[] = [
     id: 'aikars',
     labelKey: 'server_settings.gc_preset_aikars',
     descKey: 'server_settings.gc_preset_aikars_desc',
+    noteKey: 'server_settings.gc_preset_aikars_note',
     args: '-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1',
   },
   {
     id: 'zgc',
     labelKey: 'server_settings.gc_preset_zgc',
     descKey: 'server_settings.gc_preset_zgc_desc',
+    noteKey: 'server_settings.gc_preset_zgc_note',
     args: '-XX:+UseZGC -XX:+ZGenerational',
+  },
+  {
+    id: 'proxy_lightweight',
+    labelKey: 'server_settings.gc_preset_proxy',
+    descKey: 'server_settings.gc_preset_proxy_desc',
+    noteKey: 'server_settings.gc_preset_proxy_note',
+    args: '-XX:+UseG1GC -XX:G1HeapRegionSize=4M -XX:+UnlockExperimentalVMOptions -XX:+ParallelRefProcEnabled -XX:+AlwaysPreTouch -XX:MaxInlineLevel=15',
   },
 ] as const
 

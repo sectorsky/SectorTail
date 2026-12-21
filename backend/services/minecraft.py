@@ -408,7 +408,7 @@ class MinecraftProcess:
                             try:
                                 from services.discord_service import extract_mc_chat_message, get_discord_service
 
-                                parsed_chat = extract_mc_chat_message(decoded)
+                                parsed_chat = extract_mc_chat_message(decoded, server_type=self.server_type)
                                 if parsed_chat is not None:
                                     chat_player, chat_text = parsed_chat
                                     asyncio.create_task(

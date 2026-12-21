@@ -48,6 +48,7 @@ from routers import (  # noqa: E402
     delegation,
     discord_bot,
     discord_credentials,
+    discord_templates,
     events,
     files,
     groups,
@@ -621,6 +622,8 @@ app.include_router(java.router, prefix="/api/java", tags=["java"])
 app.include_router(discord_bot.router, prefix="/api/discord", tags=["discord"])
 app.include_router(discord_credentials.router, prefix="/api/discord", tags=["discord-credentials"])
 app.include_router(discord_credentials.server_router, prefix="/api/servers", tags=["discord-credentials"])
+app.include_router(discord_templates.router, prefix="/api/discord", tags=["discord-templates"])
+app.include_router(discord_templates.server_router, prefix="/api/servers", tags=["discord-templates"])
 app.include_router(scheduler.router, prefix="/api/scheduler", tags=["scheduler"])
 # EN: Register saved metrics views route before parameterized /api/metrics/{server_id}.
 # JA: 保存済みビューは /api/metrics/{server_id} より先に登録する。

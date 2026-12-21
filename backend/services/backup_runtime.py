@@ -1008,11 +1008,22 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             try:
                 from services.discord_service import get_discord_service
 
+                _bk_filename = os.path.basename(archive_path) if archive_path else ""
+                _bk_size = ""
+                if archive_path and os.path.isfile(archive_path):
+                    _sz = os.path.getsize(archive_path)
+                    _bk_size = (
+                        f"{_sz / (1024 * 1024 * 1024):.2f} GB"
+                        if _sz >= 1024 * 1024 * 1024
+                        else f"{_sz / (1024 * 1024):.1f} MB"
+                    )
                 asyncio.create_task(
                     get_discord_service().notify_server_event(
                         str(server.id),
                         event="backup",
                         server_name=(server.display_name or server.name or str(server.id)),
+                        backup_filename=_bk_filename,
+                        backup_size=_bk_size,
                     )
                 )
             except Exception:  # noqa: BLE001

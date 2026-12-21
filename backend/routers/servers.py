@@ -63,6 +63,7 @@ from schemas import (
     LaunchPreviewRequest,
     ServerCloneRequest,
     ServerCreate,
+    ServerDiscordCustomizationConfig,
     ServerOut,
     ServerPropertiesResponse,
     ServerPropertiesUpdate,
@@ -337,6 +338,12 @@ def _get_bedrock_version(server_dir: str) -> Optional[str]:
     return None
 
 
+def _parse_server_discord_config(raw_json: str) -> Dict[str, Any]:
+    from services.discord_service import parse_server_discord_config
+
+    return parse_server_discord_config(raw_json).model_dump()
+
+
 def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
     bv = None
@@ -386,6 +393,7 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "discord_chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
         "discord_allowed_role_ids": getattr(server, "discord_allowed_role_ids", "") or "",
         "discord_bot_token_set": bool(getattr(server, "discord_bot_token", "") or ""),
+        "discord_config": _parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
         "bedrock_version": bv,
@@ -1755,6 +1763,11 @@ async def create_server(
         discord_auto_start_mode=(getattr(payload, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
         discord_chat_relay_enabled=bool(getattr(payload, "discord_chat_relay_enabled", True)),
         discord_allowed_role_ids=(getattr(payload, "discord_allowed_role_ids", "") or "").strip(),
+        discord_config_json=(
+            payload.discord_config.model_dump_json()
+            if getattr(payload, "discord_config", None) is not None
+            else ""
+        ),
         upnp_enabled=bool(getattr(payload, "upnp_enabled", False)),
         directory=server_dir,
         status="stopped",
@@ -2535,6 +2548,12 @@ async def update_server(
     if "discord_allowed_role_ids" in update_data and update_data["discord_allowed_role_ids"] is not None:
         update_data["discord_allowed_role_ids"] = str(update_data["discord_allowed_role_ids"]).strip()
 
+    if "discord_config" in update_data:
+        raw_dc_cfg = update_data.pop("discord_config")
+        if raw_dc_cfg is not None:
+            validated_dc = ServerDiscordCustomizationConfig.model_validate(raw_dc_cfg)
+            update_data["discord_config_json"] = validated_dc.model_dump_json()
+
     # EN: Validate dynmap_url ensuring only http/https URLs are permitted to prevent stored XSS.
     # JA: ストアド XSS を防止するため、dynmap_url に http/https スキームのみを許容する。
     if "dynmap_url" in update_data and update_data["dynmap_url"]:
@@ -2670,13 +2689,14 @@ async def update_server(
     await db.commit()
     await db.refresh(server)
     try:
-        from services.discord_service import get_discord_service
+        from services.discord_service import get_discord_service, parse_server_discord_config
 
         get_discord_service().update_runtime_config(
             server.id,
             channel_id=getattr(server, "discord_channel_id", "") or "",
             chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
             allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+            discord_config=parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         )
     except Exception:  # noqa: BLE001
         pass

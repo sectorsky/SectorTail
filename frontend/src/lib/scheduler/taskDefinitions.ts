@@ -43,6 +43,7 @@ export const TASK_TYPE_ALIASES: Record<string, string> = {
   force_restart: 'server_force_restart',
   backup: 'backup_run_profile',
   broadcast: 'notify',
+  send_command: 'command',
 }
 
 export function resolveTaskType(raw: string | undefined | null): string {

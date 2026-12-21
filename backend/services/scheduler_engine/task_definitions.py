@@ -196,8 +196,22 @@ _WAIT_SCHEMA = [
 # ── 通知送信 (notify) ───────────────────────────────────────────────────
 _NOTIFY_SCHEMA = [
     _SERVER_FIELD,
-    _field("title", VT_STRING, required=True, label_key="scheduler.task_field.notify_title"),
-    _field("body", VT_TEXTAREA, required=True, label_key="scheduler.task_field.notify_body"),
+    _field(
+        "title",
+        VT_STRING,
+        required=True,
+        label_key="scheduler.task_field.notify_title",
+        tooltip_key="scheduler.task_field_tip.notify_title",
+        placeholder_key="scheduler.task_field_ph.notify_title",
+    ),
+    _field(
+        "body",
+        VT_TEXTAREA,
+        required=True,
+        label_key="scheduler.task_field.notify_body",
+        tooltip_key="scheduler.task_field_tip.notify_body",
+        placeholder_key="scheduler.task_field_ph.notify_body",
+    ),
     _field(
         "category",
         VT_ENUM,
@@ -205,13 +219,22 @@ _NOTIFY_SCHEMA = [
         advanced=True,
         choices=["info", "warning", "error", "success"],
         label_key="scheduler.task_field.notify_category",
+        tooltip_key="scheduler.task_field_tip.notify_category",
+        placeholder_key="scheduler.task_field_ph.notify_category",
     ),
 ]
 
 
 # ── Webhook (汎用) ───────────────────────────────────────────────────────
 _WEBHOOK_SCHEMA = [
-    _field("url", VT_STRING, required=True, label_key="scheduler.task_field.webhook_url"),
+    _field(
+        "url",
+        VT_STRING,
+        required=True,
+        label_key="scheduler.task_field.webhook_url",
+        tooltip_key="scheduler.task_field_tip.webhook_url",
+        placeholder_key="scheduler.task_field_ph.webhook_url",
+    ),
     _field(
         "method",
         VT_ENUM,
@@ -219,6 +242,8 @@ _WEBHOOK_SCHEMA = [
         default="POST",
         choices=["GET", "POST", "PUT", "PATCH", "DELETE"],
         label_key="scheduler.task_field.webhook_method",
+        tooltip_key="scheduler.task_field_tip.webhook_method",
+        placeholder_key="scheduler.task_field_ph.webhook_method",
     ),
     _field(
         "content_type",
@@ -227,9 +252,27 @@ _WEBHOOK_SCHEMA = [
         advanced=True,
         choices=["application/json", "application/x-www-form-urlencoded", "text/plain", "application/xml"],
         label_key="scheduler.task_field.webhook_content_type",
+        tooltip_key="scheduler.task_field_tip.webhook_content_type",
+        placeholder_key="scheduler.task_field_ph.webhook_content_type",
     ),
-    _field("body", VT_TEXTAREA, required=False, advanced=True, label_key="scheduler.task_field.webhook_body"),
-    _field("headers", VT_HEADERS, required=False, advanced=True, label_key="scheduler.task_field.webhook_headers"),
+    _field(
+        "body",
+        VT_TEXTAREA,
+        required=False,
+        advanced=True,
+        label_key="scheduler.task_field.webhook_body",
+        tooltip_key="scheduler.task_field_tip.webhook_body",
+        placeholder_key="scheduler.task_field_ph.webhook_body",
+    ),
+    _field(
+        "headers",
+        VT_HEADERS,
+        required=False,
+        advanced=True,
+        label_key="scheduler.task_field.webhook_headers",
+        tooltip_key="scheduler.task_field_tip.webhook_headers",
+        placeholder_key="scheduler.task_field_ph.webhook_headers",
+    ),
     _field(
         "timeout_seconds",
         VT_INT,
@@ -238,13 +281,22 @@ _WEBHOOK_SCHEMA = [
         max_value=300,
         advanced=True,
         label_key="scheduler.task_field.webhook_timeout",
+        tooltip_key="scheduler.task_field_tip.webhook_timeout",
+        placeholder_key="scheduler.task_field_ph.webhook_timeout",
     ),
 ]
 
 
 # ── HTTPリクエスト ──────────────────────────────────────────────────────
 _HTTP_SCHEMA = [
-    _field("url", VT_STRING, required=True, label_key="scheduler.task_field.http_url"),
+    _field(
+        "url",
+        VT_STRING,
+        required=True,
+        label_key="scheduler.task_field.http_url",
+        tooltip_key="scheduler.task_field_tip.http_url",
+        placeholder_key="scheduler.task_field_ph.http_url",
+    ),
     _field(
         "method",
         VT_ENUM,
@@ -252,9 +304,27 @@ _HTTP_SCHEMA = [
         default="GET",
         choices=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
         label_key="scheduler.task_field.http_method",
+        tooltip_key="scheduler.task_field_tip.http_method",
+        placeholder_key="scheduler.task_field_ph.http_method",
     ),
-    _field("body", VT_TEXTAREA, required=False, advanced=True, label_key="scheduler.task_field.http_body"),
-    _field("headers", VT_HEADERS, required=False, advanced=True, label_key="scheduler.task_field.http_headers"),
+    _field(
+        "body",
+        VT_TEXTAREA,
+        required=False,
+        advanced=True,
+        label_key="scheduler.task_field.http_body",
+        tooltip_key="scheduler.task_field_tip.http_body",
+        placeholder_key="scheduler.task_field_ph.http_body",
+    ),
+    _field(
+        "headers",
+        VT_HEADERS,
+        required=False,
+        advanced=True,
+        label_key="scheduler.task_field.http_headers",
+        tooltip_key="scheduler.task_field_tip.http_headers",
+        placeholder_key="scheduler.task_field_ph.http_headers",
+    ),
     _field(
         "timeout_seconds",
         VT_INT,
@@ -263,6 +333,8 @@ _HTTP_SCHEMA = [
         max_value=300,
         advanced=True,
         label_key="scheduler.task_field.http_timeout",
+        tooltip_key="scheduler.task_field_tip.http_timeout",
+        placeholder_key="scheduler.task_field_ph.http_timeout",
     ),
 ]
 
@@ -438,6 +510,65 @@ _DISCORD_SCHEMA = [
         tooltip_key="scheduler.task_field_tip.discord_embed_image",
         placeholder_key="scheduler.task_field_ph.discord_embed_image",
     ),
+    _field(
+        "embed_author_name",
+        VT_STRING,
+        required=False,
+        advanced=True,
+        show_when={"embed_enabled": True},
+        label_key="scheduler.task_field.discord_author_name",
+        tooltip_key="scheduler.task_field_tip.discord_author_name",
+        placeholder_key="scheduler.task_field_ph.discord_author_name",
+    ),
+    _field(
+        "embed_author_icon_url",
+        VT_STRING,
+        required=False,
+        advanced=True,
+        show_when={"embed_enabled": True},
+        label_key="scheduler.task_field.discord_author_icon",
+        tooltip_key="scheduler.task_field_tip.discord_author_icon",
+        placeholder_key="scheduler.task_field_ph.discord_author_icon",
+    ),
+    _field(
+        "embed_footer_icon_url",
+        VT_STRING,
+        required=False,
+        advanced=True,
+        show_when={"embed_enabled": True},
+        label_key="scheduler.task_field.discord_footer_icon",
+        tooltip_key="scheduler.task_field_tip.discord_footer_icon",
+        placeholder_key="scheduler.task_field_ph.discord_footer_icon",
+    ),
+    _field(
+        "webhook_username",
+        VT_STRING,
+        required=False,
+        advanced=True,
+        show_when={"mode": "webhook"},
+        label_key="scheduler.task_field.discord_webhook_username",
+        tooltip_key="scheduler.task_field_tip.discord_webhook_username",
+        placeholder_key="scheduler.task_field_ph.discord_webhook_username",
+    ),
+    _field(
+        "webhook_avatar_url",
+        VT_STRING,
+        required=False,
+        advanced=True,
+        show_when={"mode": "webhook"},
+        label_key="scheduler.task_field.discord_webhook_avatar",
+        tooltip_key="scheduler.task_field_tip.discord_webhook_avatar",
+        placeholder_key="scheduler.task_field_ph.discord_webhook_avatar",
+    ),
+    _field(
+        "allow_mentions",
+        VT_BOOL,
+        default=False,
+        advanced=True,
+        label_key="scheduler.task_field.discord_allow_mentions",
+        tooltip_key="scheduler.task_field_tip.discord_allow_mentions",
+        placeholder_key="scheduler.task_field_ph.discord_allow_mentions",
+    ),
     # 上級者向け raw JSON 上書き
     _field(
         "raw_payload_json",
@@ -537,7 +668,14 @@ ALL_TASKS: list[dict[str, Any]] = [
         handler="backup_run_profile",
         schema=[
             _SERVER_FIELD,
-            _field("profile_id", VT_BACKUP_PROFILE, required=True, label_key="scheduler.task_field.backup_profile_id"),
+            _field(
+                "profile_id",
+                VT_BACKUP_PROFILE,
+                required=True,
+                label_key="scheduler.task_field.backup_profile_id",
+                tooltip_key="scheduler.task_field_tip.backup_profile_id",
+                placeholder_key="scheduler.task_field_ph.backup_profile_id",
+            ),
         ],
     ),
     _task(
@@ -591,7 +729,13 @@ ALL_TASKS: list[dict[str, Any]] = [
         handler="command",
         schema=[
             _SERVER_FIELD,
-            _field("command", VT_STRING, required=True, placeholder_key="scheduler.task_field_ph.command"),
+            _field(
+                "command",
+                VT_STRING,
+                required=True,
+                tooltip_key="scheduler.task_field_tip.command",
+                placeholder_key="scheduler.task_field_ph.command",
+            ),
         ],
     ),
     _task(
@@ -602,9 +746,28 @@ ALL_TASKS: list[dict[str, Any]] = [
         handler="script",
         schema=[
             _SERVER_FIELD,
-            _field("script", VT_TEXTAREA, required=True, placeholder_key="scheduler.task_field_ph.script"),
-            _field("shell", VT_ENUM, default="bash", choices=["bash", "sh", "powershell", "cmd"]),
-            _field("working_dir", VT_STRING, required=False),
+            _field(
+                "script",
+                VT_TEXTAREA,
+                required=True,
+                tooltip_key="scheduler.task_field_tip.script",
+                placeholder_key="scheduler.task_field_ph.script",
+            ),
+            _field(
+                "shell",
+                VT_ENUM,
+                default="bash",
+                choices=["bash", "sh", "powershell", "cmd"],
+                tooltip_key="scheduler.task_field_tip.shell",
+                placeholder_key="scheduler.task_field_ph.shell",
+            ),
+            _field(
+                "working_dir",
+                VT_STRING,
+                required=False,
+                tooltip_key="scheduler.task_field_tip.working_dir",
+                placeholder_key="scheduler.task_field_ph.working_dir",
+            ),
         ],
     ),
     # ────── 実行制御 (待機) ─────────────────────────────────────

@@ -1013,7 +1013,7 @@ export const alertApi = {
     payload.decision === 'approve'
       ? withReauth(() => api.post(`/alerts/incidents/${id}/approve`, payload))
       : api.post(`/alerts/incidents/${id}/approve`, payload),
-  testChannel: (channel: 'email' | 'webhook') =>
+  testChannel: (channel: 'email' | 'webhook' | 'discord') =>
     api.post('/alerts/channels/test', { channel }),
 }
 
@@ -1435,6 +1435,25 @@ export const discordCredentialsApi = {
 
   listForTask: (params: { server_id?: string; kind?: 'webhook' | 'bot' } = {}) =>
     api.get('/discord/credentials/for-task', { params }),
+}
+
+export const discordTemplatesApi = {
+  listPlaceholders: () => api.get('/discord/placeholders'),
+  listGlobal: (params: { category?: string; server_id?: string; include_builtin?: boolean } = {}) =>
+    api.get('/discord/templates', { params }),
+  createGlobal: (data: any) => api.post('/discord/templates', data),
+  updateGlobal: (templateId: string, data: any) =>
+    api.put(`/discord/templates/${templateId}`, data),
+  deleteGlobal: (templateId: string) =>
+    api.delete(`/discord/templates/${templateId}`),
+  listServer: (serverId: string, params: { category?: string; include_builtin?: boolean } = {}) =>
+    api.get(`/servers/${serverId}/discord/templates`, { params }),
+  createServer: (serverId: string, data: any) =>
+    api.post(`/servers/${serverId}/discord/templates`, data),
+  updateServer: (serverId: string, templateId: string, data: any) =>
+    api.put(`/servers/${serverId}/discord/templates/${templateId}`, data),
+  deleteServer: (serverId: string, templateId: string) =>
+    api.delete(`/servers/${serverId}/discord/templates/${templateId}`),
 }
 
 export const sftpApi = {

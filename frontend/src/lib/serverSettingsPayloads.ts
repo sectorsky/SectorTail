@@ -155,6 +155,7 @@ export function buildIntegrationsTabPayload(
     discord_auto_start_mode: form.discord_auto_start_mode,
     discord_chat_relay_enabled: Boolean(form.discord_chat_relay_enabled),
     discord_allowed_role_ids: form.discord_allowed_role_ids.trim(),
+    discord_config: form.discord_config,
   }
 
   if (form.discord_bot_token.trim()) {

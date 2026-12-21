@@ -7,11 +7,13 @@
  * JA: 論理演算子（AND/OR/NOT）および入れ子構造の条件ツリーを編集する条件グループエディター。
  */
 
-import { Plus, FolderPlus, Trash2 } from 'lucide-react'
+import { Plus, FolderPlus, Sparkles, Trash2 } from 'lucide-react'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   newConditionGroup,
   newConditionLeaf,
+  newId,
   type ConditionGroup,
   type ConditionLeaf,
   type ConditionNode,
@@ -57,6 +59,16 @@ export default function ConditionGroupEditor({
   const addGroup = () => {
     onChange({ ...group, children: [...group.children, newConditionGroup('and')] })
   }
+  const addPreset = (preset: 'empty' | 'high_mem' | 'low_tps') => {
+    const targetSrv = !serverId && servers?.[0]?.id ? { target_server_id: servers[0].id } : {}
+    const leaf: ConditionLeaf =
+      preset === 'empty'
+        ? { id: newId('c'), type: 'leaf', category: 'player', kind: 'count', operator: 'eq', value: 0, ...targetSrv }
+        : preset === 'high_mem'
+          ? { id: newId('c'), type: 'leaf', category: 'host', kind: 'ram_percent', operator: 'ge', value: 85 }
+          : { id: newId('c'), type: 'leaf', category: 'mc_perf', kind: 'tps', operator: 'lt', value: 15, ...targetSrv }
+    onChange({ ...group, children: [...group.children, leaf] })
+  }
 
   return (
     <div
@@ -75,6 +87,7 @@ export default function ConditionGroupEditor({
           <option value="and">{t('scheduler.op_and')}</option>
           <option value="or">{t('scheduler.op_or')}</option>
         </select>
+        <Tooltip text={t('scheduler.cond_op_tip')} />
         <label className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
           <input
             type="checkbox"
@@ -82,7 +95,8 @@ export default function ConditionGroupEditor({
             onChange={(e) => onChange({ ...group, negate: e.target.checked })}
             className="h-4 w-4 accent-pink-500"
           />
-          {t('scheduler.negate_group')}
+          <span>{t('scheduler.negate_group')}</span>
+          <Tooltip text={t('scheduler.cond_negate_tip')} />
         </label>
         <button
           type="button"
@@ -108,6 +122,26 @@ export default function ConditionGroupEditor({
             <Trash2 size={14} />
           </button>
         )}
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-gray-500 dark:text-gray-400">
+          <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+          {t('scheduler.condition_presets.label')}
+        </span>
+        {([
+          ['empty', 'scheduler.condition_presets.server_empty'],
+          ['high_mem', 'scheduler.condition_presets.memory_high'],
+          ['low_tps', 'scheduler.condition_presets.tps_low'],
+        ] as const).map(([id, key]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => addPreset(id)}
+            className="rounded-xl border border-pastel-blue/35 bg-white px-2 py-0.5 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+          >
+            {t(key)}
+          </button>
+        ))}
       </div>
       {group.children.length === 0 && (
         <p className="text-xs text-gray-400">{t('scheduler.no_conditions_yet')}</p>

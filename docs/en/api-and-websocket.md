@@ -2,11 +2,11 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **47 router modules** (`46` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **54 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **49 router modules** (`48` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **57 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (54 Mounts)
+## 1. Router Mount Inventory (57 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
@@ -16,9 +16,9 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 | **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
 | **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
-| **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`) |
+| **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`), `discord_templates` (2 mounts; `/placeholders` + global/server `/templates` CRUD) |
 | **Scheduler, Metrics, Reports & Alerts** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
-| **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses` |
+| **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
 
 ---
 
@@ -52,4 +52,5 @@ Both live console streaming and application-wide realtime updates authenticate v
 - **Download Job Control, Conflict Guards & Notification Cleanup**: `POST /api/servers/{server_id}/download-jar` (permitted for `admin`, `server.update`, or in-scope `server.create`) cleans stale `.part` files, supersedes prior failed/cancelled setup notices for that server, and returns HTTP `409` (`i18n:api.servers.download_already_running`) if a setup/download job is already active. `POST /api/servers/{server_id}/download/cancel` cancels any active download task or installer subprocess and immediately settles orphaned `running`/`cancelling` `server` notifications to `cancelled`. Failed and cancelled server setup notifications include `detail.retry_endpoint` (`/servers/{server_id}/download-jar`) for one-click retry. For finished notifications, `DELETE /api/notifications/{notification_id}` and `DELETE /api/notifications` (`menu.notifications.read`; administrators or owners of personal notifications) delete non-security terminal notifications (`success`, `failed`, `cancelled`) while rejecting `running`/`cancelling` jobs with HTTP `409`.
 - **Bedrock Release Channel, Preview, Upgrade & Live Player Sync Endpoints**: `GET /api/servers/bedrock-version?channel=stable|preview` resolves canonical Bedrock Dedicated Server versions/URLs from Mojang's official links API (falling back to `Bedrock-OSS/BDS-Versions`). `GET|POST /api/servers/download-preview` accepts `bedrock_channel` and `POST /api/servers/{server_id}/upgrade` accepts optional `bedrock_manual_url` and `bedrock_channel` (allowing empty `target_version` for Bedrock latest resolution) while guarding against active processes or concurrent download jobs. Non-4-segment Bedrock version tokens are normalized with a warning log to fall back to the active channel's latest release (strict manual URL validation remains enforced), and resolved 4-segment versions are persisted to `minecraft_servers.mc_version` on both creation/download and upgrade. `GET /api/players/{server_id}/online` serves the shared cache/log snapshot by default and runs an on-demand RCON-first `list` refresh only when `refresh=true` on `list`-capable server types.
 - **Translatable Error Keys**: Validation and operational errors frequently return `detail` values prefixed with `i18n:` (e.g., `i18n:update.container.blocked_error`) alongside optional parameter payloads for clean client localization.
+- **Discord Placeholders, Templates & Alert Channel Testing**: `GET /api/discord/placeholders` exposes the 42-entry dynamic placeholder catalog; `/api/discord/templates` and `/api/servers/{server_id}/discord/templates` serve 17 built-in presets and CRUD custom templates (`DiscordMessageTemplate`). `PATCH /api/servers/{server_id}` persists `discord_config` (`discord_config_json`), and `POST /api/alerts/channels/test` accepts `"discord"` (sending severity-colored Embeds) alongside `"email"` and `"webhook"`.
 - **OpenAPI Surface**: When `APP_DEBUG=false` (production default), `/api/docs`, `/api/redoc`, and `/openapi.json` return `404`. Enable `APP_DEBUG=true` only in isolated development environments.

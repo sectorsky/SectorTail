@@ -54,6 +54,7 @@ _DEFAULTS = {
     "alert_smtp_to": "",
     "alert_smtp_tls": "true",
     "alert_webhook_url": "",
+    "alert_discord_template_json": "",
     # EN: Optional JMX metrics endpoint settings restricted to loopback addresses.
     # JA: ループバックアドレスのみに制限された任意の JMX メトリクスエンドポイント設定。
     "metrics_jmx_enabled": "false",

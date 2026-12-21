@@ -11,6 +11,8 @@ import { useCallback, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Globe, HelpCircle, Info, KeyRound, RefreshCw, Shield } from 'lucide-react'
 
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
+import ServerDiscordChatRelayCard from '@/components/server/settings/ServerDiscordChatRelayCard'
+import ServerDiscordEventNotificationsCard from '@/components/server/settings/ServerDiscordEventNotificationsCard'
 import ServerDiscordSettingsSection from '@/components/server/settings/ServerDiscordSettingsSection'
 import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
@@ -213,6 +215,20 @@ export default function ServerIntegrationsSettingsTab({
             )}
           </div>
         </div>
+
+        <ServerDiscordChatRelayCard
+          server={server}
+          config={form.discord_config}
+          disabled={!canUpdateServer}
+          onChange={(discord_config) => onChangeForm({ discord_config })}
+        />
+
+        <ServerDiscordEventNotificationsCard
+          server={server}
+          config={form.discord_config}
+          disabled={!canUpdateServer}
+          onChange={(discord_config) => onChangeForm({ discord_config })}
+        />
 
         <ServerSettingsTabFooter
           isDirty={isDirty}

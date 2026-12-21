@@ -117,8 +117,8 @@ export default function ConditionRow({
   const catTip = tOrEmpty(t, currentCatDef?.description_key)
 
   return (
-    <div className="rounded-2xl border border-pastel-blue/30 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-bg/60">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="rounded-2xl border border-pastel-blue/30 bg-white/70 p-2.5 sm:p-3 dark:border-dream-border dark:bg-dream-bg/60">
+      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {/* カテゴリ */}
         <div className="flex min-w-0 items-center gap-1">
           <select
@@ -144,7 +144,7 @@ export default function ConditionRow({
                   : '',
               })
             }}
-            className={INPUT_CLS}
+            className={`${INPUT_CLS} flex-1 sm:flex-none`}
           >
             {defs.categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -160,7 +160,7 @@ export default function ConditionRow({
           <select
             value={normalizedKind}
             onChange={(e) => onKindChange(e.target.value)}
-            className={INPUT_CLS}
+            className={`${INPUT_CLS} flex-1 sm:flex-none`}
           >
             {categoryKinds.map((k) => (
               <option key={k.id} value={k.id}>
@@ -181,7 +181,7 @@ export default function ConditionRow({
             <select
               value={leaf.operator}
               onChange={(e) => update({ operator: e.target.value })}
-              className={INPUT_CLS}
+              className={`${INPUT_CLS} flex-1 sm:flex-none`}
             >
               {filteredOperators.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -217,35 +217,37 @@ export default function ConditionRow({
           <span className="text-xs text-gray-400">{t('scheduler.value_event_hint')}</span>
         )}
 
-        {/* 反転 */}
-        <label className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
-          <input
-            type="checkbox"
-            checked={!!leaf.negate}
-            onChange={(e) => update({ negate: e.target.checked })}
-            className="h-4 w-4 accent-pink-500"
-          />
-          {t('scheduler.negate')}
-          <Tooltip text={t('scheduler.negate_help')} ariaLabel={t('scheduler.tooltip_aria_negate')} />
-        </label>
+        {/* 反転 / 詳細 / 削除 */}
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <label className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
+            <input
+              type="checkbox"
+              checked={!!leaf.negate}
+              onChange={(e) => update({ negate: e.target.checked })}
+              className="h-4 w-4 accent-pink-500"
+            />
+            {t('scheduler.negate')}
+            <Tooltip text={t('scheduler.negate_help')} ariaLabel={t('scheduler.tooltip_aria_negate')} />
+          </label>
 
-        <button
-          type="button"
-          onClick={() => setShowAdv((v) => !v)}
-          className="rounded-xl bg-pastel-blue/15 px-2 py-1 text-xs font-bold text-gray-600 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:text-gray-300"
-        >
-          {showAdv ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          {t('scheduler.modifier_toggle')}
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="rounded-xl px-2 py-1 text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
-          title={t('common.delete')}
-          aria-label={t('common.delete')}
-        >
-          <Trash2 size={14} />
-        </button>
+          <button
+            type="button"
+            onClick={() => setShowAdv((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-xl bg-pastel-blue/15 px-2 py-1 text-xs font-bold text-gray-600 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:text-gray-300"
+          >
+            {showAdv ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {t('scheduler.modifier_toggle')}
+          </button>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="ml-auto rounded-xl px-2 py-1 text-red-400 hover:bg-red-50 sm:ml-0 dark:hover:bg-red-500/10"
+            title={t('common.delete')}
+            aria-label={t('common.delete')}
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       </div>
 
       {/* EN: Render target server selector below the category/kind row so switching categories keeps controls visually stable.

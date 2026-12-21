@@ -244,6 +244,7 @@ export interface MinecraftServer {
   discord_chat_relay_enabled?: boolean
   discord_allowed_role_ids?: string
   discord_bot_token_set?: boolean
+  discord_config?: ServerDiscordCustomizationConfig | null
   dynmap_url: string
   created_at: string
   bedrock_version?: string | null
@@ -256,6 +257,125 @@ export interface MinecraftServer {
   upnp_enabled?: boolean
   sort_order?: number
   tags?: string[]
+}
+
+/**
+ * EN: Single name/value field entry inside a Discord Embed card.
+ * JA: Discord Embed カード内の単一 name/value フィールド定義。
+ */
+export interface DiscordEmbedFieldSpec {
+  name: string
+  value: string
+  inline: boolean
+}
+
+/**
+ * EN: Structured Discord message, Embed, webhook persona, and mention policy payload.
+ * JA: Discord 送信向けの本文、Embed 各要素、Webhook 表示設定、およびメンション方針ペイロード。
+ */
+export interface DiscordMessageTemplatePayload {
+  content: string
+  embed_enabled: boolean
+  embed_title: string
+  embed_description: string
+  embed_color: string
+  embed_author_name: string
+  embed_author_icon_url: string
+  embed_thumbnail_url: string
+  embed_image_url: string
+  embed_footer: string
+  embed_footer_icon_url: string
+  embed_timestamp: boolean
+  embed_fields: DiscordEmbedFieldSpec[]
+  webhook_username: string
+  webhook_avatar_url: string
+  allow_mentions: boolean
+}
+
+export interface ServerDiscordMcToDiscordConfig {
+  mode: 'plain' | 'embed' | 'webhook_persona'
+  avatar_style: '2d' | '3d'
+  template: DiscordMessageTemplatePayload
+}
+
+export type ServerDiscordToMcColor =
+  | 'aqua'
+  | 'gold'
+  | 'green'
+  | 'yellow'
+  | 'light_purple'
+  | 'red'
+  | 'blue'
+  | 'white'
+  | 'gray'
+  | 'dark_aqua'
+  | 'dark_green'
+
+export interface ServerDiscordToMcConfig {
+  format_template: string
+  color: ServerDiscordToMcColor
+  bedrock_mode: 'tellraw' | 'say'
+}
+
+export type ServerDiscordEventKey =
+  | 'start'
+  | 'stop'
+  | 'crash'
+  | 'restart'
+  | 'force_kill'
+  | 'backup'
+
+export interface ServerDiscordEventRule {
+  enabled: boolean
+  allow_mentions: boolean
+  use_custom_template: boolean
+  template: DiscordMessageTemplatePayload
+}
+
+export interface ServerDiscordCustomizationConfig {
+  mc_to_discord: ServerDiscordMcToDiscordConfig
+  discord_to_mc: ServerDiscordToMcConfig
+  events: Record<string, ServerDiscordEventRule>
+}
+
+export type DiscordTemplateCategory =
+  | 'server_event'
+  | 'player'
+  | 'chat_relay'
+  | 'scheduler'
+  | 'alert'
+  | 'custom'
+
+export interface DiscordTemplateItem {
+  id: string
+  name: string
+  category: DiscordTemplateCategory | string
+  scope: 'builtin' | 'global' | 'server' | string
+  server_id?: string | null
+  description: string
+  is_builtin: boolean
+  label_key: string
+  description_key: string
+  template: DiscordMessageTemplatePayload
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export type DiscordPlaceholderContext =
+  | 'chat_relay'
+  | 'server_event'
+  | 'scheduler'
+  | 'alert'
+
+export interface DiscordPlaceholderDef {
+  key: string
+  token: string
+  category: 'player' | 'server' | 'metrics' | 'context' | 'time'
+  label_key: string
+  description_key: string
+  is_url: boolean
+  available_in: DiscordPlaceholderContext[]
+  sample_value: string
 }
 
 /**

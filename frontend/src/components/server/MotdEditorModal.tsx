@@ -12,6 +12,7 @@ import { X, Copy, Bold, Italic, Underline, Strikethrough, Shuffle, RotateCcw } f
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import MotdPreview from '@/components/server/MotdPreview'
+import MotdStarterTemplatesBar from '@/components/server/MotdStarterTemplatesBar'
 import {
   MOTD_COLORS, MOTD_FORMATS, MOTD_MAX_LINES,
   encodeMotdForProperties, validateJavaMotd,
@@ -130,7 +131,9 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
         <h2 className="text-xl font-black text-gray-800 dark:text-white mb-1">
           {t('motd_editor.title')}
         </h2>
-        <p className="text-xs text-gray-400 mb-4">{t('motd_editor.desc')}</p>
+        <p className="text-xs text-gray-400 mb-3">{t('motd_editor.desc')}</p>
+
+        <MotdStarterTemplatesBar currentText={text} onApply={setText} />
 
         {/* 編集エリア */}
         <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">

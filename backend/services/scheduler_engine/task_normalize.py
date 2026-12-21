@@ -42,6 +42,7 @@ TASK_TYPE_ALIASES: dict[str, str] = {
     "backup": "backup_run_profile",
     "clone": "clone_server",
     "broadcast": "notify",
+    "send_command": "command",
 }
 
 

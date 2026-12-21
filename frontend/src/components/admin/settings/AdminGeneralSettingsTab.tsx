@@ -12,6 +12,7 @@ import { Check, Clock, Globe, RefreshCw } from 'lucide-react'
 
 import LanguageSelector from '@/components/LanguageSelector'
 import TimezonePicker from '@/components/TimezonePicker'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AdminSettingsValues } from '@/hooks/useAdminSettings'
 
@@ -152,7 +153,10 @@ export default function AdminGeneralSettingsTab({
         </h2>
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.backup_max_count')}</label>
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+              <span>{t('settings.backup_max_count')}</span>
+              <Tooltip text={t('settings.tip_backup_max_count')} />
+            </label>
             <input
               type="number" value={settings.backup_max_count} disabled={!canWriteSettings} min={1} max={1000}
               onChange={(e) => onChangeField('backup_max_count', e.target.value)}
@@ -160,7 +164,10 @@ export default function AdminGeneralSettingsTab({
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_interval')}</label>
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
+              <span>{t('settings.metrics_interval')}</span>
+              <Tooltip text={t('settings.tip_metrics_interval')} />
+            </label>
             <input
               type="number" value={settings.metrics_interval_seconds} disabled={!canWriteSettings} min={5} max={3600}
               onChange={(e) => onChangeField('metrics_interval_seconds', e.target.value)}
@@ -198,6 +205,7 @@ export default function AdminGeneralSettingsTab({
               className="h-4 w-4 accent-blue-400 disabled:opacity-50"
             />
             <label htmlFor="auto-restart" className="text-sm font-bold text-gray-700 dark:text-white">{t('settings.auto_restart')}</label>
+            <Tooltip text={t('settings.tip_auto_restart')} />
           </div>
         </div>
       </div>

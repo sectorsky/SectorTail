@@ -1460,7 +1460,7 @@ async def test_scheduler_cross_server_idor_and_discord_bot_reuse(tmp_path, monke
             assert len(rest_calls) == 1
             assert rest_calls[0]["url"] == "https://discord.com/api/v10/channels/123456789012345678/messages"
             assert rest_calls[0]["headers"]["Authorization"] == "Bot bot-token-a"
-            assert rest_calls[0]["json"] == {"content": "hello"}
+            assert rest_calls[0]["json"] == {"content": "hello", "allowed_mentions": {"parse": []}}
     finally:
         app.dependency_overrides.pop(get_db, None)
         app.router.lifespan_context = orig_lifespan

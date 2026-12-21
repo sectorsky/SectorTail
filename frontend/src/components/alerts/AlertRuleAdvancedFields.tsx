@@ -8,6 +8,7 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AlertRuleFormData } from './AlertRuleModal'
 
@@ -37,11 +38,10 @@ interface Props {
   setDrafts: Dispatch<SetStateAction<AlertNumericDrafts>>
   resolveUnit: (metric: string, operator: string) => string
   inputCls: string
-  labelCls: string
 }
 
 export default function AlertRuleAdvancedFields({
-  form, setForm, drafts, setDrafts, resolveUnit, inputCls, labelCls,
+  form, setForm, drafts, setDrafts, resolveUnit, inputCls,
 }: Props) {
   const { t } = useI18n()
   const set = <K extends keyof AlertRuleFormData>(k: K, v: AlertRuleFormData[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -49,7 +49,10 @@ export default function AlertRuleAdvancedFields({
   return (
     <div className="grid grid-cols-1 gap-3 border-t border-pastel-blue/20 p-4 sm:grid-cols-2 dark:border-dream-border">
       <div>
-        <label className={labelCls}>{t('alerts.operator')}</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.operator')}</span>
+          <Tooltip text={t('alerts.tip_operator')} />
+        </label>
         <select
           className={inputCls}
           value={form.operator}
@@ -64,7 +67,10 @@ export default function AlertRuleAdvancedFields({
         </select>
       </div>
       <div>
-        <label className={labelCls}>{t('alerts.duration_seconds')}</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.duration_seconds')}</span>
+          <Tooltip text={t('alerts.tip_duration_seconds')} />
+        </label>
         <input type="number" min={0} className={inputCls} value={drafts.duration} onChange={(e) => setDrafts((d) => ({ ...d, duration: e.target.value }))} />
       </div>
       {(form.operator === 'anomaly_zscore' || form.operator === 'anomaly_spike') && (
@@ -91,12 +97,33 @@ export default function AlertRuleAdvancedFields({
         </div>
       )}
       <div>
-        <label className={labelCls}>{t('alerts.recover_threshold')}</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.recover_threshold')}</span>
+          <Tooltip text={t('alerts.tip_recover_threshold')} />
+        </label>
         <input type="number" step="any" className={inputCls} value={form.recover_threshold ?? ''} placeholder={t('alerts.recover_hint')} onChange={(e) => set('recover_threshold', e.target.value === '' ? null : Number(e.target.value))} />
       </div>
-      <div><label className={labelCls}>{t('alerts.cooldown_seconds')}</label><input type="number" min={0} className={inputCls} value={drafts.cooldown} onChange={(e) => setDrafts((d) => ({ ...d, cooldown: e.target.value }))} /></div>
-      <div><label className={labelCls}>{t('alerts.renotify_interval_seconds')}</label><input type="number" min={0} className={inputCls} value={drafts.renotify} onChange={(e) => setDrafts((d) => ({ ...d, renotify: e.target.value }))} /></div>
-      <div><label className={labelCls}>{t('alerts.max_notifications')}</label><input type="number" min={0} className={inputCls} value={drafts.maxNotif} onChange={(e) => setDrafts((d) => ({ ...d, maxNotif: e.target.value }))} /></div>
+      <div>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.cooldown_seconds')}</span>
+          <Tooltip text={t('alerts.tip_cooldown_seconds')} />
+        </label>
+        <input type="number" min={0} className={inputCls} value={drafts.cooldown} onChange={(e) => setDrafts((d) => ({ ...d, cooldown: e.target.value }))} />
+      </div>
+      <div>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.renotify_interval_seconds')}</span>
+          <Tooltip text={t('alerts.tip_renotify_interval_seconds')} />
+        </label>
+        <input type="number" min={0} className={inputCls} value={drafts.renotify} onChange={(e) => setDrafts((d) => ({ ...d, renotify: e.target.value }))} />
+      </div>
+      <div>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.max_notifications')}</span>
+          <Tooltip text={t('alerts.tip_max_notifications')} />
+        </label>
+        <input type="number" min={0} className={inputCls} value={drafts.maxNotif} onChange={(e) => setDrafts((d) => ({ ...d, maxNotif: e.target.value }))} />
+      </div>
       <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2 text-xs font-black text-gray-600 dark:text-gray-300">
           <input type="checkbox" checked={form.schedule_config.enabled} onChange={(e) => set('schedule_config', { ...form.schedule_config, enabled: e.target.checked })} />
@@ -111,7 +138,10 @@ export default function AlertRuleAdvancedFields({
         )}
       </div>
       <div className="sm:col-span-2">
-        <label className={labelCls}>{t('alerts.action')}</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <span>{t('alerts.action')}</span>
+          <Tooltip text={t('alerts.tip_action')} />
+        </label>
         <select className={inputCls} value={form.action_config.action} onChange={(e) => set('action_config', { action: e.target.value })}>
           {ACTIONS.map((a) => <option key={a} value={a}>{t(`alerts.action_${a}`)}</option>)}
         </select>

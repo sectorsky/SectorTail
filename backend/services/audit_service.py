@@ -186,6 +186,9 @@ class AuditAction:
     DISCORD_CREDENTIAL_UPDATE = "discord.credential.update"
     DISCORD_CREDENTIAL_DELETE = "discord.credential.delete"
     DISCORD_CREDENTIAL_TEST = "discord.credential.test"
+    DISCORD_TEMPLATE_CREATE = "discord.template.create"
+    DISCORD_TEMPLATE_UPDATE = "discord.template.update"
+    DISCORD_TEMPLATE_DELETE = "discord.template.delete"
 
     # プレイヤー管理
     PLAYER_WHITELIST_ADD = "player.whitelist.add"

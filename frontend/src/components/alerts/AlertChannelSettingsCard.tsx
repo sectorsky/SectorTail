@@ -10,9 +10,25 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Send } from 'lucide-react'
+import Tooltip from '@/components/Tooltip'
 import { alertApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
+
+import AlertDiscordChannelSection from './AlertDiscordChannelSection'
+
+const SMTP_PRESETS = [
+  { id: 'gmail', label: 'Gmail', host: 'smtp.gmail.com', port: '587' },
+  { id: 'outlook', label: 'Outlook / M365', host: 'smtp.office365.com', port: '587' },
+  { id: 'sendgrid', label: 'SendGrid', host: 'smtp.sendgrid.net', port: '587' },
+  { id: 'custom', labelKey: 'alerts.smtp_presets_custom', host: '', port: '587' },
+] as const
+
+const FIELD_TOOLTIP_KEYS: Partial<Record<string, string>> = {
+  alert_smtp_port: 'alerts.tip_smtp_port',
+  alert_smtp_to: 'alerts.tip_smtp_to',
+  alert_webhook_url: 'alerts.tip_webhook_url',
+}
 
 interface Props {
   settings: Record<string, string>
@@ -22,7 +38,7 @@ interface Props {
 
 export default function AlertChannelSettingsCard({ settings, onChange, onSave }: Props) {
   const { t } = useI18n()
-  const [testing, setTesting] = useState<'email' | 'webhook' | null>(null)
+  const [testing, setTesting] = useState<'email' | 'webhook' | 'discord' | null>(null)
   const [saving, setSaving] = useState(false)
 
   const inputCls =
@@ -37,7 +53,7 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
     }
   }
 
-  const handleTest = async (channel: 'email' | 'webhook') => {
+  const handleTest = async (channel: 'email' | 'webhook' | 'discord') => {
     setTesting(channel)
     try {
       const res = await alertApi.testChannel(channel)
@@ -59,6 +75,30 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
     <div className="card-puffy p-6 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto">
       <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.channel_settings_title')}</h2>
       <p className="mb-4 text-xs text-gray-400">{t('alerts.settings_hint')}</p>
+      <div className="mb-3 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+        <p className="mb-1.5 text-[11px] font-black text-gray-600 dark:text-gray-300">
+          {t('alerts.smtp_presets_title')}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {SMTP_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() =>
+                onChange({
+                  ...settings,
+                  alert_smtp_host: preset.host,
+                  alert_smtp_port: preset.port,
+                  alert_smtp_tls: 'true',
+                })
+              }
+              className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+            >
+              {'label' in preset ? preset.label : t(preset.labelKey)}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-1">
         <div>
           <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">
@@ -83,8 +123,9 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
           ['alert_webhook_url', 'password'],
         ] as const).map(([key, type]) => (
           <div key={key}>
-            <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">
-              {t(`alerts.set_${key}`)}
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
+              <span>{t(`alerts.set_${key}`)}</span>
+              {FIELD_TOOLTIP_KEYS[key] && <Tooltip text={t(FIELD_TOOLTIP_KEYS[key]!)} />}
             </label>
             <input
               type={type}
@@ -101,10 +142,25 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
             checked={(settings.alert_smtp_tls ?? 'true') === 'true'}
             onChange={(e) => onChange({ ...settings, alert_smtp_tls: e.target.checked ? 'true' : 'false' })}
           />
-          {t('alerts.set_alert_smtp_tls')}
+          <span>{t('alerts.set_alert_smtp_tls')}</span>
+          <Tooltip text={t('alerts.tip_smtp_tls')} />
         </label>
       </div>
+      <AlertDiscordChannelSection
+        settings={settings}
+        onChange={onChange}
+        disabled={saving || testing !== null}
+      />
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={testing !== null || saving}
+          onClick={() => handleTest('discord')}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-pastel-purple/50 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-pastel-purple/15 disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+        >
+          <Send size={13} />
+          {testing === 'discord' ? t('common.loading') : t('alerts.test_discord')}
+        </button>
         <button
           type="button"
           disabled={testing !== null || saving}

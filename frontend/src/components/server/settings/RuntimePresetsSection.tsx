@@ -99,7 +99,7 @@ export default function RuntimePresetsSection({
         <label className="block text-sm font-bold text-gray-700 dark:text-white">
           {t('server_settings.gc_presets_label')}
         </label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           {JVM_GC_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -116,6 +116,11 @@ export default function RuntimePresetsSection({
               <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
                 {t(preset.descKey)}
               </div>
+              {preset.noteKey && (
+                <div className="mt-1.5 inline-block rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                  {t(preset.noteKey)}
+                </div>
+              )}
             </button>
           ))}
         </div>

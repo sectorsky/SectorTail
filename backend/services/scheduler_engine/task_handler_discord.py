@@ -16,11 +16,18 @@ from typing import Any, Optional
 import httpx
 from core.config import APP_VERSION
 from core.crypto import decrypt_str
-from models import DiscordCredentialSet
+from models import DiscordCredentialSet, MinecraftServer
 from sqlalchemy import select
 
-from services.discord_credentials import SNOWFLAKE_RE, normalize_bot_token
+from services.discord_credentials import normalize_bot_token
+from services.discord_delivery_service import (
+    deliver_via_bot_rest,
+    deliver_via_webhook,
+    render_discord_payload,
+)
+from services.discord_placeholder_service import build_discord_placeholder_context
 
+from .state_tracker import SchedulerStateTracker
 from .task_handlers import TaskExecContext, TaskExecResult, register
 
 logger = logging.getLogger(__name__)
@@ -200,20 +207,21 @@ async def _send_webhook(
     url: str,
     payload: dict[str, Any],
     timeout: float,
+    *,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
 ) -> tuple[Optional[int], Optional[str], Optional[str]]:
-    try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-            resp = await client.post(url, json=payload)
-        text = resp.text or ""
-        if len(text) > 2000:
-            text = text[:2000] + "...(truncated)"
-        return int(resp.status_code), text, None
-    except httpx.TimeoutException as exc:
-        return None, None, f"timeout:{str(exc)}"
-    except httpx.HTTPError as exc:
-        return None, None, f"http_error:{str(exc)}"
-    except Exception as exc:  # noqa: BLE001
-        return None, None, f"error:{str(exc)}"
+    ok, status, msg, detail = await deliver_via_webhook(
+        url,
+        payload,
+        attachments=attachments,
+        timeout=timeout,
+        http_client_cls=httpx.AsyncClient,
+    )
+    if status:
+        return status, str(detail.get("error") or ""), None if ok or status < 400 else None
+    if msg == "discord_webhook_timeout":
+        return None, None, f"timeout:{detail.get('error', '')}"
+    return None, None, str(detail.get("error") or msg)
 
 
 # ---------------------------------------------------------------------------
@@ -224,85 +232,22 @@ async def _send_bot_rest(
     channel_id: str,
     payload: dict[str, Any],
     timeout: float = 15.0,
+    *,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
 ) -> tuple[bool, str, dict[str, Any]]:
     """
-    EN: Send a message as a Discord bot using Discord REST API v10 with normalized Authorization header.
-    JA: Discord REST API v10 を直接呼び出し、正規化された Authorization ヘッダを用いて Bot メッセージを送信する。
+    EN: Send a message as a Discord bot using Discord REST API v10 via the shared delivery engine.
+    JA: 共通配信エンジンを通じて Discord REST API v10 経由の Bot メッセージを送信する。
     """
-    clean_token = normalize_bot_token(token)
-    if not clean_token:
-        return False, "bot_token_empty", {}
-
-    clean_channel = str(channel_id or "").strip()
-    if not SNOWFLAKE_RE.match(clean_channel):
-        return False, "channel_id_invalid", {"channel_id": clean_channel}
-
-    endpoint = f"{_DISCORD_API_BASE}/channels/{clean_channel}/messages"
-    headers = {
-        "Authorization": f"Bot {clean_token}",
-        "Content-Type": "application/json",
-        "User-Agent": _discord_user_agent(),
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=max(1.0, float(timeout)), follow_redirects=False) as client:
-            resp = await client.post(endpoint, headers=headers, json=payload)
-    except httpx.TimeoutException as exc:
-        return False, "discord_bot_timeout", {"channel_id": clean_channel, "error": str(exc)[:300]}
-    except httpx.HTTPError as exc:
-        return False, "discord_bot_network_error", {"channel_id": clean_channel, "error": str(exc)[:300]}
-    except Exception as exc:  # noqa: BLE001
-        return False, "discord_bot_network_error", {"channel_id": clean_channel, "error": str(exc)[:300]}
-
-    status = int(resp.status_code)
-    text = resp.text or ""
-    discord_code, err_msg = _parse_discord_error_body(text)
-
-    if 200 <= status < 300:
-        msg_id = None
-        try:
-            body_obj = json.loads(text) if text else {}
-            if isinstance(body_obj, dict):
-                msg_id = body_obj.get("id")
-        except (json.JSONDecodeError, TypeError):
-            pass
-        detail: dict[str, Any] = {"status_code": status, "channel_id": clean_channel}
-        if msg_id:
-            detail["message_id"] = str(msg_id)
-        return True, "sent", detail
-
-    fail_detail: dict[str, Any] = {
-        "status_code": status,
-        "channel_id": clean_channel,
-    }
-    if discord_code is not None:
-        fail_detail["discord_code"] = discord_code
-    if err_msg:
-        fail_detail["error"] = err_msg
-
-    if status == 401:
-        return False, "discord_bot_unauthorized", fail_detail
-    if status == 403:
-        if discord_code == 50001:
-            return False, "discord_bot_missing_access", fail_detail
-        if discord_code == 50013:
-            return False, "discord_bot_missing_permissions", fail_detail
-        return False, "discord_bot_forbidden", fail_detail
-    if status == 404:
-        return False, "discord_bot_channel_not_found", fail_detail
-    if status == 400:
-        return False, "discord_bot_bad_request", fail_detail
-    if status == 429:
-        try:
-            parsed_429 = json.loads(text) if text else {}
-            if isinstance(parsed_429, dict) and parsed_429.get("retry_after") is not None:
-                fail_detail["retry_after"] = parsed_429.get("retry_after")
-        except (json.JSONDecodeError, TypeError):
-            pass
-        return False, "discord_bot_rate_limited", fail_detail
-    if status >= 500:
-        return False, "discord_bot_server_error", fail_detail
-    return False, f"discord_bot_http_{status}", fail_detail
+    ok, _status, msg, detail = await deliver_via_bot_rest(
+        token,
+        channel_id,
+        payload,
+        attachments=attachments,
+        timeout=timeout,
+        http_client_cls=httpx.AsyncClient,
+    )
+    return ok, msg, detail
 
 
 async def _send_via_bot(
@@ -312,12 +257,15 @@ async def _send_via_bot(
     payload: dict[str, Any],
     *,
     timeout: float = 15.0,
+    attachments: tuple[tuple[str, bytes, str], ...] | list[tuple[str, bytes, str]] = (),
 ) -> tuple[bool, str, dict[str, Any]]:
     """
     EN: Dispatch scheduled Discord bot message strictly using credential token over REST API.
     JA: スケジューラ資格情報のトークンを使用して Discord REST API 経由で確実に Bot メッセージを送信する。
     """
     _ = ctx
+    if attachments:
+        return await _send_bot_rest(token, channel_id, payload, timeout=timeout, attachments=attachments)
     return await _send_bot_rest(token, channel_id, payload, timeout=timeout)
 
 
@@ -384,19 +332,77 @@ async def test_discord_credential(
 # ---------------------------------------------------------------------------
 # discord_send ハンドラ
 # ---------------------------------------------------------------------------
+async def _resolve_target_server(ctx: TaskExecContext) -> Any:
+    sid = ctx.server_id
+    if not sid or ctx.db is None:
+        return None
+    try:
+        return (await ctx.db.execute(select(MinecraftServer).where(MinecraftServer.id == str(sid)))).scalar_one_or_none()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _extract_recent_player_meta(server_id: str, trigger_meta: dict[str, Any]) -> tuple[str, str, str]:
+    player_name = str(trigger_meta.get("player") or "").strip()
+    xuid = str(trigger_meta.get("xuid") or "").strip()
+    edition = str(trigger_meta.get("edition") or "").strip()
+    if player_name or not server_id:
+        return player_name, xuid, edition
+    try:
+        tracker = SchedulerStateTracker.instance()
+        events = tracker.get_recent_events(server_id, ("player.join", "player.leave"), window_seconds=120)
+        if events:
+            latest_meta = getattr(events[-1], "meta", None) or {}
+            if isinstance(latest_meta, dict):
+                return (
+                    str(latest_meta.get("player") or "").strip(),
+                    str(latest_meta.get("xuid") or "").strip(),
+                    str(latest_meta.get("edition") or "").strip(),
+                )
+    except Exception:  # noqa: BLE001
+        pass
+    return "", "", ""
+
+
 @register("discord_send")
 async def _h_discord_send(ctx: TaskExecContext) -> TaskExecResult:
     params = ctx.params
     mode = str(params.get("mode") or "webhook").lower().strip()
     timeout = max(1, int(params.get("timeout_seconds") or 15))
-    payload = _build_payload(params)
-    if not payload:
+    server = await _resolve_target_server(ctx)
+    eff_sid = str(getattr(server, "id", "") or ctx.server_id or "").strip()
+    tmeta = getattr(ctx, "trigger_meta", None) or {}
+    svars = getattr(ctx, "shared_vars", None) or {}
+    player_name, player_xuid, player_edition = _extract_recent_player_meta(eff_sid, tmeta)
+
+    values, server_icon_path = await build_discord_placeholder_context(
+        server=server,
+        server_id=eff_sid,
+        player_name=player_name,
+        player_xuid=player_xuid,
+        player_edition=player_edition,
+        profile_name=str(getattr(ctx.profile, "name", "") or ""),
+        task_name=str(ctx.task_type or "discord_send"),
+        trigger_reason=str(tmeta.get("trigger_reason") or ctx.run_mode or ""),
+        backup_filename=str(svars.get("backup_filename") or tmeta.get("backup_filename") or ""),
+        backup_size=str(svars.get("backup_size") or tmeta.get("backup_size") or ""),
+        db=ctx.db,
+    )
+    payload, attachments = render_discord_payload(
+        params,
+        values,
+        server_icon_path=server_icon_path,
+        context_kind="scheduler",
+        allow_mentions=bool(params.get("allow_mentions")),
+        raw_payload_json=str(params.get("raw_payload_json") or ""),
+    )
+    if not payload.get("content") and not payload.get("embeds") and not attachments:
         return TaskExecResult(ok=False, message="discord_payload_empty")
 
     if mode == "webhook":
-        return await _exec_webhook(ctx, payload, timeout)
+        return await _exec_webhook(ctx, payload, timeout, attachments=attachments)
     if mode == "bot":
-        return await _exec_bot(ctx, payload, timeout)
+        return await _exec_bot(ctx, payload, timeout, attachments=attachments)
     return TaskExecResult(ok=False, message=f"unknown_mode:{mode}")
 
 
@@ -404,6 +410,8 @@ async def _exec_webhook(
     ctx: TaskExecContext,
     payload: dict[str, Any],
     timeout: int,
+    *,
+    attachments: list[tuple[str, bytes, str]] | tuple[tuple[str, bytes, str], ...] = (),
 ) -> TaskExecResult:
     params = ctx.params
     cred_id = str(params.get("webhook_credential_id") or "").strip()
@@ -442,7 +450,10 @@ async def _exec_webhook(
             },
         )
 
-    status, response_text, error = await _send_webhook(url, payload, float(timeout))
+    if attachments:
+        status, response_text, error = await _send_webhook(url, payload, float(timeout), attachments=attachments)
+    else:
+        status, response_text, error = await _send_webhook(url, payload, float(timeout))
     detail: dict[str, Any] = {
         "mode": "webhook",
         "status_code": status,
@@ -469,6 +480,8 @@ async def _exec_bot(
     ctx: TaskExecContext,
     payload: dict[str, Any],
     timeout: int,
+    *,
+    attachments: list[tuple[str, bytes, str]] | tuple[tuple[str, bytes, str], ...] = (),
 ) -> TaskExecResult:
     params = ctx.params
     cred_id = str(params.get("bot_credential_id") or "").strip()
@@ -498,7 +511,9 @@ async def _exec_bot(
             detail={"mode": "bot", "credential_id": cred_id, "token": _MASK},
         )
 
-    ok, msg, rest_detail = await _send_via_bot(ctx, token, channel_id, payload, timeout=float(timeout))
+    ok, msg, rest_detail = await _send_via_bot(
+        ctx, token, channel_id, payload, timeout=float(timeout), attachments=attachments
+    )
     detail: dict[str, Any] = {
         "mode": "bot",
         "credential_id": cred_id,

@@ -3,13 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Common task metadata editor managing enabled status, continue-on-error, retries, and timeouts.
- * JA: 有効状態、エラー時継続、リトライ設定、およびタイムアウトを設定するタスク共通メタエディター。
+ * EN: Height-aligned common task metadata controls rendered inside the task editor accordion without double borders.
+ * JA: タスク編集アコーディオン内で二重枠なし・高さ揃えで描画するタスク共通メタ設定コントロール。
  */
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { SchedulerTaskItem } from '@/lib/scheduler/taskTypes'
+
 import NumberDraftInput from '../NumberDraftInput'
 
 interface Props {
@@ -24,38 +25,39 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
   const { t } = useI18n()
 
   return (
-    <div className="rounded-2xl border border-pastel-blue/20 bg-white/50 p-3 dark:border-dream-border dark:bg-dream-bg/40">
-      <div className="mb-2 flex items-center gap-1 text-[11px] font-black uppercase text-gray-500 dark:text-gray-300">
-        <span>{t('scheduler.task_common_meta')}</span>
-        <Tooltip text={t('scheduler.task_common_meta_tip')} />
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="flex items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.enabled}
             onChange={(e) => onChange({ enabled: e.target.checked })}
-            className="h-4 w-4 accent-pink-500"
+            className="h-4 w-4 shrink-0 accent-pink-500"
           />
-          <span>{t('scheduler.task_enabled')}</span>
-          <Tooltip text={t('scheduler.task_enabled_tip')} />
+          <span className="truncate">{t('scheduler.task_enabled')}</span>
+          <span className="ml-auto shrink-0">
+            <Tooltip text={t('scheduler.task_enabled_tip')} />
+          </span>
         </label>
 
-        <label className="flex items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.continue_on_failure}
             onChange={(e) => onChange({ continue_on_failure: e.target.checked })}
-            className="h-4 w-4 accent-pink-500"
+            className="h-4 w-4 shrink-0 accent-pink-500"
           />
-          <span>{t('scheduler.task_continue_on_failure')}</span>
-          <Tooltip text={t('scheduler.task_continue_on_failure_tip')} />
+          <span className="truncate">{t('scheduler.task_continue_on_failure')}</span>
+          <span className="ml-auto shrink-0">
+            <Tooltip text={t('scheduler.task_continue_on_failure_tip')} />
+          </span>
         </label>
+      </div>
 
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0">
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
-            {t('scheduler.task_label_field')}
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="truncate">{t('scheduler.task_label_field')}</span>
             <Tooltip text={t('scheduler.task_label_field_tip')} />
           </label>
           <input
@@ -68,12 +70,10 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
-            {t('scheduler.task_retry_count')}
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="truncate">{t('scheduler.task_retry_count')}</span>
             <Tooltip text={t('scheduler.task_retry_count_tip')} />
           </label>
-          {/* EN: Use `NumberDraftInput` so transient blank states can be edited smoothly before valid numeric updates propagate.
-              JA: 編集中の一時的な空欄を許容し、有効数値入力時のみ親へ反映する `NumberDraftInput` を使用する。 */}
           <NumberDraftInput
             value={task.retry_count}
             onChange={(n) => onChange({ retry_count: n })}
@@ -85,8 +85,8 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
-            {t('scheduler.task_retry_interval_seconds')}
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="truncate">{t('scheduler.task_retry_interval_seconds')}</span>
             <Tooltip text={t('scheduler.task_retry_interval_seconds_tip')} />
           </label>
           <NumberDraftInput
@@ -100,8 +100,8 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
-            {t('scheduler.task_timeout_seconds')}
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="truncate">{t('scheduler.task_timeout_seconds')}</span>
             <Tooltip text={t('scheduler.task_timeout_seconds_tip')} />
           </label>
           <NumberDraftInput

@@ -12,13 +12,11 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import type { MinecraftServer } from '@/types'
-import type {
-  TunnelEndpoint,
-  TunnelEndpointPayload,
-  TunnelProvider,
-} from '@/lib/api/network'
+import type { TunnelEndpoint, TunnelEndpointPayload, TunnelProvider } from '@/lib/api/network'
+import TunnelProviderGuidance from './TunnelProviderGuidance'
 
 interface TunnelFormModalProps {
   initial: TunnelEndpoint | null
@@ -28,13 +26,10 @@ interface TunnelFormModalProps {
   onClose: () => void
 }
 
-export default function TunnelFormModal({
-  initial,
-  servers,
-  saving,
-  onSave,
-  onClose,
-}: TunnelFormModalProps) {
+const INPUT_CLS =
+  'w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 disabled:opacity-60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
+
+export default function TunnelFormModal({ initial, servers, saving, onSave, onClose }: TunnelFormModalProps) {
   const { t } = useI18n()
   const [name, setName] = useState(initial?.name || '')
   const [provider, setProvider] = useState<TunnelProvider>(initial?.provider || 'playit')
@@ -75,7 +70,6 @@ export default function TunnelFormModal({
       config.remote_port = Number(frpRemotePort) || localPort
       if (secretInput.trim()) config.auth_token = secretInput.trim()
     }
-
     await onSave({
       name: name.trim(),
       provider,
@@ -101,37 +95,31 @@ export default function TunnelFormModal({
           <h3 className="text-lg font-black text-gray-800 dark:text-white">
             {initial ? t('network.tunnels.edit_title') : t('network.tunnels.create_title')}
           </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-            aria-label={t('common.close')}
-          >
+          <button type="button" onClick={onClose} className="rounded-xl p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" aria-label={t('common.close')}>
             <X size={18} />
           </button>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs font-bold">
+          <TunnelProviderGuidance
+            provider={provider}
+            onApplyPreset={(preset) => {
+              setTargetType(preset.targetType)
+              setProtocol(preset.protocol)
+              setLocalPort(preset.port)
+              setFrpRemotePort(preset.port)
+            }}
+          />
+
           <div>
             <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_name')}</label>
-            <input
-              required
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-            />
+            <input required type="text" value={name} onChange={(e) => setName(e.target.value)} className={INPUT_CLS} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_provider')}</label>
-              <select
-                disabled={Boolean(initial)}
-                value={provider}
-                onChange={(e) => setProvider(e.target.value as TunnelProvider)}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 disabled:opacity-60 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-              >
+              <select disabled={Boolean(initial)} value={provider} onChange={(e) => setProvider(e.target.value as TunnelProvider)} className={INPUT_CLS}>
                 <option value="playit">playit.gg</option>
                 <option value="cloudflared">cloudflared</option>
                 <option value="frpc">frpc (FRP)</option>
@@ -144,12 +132,9 @@ export default function TunnelFormModal({
                 onChange={(e) => {
                   const next = e.target.value as 'server' | 'panel'
                   setTargetType(next)
-                  if (next === 'panel') {
-                    setProtocol('https')
-                    setLocalPort(11443)
-                  }
+                  if (next === 'panel') { setProtocol('https'); setLocalPort(11443) }
                 }}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
+                className={INPUT_CLS}
               >
                 <option value="server">{t('network.tunnels.target_server')}</option>
                 <option value="panel">{t('network.tunnels.target_panel')}</option>
@@ -160,15 +145,9 @@ export default function TunnelFormModal({
           {targetType === 'server' && (
             <div>
               <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.target_server')}</label>
-              <select
-                value={serverId}
-                onChange={(e) => handleServerChange(e.target.value)}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-              >
+              <select value={serverId} onChange={(e) => handleServerChange(e.target.value)} className={INPUT_CLS}>
                 {servers.map((srv) => (
-                  <option key={srv.id} value={srv.id}>
-                    {srv.display_name || srv.name} ({srv.port})
-                  </option>
+                  <option key={srv.id} value={srv.id}>{srv.display_name || srv.name} ({srv.port})</option>
                 ))}
               </select>
             </div>
@@ -177,11 +156,7 @@ export default function TunnelFormModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_protocol')}</label>
-              <select
-                value={protocol}
-                onChange={(e) => setProtocol(e.target.value as 'tcp' | 'udp' | 'both' | 'https')}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-              >
+              <select value={protocol} onChange={(e) => setProtocol(e.target.value as 'tcp' | 'udp' | 'both' | 'https')} className={INPUT_CLS}>
                 <option value="tcp">TCP</option>
                 <option value="udp">UDP</option>
                 <option value="both">TCP + UDP</option>
@@ -190,15 +165,7 @@ export default function TunnelFormModal({
             </div>
             <div>
               <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_local_port')}</label>
-              <input
-                required
-                type="number"
-                min={1}
-                max={65535}
-                value={localPort}
-                onChange={(e) => setLocalPort(Number(e.target.value))}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-              />
+              <input required type="number" min={1} max={65535} value={localPort} onChange={(e) => setLocalPort(Number(e.target.value))} className={INPUT_CLS} />
             </div>
           </div>
 
@@ -206,35 +173,15 @@ export default function TunnelFormModal({
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-3 sm:col-span-1">
                 <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_frp_addr')}</label>
-                <input
-                  required
-                  type="text"
-                  value={frpAddr}
-                  onChange={(e) => setFrpAddr(e.target.value)}
-                  className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-                />
+                <input required type="text" value={frpAddr} onChange={(e) => setFrpAddr(e.target.value)} className={INPUT_CLS} />
               </div>
               <div>
                 <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_frp_port')}</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={frpPort}
-                  onChange={(e) => setFrpPort(Number(e.target.value))}
-                  className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-                />
+                <input type="number" min={1} max={65535} value={frpPort} onChange={(e) => setFrpPort(Number(e.target.value))} className={INPUT_CLS} />
               </div>
               <div>
                 <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_remote_port')}</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={frpRemotePort}
-                  onChange={(e) => setFrpRemotePort(Number(e.target.value))}
-                  className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-                />
+                <input type="number" min={1} max={65535} value={frpRemotePort} onChange={(e) => setFrpRemotePort(Number(e.target.value))} className={INPUT_CLS} />
               </div>
             </div>
           )}
@@ -242,53 +189,26 @@ export default function TunnelFormModal({
           {provider === 'cloudflared' && (
             <div>
               <label className="mb-1 block text-gray-600 dark:text-gray-300">{t('network.tunnels.field_cf_hostname')}</label>
-              <input
-                type="text"
-                value={cfHostname}
-                onChange={(e) => setCfHostname(e.target.value)}
-                placeholder="mc.example.com"
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-              />
+              <input type="text" value={cfHostname} onChange={(e) => setCfHostname(e.target.value)} placeholder="mc.example.com" className={INPUT_CLS} />
             </div>
           )}
 
           <div>
-            <label className="mb-1 block text-gray-600 dark:text-gray-300">
-              {t('network.tunnels.field_secret')}
+            <label className="mb-1 flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+              <span>{t('network.tunnels.field_secret')}</span>
+              <Tooltip text={t(`network.tunnels.secret_tip_${provider}`)} />
             </label>
-            <input
-              type="password"
-              value={secretInput}
-              onChange={(e) => setSecretInput(e.target.value)}
-              placeholder={initial?.has_secret ? t('network.tunnels.secret_keep_placeholder') : ''}
-              className="w-full rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-            />
+            <input type="password" value={secretInput} onChange={(e) => setSecretInput(e.target.value)} placeholder={initial?.has_secret ? t('network.tunnels.secret_keep_placeholder') : ''} className={INPUT_CLS} />
           </div>
 
           <label className="inline-flex cursor-pointer items-center gap-2 text-gray-700 dark:text-gray-200">
-            <input
-              type="checkbox"
-              checked={autoStart}
-              onChange={(e) => setAutoStart(e.target.checked)}
-              className="rounded border-pastel-blue/50"
-            />
+            <input type="checkbox" checked={autoStart} onChange={(e) => setAutoStart(e.target.checked)} className="rounded border-pastel-blue/50" />
             <span>{t('network.tunnels.field_auto_start')}</span>
           </label>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="btn-puffy px-4 py-2 text-gray-700 disabled:opacity-50 dark:text-gray-800"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn-puffy btn-puffy-green flex items-center gap-1.5 px-4 py-2 font-black text-gray-800 disabled:opacity-50 dark:text-gray-900"
-            >
+            <button type="button" onClick={onClose} disabled={saving} className="btn-puffy px-4 py-2 text-gray-700 disabled:opacity-50 dark:text-gray-800">{t('common.cancel')}</button>
+            <button type="submit" disabled={saving} className="btn-puffy btn-puffy-green flex items-center gap-1.5 px-4 py-2 font-black text-gray-800 disabled:opacity-50 dark:text-gray-900">
               {saving && <LoadingSpinner size="sm" />}
               <span>{t('common.save')}</span>
             </button>

@@ -1303,7 +1303,11 @@
       "delete_confirm": "登録済みの {provider} OAuth クライアントを削除しますか？バックアップ先の再認証が必要になる場合があります。",
       "redirect_uri_label": "OAuth リダイレクト URI（各クラウドの開発者コンソールに登録してください）",
       "copy_redirect_uri": "URI をコピー",
-      "redirect_uri_copied": "OAuth リダイレクト URI をクリップボードにコピーしました"
+      "redirect_uri_copied": "OAuth リダイレクト URI をクリップボードにコピーしました",
+      "guide_toggle": "クラウド OAuth 管理コンソール設定ガイド",
+      "guide_google": "Google Drive: Google Cloud Console でウェブアプリ用 OAuth クライアントを作成し、Google Drive API を有効化して上記リダイレクト URI を登録します。",
+      "guide_onedrive": "OneDrive: Microsoft Entra ID / Azure Portal でアプリを登録し、Web プラットフォームに上記リダイレクト URI と Files.ReadWrite / offline_access を設定します。",
+      "guide_dropbox": "Dropbox: Dropbox App Console で Scoped Access アプリを作成し、files.content.read/write 権限と上記リダイレクト URI を追加します。"
     },
     "sftp_host": "ホスト",
     "sftp_port": "ポート",
@@ -1338,7 +1342,13 @@
     "retention_run_confirm": "期限切れのメトリクス・行動分析ロールアップデータを今すぐ削除しますか？この操作は取り消せません。",
     "retention_run_success": "期限切れデータの削除を完了しました ({count} 件削除)",
     "sftp_disabled_badge": "無効",
-    "sftp_disabled_hint": "組み込み SFTP サーバーは設定により無効化されています。有効化するには .env で SFTP_ENABLED=true を設定し、SectorTail を再起動してください。"
+    "sftp_disabled_hint": "組み込み SFTP サーバーは設定により無効化されています。有効化するには .env で SFTP_ENABLED=true を設定し、SectorTail を再起動してください。",
+    "tip_backup_max_count": "個別プロファイルで未指定の場合に適用される、システム全体の既定バックアップ保持世代数。",
+    "tip_metrics_interval": "ホスト・サーバーの CPU / メモリ / 稼働状態テレメトリを収集する間隔（5〜3600 秒）。",
+    "tip_auto_restart": "サーバーが異常終了した際に自動再起動を行うグローバル既定ポリシー。",
+    "jmx_guide_toggle": "JMX Exporter JVM 引数セットアップガイド",
+    "jmx_guide_desc": "安全なループバック（127.0.0.1）のみへバインドした以下のフラグを Java サーバーの JVM 引数へ追加してください:",
+    "jmx_guide_copied": "JMX JVM 引数スニペットをコピーしました。"
   },
   "login": {
     "title": "おかえりなさい！",
@@ -1774,7 +1784,24 @@
     "error_local_path_not_allowed": "指定されたローカルパスは許可されたバックアップディレクトリ配下ではありません",
     "error_password_query_forbidden": "復号パスワードを URL クエリパラメータで送信することはできません。ダウンロードチケット経由で取得してください",
     "error_private_network_blocked": "プライベートネットワーク上のストレージホストへの接続はサーバー設定により無効化されています",
-    "error_storage_host_unresolvable": "ストレージのホスト名を名前解決できませんでした"
+    "error_storage_host_unresolvable": "ストレージのホスト名を名前解決できませんでした",
+    "retention_presets_title": "保持期間クイックプリセット",
+    "retention_preset_7": "7 世代",
+    "retention_preset_30d_20gb": "30日 / 20 GB",
+    "retention_preset_unlimited": "無制限",
+    "tip_retention_rules": "複数の上限が 0 以外の場合、世代数・容量（GB）・日数のいずれか 1 つでも超えた時点で古いバックアップから削除されます。0 は無制限です。",
+    "tip_archive_format": "ZIP: 最速・高互換。TAR.GZ: 軽量で Linux 向き。7Z: 最高圧縮率ですが CPU 負荷が高くなります。",
+    "tip_compression_level": "値を上げるほどファイルサイズは小さくなりますが、処理時間と CPU 使用率が増えます。通常は「中」が推奨です。",
+    "tip_retry_limit": "リモート保存先へのアップロードが一時失敗した際の自動リトライ回数です。",
+    "target_presets_label": "クイック選択:",
+    "target_preset_recommended": "推奨対象を一括適用",
+    "target_preset_world_only": "ワールドのみ",
+    "target_preset_configs_mods": "設定 / MOD のみ",
+    "target_preset_applied": "{count} 件の対象パスを適用しました。",
+    "target_preset_none_found": "一致するファイルまたはフォルダがサーバー内に見つかりませんでした。",
+    "target_preset_fetch_error": "推奨バックアップ対象の取得に失敗しました。",
+    "task_preset_pre_flush": "安全フラッシュ (save-off + flush)",
+    "task_preset_post_resume": "保存再開 (save-on)"
   },
   "users": {
     "title": "ユーザー管理",
@@ -1944,6 +1971,9 @@
   "scheduler": {
     "title": "スケジューラ",
     "add_task": "タスクを追加",
+    "tasks_expand_all": "すべて展開",
+    "tasks_collapse_all": "すべて折りたたむ",
+    "task_unselected": "タスク種別を選択",
     "no_tasks": "スケジュールタスクがありません",
     "enabled": "有効",
     "disabled": "無効",
@@ -3110,7 +3140,13 @@
       "name_template": "クローン先サーバー名テンプレート",
       "port_mode": "ポート設定モード",
       "overwrite_existing": "同名クローンが存在する場合に上書き",
-      "copy_tags": "タグを引き継ぐ"
+      "copy_tags": "タグを引き継ぐ",
+      "discord_author_name": "Embed Author 名",
+      "discord_author_icon": "Embed Author アイコン URL",
+      "discord_footer_icon": "Embed フッターアイコン URL",
+      "discord_webhook_username": "Webhook 表示名",
+      "discord_webhook_avatar": "Webhook アバター URL",
+      "discord_allow_mentions": "メンションを許可"
     },
     "task_field_tip": {
       "server_id": "実行対象のサーバーを選択します (全体管理画面のみ表示)。",
@@ -3182,7 +3218,13 @@
       "headers": "追加で送信するカスタム HTTP ヘッダー（JSON 形式）を指定します。",
       "profile_id": "対象とするスケジュールプロファイルを選択します。",
       "timeout_seconds": "処理のタイムアウト秒数を指定します。",
-      "title": "送信する通知メッセージの見出し（タイトル）を入力します。"
+      "title": "送信する通知メッセージの見出し（タイトル）を入力します。",
+      "discord_author_name": "Embed 上部の著者欄テキスト（{player} 等のプレースホルダーに対応）。",
+      "discord_author_icon": "著者名の横に表示するアイコン URL（{player_avatar_2d_url} / {player_avatar_3d_url} / {server_icon_url} 対応）。",
+      "discord_footer_icon": "フッター左横に表示するアイコン URL（{server_icon_url} 添付に対応）。",
+      "discord_webhook_username": "Webhook 送信時の表示名を上書きします（{player} / {server_name} 対応、予約語は自動無害化）。",
+      "discord_webhook_avatar": "Webhook の送信者アイコンを HTTPS URL で上書きします（attachment:// サーバーアイコンは Discord 仕様上ここでは省略）。",
+      "discord_allow_mentions": "ON の場合、ユーザーおよびロールへのメンション通知を許可します（安全のため既定は OFF）。"
     },
     "task_field_ph": {
       "server_id": "サーバーを選択",
@@ -3255,7 +3297,13 @@
       "port_mode": "auto / inherit",
       "profile_id": "対象プロファイルを選択",
       "timeout_seconds": "例: 30",
-      "title": "例: 定期メンテナンス通知"
+      "title": "例: 定期メンテナンス通知",
+      "discord_author_name": "{player}",
+      "discord_author_icon": "{player_avatar_2d_url}",
+      "discord_footer_icon": "{server_icon_url}",
+      "discord_webhook_username": "{player}",
+      "discord_webhook_avatar": "{player_avatar_2d_url}",
+      "discord_allow_mentions": ""
     },
     "task_common_meta": "共通設定",
     "task_common_meta_tip": "このタスクの有効/無効・失敗時継続可否・再試行・タイムアウトなど、種別共通の項目です。",
@@ -3482,7 +3530,13 @@
       "periodic_save_name": "定期ワールド保存",
       "idle_auto_restart_title": "無人時自動再起動 (条件付き)",
       "idle_auto_restart_desc": "プレイヤーが0人の夜間時間帯を判定して自動再起動します。",
-      "idle_auto_restart_name": "無人時メンテナンス再起動"
+      "idle_auto_restart_name": "無人時メンテナンス再起動",
+      "discord_daily_report_title": "Discord 日次ステータスレポート",
+      "discord_daily_report_desc": "毎日 09:00 に参加人数・TPS・CPU・RAM・サーバーアイコン付き Embed を Discord へ送信します。",
+      "discord_daily_report_name": "Discord 日次ステータスレポート (09:00)",
+      "player_join_discord_welcome_title": "プレイヤー参加 Discord ウェルカム通知",
+      "player_join_discord_welcome_desc": "プレイヤー参加時に 3D アバター付きウェルカムカードを Discord へ送信します。",
+      "player_join_discord_welcome_name": "プレイヤー参加 Discord ウェルカム通知"
     },
     "draft_dry_run_btn": "下書きをドライラン検証",
     "draft_dry_run_default_name": "下書きプロファイル",
@@ -3527,6 +3581,7 @@
       "toggle_enable_tip": "このスケジュールを有効化して自動実行を開始します",
       "toggle_disable_tip": "このスケジュールを一時停止（無効化）します",
       "tasks_count": "{count} タスク",
+      "more_tasks": "+他{count}件",
       "conditions_count": "条件 {count}件",
       "no_conditions": "常時（条件なし）",
       "kind_cron": "Cron",
@@ -3604,6 +3659,28 @@
       "webhook_url_required": "Discord Webhook URL が未設定です。",
       "conditions_not_met": "実行条件を満たしていないためスキップされました。",
       "secret_empty": "資格情報セットの機密値が空です。"
+    },
+    "cond_op_tip": "AND はグループ内の全条件一致、OR はいずれか 1 つ以上の条件一致で発火します。",
+    "cond_negate_tip": "このグループ全体の評価結果を反転します（論理 NOT）。",
+    "non_discord_presets": {
+      "title": "クイックプリセット",
+      "cmd_save_flush": "save-all flush",
+      "cmd_notice": "メンテナンス告知",
+      "cmd_whitelist": "whitelist reload",
+      "notify_maint_btn": "メンテナンス告知",
+      "notify_maint_title": "定期メンテナンスのお知らせ",
+      "notify_maint_body": "まもなくメンテナンスのためサーバーを再起動します。",
+      "notify_backup_btn": "バックアップ完了",
+      "notify_backup_title": "バックアップ完了",
+      "notify_backup_body": "スケジュールバックアップが正常に完了しました。",
+      "webhook_json_starter": "JSON ひな形を挿入",
+      "clone_tokens_label": "名前トークン挿入"
+    },
+    "condition_presets": {
+      "label": "クイック追加:",
+      "server_empty": "無人 (0人)",
+      "memory_high": "メモリ > 85%",
+      "tps_low": "TPS < 15"
     }
   },
   "players": {
@@ -4418,7 +4495,22 @@
     "maintenance_mode": "メンテナンスモードで作成",
     "memory_max_mb": "プロセス RSS 上限 (MB)",
     "rcon_enabled_label": "RCON (リモートコンソール) を有効化",
-    "rcon_port": "RCON ポート番号"
+    "rcon_port": "RCON ポート番号",
+    "discord_bot_token_tip": "Discord Developer Portal で発行した Bot トークン（チャット中継には Message Content Intent を有効化）。暗号化して保存されます。",
+    "discord_channel_tip": "数値の Discord チャンネル ID（Discord の開発者モードを有効にし、チャンネル右クリックで ID をコピー）。",
+    "discord_auto_start_mode_tip": "Bot を SectorTail 起動時に接続するか、Minecraft サーバーの起動/停止に連動させるか、手動起動にするかを選択します。",
+    "discord_webhook_tip": "イベント通知および Webhook なりすましチャット中継（プレイヤーアイコン表示対応）で使用する任意の Discord Webhook URL。",
+    "discord_chat_relay_tip": "@everyone / @here の誤メンションを抑止した上で Minecraft チャットと Discord チャンネルを双方向中継します。",
+    "discord_allowed_role_ids_tip": "/server start|stop スラッシュコマンドの実行を許可する Discord ロール ID またはユーザー ID をカンマ区切りで指定します。",
+    "gc_preset_aikars_note": "4 GB 以上推奨（最小 = 最大を揃える）",
+    "gc_preset_zgc_note": "Java 21 以上必須（世代別 ZGC）",
+    "gc_preset_proxy": "プロキシ軽量",
+    "gc_preset_proxy_desc": "Velocity / BungeeCord / WaterdogPE / Geyser 向けの低ヒープ G1GC 設定。",
+    "gc_preset_proxy_note": "512M〜1G ヒープ向け",
+    "launch_file_tip": "サーバーディレクトリ内の起動 JAR（Java）または実行バイナリ（Bedrock）名。通常は既定値のままで構いません。",
+    "jvm_args_tip": "-jar の前に渡す追加 JVM 引数。-Xmx / -Xms は上のメモリ入力欄で管理されるため、ここには重複記載しないでください。",
+    "metrics_retention_preset_days": "{days}日",
+    "metrics_retention_preset_unlimited": "無制限 (0)"
   },
   "motd_editor": {
     "title": "MOTD エディタ",
@@ -4461,7 +4553,14 @@
     "copy_failed": "コピーに失敗しました",
     "apply": "適用",
     "err_too_many_lines": "MOTD は 2 行までです。余分な改行を削除してください。",
-    "err_semicolon": "server-name にセミコロン (;) は使用できません"
+    "err_semicolon": "server-name にセミコロン (;) は使用できません",
+    "starter_title": "スターターテンプレート",
+    "starter_survival": "サバイバル歓迎",
+    "starter_maintenance": "メンテナンス中",
+    "starter_event": "イベント告知",
+    "starter_overwrite_title": "現在の MOTD を上書きしますか？",
+    "starter_overwrite_desc": "スターターテンプレートを適用すると、現在エディタに入力中の内容が置き換えられます。",
+    "starter_overwrite_confirm": "上書きする"
   },
   "editor": {
     "title": "エディタ",
@@ -4599,7 +4698,11 @@
     "provider_presets": "主要 S3 互換プロバイダ プリセット",
     "storage_class": "ストレージクラス",
     "storage_class_default": "プロバイダ既定 (STANDARD)",
-    "verify_ssl": "SSL / TLS 証明書を検証する"
+    "verify_ssl": "SSL / TLS 証明書を検証する",
+    "tip_storage_class": "任意のストレージクラス（低頻度アクセス用の STANDARD_IA / GLACIER_IR 等）。MinIO / R2 では既定のままで構いません。",
+    "tip_multipart_threshold_mb": "マルチパートアップロードへ切り替えるファイルサイズ閾値（MB、既定 16 MB・最小 5 MB）。",
+    "tip_force_path_style": "サブドメイン方式ではなく host/bucket/key 形式を使用します。MinIO や Cloudflare R2 では通常有効にします。",
+    "tip_verify_ssl": "信頼済みの自己署名 S3 エンドポイント以外では無効にしないでください。"
   },
   "ftp": {
     "form": {
@@ -4622,7 +4725,10 @@
     },
     "help": {
       "hostRequired": "ホスト/ユーザー名を先に入力してください"
-    }
+    },
+    "tip_active_mode": "通常は NAT・ファイアウォールに強い Passive モードを使用します。古い FTP サーバーが必須とする場合のみ有効にしてください。",
+    "tip_implicit_tls": "オフ（Explicit FTPS / 21 番）は接続後に TLS 交渉、オン（Implicit FTPS / 990 番）は接続直後から TLS で通信します。",
+    "tip_tls_verify": "接続先の TLS 証明書を検証します。信頼済みの内部自己署名サーバー以外では有効のままにしてください。"
   },
   "sftp": {
     "form": {
@@ -4642,7 +4748,9 @@
     },
     "not_initialised": "SFTP サービスが初期化されていません",
     "auth_callback_not_configured": "SFTP の認証コールバックが設定されていません",
-    "disabled": "組み込み SFTP サーバーは設定により無効化されています"
+    "disabled": "組み込み SFTP サーバーは設定により無効化されています",
+    "tip_strict_host_key": "中間者攻撃防止のため、接続先 SSH ホスト鍵の指紋を登録済みホスト鍵と照合します。",
+    "tip_host_key": "厳密ホスト鍵検証を有効にする際の期待公開鍵（例: ssh-ed25519 AAAA...）。"
   },
   "smb": {
     "form": {
@@ -5791,6 +5899,15 @@
       "required_failed": "必要 Java バージョンの照会に失敗しました",
       "invalid_version": "有効な Java メジャーバージョンを入力してください",
       "download_failed": "Java のダウンロードに失敗しました"
+    },
+    "quick_ref": {
+      "title": "Minecraft バージョン別 推奨 Java LTS 早見表",
+      "subtitle": "サーバーバージョンに合った Java LTS を選択できます。カード内のボタンでダウンロード欄へ即座にセットされます。",
+      "row_25": "Minecraft 26.x 系および最新 LTS 対象",
+      "row_21": "Minecraft 1.20.5〜1.21.x・Velocity・Geyser・最新プロキシ",
+      "row_17": "Minecraft 1.18〜1.20.4（Vanilla / Paper / Forge / Fabric）",
+      "row_8": "レガシー Minecraft 1.7.10〜1.16.5",
+      "select_btn": "Java {major} を選択"
     }
   },
   "players_api": {
@@ -6082,7 +6199,37 @@
     "unsilenced_toast": "アラートルールのサイレンスを解除しました",
     "eval_insufficient_data": "データ不足",
     "eval_invalid_operator": "不正な演算子",
-    "eval_skipped_schedule": "スケジュール対象外のためスキップ"
+    "eval_skipped_schedule": "スケジュール対象外のためスキップ",
+    "test_discord": "Discord テスト送信",
+    "discord_template_custom_toggle": "Discord アラート Embed をカスタマイズ",
+    "discord_template_custom_tip": "有効にすると既定の重要度カラー Embed の代わりにカスタムテンプレートを使用します。{alert_metric}・{alert_value}・{server_icon_url} などが利用できます。",
+    "discord_template_reset": "既定に戻す",
+    "discord_template_default_hint": "既定では重要度別カラー（赤/黄/青/緑）と {server_icon_url} サムネイル付きの Embed で送信されます。",
+    "preset_high_mspt": "MSPT 悪化 (>= 45ms)",
+    "preset_low_uptime": "稼働率低下 (< 95%)",
+    "preset_player_spike": "プレイヤー急増 (+50%)",
+    "metric_tip_cpu_percent": "サーバープロセスの CPU 使用率（%）。マルチコア環境では 100% を超える場合があります。",
+    "metric_tip_memory_mb": "サーバープロセスの物理メモリ使用量（RSS、単位: MB）。",
+    "metric_tip_tps": "1 秒あたり Tick 数（理想 20.0。16 未満の継続は顕著なラグを示します）。",
+    "metric_tip_mspt": "1 Tick あたりの処理時間（50 ms が 20 TPS 相当。45 ms 超はラグ発生の危険水準）。",
+    "metric_tip_player_count": "対象サーバーに現在オンラインのプレイヤー人数。",
+    "metric_tip_disk_free_mb": "サーバー保存先ボリュームの空きディスク容量（MB）。",
+    "metric_tip_uptime_percent": "評価期間中にサーバーが正常オンラインだったサンプル割合（%）。",
+    "metric_tip_collection_delay_ms": "メトリクス収集サイクルの遅延時間（ミリ秒）。",
+    "metric_tip_missing_rate_percent": "評価ウィンドウ内で欠損したテレメトリサンプル割合（%）。",
+    "tip_operator": "しきい値比較、または異常検知（Z スコア標準偏差・急変率 %）を選択します。",
+    "tip_duration_seconds": "条件がこの秒数だけ連続で成立した場合に発火します（0 は即時発火）。",
+    "tip_recover_threshold": "発火中のアラートを復旧判定するためのヒステリシスしきい値（頻繁な発火/復旧の揺れを防止）。",
+    "tip_cooldown_seconds": "復旧後に同一ルールが再発火できるまでの最小待機秒数。",
+    "tip_renotify_interval_seconds": "未解消インシデントの再通知間隔（秒）。0 を指定すると再通知しません。",
+    "tip_max_notifications": "1 インシデントあたりの最大通知回数（0 は無制限）。",
+    "tip_action": "発火時の任意の自動対応（ゲーム内警告送信、またはバックアップ/再起動の承認提案）。",
+    "smtp_presets_title": "SMTP プロバイダ クイック設定",
+    "smtp_presets_custom": "カスタム",
+    "tip_smtp_port": "STARTTLS の標準ポートは 587（推奨）です。465 は暗黙 TLS、25 は非暗号化・制限される場合があります。",
+    "tip_smtp_tls": "SMTP 送信時に STARTTLS 暗号化を使用します（ポート 587 では有効化推奨）。",
+    "tip_smtp_to": "通知先メールアドレス。複数指定する場合はカンマ区切りで入力してください。",
+    "tip_webhook_url": "event / severity / server / metric / value / threshold / title / body / fired_at・resolved_at を含む JSON が POST 送信されます。"
   },
   "export": {
     "file_stem": "メトリクス",
@@ -6543,7 +6690,8 @@
     "bool_false": "無効 (false)",
     "online_mode_off_warning": "注意: online-mode=false にすると Mojang/Microsoft アカウント認証が無効になり、なりすましログインが可能になります。リバースプロキシ（Velocity/BungeeCord）配下以外では推奨されません。",
     "invalid_int": "有効な整数値を入力してください。",
-    "range_error": "値は {min} 〜 {max} の範囲で指定してください。"
+    "range_error": "値は {min} 〜 {max} の範囲で指定してください。",
+    "common_keys_label": "よく使うキー:"
   },
   "world_manager": {
     "title": "ワールド管理",
@@ -6900,7 +7048,10 @@
     "max_size_mb": "1ファイルあたりの最大サイズ (MB)",
     "no_matching_lines": "条件に一致するログ行はありません",
     "search_placeholder": "テキストまたは正規表現で絞り込み...",
-    "size_unlimited": "無制限"
+    "size_unlimited": "無制限",
+    "tip_log_level_debug": "警告: DEBUG レベルは詳細な診断ログを大量に出力し、ディスク容量を急速に消費します。調査完了後は INFO へ戻してください。",
+    "retention_unlimited": "無制限",
+    "retention_days_chip": "{days}日"
   },
   "system_status": {
     "starting_badge": "起動中・ヘルスチェック中",
@@ -6941,7 +7092,9 @@
     },
     "help": {
       "credentialsRequired": "WebDAV の URL・ユーザー名・パスワードを先に入力してください"
-    }
+    },
+    "preset_label": "プロバイダひな形:",
+    "tip_verify_ssl": "信頼済みの自己署名証明書 NAS 以外では無効にしないでください。無効化すると盗聴・改ざん防止が弱まります。"
   },
   "command_palette": {
     "title": "クイック移動 (コマンドパレット)",
@@ -7005,7 +7158,11 @@
       "effective_hint": "現在の実効値: rpId={rpId} / origins={origins}",
       "load_error": "WebAuthn 設定の取得に失敗しました。",
       "save_success": "WebAuthn 設定を保存しました。",
-      "save_error": "WebAuthn 設定の保存に失敗しました。"
+      "save_error": "WebAuthn 設定の保存に失敗しました。",
+      "rp_id_tip": "https:// やポートを含まないドメイン名のみ（例: panel.example.com）。変更すると登録済みパスキーはすべて無効になります。",
+      "rp_name_tip": "パスキー登録・認証ダイアログにブラウザが表示するサイト表示名。",
+      "origins_tip": "パスキー操作を許可する完全オリジン URL（https://host[:port]）をカンマ区切りで指定します。",
+      "require_uv_tip": "パスキー認証時に端末の PIN または生体認証を必須化し、セキュリティを強化します。"
     },
     "sso": {
       "title": "SSO / OIDC ログインプロバイダ管理",
@@ -7047,7 +7204,19 @@
       "trust_idp_mfa_label": "IdP 側の MFA を信頼する（SSO 後のローカル MFA 要求を省略）",
       "allow_private_label": "プライベート LAN 上の IdP ホストを許可する（セルフホスト IdP 用）",
       "save_success": "SSO プロバイダを保存しました。",
-      "save_error": "SSO プロバイダの保存に失敗しました。"
+      "save_error": "SSO プロバイダの保存に失敗しました。",
+      "oidc_quick_title": "OIDC IdP クイックテンプレート",
+      "oidc_quick_hint": "選択すると標準の Issuer URL・スコープを入力します。ホスト名やテナント ID を置換して「自動検出」を押してください。",
+      "jit_role_chips_label": "候補:",
+      "slug_tip": "コールバック URL（/auth/sso/callback/{slug}）に使用される変更不可の小文字識別子。",
+      "jwks_uri_tip": "ID トークン署名を検証するための公開鍵エンドポイント（自動検出で補完）。",
+      "scopes_tip": "ログイン時に要求するスペース区切りのスコープ（通常 openid profile email）。",
+      "jit_default_role_tip": "初回 SSO ログイン時の自動作成（JIT）ユーザーへ付与する初期ロール。",
+      "pkce_tip": "認可コード保護のため PKCE (S256) を強制します。非対応 IdP 以外では有効のままにしてください。",
+      "jit_enabled_tip": "初回 SSO ログイン時にローカルの SectorTail ユーザーを自動作成します。",
+      "jit_approval_tip": "自動作成された SSO ユーザーを管理者承認待ち状態にします。",
+      "trust_idp_mfa_tip": "有効にすると IdP 側の MFA 完了主張を信頼し、SectorTail 側の MFA をスキップします。信頼できる IdP のみ有効化してください。",
+      "allow_private_tip": "LAN/プライベート IP 上の IdP を許可するため SSRF 検証を緩和します。信頼できる閉域環境のみ有効化してください。"
     }
   },
   "datapacks": {
@@ -7095,7 +7264,9 @@
     "upnp": {
       "panel_toggle": "管理パネルポートを UPnP で自動開放する (任意)",
       "lease_seconds": "リース秒数",
-      "settings_saved": "ネットワーク UPnP 設定を保存しました。"
+      "settings_saved": "ネットワーク UPnP 設定を保存しました。",
+      "panel_toggle_tip": "警告: ルーターの UPnP 経由で管理パネルのポートをインターネットへ公開します。有効化前に強力なパスワード・MFA・HTTPS を確認してください。",
+      "lease_seconds_tip": "ルーターに作成するポート開放マッピングのリース有効期間（300〜86400 秒）。期限前に自動更新されます。"
     },
     "tunnels": {
       "binaries_title": "トンネル実行バイナリ",
@@ -7143,7 +7314,17 @@
       "field_cf_hostname": "ホスト名 (任意)",
       "field_secret": "シークレット / 認証トークン (任意)",
       "secret_keep_placeholder": "空欄のままにすると既存値を保持します",
-      "field_auto_start": "バックエンド起動時に自動起動する"
+      "field_auto_start": "バックエンド起動時に自動起動する",
+      "guide_playit": "playit.gg 管理画面で取得した Agent シークレットを入力します。ルーターのポート開放不要で Java TCP / Bedrock UDP を公開できます。",
+      "guide_cloudflared": "Cloudflare Zero Trust → Networks → Tunnels で発行したトークンを入力します。HTTPS での Web パネル公開に最適です。",
+      "guide_frpc": "自前運用する frps サーバーのアドレス、制御ポート（既定 7000）、公開リモートポート、および認証トークンを指定します。",
+      "presets_title": "ターゲット・ポート プリセット",
+      "preset_java": "Java MC (TCP 25565)",
+      "preset_bedrock": "統合版 (UDP 19132)",
+      "preset_panel": "管理パネル (HTTPS)",
+      "secret_tip_playit": "playit.gg アカウントの Agent シークレット（暗号化保存）。",
+      "secret_tip_cloudflared": "Cloudflare Zero Trust の Tunnel トークン（暗号化保存）。",
+      "secret_tip_frpc": "frps.toml と一致する共有認証トークン（暗号化保存）。"
     }
   },
   "realtime": {
@@ -7193,5 +7374,309 @@
   "settings.metrics_player_probe_mode_auto": "自動（プロトコル Ping + 入退室ログ、乖離時のみ補正）",
   "settings.metrics_player_probe_mode_log_only": "入退室ログのみ（Ping・list コマンド不使用）",
   "settings.metrics_player_probe_mode_console_list": "従来互換 list 定期送信（対応ゲームサーバーのみ）",
-  "settings.metrics_player_probe_mode_hint": "定期的な list 送信によるログ肥大化を防ぎます。プロキシや MCXboxBroadcast には list を一切送信しません。"
+  "settings.metrics_player_probe_mode_hint": "定期的な list 送信によるログ肥大化を防ぎます。プロキシや MCXboxBroadcast には list を一切送信しません。",
+  "discord_tpl": {
+    "error": {
+      "not_found": "テンプレートが見つかりません。",
+      "scope_mismatch": "テンプレートのスコープが対象サーバーと一致しません。",
+      "name_required": "テンプレート名を入力してください。",
+      "duplicate_name": "同じ名前のテンプレートがこのスコープに既に存在します。"
+    },
+    "builtin": {
+      "server_start": {
+        "label": "サーバー起動",
+        "desc": "アイコンと参加人数を添えた起動通知 Embed。"
+      },
+      "server_stop": {
+        "label": "サーバー停止",
+        "desc": "サーバー停止を知らせるシンプル Embed。"
+      },
+      "server_crash": {
+        "label": "サーバークラッシュ警告",
+        "desc": "異常停止の詳細を目立たせる警告カード。"
+      },
+      "server_restart": {
+        "label": "サーバー再起動完了",
+        "desc": "再起動完了を知らせる通知 Embed。"
+      },
+      "backup_success": {
+        "label": "バックアップ完了",
+        "desc": "ファイル名とサイズを表示する完了通知 Embed。"
+      },
+      "backup_failed": {
+        "label": "バックアップ失敗",
+        "desc": "失敗詳細を表示するエラー通知カード。"
+      },
+      "player_join_card_2d": {
+        "label": "プレイヤー参加（2D アイコン）",
+        "desc": "平面 2D 顔アイコン付き参加カード。"
+      },
+      "player_join_card_3d": {
+        "label": "プレイヤー参加（3D キューブ）",
+        "desc": "立体 3D 頭部アイコン＋UUID 付き参加カード。"
+      },
+      "player_leave_card": {
+        "label": "プレイヤー退出カード",
+        "desc": "退出プレイヤーと残り人数を示す通知カード。"
+      },
+      "chat_plain": {
+        "label": "チャット中継: シンプルテキスト",
+        "desc": "プレイヤー名と発言本文のみの最小構成。"
+      },
+      "chat_embed_2d": {
+        "label": "チャット中継: Embed（2D）",
+        "desc": "Author に平面 2D アイコンを表示するカード。"
+      },
+      "chat_embed_3d": {
+        "label": "チャット中継: Embed（3D）",
+        "desc": "サムネイルに立体 3D アイコンを表示するカード。"
+      },
+      "chat_webhook_persona": {
+        "label": "チャット中継: Webhook なりすまし",
+        "desc": "送信者名とアイコンをプレイヤー本人として表示。"
+      },
+      "maintenance_notice": {
+        "label": "メンテナンス通知",
+        "desc": "定期タスクやメンテナンス開始を知らせるカード。"
+      },
+      "periodic_status_card": {
+        "label": "定期ステータスカード",
+        "desc": "CPU・メモリ・TPS・オンライン一覧を表示。"
+      },
+      "alert_firing_card": {
+        "label": "アラート発火カード",
+        "desc": "しきい値超過時に送信するアラート通知 Embed。"
+      },
+      "alert_resolved_card": {
+        "label": "アラート復旧カード",
+        "desc": "正常値復帰時に送信する復旧通知 Embed。"
+      }
+    }
+  },
+  "discord_ph": {
+    "label": {
+      "player": "プレイヤー名",
+      "player_uuid": "プレイヤー UUID",
+      "player_xuid": "統合版 XUID",
+      "player_avatar_2d_url": "プレイヤーアイコン（2D URL）",
+      "player_avatar_3d_url": "プレイヤーアイコン（3D URL）",
+      "player_edition": "プレイヤー種別",
+      "server_name": "サーバー表示名",
+      "server_slug": "サーバー内部名",
+      "server_id": "サーバー ID",
+      "server_icon_url": "サーバーアイコン URL",
+      "server_type": "サーバーコア種別",
+      "mc_version": "MC バージョン",
+      "server_status": "稼働ステータス",
+      "server_port": "ポート番号",
+      "online_players": "オンライン人数",
+      "max_players": "最大参加人数",
+      "player_list": "オンライン一覧",
+      "cpu_percent": "CPU 使用率",
+      "memory_mb": "メモリ使用量",
+      "tps": "TPS",
+      "mspt": "MSPT",
+      "uptime": "稼働時間",
+      "message": "チャット本文",
+      "event": "イベントキー",
+      "event_label": "イベント表示名",
+      "detail": "イベント詳細",
+      "profile_name": "プロファイル名",
+      "task_name": "タスク名",
+      "trigger_reason": "起動トリガー理由",
+      "backup_filename": "バックアップファイル名",
+      "backup_size": "バックアップサイズ",
+      "alert_severity": "アラート重要度",
+      "alert_metric": "アラート指標",
+      "alert_value": "現在値",
+      "alert_threshold": "しきい値",
+      "alert_rule_name": "アラートルール名",
+      "timestamp": "日時（タイムゾーン付き）",
+      "date": "日付",
+      "time": "時刻",
+      "unix_time": "Unix 時刻",
+      "discord_timestamp": "Discord 動的日時",
+      "discord_relative_time": "Discord 相対時刻"
+    },
+    "desc": {
+      "player": "対象プレイヤー名（Java ユーザー名または Bedrock ゲーマータグ）。",
+      "player_uuid": "Java UUID、または Bedrock XUID 由来の Floodgate 形式 UUID。",
+      "player_xuid": "統合版プレイヤーの数値 Xbox User ID。",
+      "player_avatar_2d_url": "平面 2D 顔アイコン URL（mc-heads.net、取得不可時は Steve）。",
+      "player_avatar_3d_url": "立体 3D 頭部アイコン URL（mc-heads.net、取得不可時は Steve）。",
+      "player_edition": "プレイヤーのエディション表記（Java / Bedrock）。",
+      "server_name": "Minecraft サーバーの表示名。",
+      "server_slug": "サーバーの内部識別名・フォルダ名。",
+      "server_id": "SectorTail 上のサーバー固有 UUID。",
+      "server_icon_url": "Embed 画像欄専用の server-icon.png 自動添付（未設定時・Webhook avatar_url 指定時は自動省略）。",
+      "server_type": "サーバーソフトウェア種別（vanilla / paper / bedrock 等）。",
+      "mc_version": "導入済み Minecraft バージョン文字列。",
+      "server_status": "現在の稼働状態（running / stopped 等）。",
+      "server_port": "メインのゲームポート番号。",
+      "online_players": "現在のオンラインプレイヤー数。",
+      "max_players": "server.properties の最大参加人数。",
+      "player_list": "オンライン中のプレイヤー名一覧（カンマ区切り）。",
+      "cpu_percent": "直近計測のサーバー CPU 使用率。",
+      "memory_mb": "直近計測のサーバーメモリ使用量（MB）。",
+      "tps": "直近計測の TPS（Java 版）。",
+      "mspt": "直近計測の MSPT（Java 版）。",
+      "uptime": "サーバー起動からの経過時間。",
+      "message": "無害化済みの Minecraft チャット本文（チャット中継専用）。",
+      "event": "イベント識別子（start / stop / crash / restart / force_kill / backup）。",
+      "event_label": "ローカライズされたイベント表示名。",
+      "detail": "イベントに伴う補足メッセージ。",
+      "profile_name": "実行中スケジューラプロファイル名。",
+      "task_name": "実行中のスケジューラタスク種別名。",
+      "trigger_reason": "タスクが起動されたトリガー理由。",
+      "backup_filename": "生成されたバックアップアーカイブ名。",
+      "backup_size": "バックアップアーカイブの容量表記。",
+      "alert_severity": "アラート重要度（info / warning / critical）。",
+      "alert_metric": "アラート発火元の監視メトリクスキー。",
+      "alert_value": "発火・復旧時点の計測値。",
+      "alert_threshold": "アラートルールに設定されたしきい値。",
+      "alert_rule_name": "アラートルールの表示名。",
+      "timestamp": "アプリ設定タイムゾーンで整形した日時。",
+      "date": "ローカル日付（YYYY-MM-DD）。",
+      "time": "ローカル時刻（HH:MM:SS）。",
+      "unix_time": "UTC Unix エポック秒。",
+      "discord_timestamp": "Discord の閲覧者タイムゾーン対応日時（<t:unix:F>）。",
+      "discord_relative_time": "Discord の相対時刻表示（<t:unix:R>）。"
+    }
+  },
+  "discord_event": {
+    "label": {
+      "start": "起動",
+      "stop": "停止",
+      "crash": "クラッシュ",
+      "restart": "再起動",
+      "force_kill": "強制停止",
+      "backup": "バックアップ完了"
+    }
+  },
+  "discord_ui": {
+    "ph_picker_title": "動的プレースホルダー",
+    "ph_picker_tip": "各チップをクリックすると、フォーカス中の入力欄のカーソル位置へ挿入されます。置換は安全な単一パスで行われます。",
+    "ph_available_badge": "この用途で利用可能",
+    "ph_empty_in_context": "この用途では空文字",
+    "ph_sample_prefix": "サンプル",
+    "ph_cat_all": "すべて",
+    "ph_cat_player": "プレイヤー",
+    "ph_cat_server": "サーバー",
+    "ph_cat_metrics": "メトリクス",
+    "ph_cat_context": "イベント / タスク",
+    "ph_cat_time": "日時",
+    "url_guide_toggle": "画像・アバター URL プレースホルダー解説",
+    "url_guide_server_icon": "{server_icon_url} は Embed 画像系スロット（サムネイル・画像・Author/Footer アイコン）でのみローカルの server-icon.png を attachment://server-icon.png として自動添付します。Webhook の avatar_url 指定時やアイコン未存在時は自動で省略されます。",
+    "url_guide_avatar_2d_3d": "{player_avatar_2d_url} は平面 2D 顔アイコン、{player_avatar_3d_url} は立体 3D キューブを mc-heads.net で描画します（Java UUID/名前、統合版 GeyserMC スキン対応、未取得時は MHF_Steve に安全にフォールバック）。",
+    "preview_title": "Discord ライブプレビュー（サンプル値）",
+    "preview_toggle": "Discord ライブプレビュー",
+    "preview_mentions_off": "メンション抑止中",
+    "preview_mentions_on": "メンション許可",
+    "preview_empty": "本文を入力するか Embed を有効にするとプレビューが表示されます。",
+    "preview_attachment_note": "ローカルの server-icon.png が attachment://server-icon.png として添付送信されます",
+    "tpl_bar_label": "テンプレート",
+    "tpl_select_ph": "プリセットまたは保存済みテンプレートを選択...",
+    "tpl_group_builtin": "組み込みプリセット",
+    "tpl_group_custom": "保存済みカスタムテンプレート",
+    "tpl_apply_btn": "適用",
+    "tpl_save_btn": "現在設定を保存",
+    "tpl_delete_btn": "テンプレートを削除",
+    "tpl_save_modal_title": "カスタム Discord テンプレート保存",
+    "tpl_name_label": "テンプレート名",
+    "tpl_name_ph": "例: 夜間再起動のお知らせ",
+    "tpl_category_label": "カテゴリ",
+    "tpl_cat_server_event": "サーバーイベント",
+    "tpl_cat_player": "プレイヤー",
+    "tpl_cat_chat_relay": "チャット中継",
+    "tpl_cat_scheduler": "スケジューラー",
+    "tpl_cat_alert": "アラート",
+    "tpl_cat_custom": "カスタム",
+    "tpl_scope_label": "公開スコープ",
+    "tpl_scope_global": "グローバル",
+    "tpl_scope_server": "サーバー個別",
+    "tpl_desc_label": "説明",
+    "tpl_desc_ph": "用途のメモ（任意）",
+    "tpl_saved_toast": "カスタム Discord テンプレートを保存しました。",
+    "tpl_save_error": "Discord テンプレートの保存に失敗しました。",
+    "tpl_deleted_toast": "カスタム Discord テンプレートを削除しました。",
+    "tpl_delete_error": "Discord テンプレートの削除に失敗しました。",
+    "tpl_delete_title": "カスタムテンプレートの削除",
+    "tpl_delete_desc": "保存済みテンプレート「{name}」を削除しますか？この操作は元に戻せません。",
+    "tpl_overwrite_title": "現在の入力を上書きしますか？",
+    "tpl_overwrite_desc": "このテンプレートを適用すると、現在のメッセージ本文と Embed 設定が置き換えられます。",
+    "tpl_overwrite_confirm": "上書きして適用",
+    "template_applied": "テンプレートを入力欄に適用しました。",
+    "field_content": "メッセージ本文",
+    "field_content_ph": "Embed の上部または単体で表示される任意テキスト",
+    "field_webhook_username": "Webhook 表示名の上書き",
+    "field_webhook_avatar_url": "Webhook アバター URL",
+    "field_embed_enabled": "Embed カードを有効にする",
+    "field_embed_title": "Embed タイトル",
+    "field_embed_description": "Embed 説明文",
+    "field_embed_color": "Embed カラー",
+    "field_embed_author_name": "Author 名",
+    "field_embed_author_icon_url": "Author アイコン URL",
+    "field_embed_thumbnail_url": "サムネイル URL",
+    "field_embed_image_url": "メイン画像 URL",
+    "field_embed_footer": "フッターテキスト",
+    "field_embed_footer_icon_url": "フッターアイコン URL",
+    "field_embed_timestamp": "タイムスタンプを表示",
+    "field_embed_fields": "Embed フィールド",
+    "field_allow_mentions": "ユーザー／ロールメンションを許可",
+    "field_allow_mentions_tip": "誤通知防止のため既定では無効です。有効にすると <@ユーザー> / <@&ロール> のみ許可され、@everyone / @here は引き続き無効です。",
+    "chat_relay_title": "双方向チャット中継カスタマイズ",
+    "chat_relay_desc": "Minecraft チャットの Discord 表示形式と、Discord メッセージのゲーム内表示形式を調整します。",
+    "relay_tab_mc_to_discord": "MC → Discord",
+    "relay_tab_discord_to_mc": "Discord → MC",
+    "relay_mode_label": "中継表示モード",
+    "relay_mode_tip": "Webhook なりすましは Webhook URL 設定時にプレイヤー名・アバターで送信します。Bot のみ構成時は自動的に Embed モードへフォールバックします。",
+    "relay_mode_plain": "プレーンテキスト",
+    "relay_mode_embed": "Embed カード",
+    "relay_mode_webhook_persona": "Webhook なりすまし（プレイヤー名・アイコン）",
+    "relay_avatar_style_label": "プレイヤーアイコン形式",
+    "relay_avatar_style_tip": "mc-heads.net で描画する平面 2D 顔アイコンまたは立体 3D キューブから選択します。",
+    "relay_avatar_2d": "平面 2D アイコン",
+    "relay_avatar_3d": "立体 3D キューブ",
+    "d2m_format_label": "ゲーム内表示フォーマット",
+    "d2m_format_tip": "{author} / {display_name} / {role} / {channel} / {message} / {attachments} を単一パスで安全に展開します。",
+    "d2m_color_label": "表示カラー",
+    "d2m_bedrock_mode_label": "統合版（Bedrock）送信方式",
+    "d2m_bedrock_mode_tip": "互換性重視なら「say」、[Server] 接頭辞を省いた JSON 装飾出力なら「tellraw」を選択してください。",
+    "d2m_bedrock_say": "say（高互換）",
+    "d2m_bedrock_tellraw": "tellraw（JSON 形式）",
+    "d2m_preview_label": "プレビュー:",
+    "events_title": "サーバーイベント Discord 通知",
+    "events_desc": "起動・停止・クラッシュなどのイベント単位で通知の有効/無効およびカスタムテンプレートを設定します。",
+    "event_enabled_label": "有効",
+    "event_use_custom_tpl": "カスタムテンプレートを使用",
+    "event_default_note": "既定では {server_icon_url} サムネイルと各種詳細を含む多言語対応 Embed で送信されます。",
+    "insert_var_btn": "+ 変数",
+    "insert_var_sheet_title": "{field} へ変数を挿入",
+    "ph_search_ph": "変数名・キー・説明で検索...",
+    "ph_url_only_active": "URL 系変数のみ表示",
+    "ph_show_all_vars": "すべての変数を表示",
+    "ph_no_matches": "一致する変数が見つかりません。",
+    "tab_edit": "編集",
+    "tab_preview": "プレビュー",
+    "preview_fullscreen_btn": "全画面プレビュー",
+    "preview_fullscreen_title": "Discord ライブプレビュー"
+  },
+  "discord_d2m_ph": {
+    "label": {
+      "author": "Discord ユーザー名",
+      "display_name": "表示名（ニックネーム）",
+      "role": "最上位ロール名",
+      "channel": "チャンネル名",
+      "message": "メッセージ本文",
+      "attachments": "添付ファイル表記"
+    },
+    "desc": {
+      "author": "送信者の Discord アカウントユーザー名（ID ハンドル）。",
+      "display_name": "Discord サーバー上で表示されるニックネームまたは表示名。",
+      "role": "送信者に付与された最優先ロール名（未付与時は空文字）。",
+      "channel": "メッセージが投稿された Discord チャンネル名（# を除く）。",
+      "message": "Discord 側で送信されたメッセージ本文。",
+      "attachments": "画像やファイル添付がある場合の要約ラベル（例: [Attachment: image.png]）。"
+    }
+  }
 }
