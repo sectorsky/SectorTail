@@ -6,7 +6,7 @@
 [Implementation Plan](IMPLEMENTATION_PLAN.md) | [Test Plan](TEST_PLAN.md) | [Documentation Plan](DOCUMENTATION_PLAN.md) | [README Improvement Plan](README_IMPROVEMENT_PLAN.md) | [Release Checklist](RELEASE_CHECKLIST.md) | [Risk Register](RISK_REGISTER.md) | [Audit Evidence](AUDIT_EVIDENCE.md) | [Final Doc Audit](DOCUMENTATION_FINAL_AUDIT.md) | [README Report](README_IMPROVEMENT_REPORT.md) | [Final Doc Index](FINAL_DOCUMENTATION_INDEX.md) | [Final Release Audit](FINAL_RELEASE_AUDIT.md) | [Final Cleanup Report](FINAL_CLEANUP_REPORT.md)
 
 > [!NOTE]
-> **Historical Phase 0 Snapshot (`2026-11-25`)**: This plan records the Phase 0 documentation blueprint before Phase 7 creation. Links to deleted legacy docs (`docs/CONFIGURATION.md`, `docs/logging.md`, `docs/commenting*.md`, `docs/licensing*.md`, `docs/releasing*.md`, `frontend/public/images/README.md`) were converted to inline code spans (`...`). For final completed statuses (`36` pairs synced on `2026-11-28`), see [FINAL_DOCUMENTATION_INDEX.md](FINAL_DOCUMENTATION_INDEX.md) and [DOCUMENTATION_FINAL_AUDIT.md](DOCUMENTATION_FINAL_AUDIT.md).
+> **Historical Phase 0 Snapshot (`2026-11-25`)**: This plan records the Phase 0 documentation blueprint before Phase 7 creation. Links to deleted legacy docs (`docs/CONFIGURATION.md`, `docs/logging.md`, `docs/commenting*.md`, `docs/licensing*.md`, `docs/releasing*.md`, `frontend/public/images/README.md`) were converted to inline code spans (`...`). For final completed statuses (`39` pairs as of `2026-12-02`), see [FINAL_DOCUMENTATION_INDEX.md](FINAL_DOCUMENTATION_INDEX.md) and [DOCUMENTATION_FINAL_AUDIT.md](DOCUMENTATION_FINAL_AUDIT.md).
 
 ---
 
@@ -45,7 +45,7 @@ Every guide below is written strictly from verified implemented behavior in `HEA
 - System architecture & directory structure (Backend 42 routers, background services, startup supervisor; Frontend 35 routes, 45 hooks, Serwist PWA).
 - Development environment setup (unified Python 3.11+, Node.js 20.9+, `.venv`, env vars), debugging workflows, frontend/backend development guides.
 - REST API overview & WebSocket ticket protocol (42 routers, hybrid `HttpOnly` Cookie + CSRF / Bearer auth, `X-Reauth-Token`, rate limits, `i18n:` errors).
-- Database & migrations (`38` SQLAlchemy models in final `v0.0.1` vs `37` at baseline, SQLite WAL/`foreign_keys=ON`, idempotent `_run_migrations` steps without unused Alembic boilerplate).
+- Database & migrations (`43` SQLAlchemy models in final `v0.0.1` vs `37` at baseline, SQLite WAL/`foreign_keys=ON`, idempotent `_run_migrations` steps without unused Alembic boilerplate).
 - i18n development rules (`data/lang/{en_US,ja_JP}.json`, custom language safety), pastel UI design tokens (`DESIGN.md`, `dream-neon-*`), bilingual coding/commenting rules, testing policy (pytest, Vitest, Playwright, static scripts), and OSS dependency/license generation & SPDX enforcement.
 
 ### 2.3 Operations, Maintenance & Release Guides (`docs/{en,ja}/deployment.md`, `operations.md`, `updating-and-rollback.md`, `configuration.md`, `security-model.md`, `CHANGELOG.{md,ja.md}`)
@@ -80,7 +80,7 @@ Every guide below is written strictly from verified implemented behavior in `HEA
 
 ## 3. Master Bilingual Correspondence Table (Root, Subdirs, `docs/{en,ja}/`, `docs/release/v0.0.1/`)
 
-*(Historical baseline snapshot from Phase 0; see [FINAL_DOCUMENTATION_INDEX.md](FINAL_DOCUMENTATION_INDEX.md) for the live post-audit correspondence table covering all `36` synced pairs.)*
+*(Historical baseline snapshot from Phase 0; see [FINAL_DOCUMENTATION_INDEX.md](FINAL_DOCUMENTATION_INDEX.md) for the live post-audit correspondence table covering all `39` synced pairs.)*
 
 | English File | Japanese File | Target Audience | Purpose | Update Ownership & Trigger | Status | Last Sync Verified |
 |---|---|---|---|---|---|---|
@@ -105,7 +105,7 @@ Every guide below is written strictly from verified implemented behavior in `HEA
 | `docs/en/architecture.md` | `docs/ja/architecture.md` | Developers, AI Agents | System design, modules, background tasks, supervisor | Architect | Planned (Phase 7) | Pending |
 | `docs/en/development.md` | `docs/ja/development.md` | Developers, AI Agents | Dev setup, debugging, commenting, i18n rules | Dev Owner | Planned (Phase 7) | Pending |
 | `docs/en/api-and-websocket.md` | `docs/ja/api-and-websocket.md` | Developers | 42 REST routers, Cookie/CSRF auth, WS ticket, errors | Backend API Owner | Planned (Phase 7) | Pending |
-| `docs/en/database.md` | `docs/ja/database.md` | Developers | `38` ORM models (37 baseline + 1), SQLite WAL, lightweight migrations | Backend DB Owner | Planned (Phase 7) | Pending |
+| `docs/en/database.md` | `docs/ja/database.md` | Developers | `38` ORM models at authoring time (37 baseline + 1), SQLite WAL, lightweight migrations | Backend DB Owner | Planned (Phase 7) | Pending |
 | `docs/en/configuration.md` | `docs/ja/configuration.md` | Installers, Operators, Devs | All `.env` keys, `app-info.json` SSOT, precedence | Config Owner / Any `Settings` key change | Planned (Phase 7) | Pending |
 | `docs/en/security-model.md` | `docs/ja/security-model.md` | Operators, Auditors, Devs | Threat model, RBAC, MFA, SSRF, archive/JVM bounds | Security Owner | Planned (Phase 7) | Pending |
 | `docs/en/testing-and-licensing.md` | `docs/ja/testing-and-licensing.md` | Developers, QA | pytest/Vitest/Playwright, linters, OSS license sync | QA/Legal Owner | Planned (Phase 7) | Pending |

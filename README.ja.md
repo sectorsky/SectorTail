@@ -126,7 +126,7 @@ flowchart LR
 | 項目 | 要件 | 補足 |
 |---|---|---|
 | **Python** | `3.11+` | ルート統一 `.venv`（`backend/requirements.txt`、Termux は `backend/requirements-termux.txt`） |
-| **Node.js** | `20.9+` | `frontend/` の Next.js 16 本番ビルド・稼働に必須 |
+| **Node.js** | `20.9+` | `frontend/` の Next.js 16 が要求する導入下限。CI では `20.18` と `22` を検証し、Docker は `22` を同梱 |
 | **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Linux/Windows は自動検出・Adoptium 取得対応、Android Termux は `pkg` で導入 |
 | **アーカイブ・DB** | `p7zip-full` / `7zip`、同梱 SQLite | WAL モードおよび外部キー制約を自動有効化（`DATABASE_URL` でパス変更可） |
 | **利用ポート** | `3000/tcp`（UI・プロキシ済 API/WS） | 任意で `11443/tcp`（直結上書き指定時）、`2222/tcp`（`SFTP_ENABLED=true` 時のみ） |
@@ -147,7 +147,7 @@ docker compose up -d --build
 ```
 
 > [!TIP]
-> **コンテナ起動時の `SECRET_KEY` 自動生成**: `.env.example` を `.env` にコピーして使う場合は、必ず `docker compose up -d --build` 実行前に `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` を 32 文字以上の乱数へ書き換えるか、該当行を削除してください。有効な `SECRET_KEY` が上書きされておらず `./data` が書込可能であれば、`deploy/docker-entrypoint.sh` が安全な鍵を `data/.env` へ自動生成します。`docker compose logs sectortail` または `data/initial_admin_password.txt` で初期 `admin` パスワードを確認し、`http://localhost:3000` を開いてください。
+> **コンテナ起動時の `SECRET_KEY` 自動生成**: `.env.example` を `.env` にコピーして使う場合は、必ず `docker compose up -d --build` 実行前に `SECRET_KEY=change-me-to-a-random-secret-key-at-least-32-chars` を 32 文字以上の乱数へ書き換えるか、該当行を削除してください。有効な `SECRET_KEY` が上書きされておらず `./data` が書込可能であれば、`deploy/docker-entrypoint.sh` が安全な鍵を `data/.env` へ自動生成します。`docker compose logs sectortail` または `data/initial_admin_password.txt` で初期 `admin` パスワードを確認し、`http://localhost:3000` を開いてください。
 
 ### 方法 B: 各 OS ネイティブ環境での構築と起動
 
@@ -207,7 +207,7 @@ docker compose up -d --build
 
 ## ドキュメント案内
 
-全正式ドキュメントの一覧とステータスは [`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)（[English](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md)）または [`docs/ja/index.md`](docs/ja/index.md)（[English](docs/en/index.md)）をご参照ください:
+全正式ドキュメントの最新一覧とステータスは [`docs/ja/index.md`](docs/ja/index.md)（[English](docs/en/index.md)）をご参照ください:
 
 | 対象読者 / ロール | 推奨閲覧ルート |
 |---|---|
@@ -216,7 +216,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [アンインストール手順](docs/ja/uninstalling.md) -> [管理者緊急回復](docs/ja/admin-recovery.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.ja.md) -> [ドキュメント総合案内](docs/ja/index.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 
@@ -273,7 +273,7 @@ SectorTail の改善と継続的な開発を支えてくださる皆さまへの
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 > （本ツールは Minecraft の公式製品ではなく、Mojang AB および Microsoft Corporation の承認・関連付けは一切ありません。）
 >
-> **第三者商標について**: Minecraft は Mojang AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。Forge、NeoForge、Fabric、Paper、Purpur、Folia、Velocity、BungeeCord、WaterdogPE、ViaProxy、Geyser、Youer、Modrinth、CurseForge、Discord、Docker、Linux、Ubuntu、Windows、Android はそれぞれの権利者の商標または登録商標です。
+> **第三者商標について**: Minecraft は Mojang Synergies AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。Forge、NeoForge、Fabric、Paper、Purpur、Folia、Velocity、BungeeCord、WaterdogPE、ViaProxy、Geyser、Youer、Modrinth、CurseForge、Discord、Docker、Linux、Ubuntu、Windows、Android はそれぞれの権利者の商標または登録商標です。
 
 ---
 

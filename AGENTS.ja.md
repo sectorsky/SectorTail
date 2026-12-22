@@ -13,7 +13,7 @@
 ### 最初に読む順序
 1. 本ルートファイル（[`AGENTS.md`](AGENTS.md) / `AGENTS.ja.md`）を確認する。
 2. 変更対象に応じてサブディレクトリガイド（[`backend/AGENTS.ja.md`](backend/AGENTS.ja.md) または [`frontend/AGENTS.ja.md`](frontend/AGENTS.ja.md)）を確認する。
-3. 対象ソース・既存テスト・下表の目的別ドキュメント（および [`docs/ja/index.md`](docs/ja/index.md) / [`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)）を確認する。
+3. 対象ソース・既存テスト・下表の目的別ドキュメント（および [`docs/ja/index.md`](docs/ja/index.md) のドキュメント総合案内）を確認する。
 4. 用語・不変識別子・i18n 命名の統一には [`docs/ja/glossary.md`](docs/ja/glossary.md)（[English](docs/en/glossary.md)）を参照する。
 
 ### 作業目的別クイック参照マップ
@@ -22,9 +22,9 @@
 |---|---|---|
 | **UI・レイアウト・スタイル変更** | [`DESIGN.ja.md`](DESIGN.ja.md)、[`frontend/AGENTS.ja.md`](frontend/AGENTS.ja.md)、[`globals.css`](frontend/src/app/globals.css) | `check_design.py`, `tsc`, `eslint`, `vitest`, `next build` |
 | **API・DB・認証・SFTP 変更** | [`backend/AGENTS.ja.md`](backend/AGENTS.ja.md)、[`api-and-websocket.md`](docs/ja/api-and-websocket.md)、[`database.md`](docs/ja/database.md)、[`security-model.md`](docs/ja/security-model.md) | `ruff`, `pytest`, `check_config.py` |
-| **バックアップ・インポート・監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
+| **バックアップ・インポート・スケジューラ／監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **画面表示文言・言語パック追加** | [`開発ガイド — i18n`](docs/ja/development.md#internationalization-i18n)、[`data/lang/ja_JP.json`](data/lang/ja_JP.json) | `check_i18n.py` |
-| **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
+| **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
 | **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### ドメイン別ナビゲーション（必須 13 領域）
@@ -55,7 +55,7 @@
 2. **UI デザインガイドライン準拠 (`DESIGN.ja.md`)**:
    - UI を変更する前に必ず [DESIGN.ja.md](DESIGN.ja.md) と [frontend/src/app/globals.css](frontend/src/app/globals.css) を確認してください。
    - HEX 直書きや任意色クラスは禁止です（`@theme` トークン `bg-pastel-blue` / `dark:bg-dream-surface` / `text-dream-neon-pink` や `.card-puffy` / `.btn-puffy*` を使用。外部サービス固定色のみ [check_design.py](scripts/check_design.py) の規定に従ってコメント理由を明記）。
-   - フラット要素を新規追加せず（`rounded-xl` 以上・影・微グラデーション）、`dark:` バリアントを併記し、Disabled は `opacity` 減色、ローディングは `LoadingSpinner` / `.loading-dot` を使用します。1 ファイル 300 行を超える場合は UI とカスタムフックへ分割します。
+   - フラット要素を新規追加せず（`rounded-xl` 以上・影・微グラデーション）、`dark:` バリアントを併記し、Disabled は `opacity` 減色、ローディングは `LoadingSpinner` / `.loading-dot` を使用します。1 ファイル 300 行を超える場合は UI とカスタムフックへ分割します（`check_design.py` で検査。同スクリプトの `OVERSIZED_COMPONENT_BASELINE` にある既存超過ファイルは行数を増やさないこと）。
    - `globals.css` のトークンを変更した場合は、`DESIGN.md`、`DESIGN.ja.md`、`docs/design-tokens.json` も同じ変更セットで更新します。
 3. **日英 i18n の完全対称性**:
    - UI 文字列のハードコードは禁止です。`data/lang/en_US.json` と `data/lang/ja_JP.json` の双方へ同一キーを追加して `t('key')` で参照し、バックエンドの翻訳対象エラーは `i18n:` 形式で返却し、`python3 scripts/check_i18n.py` で検証します。
@@ -73,11 +73,11 @@
 7. **バイリンガル文書の同時更新**:
    - 対訳管理対象の英語・日本語ドキュメントを編集する際は、相手側言語（`*.ja.md` / `docs/ja/*.md` 等）も同一変更内で構造整合性を保って更新します（`python3 scripts/check_docs_sync.py --strict --require-full-tree`）。
 8. **既存機能・動作互換性の保護**:
-   - 実装・修正前に既存テストと各 OS スクリプトの挙動を確認し、16 種のサーバー種別、RBAC / `must_change_password` 強制ゲート、冪等 `_run_migrations`、既存 API 契約を明示指示なく破壊しないでください。
+   - 実装・修正前に既存テストと各 OS スクリプトの挙動を確認し、16 種のサーバー種別、RBAC / `must_change_password` 強制ゲート、冪等 `_run_migrations`、文書化済みの API・CLI 契約を明示指示なく破壊しないでください。
 9. **サードパーティライセンス・Mojang 資産非同梱原則**:
    - Mojang 権利資産（`client.jar`、バニラ `en_us.json` / `ja_jp.json` 等）を Git や配布 ZIP に絶対に含めないでください。Python / Node パッケージを追加・更新した場合は `GPL-3.0-or-later` 互換性を確認し、`data/license/{node,python}-licenses.json` と `NOTICE` を更新して `node frontend/scripts/validate-licenses.js` をパスさせてください。
 10. **CI マトリックス・クリーン環境互換性**:
-    - すべての変更は、事前に生成された `.env`・`./data/`・`./servers/` 配下のキャッシュアセットに依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.12 / 3.13**（`release.yml` が用いる Python `3.12` を含む）・Node.js **20.18 / 22**・Docker（`node:22-bookworm-slim`）のすべてを通過する必要があります。
+    - すべての変更は、事前に生成された `.env`・`./data/`・`./servers/` 配下のキャッシュアセットに依存しないクリーンチェックアウト上で、**Ubuntu**・**Windows**・Python **3.11 / 3.12 / 3.13**（`release.yml` が用いる Python `3.12` を含む）・Node.js **20.18 / 22**（`20.9+` は導入スクリプトの下限）・Docker（`node:22-bookworm-slim`）のすべてを通過する必要があります。
     - Python 3.11 標準ライブラリ互換性を維持し（`shutil.rmtree(..., onexc=...)` 等の Python 3.12+ 専用引数は `sys.version_info >= (3, 12)` で分岐して `onerror=` を使用）、Python テキスト入出力（`open` / `.read_text` / `.write_text`）での `encoding="utf-8"` 明示、CLI スクリプトでの `sys.stdout` / `sys.stderr` UTF-8 再設定、SQLite スキーマの事前初期化と `contextlib.closing` によるハンドル解放、Windows 環境（`os.name == "nt"`）での `ZipFile` 読み取り毎クローズ（`[WinError 32]` ロック防止）、Windows ソケット検査での `SO_EXCLUSIVEADDRUSE`＋ループバック検証および TCP 接続確立失敗と通信遅延の分離、更新前後のテキスト依存マニフェスト比較時の CRLF 正規化、`database.AsyncSessionLocal` の動的解決、`get_app_setting*` へのアクティブ `db` セッション引き渡し、`expire_on_commit=False` 共有セッションでの ORM `update(Model)` / `delete(Model)` 使用（Core `Table.update()` / `Table.delete()` 禁止）、および非 `exc_info` `logger.*` 呼び出しでの `str(exc)` 文字列化を遵守します。
     - `frontend/package.json`（`overrides` 含む）および `frontend/package-lock.json`（`lockfileVersion: 3`）は Node.js `20.18` / `22` 互換（`engines`・`npm ci`・`npm audit --audit-level=high`）を保ちつつ最小差分を維持し（新しい npm による不要な `inBundle` 差分や Node `22.13+` 専用依存への昇格を避ける）、`data/license/node-licenses.json`（`validate-licenses.js` でエラー・警告 0 件）を必ず同期します。Windows CI の `npm ci` では共有 `actions/setup-node` `cache: 'npm'` を使わず、試行毎の `RUNNER_TEMP` `--cache`・`--maxsockets=4`・クリーン再試行で実行し、`npm install` や `--force` への緩和は行いません。
     - 最終編集後に第 4 節の全ゲートを実行し、ビルドやツール実行で副次的に生じた不要差分（`frontend/next-env.d.ts`、未変更時の `data/license/python-licenses.json` やタイムスタンプのみの `data/license/validation-report.json`）を戻した上で、`git status -s` を確認してからコミット・プッシュを行ってください。
@@ -91,7 +91,21 @@
 コードやドキュメントを編集する前に必ず以下を実施してください:
 1. 対象ファイルおよび関連テストを直接読み込み、実在するシンボル名・シグネチャ・ルート・OS 分岐を確認する。
 2. 対象領域のサブディレクトリガイド（[backend/AGENTS.ja.md](backend/AGENTS.ja.md)、[frontend/AGENTS.ja.md](frontend/AGENTS.ja.md)）を確認し、競合時は本ルートファイルを優先する。
-3. 変更に伴う連動更新対象（`data/app-info.json` -> `sync-app-info.js`、`globals.css` -> `DESIGN.{md,ja.md}` + `docs/design-tokens.json`、依存追加 -> `data/license/*.json`、文書 -> EN/JA 対訳ペア）を特定する。
+3. 変更に伴う連動更新対象（`data/app-info.json` -> `sync-app-info.js`、`globals.css` -> `DESIGN.{md,ja.md}` + `docs/design-tokens.json`、依存追加 -> `data/license/*.json`、文書 -> EN/JA 対訳ペア）を、下表を使って特定する。
+
+### 変更時の連動更新マップ (Change-Driven Update Map)
+
+以下の記載は、元になる情報が変わるたびに古くなります。同じ変更セットで該当箇所をすべて更新してください。更新漏れがあると、右列の検査が失敗します。
+
+| 変更内容 | 同時に更新する箇所 | 検査 |
+|---|---|---|
+| **バージョン更新**（`data/app-info.json`） | [リリース作業ガイド](docs/ja/release-guide.md) 第 2 節の全項目。`README`・`AGENTS`・`docs/{en,ja}/{index,configuration,user-guide,updating-and-rollback}.md`・`bug_report.yml` のバージョン表記と最新リリースへのリンクを含む | `check_app_info_sync.py` |
+| **ORM モデル・ルーター／マウント・画面・フック・画像アセット・常設ガイド・必須アーカイブファイル・ライセンス収録数の増減** | `README`・`backend/AGENTS`・`DESIGN` 第 8 節・`docs/{en,ja}/{architecture,api-and-websocket,database,index,release-guide,testing-and-licensing}.md` の件数 | `check_docs_sync.py --require-full-tree`（`scripts/doc_facts.py`） |
+| **CI マトリックス・Docker ベースイメージ・対応 Node.js／Python** | `pyproject.toml` の classifiers、`setup-ubuntu.sh`・`install-ubuntu-service.sh` の NodeSource 版、前掲ルール 10、`README` の動作要件、`getting-started.md` 第 1 節、`development.md` 第 6 節、`testing-and-licensing.md` 第 2 節 | `check_docs_sync.py --require-full-tree` |
+| **`pip-audit` の除外指定**（`ci.yml` の `--ignore-vuln`） | 文書内のすべての `pip-audit` コマンド。修正版の公開後は全箇所から削除する | `check_docs_sync.py --require-full-tree` |
+| **対訳文書の編集** | `docs/{en,ja}/index.md` 双方の対応表の行と最終確認日 | 行の有無と日英の日付一致は自動検査。日付が最新かどうかは手動で確認 |
+
+導出できる件数やバージョン表記を文書へ新しく書く場合は、`scripts/doc_facts.py` または `scripts/check_app_info_sync.py` にも登録するか、数値を書かないでください。
 
 ### 推測禁止ルール (No-Guessing Rule)
 
@@ -138,8 +152,8 @@
 # バックエンド静的解析・テスト（リポジトリルートから実行）
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
 # リポジトリ全体の静的整合性チェック群
 python3 scripts/check_app_info_sync.py
@@ -156,3 +170,5 @@ docker compose config --quiet
 # フロントエンド検証（frontend/ 配下で実行）
 npm ci && npm audit --audit-level=high && npm run sync-app-info && npx tsc --noEmit && npm run lint && npm run test:unit && npm run build && node scripts/validate-licenses.js && npm run sbom > /dev/null
 ```
+
+**ゲートの区分**: 上記はすべての変更で、最終編集後に実行します。`dev`／`main` へのプッシュ前とリリース前には、`docker build -t sectortail:ci-test .` と `(cd frontend && npm run test:e2e)` も実行します。E2E は画面遷移・認証・起動処理を変更した場合にも必須です。全手順は [テストとライセンス](docs/ja/testing-and-licensing.md) 第 5 節にあります。環境の制約で実行できないゲートは `[Unverified: ...]` で報告してください。

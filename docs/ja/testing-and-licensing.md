@@ -18,21 +18,21 @@
 | **フロントエンド単体テスト** | `cd frontend && npm run test:unit` | Vitest によるロジック・ヘルパー単体検証 |
 | **本番ビルド検証** | `cd frontend && npm run build` | Next.js App Router ビルド、CSS、Service Worker バンドル生成 |
 | **ブラウザ E2E スモーク** | `cd frontend && npm run test:e2e` | Playwright Chromium による起動・リダイレクト・ログイン検証 |
-| **SSOT 同期検証** | `python3 scripts/check_app_info_sync.py` | `data/app-info.json` と 10 依存ターゲットの一致検査（成功出力は `"9 target files"` 表記） |
+| **SSOT 同期検証** | `python3 scripts/check_app_info_sync.py` | `data/app-info.json` と 10 件のメタデータ対象、および文書内の全バージョン表記・最新リリースリンクの一致検査 |
 | **設定整合性検証** | `python3 scripts/check_config.py` | `.env.example`、`Settings`、`NEXT_PUBLIC_*` 機密隔離検査 |
 | **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
 | **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
 | **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合検査 |
-| **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入を検出 |
-| **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性検証 |
+| **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入、および 300 行を超えるコンポーネントを検出 |
+| **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性、およびコードから導出できる記載値の検証（`scripts/doc_facts.py`） |
 
 ---
 
 ## 2. CI およびリリースワークフロー (`.github/workflows/`)
 
-- **[ci.yml](../../.github/workflows/ci.yml)**: `PYTHONUTF8=1` を有効化した上で、クリーン状態の Ubuntu / Windows（Python `3.11`, `3.13`）マトリックスのバックエンド検証（ローカル `./servers/`・バニラキャッシュ非依存、Python 3.11 標準ライブラリ互換、Windows `SO_EXCLUSIVEADDRUSE`＋ループバック検査、NTFS `ZipFile` 即時解放、TCP 接続失敗と通信遅延の分離、CRLF 正規化マニフェスト比較を網羅）、Ubuntu / Windows（Node `20.18` / `22`、単体テスト環境 `happy-dom`）マトリックスのフロントエンド検証および `check_design.py`、Playwright E2E、`pip-audit`（`backend/requirements.txt` と `backend/requirements-termux.txt`、上流未修正かつ未使用 `PIL.ImageMath` 経路の `Pillow 13.0.0` `CVE-2026-137940` を暫定除外）、`npm audit --audit-level=high`、`docker compose config --quiet` と `docker build`、7 種の静的スクリプト監査、PR の日英片側更新防止チェック（`--check-git-diff`）を実行します。
-- **[lint.yml](../../.github/workflows/lint.yml)**: `PYTHONUTF8=1` 環境で `ruff` に加えて `pydantic` / `pydantic-settings` を導入し、push / pull_request 時に `ruff check backend scripts` および静的監査スクリプト（`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`）を実行します。
-- **[design-lint.yml](../../.github/workflows/design-lint.yml)**: `frontend/src/**`, `DESIGN.md`, `scripts/check_design.py` 変更時に `python3 scripts/check_design.py` を実行します。
+- **[ci.yml](../../.github/workflows/ci.yml)**: `PYTHONUTF8=1` を有効化した上で、クリーン状態の Ubuntu / Windows（Python `3.11`, `3.13`、Ubuntu のみ `3.12` も実行）マトリックスのバックエンド検証（ローカル `./servers/`・バニラキャッシュ非依存、Python 3.11 標準ライブラリ互換、Windows `SO_EXCLUSIVEADDRUSE`＋ループバック検査、NTFS `ZipFile` 即時解放、TCP 接続失敗と通信遅延の分離、CRLF 正規化マニフェスト比較を網羅）、Ubuntu / Windows（Node `20.18` / `22`、単体テスト環境 `happy-dom`）マトリックスのフロントエンド検証および `check_design.py`、Playwright E2E、`pip-audit`（`backend/requirements.txt` と `backend/requirements-termux.txt`、上流未修正かつ未使用 `PIL.ImageMath` 経路の `Pillow 13.0.0` `CVE-2026-137940` を暫定除外）、`npm audit --audit-level=high`、`docker compose config --quiet` と `docker build`、7 種の静的スクリプト監査、PR の日英片側更新防止チェック（`--check-git-diff`）を実行します。
+- **[lint.yml](../../.github/workflows/lint.yml)**: `PYTHONUTF8=1` 環境で `ruff` に加えて `pydantic` / `pydantic-settings` を導入し、push / pull_request 時に `ruff check backend scripts` および静的監査スクリプト（`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict --require-full-tree`）を実行します。
+- **[design-lint.yml](../../.github/workflows/design-lint.yml)**: `frontend/src/**`, `DESIGN.md`, `DESIGN.ja.md`, `docs/design-tokens.json`, `scripts/check_design.py` 変更時に `python3 scripts/check_design.py` を実行します。
 - **[release.yml](../../.github/workflows/release.yml)**: `v*.*.*` タグプッシュ時に `data/app-info.json` とのバージョン完全一致検証、`sync-app-info`＋`git diff --exit-code` と全リリース前ゲートを実行し、`build_release_archive` で `SectorTail-v<version>.zip`、SHA-256 ダイジェスト（`.sha256` および `SHA256SUMS.txt`）、および検証済み Python（`cyclonedx-py environment ... --pyproject pyproject.toml --of JSON --sv 1.6 --validate`）/ Node.js CycloneDX 1.6 SBOM を生成して GitHub Releases へ公開します（公開作業の全体手順は [リリース作業ガイド](release-guide.md) を参照）。
 
 ---
@@ -76,14 +76,14 @@ cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON --sv 1.6 --v
 
 ## 5. プッシュ前ローカル CI 一括検証
 
-`dev` や `main` へプッシュする前にリポジトリルートおよび `frontend/` から以下の一連コマンドを実行し、バックエンド・フロントエンド・静的監査・脆弱性スキャン・コンテナ定義・E2E の全 CI ゲートを通過することを確認してください:
+[AGENTS.ja.md](../../AGENTS.ja.md) 第 4 節のゲートはすべての変更で必須です。`dev` や `main` へプッシュする前には、`docker build` と E2E も含む以下の全手順を実行します（`pip-audit` を含む `backend/requirements-dev.txt` を `.venv` へ導入しておいてください）。リポジトリルートおよび `frontend/` から以下の一連コマンドを実行し、バックエンド・フロントエンド・静的監査・脆弱性スキャン・コンテナ定義・E2E の全 CI ゲートを通過することを確認してください:
 
 ```bash
 # 1. バックエンド静的解析・全件テスト・脆弱性監査（リポジトリルート）
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
 # 2. 全 7 種の静的コンプライアンス監査（リポジトリルート）
 .venv/bin/python scripts/check_app_info_sync.py

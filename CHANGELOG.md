@@ -9,7 +9,18 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.9` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+### Added
+- **Stale Documentation Detection (`doc_facts.py`, `check_docs_sync.py`, `check_app_info_sync.py`, `check_design.py`)**: `check_docs_sync.py --require-full-tree` compares counts, CI and Docker runtime versions, and `pip-audit` exemptions stated in the docs with their source files. `check_app_info_sync.py` checks every documented version string and latest-release link. `check_design.py` enforces the 300-line component limit and blocks growth of the 10 existing oversized files.
+- **Change-Driven Update Map (`AGENTS.{md,ja.md}`, `release-guide.md`, `CLAUDE.md`)**: Lists what must be updated together for version bumps and other recurring changes, and adds a `CLAUDE.md` entry point that imports `AGENTS.md`.
+
+### Changed
+- **Node.js 22 for New Ubuntu Installations (`setup-ubuntu.sh`, `install-ubuntu-service.sh`)**: The scripts install Node.js 22 instead of 20, whose upstream support ended on 2026-04-30. An existing Node.js `20.9+` is not replaced.
+
+### Fixed
+- **Termux Data Location (`start-termux.sh`)**: The backend starts from the repository root, so `data/`, `servers/`, and `backups/` match `start-termux-dev.sh` and `start-termux-prod.sh`. Installations that already have `backend/data/sector_tail.db` keep using `backend/` and show a warning.
+- **Documentation Corrections**: Fixed the console WebSocket path, a nonexistent `DATA_ENCRYPTION_KEY` variable, the `SECRET_KEY` placeholder, `pip-audit` commands, outdated counts and runtime versions, index links, and inconsistent or broken references in past release records.
+
+Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
 ---
 

@@ -5,6 +5,9 @@
 **v0.0.1 リリース計画・監査文書一覧**:
 [実装計画書](IMPLEMENTATION_PLAN.ja.md) | [テスト計画書](TEST_PLAN.ja.md) | [ドキュメント計画書](DOCUMENTATION_PLAN.ja.md) | [README 改善計画書](README_IMPROVEMENT_PLAN.ja.md) | [リリースチェックリスト](RELEASE_CHECKLIST.ja.md) | [リスク登録簿](RISK_REGISTER.ja.md) | [監査証跡一覧](AUDIT_EVIDENCE.ja.md) | [文書最終監査](DOCUMENTATION_FINAL_AUDIT.ja.md) | [README 改善報告](README_IMPROVEMENT_REPORT.ja.md) | [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) | [最終リリース監査](FINAL_RELEASE_AUDIT.ja.md) | [最終クリーンアップ報告](FINAL_CLEANUP_REPORT.ja.md)
 
+> [!NOTE]
+> **`v0.0.1` 時点の記録**: 最新の索引は [docs/ja/index.md](../../ja/index.md) です。`v0.0.1` の各記録で件数が異なるのは、計測した時点が違うためです。対訳ペア数は `36`（初回監査 `2026-11-28`）→ `38`（整理後 `2026-11-28`）→ `39`（`2026-12-02` 以降）、配布 ZIP は `774` 件（`2026-11-28`）→ `820` 件（`2026-12-06`）、ORM モデルは `37`（基準時）→ `38`（`2026-11-28`）→ `43`（`v0.0.1` タグ）です。
+
 ---
 
 ## 1. ドキュメント網羅性・日英対応サマリー (`2026-12-02`)

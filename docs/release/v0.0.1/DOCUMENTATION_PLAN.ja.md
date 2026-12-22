@@ -6,7 +6,7 @@
 [実装計画書](IMPLEMENTATION_PLAN.ja.md) | [テスト計画書](TEST_PLAN.ja.md) | [ドキュメント計画書](DOCUMENTATION_PLAN.ja.md) | [README 改善計画書](README_IMPROVEMENT_PLAN.ja.md) | [リリースチェックリスト](RELEASE_CHECKLIST.ja.md) | [リスク登録簿](RISK_REGISTER.ja.md) | [監査証跡一覧](AUDIT_EVIDENCE.ja.md) | [文書最終監査](DOCUMENTATION_FINAL_AUDIT.ja.md) | [README 改善報告](README_IMPROVEMENT_REPORT.ja.md) | [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) | [最終リリース監査](FINAL_RELEASE_AUDIT.ja.md) | [最終クリーンアップ報告](FINAL_CLEANUP_REPORT.ja.md)
 
 > [!NOTE]
-> **Phase 0 基準計画スナップショット（`2026-11-25` 作成）**: 本ファイルは Phase 7 構築前の設計計画です。統合削除済みの旧ドキュメント（`docs/CONFIGURATION.md`, `docs/logging.md`, `docs/commenting*.md`, `docs/licensing*.md`, `docs/releasing*.md`, `frontend/public/images/README.md`）への参照はリンク切れ防止のためインラインコード表記（`...`）へ変換しています。完了後の最新文書一覧（全 `36` ペア、最終確認 `2026-11-28`）は [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) および [文書最終監査](DOCUMENTATION_FINAL_AUDIT.ja.md) をご参照ください。
+> **Phase 0 基準計画スナップショット（`2026-11-25` 作成）**: 本ファイルは Phase 7 構築前の設計計画です。統合削除済みの旧ドキュメント（`docs/CONFIGURATION.md`, `docs/logging.md`, `docs/commenting*.md`, `docs/licensing*.md`, `docs/releasing*.md`, `frontend/public/images/README.md`）への参照はリンク切れ防止のためインラインコード表記（`...`）へ変換しています。完了後の最新文書一覧（全 `39` ペア、`2026-12-02` 時点）は [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) および [文書最終監査](DOCUMENTATION_FINAL_AUDIT.ja.md) をご参照ください。
 
 ---
 
@@ -45,7 +45,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 - システム構成・ディレクトリ構成（バックエンド 42 ルーター／常駐サービス／起動スーパーバイザ、フロントエンド 35 ルート／45 フック／Serwist PWA）。
 - 開発環境構築（統一後 Python 3.11+、Node.js 20.9+、`.venv`、環境変数）、デバッグ方法、フロントエンド・バックエンド開発指針。
 - API・WebSocket 仕様（42 ルーター概要、`HttpOnly` Cookie + CSRF / Bearer 認証、`X-Reauth-Token`、レート制限、WS チケットプロトコル、`i18n:` エラー応答）。
-- DB・マイグレーション仕様（最終 `v0.0.1` `38` SQLAlchemy モデル／ベースライン `37`、SQLite WAL・`foreign_keys=ON`、起動時冪等マイグレーション手順）。
+- DB・マイグレーション仕様（最終 `v0.0.1` `43` SQLAlchemy モデル／ベースライン `37`、SQLite WAL・`foreign_keys=ON`、起動時冪等マイグレーション手順）。
 - i18n 更新規約（`data/lang/{en_US,ja_JP}.json`、カスタム言語保護）、ゆめかわ調 UI デザイン規約（`DESIGN.md`, `dream-neon-*`）、日英コメント・コーディング規約、テスト方針（pytest/Vitest/Playwright/独自リンタ）、依存ライセンス・SPDX 管理。
 
 ### 2.3 運用・保守・リリース向け (`docs/{en,ja}/deployment.md`, `operations.md`, `updating-and-rollback.md`, `configuration.md`, `security-model.md`, `CHANGELOG.{md,ja.md}`)
@@ -80,7 +80,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 
 ## 3. 日英ドキュメント完全対応表（全配置ファイル管理台帳）
 
-*(Phase 0 計画策定時の基準台帳です。監査後の確定台帳（全 `36` ペア）は [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) をご覧ください)*
+*(Phase 0 計画策定時の基準台帳です。監査後の確定台帳（全 `39` ペア）は [最終文書索引](FINAL_DOCUMENTATION_INDEX.ja.md) をご覧ください)*
 
 | 英語版ファイル | 日本語版ファイル | 対象読者 | 目的 | 更新責任・更新条件 | 対応状況 | 最終整合性確認日 |
 |---|---|---|---|---|---|---|
@@ -105,7 +105,7 @@ SectorTail の公式ドキュメントは、人間と特定の AI モデル／ID
 | `docs/en/architecture.md` | `docs/ja/architecture.md` | 開発者・AI | 全体構成・常駐タスク・起動スーパーバイザ設計 | アーキテクト／モジュール構造変更時 | Phase 7 予定 | 未確認 |
 | `docs/en/development.md` | `docs/ja/development.md` | 開発者・AI | 開発環境・デバッグ・コメント規約・i18n 規約 | 開発担当／環境・開発規約変更時 | Phase 7 予定 | 未確認 |
 | `docs/en/api-and-websocket.md` | `docs/ja/api-and-websocket.md` | 開発者 | 42 ルーター・Cookie/CSRF・WS チケット・エラー契約 | API 担当／エンドポイント仕様変更時 | Phase 7 予定 | 未確認 |
-| `docs/en/database.md` | `docs/ja/database.md` | 開発者 | `38` ORM モデル (基準 37＋1)・SQLite WAL・起動時マイグレーション | DB 担当／モデル・マイグレーション変更時 | Phase 7 予定 | 未確認 |
+| `docs/en/database.md` | `docs/ja/database.md` | 開発者 | 執筆時点 `38` ORM モデル (基準 37＋1)・SQLite WAL・起動時マイグレーション | DB 担当／モデル・マイグレーション変更時 | Phase 7 予定 | 未確認 |
 | `docs/en/configuration.md` | `docs/ja/configuration.md` | 導入/運用/開発者 | `.env` 全変数・`app-info.json` SSOT・優先順位 | 設定担当／`Settings` 変数変更時 | Phase 7 予定 | 未確認 |
 | `docs/en/security-model.md` | `docs/ja/security-model.md` | 運用・監査・開発者 | 脅威モデル・RBAC/MFA・SSRF/アーカイブ/JVM 防御 | セキュリティ担当／防御仕様変更時 | Phase 7 予定 | 未確認 |
 | `docs/en/testing-and-licensing.md` | `docs/ja/testing-and-licensing.md` | 開発者・QA | pytest/Vitest/Playwright/リンタ・OSS ライセンス手順 | QA/法務担当／検査・依存変更時 | Phase 7 予定 | 未確認 |

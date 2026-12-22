@@ -371,8 +371,8 @@ install_system_packages_if_needed() {
     if command -v node >/dev/null 2>&1; then
       check_runtime_binary_location "node" "$(command -v node)"
     fi
-    log_info "Installing system-wide Node.js 20 LTS via NodeSource..."
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    log_info "Installing system-wide Node.js 22 LTS via NodeSource..."
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
     apt-get install -y nodejs
   fi
 }

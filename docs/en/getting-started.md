@@ -12,9 +12,10 @@ This guide walks you through prerequisites, installation across Docker or native
 |---|---|---|---|---|---|
 | **Ubuntu 22.04 / 24.04** | Full | `3.11+` | `20.9+` | Managed OpenJDK (or system JDK) + `p7zip-full` | Dedicated `sectortail` user + hardened `systemd` via `install-ubuntu-service.sh` |
 | **Windows 10 / 11** | Full | `3.11+` | `20.9+` | Managed OpenJDK (or system JDK) | Native `.ps1` / `.bat` workflows; Win32 Job quotas |
-| **Docker / Compose** | Full | Bundled (`3.12`) | Bundled (`20`) | Eclipse Temurin 21 + `p7zip-full` | Non-root container (default UID/GID `1000`; `PUID`/`PGID` adjustment requires starting as `user: "0:0"`) |
+| **Docker / Compose** | Full | Bundled (`3.12`) | Bundled (`22`) | Eclipse Temurin 21 + `p7zip-full` | Non-root container (default UID/GID `1000`; `PUID`/`PGID` adjustment requires starting as `user: "0:0"`) |
 | **Android Termux** | Experimental | Termux `python` | `nodejs-lts` | `pkg` OpenJDK (`21`, `23`, `24`, `25`) + `7zip` | Bedrock Dedicated Server & Adoptium downloads unsupported |
 
+- **Node.js Support Basis**: `20.9+` is the installer floor (Next.js 16 `engines`). CI verifies `20.18` and `22`, and Docker bundles `22`, so prefer Node.js `22`. The Ubuntu scripts install `22` when Node.js is missing or older than `20.9`; they do not replace an existing `20.9+`. Upstream support for Node.js 20 ended on `2026-04-30`, so upgrade hosts that still run it.
 - **Client Browser**: Modern Chromium, Firefox, or Safari release (PWA installation supported over localhost or HTTPS).
 - **Minecraft Runtimes**: Java Edition variants use Java versions matching each Minecraft release (Java 8, 17, or 21+ managed inside the Web UI or on host PATH). Bedrock Dedicated Server executes only on x86_64/supported Ubuntu & Windows hosts.
 

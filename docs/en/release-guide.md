@@ -48,11 +48,13 @@ Follow Semantic Versioning (`MAJOR.MINOR.PATCH` in [`data/app-info.json`](../../
 |---|---|---|
 | [`data/app-info.json`](../../data/app-info.json) & SSOT targets | Every release | Update `"version"` (and copyright year if changed), then run `node frontend/scripts/sync-app-info.js` to sync `frontend/src/lib/appInfo.generated.json`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/public/manifest.json`, and `pyproject.toml`. Verify via `python3 scripts/check_app_info_sync.py`. Never hand-edit synced files. |
 | [`CHANGELOG.md`](../../CHANGELOG.md) & [`CHANGELOG.ja.md`](../../CHANGELOG.ja.md) | Every release (Mandatory) | Move implemented entries out of `## [Unreleased]` into a dated `## [X.Y.Z] - YYYY-MM-DD` section across both languages. |
-| [`README.md`](../../README.md) & [`README.ja.md`](../../README.ja.md) | Every release (Mandatory) | Update version badge URL/alt text (`Version-<ver>`), current version references, known limitations, and feature summaries consistently in EN and JA. |
+| [`README.md`](../../README.md) & [`README.ja.md`](../../README.ja.md) | Every release (Mandatory) | Update version badge URL/alt text (`Version-<ver>`), current version references (`v<ver>` headings), latest release links, known limitations, and feature summaries consistently in EN and JA. |
 | [`docs/en/index.md`](index.md) & [`docs/ja/index.md`](../ja/index.md) | Every release (Mandatory) | Update the header version string (`SectorTail vX.Y.Z`), documentation correspondence table entries, and last-verified dates in both languages. |
+| [`AGENTS.md`](../../AGENTS.md) / [`AGENTS.ja.md`](../../AGENTS.ja.md), `docs/{en,ja}/{configuration,user-guide,updating-and-rollback}.md`, [`bug_report.yml`](../../.github/ISSUE_TEMPLATE/bug_report.yml) | Every release (Mandatory) | Update the current version string and latest-release links. In `updating-and-rollback.md`, also rewrite the upgrade notice for the new source versions, and review the limitations listed in `user-guide.md`. `python3 scripts/check_app_info_sync.py` fails on any stale version string or link. |
+| `pip-audit` exemptions in [`ci.yml`](../../.github/workflows/ci.yml) and documented commands | Every release (Review) | Re-run `pip-audit` without `--ignore-vuln`. Once a patched release exists, upgrade the dependency and remove the flag from `ci.yml` and every document. Also review whether the supported Node.js and Python versions are still maintained upstream. |
 | Affected `docs/{en,ja}/*.md`, `.env.example`, `DESIGN.{md,ja.md}` | When features, routes, env vars, or tokens change | Update affected paired topic guides (`configuration.md`, `api-and-websocket.md`, `database.md`, `updating-and-rollback.md`, `glossary.md`, etc.) symmetrically. Always verify with `check_docs_sync.py --strict --require-full-tree`. |
 | `data/license/*.json`, [`NOTICE`](../../NOTICE), [`testing-and-licensing.md`](testing-and-licensing.md) | Whenever Python or npm dependencies change | Install `backend/requirements-dev.txt` in `.venv`, run `(cd frontend && npm run licenses)` to update `node-licenses.json`, `python-licenses.json`, and `validation-report.json` (`0 error(s) / 0 warning(s)`), and update `NOTICE` / package counts in `testing-and-licensing.md`. |
-| `docs/release/vX.Y.Z/*` | Every feature / minor / patch release (standardized 6-pair suite) | Create the standardized 6-pair EN/JA release engineering suite (`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT`, each `.md` + `.ja.md`), link them from [`docs/{en,ja}/index.md`](index.md), `README.{md,ja.md}`, and `AGENTS.{md,ja.md}`, and preserve prior version folders untouched. Every file under `docs/release/` is automatically excluded from production `.zip` archives. |
+| `docs/release/vX.Y.Z/*` | Every feature / minor / patch release (standardized 6-pair suite) | Create the standardized 6-pair EN/JA release engineering suite (`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT`, each `.md` + `.ja.md`), link them from [`docs/{en,ja}/index.md`](index.md), `README.{md,ja.md}`, and `AGENTS.{md,ja.md}`, and preserve prior version folders (only broken links and factual typos may be corrected; never rewrite measurements recorded at the time). Every file under `docs/release/` is automatically excluded from production `.zip` archives. |
 
 ```bash
 # Synchronize version SSOT and OSS licenses after updating data/app-info.json
@@ -83,8 +85,8 @@ git diff --exit-code \
 # 2. Backend lint, warning-strict test suite, and Python dependency vulnerability audit
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
 # 3. All 7 repository static compliance checks + Docker Compose check
 python3 scripts/check_app_info_sync.py

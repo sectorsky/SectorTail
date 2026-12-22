@@ -32,7 +32,7 @@
 | ゲート分類 | 実行コマンド | 合格基準 | 対象環境 |
 |---|---|---|---|
 | **SSOT 同期検査** | `node frontend/scripts/sync-app-info.js && python3 scripts/check_app_info_sync.py` | Exit `0`、`version=0.0.2`、9 対象同期一致 | 全環境共通 |
-| **Backend Lint & テスト** | `ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests` | Exit `0`、全 735 件パス | Linux / Windows CI |
+| **Backend Lint & テスト** | `ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests` | Exit `0`、全 736 件パス | Linux / Windows CI |
 | **Python 脆弱性検査** | `uvx pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off`（`requirements-termux.txt` 含む） | Exit `0`、`No known vulnerabilities found` | 全環境共通 |
 | **リポジトリ静的監査一式** | `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_design.py`, `check_docs_sync.py --strict --require-full-tree`, `check_docs_sync.py --check-git-diff origin/main` | すべて Exit `0`、PR 片側差分 0 件 | リポジトリ全体 |
 | **Shell 構文 & Compose** | `bash -n install-ubuntu-service.sh start-ubuntu-prod.sh setup-ubuntu.sh rollback.sh && docker compose config --quiet` | Exit `0` | Linux / Docker |

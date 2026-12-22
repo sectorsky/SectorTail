@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+from doc_facts import check_doc_facts, check_index_rows
+
 GOVERNED_ROOT_PAIRS: tuple[str, ...] = (
     "README",
     "AGENTS",
@@ -254,7 +256,13 @@ def _validate_pair(pair: DocPair, root: Path, strict: bool) -> list[str]:
     for doc_path, doc_rel, doc_text in ((pair.en_path, en_rel, en_text), (pair.ja_path, ja_rel, ja_text)):
         for target in _extract_relative_links(doc_text):
             resolved = (doc_path.parent / target).resolve()
-            if pair.is_historical_snapshot and not resolved.is_relative_to(release_root):
+            # EN: Source files cited by old records may be gone, but links to documentation must stay valid.
+            # JA: 過去の記録が参照するソースは消えていてもよいが、文書へのリンクは有効でなければならない。
+            if (
+                pair.is_historical_snapshot
+                and not resolved.is_relative_to(release_root)
+                and resolved.suffix != ".md"
+            ):
                 continue
             if not resolved.exists():
                 errors.append(f"[broken link] {doc_rel} -> {target}")
@@ -356,12 +364,20 @@ def run_checks(
     diff_files: list[str] | None = None,
 ) -> tuple[list[str], int]:
     """
-    EN: Run bilingual doc symmetry, link, structure, and optional git diff parity validations.
-    JA: バイリンガル文書の対称性、リンク、構造整合性、および任意の差分対称性検証を実行する。
+    EN: Run bilingual doc symmetry, link, structure, source-derived fact, and optional git diff parity validations.
+    JA: バイリンガル文書の対称性、リンク、構造整合性、ソース由来の記載値、および任意の差分対称性検証を実行する。
     """
     pairs, errors = _discover_pairs(root, require_full_tree=require_full_tree)
     for pair in pairs:
         errors.extend(_validate_pair(pair, root, strict=strict))
+
+    if require_full_tree:
+        labels = [(p.en_path.relative_to(root).as_posix(), p.ja_path.relative_to(root).as_posix()) for p in pairs]
+        try:
+            errors.extend(check_index_rows(root, labels))
+            errors.extend(check_doc_facts(root))
+        except (OSError, ValueError, KeyError, AttributeError, IndexError, SyntaxError) as exc:
+            errors.append(f"[doc fact] source layout changed; update scripts/doc_facts.py: {exc!r}")
 
     if check_git_diff:
         if diff_files is not None:
@@ -397,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--require-full-tree",
         action="store_true",
-        help="Require all governed root pairs and docs/{en,ja}/ trees to be present on disk.",
+        help="Require all governed pairs on disk and verify source-derived facts stated in the documentation.",
     )
     parser.add_argument(
         "--check-git-diff",

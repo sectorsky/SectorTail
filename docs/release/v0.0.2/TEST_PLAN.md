@@ -32,7 +32,7 @@ This Test Plan defines the automated and manual verification gates for **SectorT
 | Gate Category | Command | Required Outcome | Target Platform |
 |---|---|---|---|
 | **SSOT Sync** | `node frontend/scripts/sync-app-info.js && python3 scripts/check_app_info_sync.py` | Exit `0`, `version=0.0.2`, 9 targets synced | Cross-platform |
-| **Backend Lint & Suite** | `ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests` | Exit `0`, all 735 tests pass cleanly | Linux & Windows CI |
+| **Backend Lint & Suite** | `ruff check backend scripts && .venv/bin/python -m pytest -W default backend/tests` | Exit `0`, all 736 tests pass cleanly | Linux & Windows CI |
 | **Python Vulnerability Audit** | `uvx pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off` (& `requirements-termux.txt`) | Exit `0`, `No known vulnerabilities found` | Cross-platform |
 | **Static Compliance Suite** | `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_design.py`, `check_docs_sync.py --strict --require-full-tree`, `check_docs_sync.py --check-git-diff origin/main` | All Exit `0`, 0 one-sided doc diffs | Repository-wide |
 | **Shell Syntax & Compose** | `bash -n install-ubuntu-service.sh start-ubuntu-prod.sh setup-ubuntu.sh rollback.sh && docker compose config --quiet` | Exit `0` | Linux / Docker |

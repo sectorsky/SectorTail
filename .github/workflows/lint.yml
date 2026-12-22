@@ -44,4 +44,4 @@ jobs:
           python scripts/check_comments.py --strict
           python scripts/check_spdx.py
           python scripts/check_i18n.py
-          python scripts/check_docs_sync.py --strict
+          python scripts/check_docs_sync.py --strict --require-full-tree

@@ -15,17 +15,20 @@ JA: 正本 (data/app-info.json) の変更時に、関連設定ファイル・メ
 
 Target verification files / 検証対象:
   1. frontend/public/manifest.json: name, short_name == appInfo["name"]
-  2. frontend/package.json: version == appInfo["version"], license == appInfo["license"]["spdx"]
+  2. frontend/package.json, frontend/package-lock.json: version == appInfo["version"] (and license)
   3. frontend/src/lib/appInfo.generated.json: data/app-info.json deep equal
   4. pyproject.toml: project.version == appInfo["version"], project.license.file == "LICENSE"
   5. data/lang/ja_JP.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
   6. data/lang/en_US.json: pwa.manifest_name, pwa.manifest_short_name == appInfo["name"]
-  7. README.md / README.ja.md: Contains appInfo["copyright"]["holder"] and year
+  7. frontend/src/contexts/i18nFallbacks.ts: footer copyright
+  8. README.md / README.ja.md: Contains appInfo["copyright"]["holder"] and year
+  9. DOC_VERSION_RULES: current version strings and latest-release links in the documentation
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -35,6 +38,41 @@ from typing import Any
 # JA: プロジェクトルートパスおよびSSOTデータパス。
 ROOT = Path(__file__).resolve().parent.parent
 APP_INFO_PATH = ROOT / "data" / "app-info.json"
+
+# EN: Metadata files compared field by field in main().
+# JA: main() で項目ごとに照合するメタデータファイル群。
+METADATA_TARGETS: tuple[str, ...] = (
+    "frontend/public/manifest.json",
+    "frontend/package.json",
+    "frontend/package-lock.json",
+    "frontend/src/lib/appInfo.generated.json",
+    "pyproject.toml",
+    "data/lang/ja_JP.json",
+    "data/lang/en_US.json",
+    "frontend/src/contexts/i18nFallbacks.ts",
+    "README.md",
+    "README.ja.md",
+)
+
+_VER = r"(\d+\.\d+\.\d+)"
+_RELEASE_LINK = rf"docs/release/v{_VER}/"
+_INDEX_RELEASE_LINK = rf"\(v{_VER}\)\]\(\.\./release/v{_VER}/"
+
+# EN: Documentation statements naming the current version; each pattern must match at least once.
+# JA: 文書内で現行バージョンを示す記述。各パターンは最低 1 箇所に一致しなければならない。
+DOC_VERSION_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("README.md", "README.ja.md"),
+        (rf"badge/Version-{_VER}-", rf'alt="(?:Version|バージョン) {_VER}"', rf"^\|.*`v{_VER}`", rf"\(`v{_VER}`\)", _RELEASE_LINK),
+    ),
+    (("AGENTS.md", "AGENTS.ja.md"), (rf"(?:version \(|バージョン（)`{_VER}`", _RELEASE_LINK)),
+    (("docs/en/index.md", "docs/ja/index.md"), (rf"SectorTail v{_VER}", _INDEX_RELEASE_LINK)),
+    (("docs/en/configuration.md", "docs/ja/configuration.md"), (rf"(?:version \(|バージョン（)`{_VER}`",)),
+    (("docs/en/user-guide.md", "docs/ja/user-guide.md"), (rf"SectorTail v{_VER}", rf"IMPORT_MAX_SESSIONS.*`v{_VER}`")),
+    (("docs/en/updating-and-rollback.md",), (rf"\*\*Upgrading to `v{_VER}`",)),
+    (("docs/ja/updating-and-rollback.md",), (rf"\*\*`v{_VER}` への更新について",)),
+    ((".github/ISSUE_TEMPLATE/bug_report.yml",), (rf"e\.g\., v{_VER}",)),
+)
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -46,6 +84,31 @@ def _read_json(path: Path) -> dict[str, Any]:
         raise FileNotFoundError(f"File not found: {path}")
     raw = path.read_text(encoding="utf-8-sig")
     return json.loads(raw)
+
+
+def check_doc_versions(root: Path, expected_version: str) -> list[str]:
+    """
+    EN: Report documentation statements that name a version other than the current one.
+    JA: 現行バージョン以外を示している文書内の記述を報告する。
+    """
+    errors: list[str] = []
+    for files, patterns in DOC_VERSION_RULES:
+        for rel in files:
+            path = root / rel
+            if not path.is_file():
+                errors.append(f"[{rel}] file not found while checking documented versions")
+                continue
+            text = path.read_text(encoding="utf-8")
+            for pattern in patterns:
+                matches = list(re.finditer(pattern, text, re.MULTILINE))
+                if not matches:
+                    errors.append(f"[{rel}] no version statement matches {pattern!r}; update DOC_VERSION_RULES")
+                for match in matches:
+                    stale = {v for v in match.groups() if v != expected_version}
+                    if stale:
+                        line = text.count("\n", 0, match.start()) + 1
+                        errors.append(f"[{rel}:{line}] documents version {sorted(stale)}, expected {expected_version!r}")
+    return errors
 
 
 def main() -> int:
@@ -226,6 +289,10 @@ def main() -> int:
         except Exception as e:  # noqa: BLE001
             errors.append(f"[{readme_name}] check failed: {e}")
 
+    # EN: 9. Verify version strings and latest-release links in the documentation.
+    # JA: 9. 文書内のバージョン表記と最新リリースへのリンクを検証。
+    errors.extend(check_doc_versions(ROOT, expected_version))
+
     if errors:
         print(f"FAILED: {len(errors)} SSOT synchronization violation(s) found:", file=sys.stderr)
         for err in errors:
@@ -233,7 +300,7 @@ def main() -> int:
         return 1
 
     print(
-        f"[check_app_info_sync] OK: All 9 target files are perfectly synchronized with {APP_INFO_PATH.relative_to(ROOT)} "
+        f"[check_app_info_sync] OK: All {len(METADATA_TARGETS)} metadata targets and documented versions are synchronized with {APP_INFO_PATH.relative_to(ROOT)} "
         f"(name={expected_name}, version={expected_version}, license={expected_spdx})"
     )
     return 0

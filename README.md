@@ -126,7 +126,7 @@ flowchart LR
 | Component | Requirement | Notes |
 |---|---|---|
 | **Python** | `3.11+` | Unified root `.venv` (`backend/requirements.txt`, or `backend/requirements-termux.txt` on Termux) |
-| **Node.js** | `20.9+` | Required for Next.js 16 production build and frontend service inside `frontend/` |
+| **Node.js** | `20.9+` | Installer floor required by Next.js 16 inside `frontend/`; CI verifies `20.18` and `22`, and Docker bundles `22` |
 | **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Auto-discovered or Adoptium-managed on Linux/Windows; installed via Termux `pkg` on Android |
 | **Archives & Database** | `p7zip-full` / `7zip`, bundled SQLite | WAL mode + foreign keys enabled automatically (`DATABASE_URL` configurable) |
 | **Network Ports** | `3000/tcp` (UI + proxied API/WS) | Optional `11443/tcp` (direct backend/WS override) and `2222/tcp` (when `SFTP_ENABLED=true`) |
@@ -147,7 +147,7 @@ docker compose up -d --build
 ```
 
 > [!TIP]
-> **Container Secret Auto-Generation**: If you copy `.env.example` to `.env`, replace `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` with a random 32+ character key (or delete the placeholder `SECRET_KEY=` line) before running `docker compose up -d --build`. When `./data` is writable with no overriding `SECRET_KEY`, `deploy/docker-entrypoint.sh` automatically generates and persists a random `SECRET_KEY` in `data/.env`. Inspect `docker compose logs sectortail` or `data/initial_admin_password.txt` for the bootstrap `admin` password, then open `http://localhost:3000`.
+> **Container Secret Auto-Generation**: If you copy `.env.example` to `.env`, replace `SECRET_KEY=change-me-to-a-random-secret-key-at-least-32-chars` with a random 32+ character key (or delete the placeholder `SECRET_KEY=` line) before running `docker compose up -d --build`. When `./data` is writable with no overriding `SECRET_KEY`, `deploy/docker-entrypoint.sh` automatically generates and persists a random `SECRET_KEY` in `data/.env`. Inspect `docker compose logs sectortail` or `data/initial_admin_password.txt` for the bootstrap `admin` password, then open `http://localhost:3000`.
 
 ### Option B: Native OS Setup & Production Launch
 
@@ -207,7 +207,7 @@ Full commands for scheduled maintenance, service unregistering, OS-specific unin
 
 ## Documentation Hub
 
-Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) ([日本語](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)) or [`docs/en/index.md`](docs/en/index.md) ([日本語](docs/ja/index.md)):
+Browse the complete, up-to-date catalog with status tracking in [`docs/en/index.md`](docs/en/index.md) ([日本語](docs/ja/index.md)):
 
 | Role / Persona | Recommended Reading Sequence |
 |---|---|
@@ -216,7 +216,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Uninstalling](docs/en/uninstalling.md) -> [Admin Recovery](docs/en/admin-recovery.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.md) -> [Documentation Index](docs/en/index.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 
@@ -272,7 +272,7 @@ Report security findings privately via GitHub **Security -> Advisories -> Report
 > **Unofficial Minecraft Tool Disclaimer**
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 >
-> **Third-Party Trademarks**: Minecraft is a trademark of Mojang AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. Forge, NeoForge, Fabric, Paper, Purpur, Folia, Velocity, BungeeCord, WaterdogPE, ViaProxy, Geyser, Youer, Modrinth, CurseForge, Discord, Docker, Linux, Ubuntu, Windows, and Android remain the trademarks and property of their respective owners.
+> **Third-Party Trademarks**: Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. Forge, NeoForge, Fabric, Paper, Purpur, Folia, Velocity, BungeeCord, WaterdogPE, ViaProxy, Geyser, Youer, Modrinth, CurseForge, Discord, Docker, Linux, Ubuntu, Windows, and Android remain the trademarks and property of their respective owners.
 
 ---
 

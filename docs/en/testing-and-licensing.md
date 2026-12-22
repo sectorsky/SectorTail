@@ -18,21 +18,21 @@ Run backend and repository-wide audits from the project root, and frontend check
 | **Frontend Unit Tests** | `cd frontend && npm run test:unit` | Vitest suite for helpers, contexts, and client logic |
 | **Frontend Production Build** | `cd frontend && npm run build` | App Router compilation, CSS bundle, `@serwist/next` SW bundling |
 | **Playwright E2E Smoke** | `cd frontend && npm run test:e2e` | Chromium headless boot, redirect/login smoke flow |
-| **Metadata SSOT Check** | `python3 scripts/check_app_info_sync.py` | Verifies `data/app-info.json` matches 10 dependent targets (reports 9 target checks) |
+| **Metadata SSOT Check** | `python3 scripts/check_app_info_sync.py` | Verifies `data/app-info.json` matches 10 metadata targets plus every version string and latest-release link in the docs |
 | **Config Parity Check** | `python3 scripts/check_config.py` | Verifies `.env.example`, `Settings`, `NEXT_PUBLIC_*` hygiene |
 | **Bilingual Comments** | `python3 scripts/check_comments.py --strict` | Verifies `EN:`/`JA:` docstrings and blocks forbidden phase/history comments |
 | **SPDX Header Check** | `python3 scripts/check_spdx.py` | Enforces `Copyright (C) 2026 SectorSky` + `SPDX-License-Identifier: GPL-3.0-or-later` |
 | **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders |
-| **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines |
-| **Bilingual Docs Check** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | Enforces EN/JA pair parity, switchers, relative links, H1/H2/fence counts |
+| **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines, and component files over 300 lines |
+| **Bilingual Docs Check** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | Enforces EN/JA pair parity, switchers, relative links, H1/H2/fence counts, and code-derived facts in docs (`scripts/doc_facts.py`) |
 
 ---
 
 ## 2. CI & Release Automation (`.github/workflows/`)
 
-- **[ci.yml](../../.github/workflows/ci.yml)**: Executes with `PYTHONUTF8=1` across clean-checkout backend matrix runs (`ubuntu-latest`, `windows-latest`; Python `3.11`, `3.13` — enforcing zero reliance on local `./servers/` or vanilla caches, Python 3.11 stdlib parity, Windows `SO_EXCLUSIVEADDRUSE`/loopback sockets, immediate NTFS `ZipFile` closing, TCP connect-vs-I/O timeout separation, and CRLF-normalized manifest checks), matrix frontend checks (`ubuntu-latest`, `windows-latest`; Node `20.18`, `22`; unit tests on `happy-dom`) plus `check_design.py`, Chromium Playwright E2E smoke tests, `pip-audit` (`backend/requirements.txt` and `backend/requirements-termux.txt`, with temporary `--ignore-vuln CVE-2026-137940` for unpatched upstream `Pillow 13.0.0` unused `PIL.ImageMath` path), `npm audit --audit-level=high`, `docker compose config --quiet`, `docker build`, all 7 static checks, and PR one-sided doc diff enforcement (`--check-git-diff`).
-- **[lint.yml](../../.github/workflows/lint.yml)**: Installs `ruff` alongside `pydantic` and `pydantic-settings` with `PYTHONUTF8=1`, executing `ruff check backend scripts` and static compliance audits (`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict`) on every push and pull request.
-- **[design-lint.yml](../../.github/workflows/design-lint.yml)**: Runs `python3 scripts/check_design.py` when `frontend/src/**`, `DESIGN.md`, or `scripts/check_design.py` changes.
+- **[ci.yml](../../.github/workflows/ci.yml)**: Executes with `PYTHONUTF8=1` across clean-checkout backend matrix runs (`ubuntu-latest`, `windows-latest`; Python `3.11`, `3.13`, plus `3.12` on Ubuntu — enforcing zero reliance on local `./servers/` or vanilla caches, Python 3.11 stdlib parity, Windows `SO_EXCLUSIVEADDRUSE`/loopback sockets, immediate NTFS `ZipFile` closing, TCP connect-vs-I/O timeout separation, and CRLF-normalized manifest checks), matrix frontend checks (`ubuntu-latest`, `windows-latest`; Node `20.18`, `22`; unit tests on `happy-dom`) plus `check_design.py`, Chromium Playwright E2E smoke tests, `pip-audit` (`backend/requirements.txt` and `backend/requirements-termux.txt`, with temporary `--ignore-vuln CVE-2026-137940` for unpatched upstream `Pillow 13.0.0` unused `PIL.ImageMath` path), `npm audit --audit-level=high`, `docker compose config --quiet`, `docker build`, all 7 static checks, and PR one-sided doc diff enforcement (`--check-git-diff`).
+- **[lint.yml](../../.github/workflows/lint.yml)**: Installs `ruff` alongside `pydantic` and `pydantic-settings` with `PYTHONUTF8=1`, executing `ruff check backend scripts` and static compliance audits (`check_app_info_sync.py`, `check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_docs_sync.py --strict --require-full-tree`) on every push and pull request.
+- **[design-lint.yml](../../.github/workflows/design-lint.yml)**: Runs `python3 scripts/check_design.py` when `frontend/src/**`, `DESIGN.md`, `DESIGN.ja.md`, `docs/design-tokens.json`, or `scripts/check_design.py` changes.
 - **[release.yml](../../.github/workflows/release.yml)**: Triggers on `v*.*.*` tags, enforces exact tag parity against `data/app-info.json`, runs `sync-app-info` + `git diff --exit-code` and pre-release gates, packages `SectorTail-v<version>.zip` via `build_release_archive`, generates `SectorTail-v<version>.zip.sha256` and `SHA256SUMS.txt`, produces validated Python (`cyclonedx-py environment ... --pyproject pyproject.toml --of JSON --sv 1.6 --validate`) and Node.js CycloneDX 1.6 SBOMs, and publishes the GitHub Release (complete maintainer workflow: [Release Guide](release-guide.md)).
 
 ---
@@ -76,14 +76,14 @@ cyclonedx-py environment .venv --pyproject pyproject.toml --of JSON --sv 1.6 --v
 
 ## 5. Pre-Push CI Parity Verification
 
-Run the complete verification sequence from a clean state before pushing to `dev` or `main` so backend, frontend, compliance linters, security audits, container config, and browser smoke tests match GitHub Actions:
+The gates in [AGENTS.md](../../AGENTS.md) Section 4 apply to every change. Before pushing to `dev` or `main`, also run `docker build` and the E2E suite, as in the complete sequence below (install `backend/requirements-dev.txt` into `.venv` first; it provides `pip-audit`), so backend, frontend, compliance linters, security audits, container config, and browser smoke tests match GitHub Actions:
 
 ```bash
 # 1. Backend lint, full warning-strict test suite, and vulnerability audits (repo root)
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
 # 2. All 7 repository static compliance checks (repo root)
 .venv/bin/python scripts/check_app_info_sync.py

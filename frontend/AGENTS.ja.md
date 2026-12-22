@@ -17,7 +17,7 @@
   - 前面表示の重なり順を標準モーダル `z-50` ＜ ネスト確認モーダル `z-[60]`〜`z-[70]` ＜ 画面遷移・高優先モーダル（`UpdateConfirmModal`・`AboutAppModal`・`AlertRuleModal`）`z-[9999]`〜`z-[10000]` ＜ 全画面更新オーバーレイ（`UpdateRestartOverlay`）`z-[10001]` ＜ 再認証モーダル（`ReauthModal`・`document.body` Portal 描画）`z-[10020]` ＜ `Toaster` `zIndex: 10050` の順に保ちます。
 - **ローディング表示・ファイル分割上限**:
   - 読み込み表現には `LoadingSpinner` または `.loading-dot` を使用します（`animate-bounce` とインライン `animationDelay` の併用禁止）。
-  - 1 ファイルが 300 行を超える場合は、状態管理を `frontend/src/hooks/` 配下のカスタムフックへ分割します。
+  - 1 ファイルが 300 行を超える場合は、状態管理を `frontend/src/hooks/` 配下のカスタムフックへ分割します。上限は `check_design.py` が検査します。同スクリプトの `OVERSIZED_COMPONENT_BASELINE` に登録済みの既存超過ファイルは行数を増やさず、縮小時は登録値を下げるか削除してください。
 
 ---
 
@@ -51,6 +51,6 @@ npm run test:unit
 npm run build
 npm run sbom > /dev/null
 node scripts/validate-licenses.js
-# 任意の E2E スモークテスト:
+# E2E スモークテスト（dev/main へのプッシュ前、および画面遷移・認証・起動処理の変更時は必須）:
 npm run test:e2e
 ```

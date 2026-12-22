@@ -39,7 +39,17 @@ NEXT_LOG_DIR="$LOG_DIR/server"
 mkdir -p "$NEXT_LOG_DIR"
 export SECTOR_TAIL_NEXT_LOG_FILE="$NEXT_LOG_DIR/nextjs.log"
 
-( cd "$ROOT_DIR/backend" && exec python main.py ) &
+# EN: Relative data paths resolve against the working directory, so run from the repository root like the
+#     other launchers. Keep using backend/ when it already holds a database, so existing data stays visible.
+# JA: 相対データパスは作業ディレクトリ基準で解決されるため、他の起動スクリプトと同じくリポジトリルートで
+#     起動する。backend/ に既存 DB がある場合は、データが見えなくならないよう backend/ を使い続ける。
+BACKEND_CWD="$ROOT_DIR"
+if [[ -f "$ROOT_DIR/backend/data/sector_tail.db" ]]; then
+  BACKEND_CWD="$ROOT_DIR/backend"
+  printf '[SectorTail] warning: using the existing data in backend/ (backend/data/sector_tail.db).\n' >&2
+  printf '  start-termux-dev.sh and start-termux-prod.sh use the repository root and do not see this data.\n\n' >&2
+fi
+( cd "$BACKEND_CWD" && PYTHONPATH="${PYTHONPATH:-$ROOT_DIR:$ROOT_DIR/backend}" exec python "$ROOT_DIR/backend/main.py" ) &
 BACKEND_PID=$!
 ( cd "$ROOT_DIR/frontend" && exec npm run dev ) &
 FRONTEND_PID=$!

@@ -9,7 +9,18 @@
 
 ## [Unreleased]
 
-- `v0.0.9` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+### 追加 (Added)
+- **古くなった文書記載の自動検出 (`doc_facts.py`, `check_docs_sync.py`, `check_app_info_sync.py`, `check_design.py`)**: `check_docs_sync.py --require-full-tree` が、文書に記載された件数、CI・Docker のランタイム版、`pip-audit` の除外指定をソースと照合します。`check_app_info_sync.py` は文書内の全バージョン表記と最新リリースへのリンクを検査します。`check_design.py` はコンポーネント 300 行の上限を検査し、既存の超過 10 ファイルの行数増加を防ぎます。
+- **変更時の連動更新マップ (`AGENTS.{md,ja.md}`, `release-guide.md`, `CLAUDE.md`)**: バージョン更新などで同時に直すべき箇所を一覧化し、`AGENTS.md` を取り込む `CLAUDE.md` を新設しました。
+
+### 変更 (Changed)
+- **Ubuntu の新規導入を Node.js 22 へ変更 (`setup-ubuntu.sh`, `install-ubuntu-service.sh`)**: 上流サポートが 2026-04-30 に終了した Node.js 20 に代えて、22 を導入します。既存の Node.js `20.9+` は置き換えません。
+
+### 修正 (Fixed)
+- **Termux のデータ保存場所 (`start-termux.sh`)**: バックエンドをリポジトリルートで起動し、`data/`・`servers/`・`backups/` の場所を `start-termux-dev.sh`・`start-termux-prod.sh` と統一しました。`backend/data/sector_tail.db` が既にある環境では、警告を表示して `backend/` を使い続けます。
+- **文書の訂正**: コンソール WebSocket のパス、実在しない環境変数 `DATA_ENCRYPTION_KEY`、`SECRET_KEY` の仮値、`pip-audit` コマンド、古い件数とランタイム版、索引へのリンク、過去のリリース記録の不整合とリンク切れを修正しました。
+
+将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
 
 ---
 

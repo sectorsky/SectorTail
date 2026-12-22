@@ -5,6 +5,9 @@
 **v0.0.1 Release Engineering Suite**:
 [Implementation Plan](IMPLEMENTATION_PLAN.md) | [Test Plan](TEST_PLAN.md) | [Documentation Plan](DOCUMENTATION_PLAN.md) | [README Improvement Plan](README_IMPROVEMENT_PLAN.md) | [Release Checklist](RELEASE_CHECKLIST.md) | [Risk Register](RISK_REGISTER.md) | [Audit Evidence](AUDIT_EVIDENCE.md) | [Final Doc Audit](DOCUMENTATION_FINAL_AUDIT.md) | [README Report](README_IMPROVEMENT_REPORT.md) | [Final Doc Index](FINAL_DOCUMENTATION_INDEX.md) | [Final Release Audit](FINAL_RELEASE_AUDIT.md) | [Final Cleanup Report](FINAL_CLEANUP_REPORT.md)
 
+> [!NOTE]
+> **`v0.0.1` snapshot**: The current index is [docs/en/index.md](../../en/index.md). Counts in the `v0.0.1` records differ because each was measured at a different time: bilingual pairs `36` (first audit, `2026-11-28`) -> `38` (cleanup, `2026-11-28`) -> `39` (from `2026-12-02`); release ZIP `774` files (`2026-11-28`) -> `820` (`2026-12-06`); ORM models `37` (baseline) -> `38` (`2026-11-28`) -> `43` (`v0.0.1` tag).
+
 ---
 
 ## 1. Documentation Coverage & Status Summary (`2026-12-02`)

@@ -12,11 +12,15 @@ on:
     paths:
       - 'frontend/src/**'
       - 'DESIGN.md'
+      - 'DESIGN.ja.md'
+      - 'docs/design-tokens.json'
       - 'scripts/check_design.py'
   pull_request:
     paths:
       - 'frontend/src/**'
       - 'DESIGN.md'
+      - 'DESIGN.ja.md'
+      - 'docs/design-tokens.json'
       - 'scripts/check_design.py'
 
 jobs:

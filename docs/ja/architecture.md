@@ -13,7 +13,7 @@ flowchart LR
     Browser["ブラウザ / Serwist PWA"] -->|"同一オリジン HTTP + 既定 WS (/api/*)"| Frontend["Next.js 16 フロントエンド (ポート 3000)"]
     Frontend -->|"HTTP / WS リライトプロキシ"| Backend["FastAPI / Uvicorn (ポート 11443)"]
     Browser -.->|"任意の直結 WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (43 モデル)"]
+    Backend --> SQLite["SQLite WAL (44 モデル)"]
     Backend --> MC["管理対象 Minecraft プロセス群 (16 種別)"]
     Backend --> SFTP["任意の内蔵 SFTP (ポート 2222 / ループバック既定)"]
     Backend --> Net["UPnP / NAT-PMP / トンネル (playit, cloudflared, frpc)"]
@@ -45,13 +45,13 @@ SectorTail/
 │   │   ├── app/       # 39 画面の App Router ページ + @serwist/next Service Worker ソース
 │   │   ├── components/# UI コンポーネント群
 │   │   ├── contexts/  # AuthContext、I18nContext、SettingsContext、RealtimeContext
-│   │   ├── hooks/     # 状態管理・API 連携用の 49 フック／ヘルパーモジュール
+│   │   ├── hooks/     # 状態管理・API 連携用の 50 フック／ヘルパーモジュール
 │   │   └── lib/       # CSRF/再認証対応 Axios クライアント、WebAuthn 補助、logger、デザイン定義
 │   ├── e2e/           # Playwright E2E スモークテスト
 │   └── next.config.js # セキュリティヘッダー/CSP、/api リライト、Serwist PWA、Termux キャッシュ切替
 ├── data/              # app-info.json 正本、en_US/ja_JP 言語パック、ライセンス JSON、許可リスト既定
 ├── deploy/            # Docker エントリーポイントおよび単一ハードニング済み systemd ユニット雛形 (sectortail.service)
-├── docs/              # 日英対訳ガイド群、design-tokens.json、v0.0.1 リリースエンジニアリング文書
+├── docs/              # 日英対訳ガイド群、design-tokens.json、版ごとのリリース記録 (release/vX.Y.Z/)
 ├── scripts/           # .env 初期化、スーパーバイザー、CLI ロールバック、7 種の静的監査スクリプト
 └── install-ubuntu-service.sh  # 専用ユーザー sectortail + systemd 常駐用の冪等インストーラ
 ```
@@ -81,7 +81,7 @@ SectorTail/
 
 ## 4. フロントエンド実行基盤と状態管理
 
-- **ルーティング**: `frontend/src/app/` 配下に全 `37` 画面の App Router ページを配置（サーバー個別コンソール／ファイル／プレイヤー／Mod・データパック／バックアップ／スケジューラ、SSO コールバック `/auth/sso/callback`、管理者 `/admin/*`（`/admin/network` 含む）、アラート・分析、`/security`、`~offline` 画面を含む）。
+- **ルーティング**: `frontend/src/app/` 配下に全 `39` 画面の App Router ページを配置（サーバー個別コンソール／ファイル／プレイヤー／Mod・データパック／バックアップ／スケジューラ、SSO コールバック `/auth/sso/callback`、管理者 `/admin/*`（`/admin/network` 含む）、アラート・分析、`/security`、`~offline` 画面を含む）。
 - **コンテキストと外観テーマ管理**: `AuthContext` はログインセッション（`user.must_change_password` 状態）を保持し、`/security` 強制リダイレクトは `AppLayout.tsx`・`useLoginAuth.ts`・`api.ts` が連携実施します。`RealtimeContext` は単一の `WS /api/events/ws` 共有イベント接続と自動 HTTP ポーリングフォールバックを制御します。`I18nContext` は辞書ロードと `i18nFallbacks.ts` フォールバック、`SettingsContext` は全体設定とタイムゾーン書式（`formatDateTZ`）を管理し、ライト／ダーク外観テーマ状態は `layout.tsx`・`ThemeToggle.tsx`・`Header.tsx` 内の `localStorage('theme')` と `theme-change` イベントで制御します。
 - **HTTP クライアント ([frontend/src/lib/api.ts](../../frontend/src/lib/api.ts))**: `withCredentials: true` を既定とし、状態変更メソッドへの `X-CSRF-Token` 自動付与、再認証モーダル連携用 `X-Reauth-Token` リトライ（`withReauth()`）、および `@/lib/logger` 経由の `POST /api/system/client-logs` 集約を担います。
 - **キャッシュと PWA**: HTML／API レスポンスに `no-store, must-revalidate` を徹底し、本番ビルド時は `@serwist/next` が Service Worker を自動生成します。

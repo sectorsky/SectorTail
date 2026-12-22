@@ -182,7 +182,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 - **スペーシンググリッド**: Tailwind の 4px グリッド（`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`）を使用し、端数 px 指定を避けます。
 - **画面シェル**: `AppLayout`（ヘッダー＋モバイルドロワー対応サイドバー）を基盤に `sm:` / `md:` / `lg:` ブレークポイントで `.card-puffy` グリッドを配置します。
-- **z-index 階層**: 本文 < サイドバー／ドロワー (`z-40`) < 標準モーダル (`z-50`) < ネストモーダル (`z-[60]`, `z-[70]`) < グローバル最前面オーバーレイ (`z-[9999]` 以上)。
+- **z-index 階層**: 本文 < サイドバー／ドロワー (`z-40`) < 標準モーダル (`z-50`) < ネスト確認モーダル (`z-[60]`〜`z-[70]`) < 画面遷移・スプラッシュ・高優先モーダル (`z-[9999]`〜`z-[10000]`) < 全画面更新オーバーレイ (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`)。対象コンポーネントの詳細は [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) 第 1 節を参照してください。
 
 ---
 
@@ -249,6 +249,6 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 ## 9. 遵守事項と変更管理
 
-- **遵守 (Do)**: `@theme` トークン・共通クラスを使い、ライト／ダーク両対応（`dark:`）と日英 `data/lang/` i18n キー化を徹底し、300 行を超える UI は `frontend/src/hooks/` へフック分割します。
+- **遵守 (Do)**: `@theme` トークン・共通クラスを使い、ライト／ダーク両対応（`dark:`）と日英 `data/lang/` i18n キー化を徹底し、300 行を超える UI（`check_design.py` で検査）は `frontend/src/hooks/` へフック分割します。
 - **禁止 (Don't)**: 外部ブランド固定色以外の HEX 直書き・Tailwind 任意色クラス（`python3 scripts/check_design.py` で検出）、フラット表現、灰色塗りつぶし Disabled、shorthand `animation` とインライン `animationDelay` の併用を禁止します。
 - **同期ルール**: デザイントークンを変更する場合は [frontend/src/app/globals.css](frontend/src/app/globals.css)、[DESIGN.md](DESIGN.md)、`DESIGN.ja.md`、[docs/design-tokens.json](docs/design-tokens.json) を同一変更セットで更新してください。

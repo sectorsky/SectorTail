@@ -17,7 +17,7 @@
   - Maintain strict layering across global overlays: standard modals `z-50` < nested confirmation modals `z-[60]`–`z-[70]` < navigation/splash/priority modals (`UpdateConfirmModal`, `AboutAppModal`, `AlertRuleModal`) `z-[9999]`–`z-[10000]` < fullscreen update overlay (`UpdateRestartOverlay`) `z-[10001]` < global step-up `ReauthModal` (`document.body` Portal) `z-[10020]` < `Toaster` `zIndex: 10050`.
 - **Loading & File Size Limits**:
   - Always use `LoadingSpinner` or `.loading-dot` (never pair `animate-bounce` with inline `animationDelay`).
-  - Keep component files concise (<= 300 lines) by separating logic into custom hooks under `frontend/src/hooks/`.
+  - Keep component files concise (<= 300 lines) by separating logic into custom hooks under `frontend/src/hooks/`. `check_design.py` enforces the limit; files already listed in its `OVERSIZED_COMPONENT_BASELINE` must not grow, and their entry must be lowered or removed when they shrink.
 
 ---
 
@@ -51,6 +51,6 @@ npm run test:unit
 npm run build
 npm run sbom > /dev/null
 node scripts/validate-licenses.js
-# Optional E2E smoke test:
+# E2E smoke test (required before pushing to dev/main, and after navigation, auth, or startup changes):
 npm run test:e2e
 ```

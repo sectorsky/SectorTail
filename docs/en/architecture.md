@@ -13,7 +13,7 @@ flowchart LR
     Browser["Browser / Serwist PWA"] -->|"Same-Origin HTTP + Default WS (/api/*)"| Frontend["Next.js 16 Frontend (Port 3000)"]
     Frontend -->|"HTTP & WS Rewrite Proxy"| Backend["FastAPI / Uvicorn (Port 11443)"]
     Browser -.->|"Optional Direct WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (43 Models)"]
+    Backend --> SQLite["SQLite WAL (44 Models)"]
     Backend --> MC["Managed Minecraft Processes (16 Types)"]
     Backend --> SFTP["Optional Embedded SFTP (Port 2222 / Loopback Default)"]
     Backend --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
@@ -45,13 +45,13 @@ SectorTail/
 │   │   ├── app/       # 39 App Router pages + @serwist/next service worker source
 │   │   ├── components/# Pastel UI components
 │   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext, RealtimeContext
-│   │   ├── hooks/     # 49 hook/helper modules for domain state
+│   │   ├── hooks/     # 50 hook/helper modules for domain state
 │   │   └── lib/       # Axios CSRF/reauth API client, WebAuthn helper, logger, design/server tokens
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache
 ├── data/              # app-info.json SSOT, en_US/ja_JP language packs, license JSONs, allowlist defaults
 ├── deploy/            # Docker entrypoint & hardened single systemd unit template (sectortail.service)
-├── docs/              # Bilingual en/ & ja/ guides + design-tokens.json + v0.0.1 release engineering docs
+├── docs/              # Bilingual en/ & ja/ guides + design-tokens.json + per-version release records (release/vX.Y.Z/)
 ├── scripts/           # Environment init, supervisor, CLI rollback, 7 static compliance checkers
 └── install-ubuntu-service.sh  # Idempotent Ubuntu dedicated user (sectortail) + systemd installer
 ```
@@ -81,7 +81,7 @@ During `lifespan` startup, FastAPI initializes the database schema, seeds permis
 
 ## 4. Frontend Runtime & Shared State
 
-- **Routing**: `37` App Router pages under `frontend/src/app/`, including dynamic per-server consoles, files, players, mods/datapacks, backups, schedulers, SSO callback (`/auth/sso/callback`), global admin panels (`/admin/*` including `/admin/network`), alerts/incidents, analytics, `/security`, and offline fallback (`~offline`).
+- **Routing**: `39` App Router pages under `frontend/src/app/`, including dynamic per-server consoles, files, players, mods/datapacks, backups, schedulers, SSO callback (`/auth/sso/callback`), global admin panels (`/admin/*` including `/admin/network`), alerts/incidents, analytics, `/security`, and offline fallback (`~offline`).
 - **Contexts & Theme State**: `AuthContext` exposes session state (`user.must_change_password`), while `/security` redirect enforcement is carried out across `AppLayout.tsx`, `useLoginAuth.ts`, and `api.ts`; `RealtimeContext` maintains the shared single-connection `WS /api/events/ws` subscription with automatic HTTP polling fallback; `I18nContext` loads dictionaries + `i18nFallbacks.ts`; `SettingsContext` manages global settings & timezone formatting (`formatDateTZ`), while Light/Dark theme state is managed via `localStorage('theme')` + `theme-change` events in `layout.tsx`, `ThemeToggle.tsx`, and `Header.tsx`.
 - **HTTP Transport ([frontend/src/lib/api.ts](../../frontend/src/lib/api.ts))**: Axios configured with `withCredentials: true`, automatic `X-CSRF-Token` extraction from cookies on state-changing requests, step-up `X-Reauth-Token` retry modal integration (`withReauth()`), and `@/lib/logger` aggregation to `POST /api/system/client-logs`.
 - **Cache & PWA**: `no-store, must-revalidate` enforced on HTML/API responses alongside `@serwist/next` service worker asset precaching in production builds.
