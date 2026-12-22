@@ -226,6 +226,9 @@ class MinecraftServer(Base):
     motd: Mapped[str] = mapped_column(String(256), default="A Minecraft Server")
     discord_channel_id: Mapped[str] = mapped_column(String(64), default="")
     discord_bot_token: Mapped[str] = mapped_column(Text, default="")
+    # EN: Optional reference to a global or same-server DiscordCredentialSet (kind='bot') for bot token resolution.
+    # JA: Bot トークン解決に使用するグローバルまたは同一サーバー所属 DiscordCredentialSet (kind='bot') の参照 ID。
+    discord_bot_credential_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None, index=True)
     # EN: Persistent per-server Discord webhook URL, auto-start policy, relay toggle, and authorized role/user IDs.
     # JA: サーバー単位の Discord Webhook URL、自動起動ポリシー、チャット中継トグル、およびコマンド許可ロール/ユーザー ID。
     discord_webhook_url: Mapped[str] = mapped_column(String(512), default="", server_default="")

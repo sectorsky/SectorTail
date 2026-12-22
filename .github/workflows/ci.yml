@@ -221,12 +221,17 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'frontend/package-lock.json'
 
+      # EN: Temporarily ignore CVE-2026-137940 because Pillow 13.0.0 is latest with no upstream patch yet
+      #     (fix_versions: []); it affects PIL.ImageMath mode-I TIFF division/modulo, which SectorTail never calls.
+      #     Remove this flag once a patched Pillow release is available.
+      # JA: Pillow 13.0.0 は最新版で上流修正版が未公開 (fix_versions: []) のため、SectorTail が未使用の
+      #     PIL.ImageMath mode-I TIFF 除算/剰余不具合 (CVE-2026-137940) を暫定除外する。修正版公開後に削除すること。
       - name: Run pip-audit on Python dependency manifests / Python 依存脆弱性スキャン
         run: |
           python -m pip install --upgrade pip
           python -m pip install pip-audit
-          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" -r backend/requirements.txt --progress-spinner=off
-          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" -r backend/requirements-termux.txt --progress-spinner=off
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
       - name: Run npm audit on frontend dependencies / Node.js 依存脆弱性スキャン
         working-directory: frontend

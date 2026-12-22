@@ -301,6 +301,7 @@ async def clone_server(
             motd=source_server.motd,
             discord_channel_id="",
             discord_bot_token="",
+            discord_bot_credential_id=None,
             dynmap_url="",
             rcon_enabled=source_server.rcon_enabled,
             rcon_port=target_port + 10 if source_server.rcon_port else None,

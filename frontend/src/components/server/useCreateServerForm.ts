@@ -59,6 +59,8 @@ export function useCreateServerForm(onClose: () => void, onCreated: () => void) 
     discord_allowed_role_ids: '',
     discord_channel_id: '',
     discord_bot_token: '',
+    discord_bot_token_mode: 'direct',
+    discord_bot_credential_id: '',
   }))
   const [activePresetId, setActivePresetId] = useState<CreateServerPreset['id'] | null>(null)
   const [showAdvanced, setShowAdvanced] = useState(false)

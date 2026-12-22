@@ -165,7 +165,7 @@ export default function ServerDiscordEventNotificationsCard({
                 template: { ...currentRule.template, allow_mentions: currentRule.allow_mentions },
                 serverName: server.display_name || server.name,
                 serverType: server.server_type,
-                mcVersion: server.mc_version,
+                mcVersion: server.bedrock_version || server.mc_version,
                 serverPort: server.port,
                 serverIconUrl,
               }}

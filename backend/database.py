@@ -338,6 +338,16 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
     await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
     await _ensure_column(conn, "minecraft_servers", "discord_config_json", "TEXT NOT NULL DEFAULT ''")
+    await _ensure_column(conn, "minecraft_servers", "discord_bot_credential_id", "VARCHAR(64)")
+    try:
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_minecraft_servers_discord_bot_credential_id "
+                "ON minecraft_servers(discord_bot_credential_id)"
+            )
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def _ensure_column(conn, table: str, column: str, ddl: str) -> None:

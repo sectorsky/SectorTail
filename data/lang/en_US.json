@@ -4510,7 +4510,18 @@
     "launch_file_tip": "Executable JAR filename (Java) or server binary (Bedrock) inside the server directory. Leave default unless using a custom launcher filename.",
     "jvm_args_tip": "Additional JVM flags passed before -jar. Do NOT duplicate -Xmx or -Xms here; those are controlled by the memory inputs above.",
     "metrics_retention_preset_days": "{days}d",
-    "metrics_retention_preset_unlimited": "Unlimited (0)"
+    "metrics_retention_preset_unlimited": "Unlimited (0)",
+    "discord_token_mode_credential": "From Bot Credential Set",
+    "discord_token_mode_direct": "Direct Token Input",
+    "discord_bot_cred_select_ph": "Select a Bot credential set...",
+    "discord_bot_cred_empty_hint": "No Bot credential sets are available yet. Add one under Discord Credential Sets below or in global Settings to share and rotate tokens centrally.",
+    "discord_bot_cred_open_panel_btn": "Open Discord Credential Sets",
+    "discord_bot_cred_global_tip": "Only global Bot credential sets can be selected during server creation. Create one in global Settings, or use Direct Token Input.",
+    "discord_bot_cred_channel_fallback_hint": "If this server's Channel ID is empty, the credential set's default channel ({channelId}) is used.",
+    "discord_bot_cred_disabled_warn": "The selected Bot credential set is currently disabled. The Bot cannot connect until it is re-enabled.",
+    "discord_bot_cred_missing_warn": "The previously linked Bot credential set could not be found. Please choose another set or switch to Direct Token Input.",
+    "discord_bot_cred_required": "Please select a Bot credential set.",
+    "discord_token_clear_label": "Clear saved direct Bot token"
   },
   "motd_editor": {
     "title": "MOTD Editor",
@@ -4823,8 +4834,11 @@
       "secret_required": "Please enter the secret (Webhook URL or Bot token).",
       "source_required": "Please select a source set.",
       "invalid_channel_id": "Channel ID must be a 17-20 digit number.",
-      "disabled": "This credential set is disabled."
+      "disabled": "This credential set is disabled.",
+      "in_use_by_servers": "Cannot delete because it is used by {count} server(s): {servers}"
     },
+    "in_use_badge": "In use ({count})",
+    "in_use_tooltip": "Linked servers: {servers}",
     "test_btn": "Test send",
     "testing": "Sending test...",
     "test_success": "Test message sent to Discord",
@@ -5134,7 +5148,9 @@
       "webhook_url_required": "Webhook URL is required",
       "webhook_test_sent": "Test message sent",
       "webhook_test_title": "✅ SectorTail Webhook Test",
-      "webhook_test_description": "Your webhook has been configured successfully!"
+      "webhook_test_description": "Your webhook has been configured successfully!",
+      "bot_credential_not_found": "The specified Bot credential set was not found.",
+      "bot_credential_invalid_kind": "The selected credential set is not a Bot token set."
     },
     "import": {
       "not_found": "Import session not found",

@@ -8,7 +8,9 @@
  */
 
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import DiscordBotTokenSourceField from '@/components/discord/DiscordBotTokenSourceField'
 import { useI18n } from '@/contexts/I18nContext'
+import { useBotCredentialOptions } from '@/hooks/useBotCredentialOptions'
 import type { CreateServerFormState } from '@/lib/createServerPayload'
 
 interface Props {
@@ -31,6 +33,7 @@ export default function CreateServerDiscordRconFields({
   onTogglePanel,
 }: Props) {
   const { t } = useI18n()
+  const botCreds = useBotCredentialOptions(null, 0, Boolean(openPanels.discord))
 
   return (
     <>
@@ -171,31 +174,35 @@ export default function CreateServerDiscordRconFields({
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                  {t('server_settings.discord_allowed_role_ids')}
-                </label>
-                <input
-                  value={form.discord_allowed_role_ids || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, discord_allowed_role_ids: e.target.value }))}
-                  placeholder="roleId1,roleId2"
-                  className={inputClassName}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                  {t('server_settings.discord_bot_token')}
-                </label>
-                <input
-                  type="password"
-                  value={form.discord_bot_token || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, discord_bot_token: e.target.value }))}
-                  placeholder="••••••••"
-                  className={inputClassName}
-                />
-              </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
+                {t('server_settings.discord_allowed_role_ids')}
+              </label>
+              <input
+                value={form.discord_allowed_role_ids || ''}
+                onChange={(e) => setForm((f) => ({ ...f, discord_allowed_role_ids: e.target.value }))}
+                placeholder="roleId1,roleId2"
+                className={inputClassName}
+              />
             </div>
+            <DiscordBotTokenSourceField
+              mode={form.discord_bot_token_mode || 'direct'}
+              credentialId={form.discord_bot_credential_id || ''}
+              directToken={form.discord_bot_token || ''}
+              options={botCreds.options}
+              loadingOptions={botCreds.loading}
+              inputClassName={inputClassName}
+              compact={true}
+              onChangeMode={(discord_bot_token_mode) =>
+                setForm((f) => ({ ...f, discord_bot_token_mode }))
+              }
+              onChangeCredentialId={(discord_bot_credential_id) =>
+                setForm((f) => ({ ...f, discord_bot_credential_id }))
+              }
+              onChangeDirectToken={(discord_bot_token) =>
+                setForm((f) => ({ ...f, discord_bot_token }))
+              }
+            />
             <label className="flex items-center justify-between gap-2 text-xs font-bold text-gray-700 dark:text-gray-200 cursor-pointer">
               <span>{t('server_settings.discord_chat_relay')}</span>
               <input

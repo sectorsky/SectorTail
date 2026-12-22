@@ -344,13 +344,55 @@ def _parse_server_discord_config(raw_json: str) -> Dict[str, Any]:
     return parse_server_discord_config(raw_json).model_dump()
 
 
-def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
+async def _load_linked_bot_credentials(
+    db: AsyncSession,
+    servers: List[MinecraftServer],
+) -> Dict[str, Any]:
+    from models import DiscordCredentialSet
+
+    cred_ids = [
+        str(cid)
+        for s in servers
+        if (cid := getattr(s, "discord_bot_credential_id", None))
+    ]
+    if not cred_ids:
+        return {}
+    res = await db.execute(select(DiscordCredentialSet).where(DiscordCredentialSet.id.in_(cred_ids)))
+    return {str(c.id): c for c in res.scalars().all()}
+
+
+def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
     bv = None
     if server.server_type == "bedrock":
         bv = _get_bedrock_version(server.directory) if server.directory else None
         if not bv:
             bv = normalize_bedrock_version(server.mc_version) or None
+    cred_id = str(getattr(server, "discord_bot_credential_id", "") or "").strip() or None
+    direct_tok_set = bool(getattr(server, "discord_bot_token", "") or "")
+    cred_valid_obj = (
+        bot_cred
+        if (
+            cred_id
+            and bot_cred is not None
+            and str(getattr(bot_cred, "id", "")) == cred_id
+            and getattr(bot_cred, "kind", "") == "bot"
+        )
+        else None
+    )
+    if cred_id:
+        tok_source = "credential"
+        tok_set = bool(
+            cred_valid_obj is not None
+            and getattr(cred_valid_obj, "is_enabled", False)
+            and getattr(cred_valid_obj, "secret_value", "")
+        )
+    elif direct_tok_set:
+        tok_source = "direct"
+        tok_set = True
+    else:
+        tok_source = "none"
+        tok_set = False
     return {
         "id": server.id,
         "name": server.name,
@@ -392,7 +434,17 @@ def _server_to_dict(server: MinecraftServer) -> Dict[str, Any]:
         "discord_auto_start_mode": getattr(server, "discord_auto_start_mode", "backend_boot") or "backend_boot",
         "discord_chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
         "discord_allowed_role_ids": getattr(server, "discord_allowed_role_ids", "") or "",
-        "discord_bot_token_set": bool(getattr(server, "discord_bot_token", "") or ""),
+        "discord_bot_token_set": tok_set,
+        "discord_bot_token_source": tok_source,
+        "discord_bot_credential_id": cred_id,
+        "discord_bot_credential_name": getattr(cred_valid_obj, "name", None) if cred_valid_obj is not None else None,
+        "discord_bot_credential_scope": getattr(cred_valid_obj, "scope", None) if cred_valid_obj is not None else None,
+        "discord_bot_credential_enabled": (
+            bool(getattr(cred_valid_obj, "is_enabled", False)) if cred_valid_obj is not None else (False if cred_id else None)
+        ),
+        "discord_bot_credential_default_channel_id": (
+            (getattr(cred_valid_obj, "default_channel_id", "") or "").strip() if cred_valid_obj is not None else ""
+        ),
         "discord_config": _parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         "dynmap_url": server.dynmap_url,
         "created_at": server.created_at,
@@ -1425,6 +1477,7 @@ async def list_servers(
         for srv_id, t_name in tag_rows.all():
             if t_name:
                 tags_by_server.setdefault(srv_id, []).append(t_name)
+    creds_by_id = await _load_linked_bot_credentials(db, servers)
     out = []
     props_dirty = False
     for s in servers:
@@ -1450,7 +1503,8 @@ async def list_servers(
                 # JA: プロセスの生存確認を行い、ゴーストプロセスの状態を検知・リセットする。
                 proc.get_resource_usage()
                 s.status = proc.status
-        d = _server_to_dict(s)
+        s_cid = str(getattr(s, "discord_bot_credential_id", "") or "").strip()
+        d = _server_to_dict(s, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
         d["tags"] = tags_by_server.get(s.id, [])
         out.append(ServerOut(**d))
     if props_dirty:
@@ -1713,8 +1767,24 @@ async def create_server(
         if not wh_ok:
             raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
 
-    raw_bot_token = (getattr(payload, "discord_bot_token", "") or "").strip()
-    encrypted_bot_token = encrypt_str(raw_bot_token) if raw_bot_token else ""
+    from services.discord_credentials import normalize_bot_token, validate_bot_credential_for_server
+
+    raw_bot_cred_id = (getattr(payload, "discord_bot_credential_id", None) or "").strip()
+    linked_bot_cred = None
+    if raw_bot_cred_id:
+        try:
+            linked_bot_cred = await validate_bot_credential_for_server(db, raw_bot_cred_id, None)
+        except ValueError as exc:
+            err_key = str(exc)
+            if err_key == "credential_scope_mismatch":
+                raise HTTPException(403, detail="credential_scope_mismatch") from None
+            raise HTTPException(400, detail=f"i18n:api.discord.{err_key}") from None
+        encrypted_bot_token = ""
+        resolved_bot_cred_id: Optional[str] = linked_bot_cred.id
+    else:
+        raw_bot_token = normalize_bot_token(getattr(payload, "discord_bot_token", "") or "")
+        encrypted_bot_token = encrypt_str(raw_bot_token) if raw_bot_token else ""
+        resolved_bot_cred_id = None
 
     server = MinecraftServer(
         name=payload.name,
@@ -1759,6 +1829,7 @@ async def create_server(
         dynmap_url=dynmap_url_clean,
         discord_channel_id=(getattr(payload, "discord_channel_id", "") or "").strip(),
         discord_bot_token=encrypted_bot_token,
+        discord_bot_credential_id=resolved_bot_cred_id,
         discord_webhook_url=discord_webhook_url_clean,
         discord_auto_start_mode=(getattr(payload, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
         discord_chat_relay_enabled=bool(getattr(payload, "discord_chat_relay_enabled", True)),
@@ -1863,7 +1934,7 @@ async def create_server(
         actor=current_user.username,
     )
 
-    d = _server_to_dict(server)
+    d = _server_to_dict(server, bot_cred=linked_bot_cred)
     d["task_id"] = initial_task.id  # フロントへタスクIDを返す
     return ServerOut(**d)
 
@@ -1920,7 +1991,9 @@ async def get_server(
             # JA: プロセスの生存確認を行い、ゴーストプロセスの状態を検知・リセットする。
             proc.get_resource_usage()
             server.status = proc.status
-    d = _server_to_dict(server)
+    creds_by_id = await _load_linked_bot_credentials(db, [server])
+    s_cid = str(getattr(server, "discord_bot_credential_id", "") or "").strip()
+    d = _server_to_dict(server, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
     tag_res = await db.execute(
         select(ServerTag.name).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
     )
@@ -2437,7 +2510,9 @@ async def update_resource_limits_endpoint(
     )
     await db.commit()
     await db.refresh(server)
-    return ServerOut(**_server_to_dict(server))
+    creds_by_id = await _load_linked_bot_credentials(db, [server])
+    s_cid = str(getattr(server, "discord_bot_credential_id", "") or "").strip()
+    return ServerOut(**_server_to_dict(server, bot_cred=creds_by_id.get(s_cid) if s_cid else None))
 
 
 @router.patch("/{server_id}", response_model=ServerOut)
@@ -2538,9 +2613,42 @@ async def update_server(
                 raise HTTPException(400, detail="i18n:api.settings.invalid_webhook_url")
         update_data["discord_webhook_url"] = wh_url
 
-    if "discord_bot_token" in update_data and update_data["discord_bot_token"] is not None:
-        tok = str(update_data["discord_bot_token"]).strip()
-        update_data["discord_bot_token"] = encrypt_str(tok) if tok else ""
+    from services.discord_credentials import (
+        normalize_bot_token,
+        resolve_server_bot_auth,
+        validate_bot_credential_for_server,
+    )
+
+    prev_bot_auth = await resolve_server_bot_auth(db, server)
+    clear_direct_tok = bool(update_data.pop("clear_discord_bot_token", False))
+    switched_to_cred = False
+    if "discord_bot_credential_id" in payload.model_fields_set:
+        raw_cid = str(update_data.get("discord_bot_credential_id") or "").strip()
+        if raw_cid:
+            try:
+                validated_cred = await validate_bot_credential_for_server(db, raw_cid, server.id)
+            except ValueError as exc:
+                err_key = str(exc)
+                if err_key == "credential_scope_mismatch":
+                    raise HTTPException(403, detail="credential_scope_mismatch") from None
+                raise HTTPException(400, detail=f"i18n:api.discord.{err_key}") from None
+            update_data["discord_bot_credential_id"] = validated_cred.id
+            # EN: Clear any legacy direct token when switching to a managed credential set reference.
+            # JA: 資格情報セット参照へ切り替えた際は古い個別暗号化トークンの残存を防ぐため消去する。
+            update_data["discord_bot_token"] = ""
+            switched_to_cred = True
+        else:
+            update_data["discord_bot_credential_id"] = None
+
+    if not switched_to_cred:
+        if "discord_bot_token" in update_data and update_data["discord_bot_token"] is not None:
+            if update_data.get("discord_bot_credential_id"):
+                update_data.pop("discord_bot_token", None)
+            else:
+                tok = normalize_bot_token(str(update_data["discord_bot_token"]))
+                update_data["discord_bot_token"] = encrypt_str(tok) if tok else ""
+        elif clear_direct_tok and not update_data.get("discord_bot_credential_id"):
+            update_data["discord_bot_token"] = ""
 
     if "discord_channel_id" in update_data and update_data["discord_channel_id"] is not None:
         update_data["discord_channel_id"] = str(update_data["discord_channel_id"]).strip()
@@ -2691,16 +2799,34 @@ async def update_server(
     try:
         from services.discord_service import get_discord_service, parse_server_discord_config
 
-        get_discord_service().update_runtime_config(
+        discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+        new_bot_auth = await resolve_server_bot_auth(db, server)
+        discord_svc.update_runtime_config(
             server.id,
-            channel_id=getattr(server, "discord_channel_id", "") or "",
+            channel_id=new_bot_auth["channel_id"],
             chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
             allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
             discord_config=parse_server_discord_config(getattr(server, "discord_config_json", "") or ""),
         )
+        bot_status = discord_svc.get_bot_status(server.id, server_row=server)
+        is_active = bot_status.get("status") in ("running", "starting") or bool(bot_status.get("running"))
+        if is_active and new_bot_auth["token"] != prev_bot_auth["token"]:
+            if new_bot_auth["token"]:
+                await discord_svc.start_bot(
+                    server.id,
+                    new_bot_auth["token"],
+                    new_bot_auth["channel_id"],
+                    chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
+                    allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+                    token_is_plain=True,
+                )
+            else:
+                await discord_svc.stop_bot(server.id)
     except Exception:  # noqa: BLE001
         pass
-    d = _server_to_dict(server)
+    creds_by_id = await _load_linked_bot_credentials(db, [server])
+    s_cid = str(getattr(server, "discord_bot_credential_id", "") or "").strip()
+    d = _server_to_dict(server, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
     tag_res = await db.execute(
         select(ServerTag.name).where(ServerTag.server_id == server_id).order_by(ServerTag.created_at.asc())
     )
@@ -2822,6 +2948,7 @@ async def delete_server(
         Backup,
         BackupProfile,
         DiscordCredentialSet,
+        DiscordMessageTemplate,
         GroupPermissionGrant,
         ImportSession,
         MetricRollup,
@@ -2892,6 +3019,10 @@ async def delete_server(
     await db.execute(_sql_delete(UserPermissionGrant).where(UserPermissionGrant.server_id == server_id))
     await db.execute(_sql_delete(GroupPermissionGrant).where(GroupPermissionGrant.server_id == server_id))
     await db.execute(_sql_delete(ServerTag).where(ServerTag.server_id == server_id))
+    await db.execute(
+        _sql_update(MinecraftServer).where(MinecraftServer.id == server_id).values(discord_bot_credential_id=None)
+    )
+    await db.execute(_sql_delete(DiscordMessageTemplate).where(DiscordMessageTemplate.server_id == server_id))
     await db.execute(_sql_delete(DiscordCredentialSet).where(DiscordCredentialSet.server_id == server_id))
 
     await db.execute(_sql_update(ImportSession).where(ImportSession.server_id == server_id).values(server_id=None))

@@ -22,7 +22,8 @@ This guide walks administrators and operators through updating SectorTail across
 ### 2.1 Native Online Update (`/admin/update`)
 
 > [!WARNING]
-> **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.8+` (One-Time CLI / Installer Upgrade):**
+> **Upgrading to `v0.0.9` (Direct Web UI from `v0.0.8` vs. One-Time CLI from `v0.0.1`–`v0.0.7`):**
+> - **`v0.0.8` -> `v0.0.9` (Direct Web UI Supported)**: Online `/admin/update` works directly from `v0.0.8` (runs `npm ci --include=dev` to sync updated `devDependencies` `happy-dom` / `minimatch`, and applies the idempotent `minecraft_servers.discord_bot_credential_id` schema migration on startup while preserving existing `discord_bot_token` values in `direct` mode). Air-gapped offline hosts should pre-populate their npm cache before applying the ZIP because `devDependencies` changed.
 > - **`v0.0.1`–`v0.0.7` (nested `servers`/`logs` exclusion fix)**: Running pre-`v0.0.8` updaters execute a legacy `apply_clean_sync()` filter that prunes `frontend/src/app/servers/**`, `frontend/src/app/admin/logs/page.tsx`, and `frontend/src/components/logs/*.tsx` (causing `404` on Server Management and System Logs after Web UI updates). Perform a one-time CLI/installer/Docker upgrade (`sudo bash install-ubuntu-service.sh` for Ubuntu `systemd`, Section `2.3` `git pull --ff-only` + OS setup script for native checkouts, or Section `2.4` for Docker) to reach `v0.0.8` or later; once updated, Web UI `/admin/update` and snapshot rollbacks preserve every frontend route cleanly.
 > - **Additional legacy notes**: `v0.0.1`–`v0.0.3` also had the modal z-index stacking defect blocking the re-authentication prompt, and `v0.0.4`–`v0.0.5` (`systemd` `/opt/sectortail`, `start-termux-prod.sh`, or global `NODE_ENV=production`) pruned `devDependencies` during `npm install`. All three issues are resolved permanently once on `v0.0.8+`.
 

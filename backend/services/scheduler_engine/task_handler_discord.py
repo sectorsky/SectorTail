@@ -342,26 +342,27 @@ async def _resolve_target_server(ctx: TaskExecContext) -> Any:
         return None
 
 
-def _extract_recent_player_meta(server_id: str, trigger_meta: dict[str, Any]) -> tuple[str, str, str]:
+def _extract_player_context(server_id: str, trigger_meta: dict[str, Any]) -> tuple[str, str, str, str]:
+    """
+    EN: Extract player identity fields strictly from trigger_meta, enriching missing attributes from the volatile identity cache.
+    JA: trigger_meta からプレイヤー識別子を取り出し、不足項目のみ揮発性識別子キャッシュから補完する。
+    """
     player_name = str(trigger_meta.get("player") or "").strip()
     xuid = str(trigger_meta.get("xuid") or "").strip()
+    player_uuid = str(trigger_meta.get("uuid") or "").strip()
     edition = str(trigger_meta.get("edition") or "").strip()
-    if player_name or not server_id:
-        return player_name, xuid, edition
-    try:
-        tracker = SchedulerStateTracker.instance()
-        events = tracker.get_recent_events(server_id, ("player.join", "player.leave"), window_seconds=120)
-        if events:
-            latest_meta = getattr(events[-1], "meta", None) or {}
-            if isinstance(latest_meta, dict):
-                return (
-                    str(latest_meta.get("player") or "").strip(),
-                    str(latest_meta.get("xuid") or "").strip(),
-                    str(latest_meta.get("edition") or "").strip(),
-                )
-    except Exception:  # noqa: BLE001
-        pass
-    return "", "", ""
+    if player_name and server_id:
+        try:
+            ident = SchedulerStateTracker.instance().get_player_identity(server_id, player_name)
+            if not xuid:
+                xuid = str(ident.get("xuid") or "").strip()
+            if not player_uuid:
+                player_uuid = str(ident.get("uuid") or "").strip()
+            if not edition:
+                edition = str(ident.get("edition") or "").strip()
+        except Exception:  # noqa: BLE001
+            pass
+    return player_name, xuid, player_uuid, edition
 
 
 @register("discord_send")
@@ -373,16 +374,23 @@ async def _h_discord_send(ctx: TaskExecContext) -> TaskExecResult:
     eff_sid = str(getattr(server, "id", "") or ctx.server_id or "").strip()
     tmeta = getattr(ctx, "trigger_meta", None) or {}
     svars = getattr(ctx, "shared_vars", None) or {}
-    player_name, player_xuid, player_edition = _extract_recent_player_meta(eff_sid, tmeta)
+    player_name, player_xuid, player_uuid, player_edition = _extract_player_context(eff_sid, tmeta)
+    task_label = str((ctx.task or {}).get("label") or "").strip() or str(ctx.task_type or "discord_send")
+    event_kind = str(tmeta.get("event_kind") or "").strip()
+    event_detail = str(tmeta.get("detail") or "").strip()
 
     values, server_icon_path = await build_discord_placeholder_context(
         server=server,
         server_id=eff_sid,
         player_name=player_name,
         player_xuid=player_xuid,
+        player_uuid=player_uuid,
         player_edition=player_edition,
+        event=event_kind,
+        event_label=event_kind,
+        detail=event_detail,
         profile_name=str(getattr(ctx.profile, "name", "") or ""),
-        task_name=str(ctx.task_type or "discord_send"),
+        task_name=task_label,
         trigger_reason=str(tmeta.get("trigger_reason") or ctx.run_mode or ""),
         backup_filename=str(svars.get("backup_filename") or tmeta.get("backup_filename") or ""),
         backup_size=str(svars.get("backup_size") or tmeta.get("backup_size") or ""),

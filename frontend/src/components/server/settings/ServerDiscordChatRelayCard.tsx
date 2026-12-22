@@ -183,7 +183,7 @@ export default function ServerDiscordChatRelayCard({
               template: mcToDiscord.template,
               serverName: server.display_name || server.name,
               serverType: server.server_type,
-              mcVersion: server.mc_version,
+              mcVersion: server.bedrock_version || server.mc_version,
               serverPort: server.port,
               serverIconUrl,
             }}

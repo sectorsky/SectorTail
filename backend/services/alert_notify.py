@@ -361,6 +361,24 @@ async def _resolve_alert_discord_target(server_id: Optional[str]) -> tuple[Optio
     return None, server_obj
 
 
+def _format_alert_number(value: Any, unit: str) -> str:
+    """
+    EN: Format numeric alert readings cleanly without excessive floating-point precision artifacts.
+    JA: アラート計測値・しきい値の過剰な浮動小数点桁あふれを抑えて整形する。
+    """
+    if value is None:
+        return "-"
+    try:
+        num = float(value)
+        if num.is_integer():
+            num_str = str(int(num))
+        else:
+            num_str = f"{num:.2f}".rstrip("0").rstrip(".")
+        return f"{num_str}{unit}"
+    except (TypeError, ValueError):
+        return f"{value}{unit}"
+
+
 async def _send_discord(
     title: str,
     body: str,
@@ -654,8 +672,8 @@ async def deliver(
                         "severity": severity,
                         "server_name": server_name,
                         "metric": metric,
-                        "value": f"{value}{unit}" if value is not None else "-",
-                        "threshold": f"{threshold}{unit}" if threshold is not None else "-",
+                        "value": _format_alert_number(value, unit),
+                        "threshold": _format_alert_number(threshold, unit),
                         "rule_name": rule_name or metric,
                     },
                 )
@@ -699,6 +717,7 @@ async def send_test_channel(channel: str, lang: Optional[str] = None) -> str:
     if channel == CHANNEL_EMAIL:
         return await _send_email(title, body)
     if channel == CHANNEL_DISCORD:
+        is_ja = lang_code.lower().startswith("ja")
         return await _send_discord(
             title,
             body,
@@ -706,6 +725,7 @@ async def send_test_channel(channel: str, lang: Optional[str] = None) -> str:
             alert_context={
                 "kind": "test",
                 "severity": "info",
+                "server_name": "SectorTail ホスト" if is_ja else "SectorTail Host",
                 "metric": "test_metric",
                 "value": "42%",
                 "threshold": "80%",

@@ -59,7 +59,7 @@ export default function DiscordSendTaskEnhancer({
         template: currentTemplate,
         serverName: selectedServer?.display_name || selectedServer?.name,
         serverType: selectedServer?.server_type,
-        mcVersion: selectedServer?.mc_version,
+        mcVersion: selectedServer?.bedrock_version || selectedServer?.mc_version,
         serverPort: selectedServer?.port,
         serverIconUrl: selectedServer?.has_custom_icon
           ? `/api/servers/${selectedServer.id}/icon`

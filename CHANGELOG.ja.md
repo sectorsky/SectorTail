@@ -9,7 +9,22 @@
 
 ## [Unreleased]
 
-- `v0.0.8` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+- `v0.0.9` 以降の将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.9] - 2026-12-22
+
+### 追加 (Added)
+- **サーバー別 Discord Bot 資格情報セット参照連携 (`models.py`, `database.py`, `schemas.py`, `discord_credentials.py`, `discord_service.py`, `routers/discord_credentials.py`, `routers/discord_bot.py`, `routers/servers.py`, `DiscordBotTokenSourceField`, `useBotCredentialOptions`)**: `minecraft_servers.discord_bot_credential_id`（NULL 許可・インデックス付き）による参照 ID 連携と `credential` / `direct` モード切替をサーバー別設定および新規作成モーダル（作成時はグローバル Bot セット限定）へ追加。`default_channel_id` フォールバック、参照中削除時の HTTP `409 Conflict` ガード（`in_use_by_servers`）と「使用中」バッジ、無効化時の稼働中 Bot 即時停止、トークン更新時の稼働中 Bot 限定再起動、参照切替時の旧 `discord_bot_token` 消去、クローン時の参照クリア、未作成時のパネル展開導線、および既存個別トークンの後方互換性を実装しました。
+
+### 修正 (Fixed)
+- **統合版・Java 版・プロキシ全動的プレースホルダー伝播および全 42+6 種総点検修正 (`state_tracker.py`, `log_event_bridge.py`, `bedrock_players.py`, `metrics_service.py`, `server_properties.py`, `backup_runtime.py`, `minecraft.py`, `condition_eval.py`, `legacy_resource_monitor.py`, `scheduler_service.py`, `task_executor.py`, `task_handlers.py`, `task_handler_discord.py`, `discord_avatar_service.py`, `discord_placeholder_service.py`, `discord_delivery_service.py`, `discord_service.py`, `alert_service.py`, `alert_notify.py`, `dry_run_simulator.py`)**: イベント固有 `trigger_meta` を条件評価・スケジューラ実行（連続参加の FIFO 直列待機 `queue_if_running=True` によるロック先行取得、1 tick 最大 16 件排出、承認待機でのメタ保持、プレイヤー条件付き `run_mode="manual"` のみ補完）・Discord 描画まで一貫伝播させ、`profile.schedule_type`・`tracker.get_recent_events`・`discord_placeholder_service.py` 循環 import・`routers/servers.py` 旧トークン消去漏れ・`player.ban`/`player.whitelist_reject` 正規表現を解消。統合版 BDS（`NO LOG FILE! - `・ミリ秒区切り・`pfid`・`Version:`）・Java 9 エディション（`UUID of player` キャッシュ・Floodgate UUID→XUID・Geyser `.`/空白名・Folia ヘッダ、なりすまし防止維持）・主要 4 プロキシ（Velocity / BungeeCord / Geyser Standalone / WaterdogPE）のログ解析を強化し、揮発性プレイヤー識別キャッシュと多段 BDS XUID／アバター解決（GeyserMC → `mcprofile.io`/許可済み Gamerpic → HTTP 200 `image/*` 検証済み `mc-api.io` → `MHF_Steve`）を追加。さらに `_LATEST_METRICS` キー不整合、0 人時の過去 `player_list` 混入、`read_server_max_players_for_type`、バックアップ名／サイズおよびクラッシュ `detail` 伝播、`alert_service` 表示名、`alert_notify` 数値整形とテスト `server_name`、`resolve_tz` 互換性、60 秒未満 `uptime`、Discord→MC `clean_content`/カスタム絵文字整形、空 Markdown 装飾 Embed フィールド除外、フロントエンド `bedrock_version` ライブプレビュー反映を一括修正しました。
+- **フロントエンドテスト依存・セキュリティ監査改善 (`frontend/package.json`, `frontend/package-lock.json`, `frontend/vitest.config.ts`, `frontend/vitest.setup.ts`, `data/license/node-licenses.json`, `.github/workflows/ci.yml`)**: High 脆弱性 `parse5`（`GHSA-wp8c-jm64-5g84`）を内包していた `jsdom` を `happy-dom@^21.0.4`（MIT、Node `>=20.0.0`、純増減 `-30` パッケージ、収録 Node ライセンス `557` 件）へ置換し、`minimatch@^11.0.0` オーバーライド（`11.0.21`）で Low 脆弱性 `GHSA-3924-r96c-gp9w` を解消。あわせて上流修正版未公開の `Pillow 13.0.0` `CVE-2026-137940`（`fix_versions: []`、SectorTail 未使用の `PIL.ImageMath` 経路）を CI の `pip-audit` で暫定除外する注釈を追加しました。
+
+### アップグレード時のご注意 (Upgrade Notice)
+- **`v0.0.8` から `v0.0.9` への更新について**: Web UI **`/admin/update`**（オンライン更新または手動 ZIP 更新）からそのまま更新できます。オンライン環境では `devDependencies`（`happy-dom` / `minimatch`）変更に伴い自動で `npm ci --include=dev` が実行され、起動時に `minecraft_servers.discord_bot_credential_id` の冪等マイグレーションが適用されます（既存の暗号化済み `discord_bot_token` はそのまま `direct` モードで動作継続）。オフライン／閉域網環境では `devDependencies` 変更のため事前に npm キャッシュを準備してください。
+- **`v0.0.1`〜`v0.0.7` から `v0.0.9` への更新について**: `v0.0.7` 以前の旧 `apply_clean_sync()` 除外不具合を回避するため、一度だけ CLI／インストーラ／Docker（`sudo bash install-ubuntu-service.sh`、`git pull --ff-only && bash setup-ubuntu.sh`、`setup-windows.ps1`、`setup-termux.sh`、または `docker compose up -d --build`）で更新してください。
 
 ---
 

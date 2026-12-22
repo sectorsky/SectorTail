@@ -8,12 +8,12 @@ JA: サーバー単位のDiscord Botライフサイクル制御、通知送信�
 
 from typing import Annotated
 
-from core.crypto import decrypt_str
 from core.dependencies import DbSession
 from core.security import require_server_permission
 from fastapi import APIRouter, Depends, HTTPException, Request
 from models import AppSetting, MinecraftServer, User
 from services import audit_service, i18n_helper
+from services.discord_credentials import resolve_server_bot_auth
 from services.discord_service import get_discord_service
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,16 +46,19 @@ async def start_discord_bot(
     """
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
-    if not server or not (server.discord_bot_token or "").strip():
+    if not server:
         return {"error": "i18n:api.discord.token_not_configured"}
-    plain_token = decrypt_str(server.discord_bot_token)
+    auth = await resolve_server_bot_auth(db, server)
+    if not auth["token"]:
+        return {"error": auth["error_i18n"] or "i18n:api.discord.token_not_configured"}
     discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
     started = await discord_svc.start_bot(
         server_id,
-        plain_token,
-        server.discord_channel_id or "",
+        auth["token"],
+        auth["channel_id"],
         chat_relay_enabled=bool(getattr(server, "discord_chat_relay_enabled", True)),
         allowed_role_ids=getattr(server, "discord_allowed_role_ids", "") or "",
+        token_is_plain=True,
     )
     audit_service.record(
         db,
@@ -118,13 +121,15 @@ async def send_notification(
     if not server:
         return {"error": "i18n:api.discord.server_not_found"}
     discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
-    await discord_svc.send_notification(server_id, server.discord_channel_id or "", str(body.get("message", "")))
+    auth = await resolve_server_bot_auth(db, server)
+    eff_channel = auth["channel_id"]
+    await discord_svc.send_notification(server_id, eff_channel, str(body.get("message", "")))
     audit_service.record(
         db,
         action="discord.bot_notify",
         actor=current_user,
         target=f"server:{server_id}",
-        detail={"channel_id": server.discord_channel_id or ""},
+        detail={"channel_id": eff_channel},
         request=request,
         server_id=server_id,
     )
@@ -199,4 +204,12 @@ async def discord_status(
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
-    return discord_svc.get_bot_status(server_id, server_row=server)
+    payload = discord_svc.get_bot_status(server_id, server_row=server)
+    if server is not None:
+        auth = await resolve_server_bot_auth(db, server)
+        payload["token_source"] = auth["source"]
+        payload["credential_id"] = auth["credential_id"]
+        payload["credential_name"] = auth["credential_name"]
+        payload["credential_enabled"] = auth["credential_enabled"]
+        payload["effective_channel_id"] = auth["channel_id"]
+    return payload

@@ -106,13 +106,37 @@ async def build_services_host_widget(
     EN: Aggregate Discord bot counts, admin-only SFTP/Java runtime posture, and host metadata.
     JA: Discord Bot 稼働数・管理者向け内蔵 SFTP / Java 導入状況・ホスト環境情報を集約する。
     """
+    from models import DiscordCredentialSet
+    from sqlalchemy import select
+
+    cred_ids = [
+        str(cid)
+        for srv in servers
+        if (cid := getattr(srv, "discord_bot_credential_id", None))
+    ]
+    creds_by_id: dict[str, DiscordCredentialSet] = {}
+    if cred_ids:
+        cred_rows = (
+            await db.execute(select(DiscordCredentialSet).where(DiscordCredentialSet.id.in_(cred_ids)))
+        ).scalars().all()
+        creds_by_id = {str(c.id): c for c in cred_rows}
+
     discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
     discord_configured = 0
     discord_running = 0
     for srv in servers:
         if not is_admin and not await perms.user_has_server_permission(db, current_user, "server.settings.read", srv.id):
             continue
-        has_token = bool(getattr(srv, "discord_bot_token", "") or "")
+        direct_token = bool(getattr(srv, "discord_bot_token", "") or "")
+        linked_cid = str(getattr(srv, "discord_bot_credential_id", "") or "")
+        linked_cred = creds_by_id.get(linked_cid) if linked_cid else None
+        linked_valid = bool(
+            linked_cred is not None
+            and linked_cred.kind == "bot"
+            and linked_cred.is_enabled
+            and linked_cred.secret_value
+        )
+        has_token = direct_token or linked_valid
         bot_status = discord_svc.get_bot_status(srv.id, server_row=srv)
         if has_token or bot_status.get("running"):
             discord_configured += 1

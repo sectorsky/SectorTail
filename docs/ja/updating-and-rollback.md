@@ -22,7 +22,8 @@
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
 > [!WARNING]
-> **`v0.0.1`〜`v0.0.7` から `v0.0.8` 以降への更新について（初回 CLI／インストーラ更新が必要）:**
+> **`v0.0.9` への更新について（`v0.0.8` からの直接更新と `v0.0.1`〜`v0.0.7` からの初回 CLI 更新）:**
+> - **`v0.0.8` → `v0.0.9`（Web UI 直接更新対応）**: `v0.0.8` 稼働環境は Web UI `/admin/update`（オンライン／手動 ZIP）からそのまま更新できます。オンライン更新時は `devDependencies`（`happy-dom` / `minimatch`）変更に伴い `npm ci --include=dev` が自動実行され、起動時に `minecraft_servers.discord_bot_credential_id` の冪等マイグレーションが適用されます（既存の `discord_bot_token` は `direct` モードでそのまま動作継続）。閉域網／オフライン環境では `devDependencies` 変更のため事前に npm キャッシュを準備してください。
 > - **`v0.0.1`〜`v0.0.7`（`servers`/`logs` ソース除外不具合）**: `v0.0.7` 以前で稼働中のアップデータは旧 `apply_clean_sync()` 除外ルールを実行し、`frontend/src/app/servers/**`・`frontend/src/app/admin/logs/page.tsx`・`frontend/src/components/logs/*.tsx` を除外・削除するため、Web UI 更新後にサーバー管理やシステムログが `404` になります。`v0.0.8` 以降への移行時のみ一度 CLI／インストーラ／Docker（Ubuntu `systemd` は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker は第 `2.4` 節）で更新してください。移行後は Web UI `/admin/update` とスナップショットロールバックが全ルートを安全に保全します。
 > - **その他の旧版固有注記**: `v0.0.1`〜`v0.0.3` には再認証モーダルの重なり不具合、`v0.0.4`〜`v0.0.5`（`systemd` `/opt/sectortail`・`start-termux-prod.sh`・グローバル `NODE_ENV=production`）には `npm install` 時の `devDependencies` 削除不具合が含まれます。いずれも `v0.0.8` 以降へ更新することで一括解消されます。
 

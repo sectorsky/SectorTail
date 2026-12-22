@@ -158,8 +158,19 @@ export function buildIntegrationsTabPayload(
     discord_config: form.discord_config,
   }
 
-  if (form.discord_bot_token.trim()) {
-    payload.discord_bot_token = form.discord_bot_token.trim()
+  if (form.discord_bot_token_mode === 'credential') {
+    const credId = form.discord_bot_credential_id.trim()
+    if (!credId) {
+      return { errorKey: 'server_settings.discord_bot_cred_required' }
+    }
+    payload.discord_bot_credential_id = credId
+  } else {
+    payload.discord_bot_credential_id = null
+    if (form.clear_discord_bot_token) {
+      payload.clear_discord_bot_token = true
+    } else if (form.discord_bot_token.trim()) {
+      payload.discord_bot_token = form.discord_bot_token.trim()
+    }
   }
 
   let warnRconRestart = false

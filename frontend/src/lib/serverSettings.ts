@@ -69,6 +69,9 @@ export interface ServerSettingsForm {
   metrics_retention_days: string
   maintenance_mode: boolean
   discord_bot_token: string
+  discord_bot_token_mode: 'credential' | 'direct'
+  discord_bot_credential_id: string
+  clear_discord_bot_token: boolean
   discord_channel_id: string
   discord_webhook_url: string
   discord_auto_start_mode: 'backend_boot' | 'server_lifecycle' | 'manual'
@@ -103,6 +106,9 @@ const TAB_FIELDS: Record<SaveableTabId, (keyof ServerSettingsForm)[]> = {
     'dynmap_url',
     'discord_channel_id',
     'discord_bot_token',
+    'discord_bot_token_mode',
+    'discord_bot_credential_id',
+    'clear_discord_bot_token',
     'discord_webhook_url',
     'discord_auto_start_mode',
     'discord_chat_relay_enabled',
@@ -161,6 +167,9 @@ export function createInitialServerSettingsForm(server: MinecraftServer): Server
       server.metrics_retention_days != null ? String(server.metrics_retention_days) : '',
     maintenance_mode: Boolean(server.maintenance_mode),
     discord_bot_token: '',
+    discord_bot_token_mode: server.discord_bot_credential_id ? 'credential' : 'direct',
+    discord_bot_credential_id: server.discord_bot_credential_id || '',
+    clear_discord_bot_token: false,
     discord_channel_id: server.discord_channel_id || '',
     discord_webhook_url: server.discord_webhook_url || '',
     discord_auto_start_mode: server.discord_auto_start_mode || 'backend_boot',

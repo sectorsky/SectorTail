@@ -56,15 +56,28 @@ async def run_profile_tasks(
     server_id: Optional[str],
     *,
     run_mode: str = "normal",
+    trigger_meta: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """
     EN: Sequentially execute profile tasks respecting execution control flags and recording step results.
     JA: 実行制御フラグを尊重しステップごとの結果を記録しながらプロファイルタスクを逐次実行する。
     """
+    from .normalize import normalize_profile_config
+
     run_mode = _normalize_run_mode(run_mode)
     is_dry_run = run_mode == "test_safe"
     default_server = server_id or profile.server_id
     tasks = parse_tasks_field(profile.tasks, default_server)
+    schedule_kind = ""
+    try:
+        normalized_cfg = normalize_profile_config(
+            getattr(profile, "trigger_type", ""),
+            getattr(profile, "trigger_config", ""),
+            getattr(profile, "server_id", None),
+        )
+        schedule_kind = str(getattr(normalized_cfg.schedule, "kind", "") or "").strip()
+    except Exception:  # noqa: BLE001
+        schedule_kind = ""
     if not is_dry_run:
         _record_dep_event(default_server, "task_started")
     # 各タスクの params を「動的フォーム上で可視だった field のみ」に絞る。
@@ -99,7 +112,12 @@ async def run_profile_tasks(
 
     all_results: list[dict[str, Any]] = []
     aborted = False
-    trigger_meta: dict[str, Any] = {"trigger_reason": str(getattr(profile, "schedule_type", "") or run_mode)}
+    incoming_meta = dict(trigger_meta or {})
+    default_reason = (
+        str(incoming_meta.get("trigger_reason") or "").strip()
+        or (run_mode if run_mode != "normal" else (schedule_kind or run_mode))
+    )
+    resolved_trigger_meta: dict[str, Any] = {**incoming_meta, "trigger_reason": default_reason}
     shared_vars: dict[str, Any] = {}
     try:
         for index, task in enumerate(runnable):
@@ -142,7 +160,7 @@ async def run_profile_tasks(
                 task=task,
                 default_server=default_server,
                 run_mode=run_mode,
-                trigger_meta=trigger_meta,
+                trigger_meta=resolved_trigger_meta,
                 shared_vars=shared_vars,
             )
             if result.ok and task.get("task_type") == "backup_run_profile" and isinstance(result.detail, dict):

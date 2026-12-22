@@ -644,6 +644,34 @@ def _resolve_staging_root(server_id: str) -> str:
 # ---------------------------------------------------------------------------
 # メイン: プロファイルバックアップの実行
 # ---------------------------------------------------------------------------
+def format_backup_size_bytes(size_bytes: int) -> str:
+    """
+    EN: Format archive byte counts into human-readable B / KB / MB / GB strings.
+    JA: バックアップアーカイブのバイト数を人間が読みやすい B / KB / MB / GB 表記へ整形する。
+    """
+    size = max(0, int(size_bytes or 0))
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.1f} KB"
+    if size < 1024 * 1024 * 1024:
+        return f"{size / (1024 * 1024):.1f} MB"
+    return f"{size / (1024 * 1024 * 1024):.2f} GB"
+
+
+def _archive_filename_and_size(archive_path: str, record: Any = None) -> tuple[str, str]:
+    fname = os.path.basename(archive_path) if archive_path else str(getattr(record, "name", "") or "")
+    sz = 0
+    if archive_path and os.path.isfile(archive_path):
+        try:
+            sz = os.path.getsize(archive_path)
+        except OSError:
+            sz = 0
+    if sz <= 0 and record is not None:
+        sz = int(getattr(record, "size_bytes", 0) or 0)
+    return fname, (format_backup_size_bytes(sz) if sz > 0 else "")
+
+
 async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     """
     バックアッププロファイルを実行する本体。
@@ -996,32 +1024,31 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 )
             # EN: Fire scheduler event hooks for backup completion and verification into SchedulerStateTracker.
             # JA: バックアップ完了および検証成功イベントを SchedulerStateTracker へ記録する。
+            _bk_filename, _bk_size = _archive_filename_and_size(archive_path, record)
+            _bk_detail = f"{_bk_filename} ({_bk_size})" if (_bk_filename and _bk_size) else (_bk_filename or _bk_size)
+            _bk_meta = {
+                "backup_filename": _bk_filename,
+                "backup_size": _bk_size,
+                "detail": _bk_detail,
+            }
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
                 tr = SchedulerStateTracker.instance()
-                tr.record_event(server.id, "backup.completed")
+                tr.record_event(server.id, "backup.completed", meta=_bk_meta)
                 if record and getattr(record, "checksum_verified", False):
-                    tr.record_event(server.id, "backup.verified_ok")
+                    tr.record_event(server.id, "backup.verified_ok", meta=_bk_meta)
             except Exception:  # noqa: BLE001
                 pass
             try:
                 from services.discord_service import get_discord_service
 
-                _bk_filename = os.path.basename(archive_path) if archive_path else ""
-                _bk_size = ""
-                if archive_path and os.path.isfile(archive_path):
-                    _sz = os.path.getsize(archive_path)
-                    _bk_size = (
-                        f"{_sz / (1024 * 1024 * 1024):.2f} GB"
-                        if _sz >= 1024 * 1024 * 1024
-                        else f"{_sz / (1024 * 1024):.1f} MB"
-                    )
                 asyncio.create_task(
                     get_discord_service().notify_server_event(
                         str(server.id),
                         event="backup",
                         server_name=(server.display_name or server.name or str(server.id)),
+                        detail=_bk_detail,
                         backup_filename=_bk_filename,
                         backup_size=_bk_size,
                     )
@@ -1052,7 +1079,14 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
-                SchedulerStateTracker.instance().record_event(server.id, "backup.aborted")
+                SchedulerStateTracker.instance().record_event(
+                    server.id,
+                    "backup.aborted",
+                    meta={
+                        "detail": "cancelled",
+                        "backup_filename": os.path.basename(archive_path) if archive_path else "",
+                    },
+                )
             except Exception:  # noqa: BLE001
                 pass
             return False
@@ -1091,7 +1125,14 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
-                SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
+                SchedulerStateTracker.instance().record_event(
+                    server.id,
+                    "backup.failed",
+                    meta={
+                        "detail": str(exc)[:300],
+                        "backup_filename": os.path.basename(archive_path) if archive_path else "",
+                    },
+                )
             except Exception:  # noqa: BLE001
                 pass
             return False
@@ -1119,7 +1160,14 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             try:
                 from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
-                SchedulerStateTracker.instance().record_event(server.id, "backup.failed")
+                SchedulerStateTracker.instance().record_event(
+                    server.id,
+                    "backup.failed",
+                    meta={
+                        "detail": str(exc)[:300],
+                        "backup_filename": os.path.basename(archive_path) if archive_path else "",
+                    },
+                )
             except Exception:  # noqa: BLE001
                 pass
             return False

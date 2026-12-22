@@ -4510,7 +4510,18 @@
     "launch_file_tip": "サーバーディレクトリ内の起動 JAR（Java）または実行バイナリ（Bedrock）名。通常は既定値のままで構いません。",
     "jvm_args_tip": "-jar の前に渡す追加 JVM 引数。-Xmx / -Xms は上のメモリ入力欄で管理されるため、ここには重複記載しないでください。",
     "metrics_retention_preset_days": "{days}日",
-    "metrics_retention_preset_unlimited": "無制限 (0)"
+    "metrics_retention_preset_unlimited": "無制限 (0)",
+    "discord_token_mode_credential": "Bot 資格情報セットから選択",
+    "discord_token_mode_direct": "個別トークンを直接入力",
+    "discord_bot_cred_select_ph": "Bot 資格情報セットを選択...",
+    "discord_bot_cred_empty_hint": "利用できる Bot 資格情報セットがまだありません。下の「Discord 資格情報セット」または全体設定で作成すると、トークンの一元管理と更新ができます。",
+    "discord_bot_cred_open_panel_btn": "Discord 資格情報セットを開く",
+    "discord_bot_cred_global_tip": "サーバー作成時に選択できるのはグローバルスコープの Bot 資格情報セットのみです。全体設定で作成するか、直接入力をご利用ください。",
+    "discord_bot_cred_channel_fallback_hint": "このサーバーのチャンネル ID が未入力の場合、資格情報セットの既定チャンネル（{channelId}）が使われます。",
+    "discord_bot_cred_disabled_warn": "選択中の Bot 資格情報セットは無効化されています。再び有効化するまで Bot は接続できません。",
+    "discord_bot_cred_missing_warn": "以前紐づけられていた Bot 資格情報セットが見つかりません。別のセットを選択するか、個別トークン入力へ切り替えてください。",
+    "discord_bot_cred_required": "Bot 資格情報セットを選択してください。",
+    "discord_token_clear_label": "保存済みの個別 Bot トークンを削除する"
   },
   "motd_editor": {
     "title": "MOTD エディタ",
@@ -4823,8 +4834,11 @@
       "secret_required": "機密値 (Webhook URL / Bot Token) を入力してください。",
       "source_required": "継承元を選択してください。",
       "invalid_channel_id": "チャンネル ID は 17〜20 桁の半角数字で入力してください。",
-      "disabled": "この資格情報セットは無効化されています。"
+      "disabled": "この資格情報セットは無効化されています。",
+      "in_use_by_servers": "{count} 台のサーバーで使用されているため削除できません: {servers}"
     },
+    "in_use_badge": "使用中 ({count})",
+    "in_use_tooltip": "参照中のサーバー: {servers}",
     "test_btn": "テスト送信",
     "testing": "テスト送信中...",
     "test_success": "Discord へテストメッセージを送信しました",
@@ -5126,7 +5140,9 @@
       "webhook_url_required": "Webhook URL は必須です",
       "webhook_test_sent": "テスト送信しました",
       "webhook_test_title": "✅ SectorTail Webhook テスト",
-      "webhook_test_description": "Webhook の設定が正常に完了しました！"
+      "webhook_test_description": "Webhook の設定が正常に完了しました！",
+      "bot_credential_not_found": "指定された Bot 資格情報セットが見つかりません。",
+      "bot_credential_invalid_kind": "選択された資格情報セットは Bot トークン種別ではありません。"
     },
     "settings": {
       "unknown_key": "不明な設定キーです: {key}",

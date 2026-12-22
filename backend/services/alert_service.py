@@ -820,7 +820,7 @@ async def run_evaluation_cycle() -> None:
                             pair_db,
                             rule,
                             sid,
-                            srv.name,
+                            (srv.display_name or srv.name),
                             interval,
                             now,
                         )

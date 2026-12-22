@@ -12,16 +12,16 @@ import os
 import re
 from datetime import datetime, timezone
 from typing import Any, Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from core.logging import get_logger
 from sqlalchemy import select
 
-from services import metrics_service, player_presence
+from services import metrics_service
 from services.discord_avatar_service import resolve_player_identity_and_avatars
 from services.minecraft import MinecraftManager
-from services.server_properties import read_server_properties_max_players
+from services.server_capabilities import get_server_capabilities
+from services.server_properties import read_server_max_players_for_type
 
 logger = get_logger(__name__)
 
@@ -99,9 +99,9 @@ DISCORD_PLACEHOLDER_CATALOG: list[dict[str, Any]] = [
     _ph("uptime", "metrics", sample_value="3h 42m"),
     # Context-specific
     _ph("message", "context", available_in=["chat_relay"], sample_value="Hello everyone!"),
-    _ph("event", "context", available_in=["server_event"], sample_value="start"),
-    _ph("event_label", "context", available_in=["server_event"], sample_value="Started"),
-    _ph("detail", "context", available_in=["server_event"], sample_value="Startup completed normally."),
+    _ph("event", "context", available_in=["server_event", "scheduler"], sample_value="start"),
+    _ph("event_label", "context", available_in=["server_event", "scheduler"], sample_value="Started"),
+    _ph("detail", "context", available_in=["server_event", "scheduler", "alert"], sample_value="Startup completed normally."),
     _ph("profile_name", "context", available_in=["scheduler"], sample_value="Nightly Maintenance"),
     _ph("task_name", "context", available_in=["scheduler"], sample_value="discord_send"),
     _ph("trigger_reason", "context", available_in=["scheduler"], sample_value="cron"),
@@ -191,7 +191,9 @@ def _format_uptime(started_at: Optional[datetime]) -> str:
             return f"{days}d {hours}h {minutes}m"
         if hours > 0:
             return f"{hours}h {minutes}m"
-        return f"{minutes}m"
+        if minutes > 0:
+            return f"{minutes}m"
+        return f"{total_sec}s"
     except Exception:  # noqa: BLE001
         return "-"
 
@@ -284,28 +286,62 @@ async def build_discord_placeholder_context(
     eff_lang = (lang or configured_lang or "en_US").strip()
     is_ja = eff_lang.lower().startswith("ja")
 
-    try:
-        tz_info = ZoneInfo(tz_name)
-    except ZoneInfoNotFoundError:
-        tz_info = timezone.utc
+    # EN: Lazy-import scheduler_engine modules to avoid circular imports via discord_delivery_service.
+    # JA: discord_delivery_service 経由の循環 import を回避するため scheduler_engine を遅延 import する。
+    from services.scheduler_engine.state_tracker import SchedulerStateTracker
+    from services.scheduler_engine.timezone_resolver import resolve_tz
+
+    # EN: Use zoneinfo -> pytz -> UTC fallback so Termux/minimal Linux honor configured app timezones.
+    # JA: Termux 等 tzdata 非搭載環境でも設定タイムゾーンを適用するため resolve_tz を経由する。
+    tz_info = resolve_tz(tz_name)
 
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc.astimezone(tz_info)
     unix_ts = int(now_utc.timestamp())
 
     eff_server_id = str(getattr(server, "id", "") or server_id or "").strip()
+    if server is None and eff_server_id:
+        try:
+            from database import AsyncSessionLocal
+            from models import MinecraftServer
+
+            if db is not None:
+                server = (
+                    await db.execute(select(MinecraftServer).where(MinecraftServer.id == eff_server_id))
+                ).scalar_one_or_none()
+            else:
+                async with AsyncSessionLocal() as session:
+                    server = (
+                        await session.execute(select(MinecraftServer).where(MinecraftServer.id == eff_server_id))
+                    ).scalar_one_or_none()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Discord placeholder server lookup skipped (%s): %s", eff_server_id, str(exc))
+
     server_slug = str(getattr(server, "name", "") or "").strip()
     server_display = str(getattr(server, "display_name", "") or server_slug or eff_server_id).strip()
     server_type = str(getattr(server, "server_type", "") or "").strip().lower()
     server_dir = str(getattr(server, "directory", "") or "").strip()
-    server_port = str(getattr(server, "port", "") or "").strip()
+    raw_port = getattr(server, "port", None)
     server_status = str(getattr(server, "status", "") or "").strip()
+    caps = get_server_capabilities(server_type) if server_type else None
+    tracker = SchedulerStateTracker.instance()
+
+    if server_type and caps is not None and not caps.is_listening:
+        server_port = "-"
+    elif raw_port not in (None, "", 0):
+        server_port = str(raw_port).strip()
+    else:
+        server_port = ""
 
     mc_version = str(getattr(server, "mc_version", "") or "").strip()
     if server_type == "bedrock":
+        from services.server_download import normalize_bedrock_version
+
         mc_version = (
             str(getattr(server, "bedrock_version", "") or "").strip()
             or _read_bedrock_version_file(server_dir)
+            or normalize_bedrock_version(mc_version)
+            or tracker.get_detected_version(eff_server_id)
             or mc_version
         )
 
@@ -324,27 +360,95 @@ async def build_discord_placeholder_context(
     if proc is not None and getattr(proc, "status", ""):
         server_status = str(proc.status)
 
-    online_names: list[str] = []
-    if player_snap and player_snap.get("names"):
-        online_names = [str(n) for n in player_snap["names"] if n]
-    elif eff_server_id:
-        online_names = [str(n) for n in player_presence.get_recent_names(eff_server_id) if n]
-
-    online_count_raw = (
-        player_snap.get("count")
-        if player_snap and player_snap.get("count") is not None
-        else latest_metrics.get("players_online", len(online_names) if eff_server_id else None)
-    )
-    max_players_raw = player_snap.get("max_players") if player_snap else None
-    if max_players_raw is None:
-        max_players_raw = latest_metrics.get("max_players")
-    if max_players_raw is None and server_dir:
-        max_players_raw = read_server_properties_max_players(server_dir)
+    event_status_override = {
+        "crash": "crashed",
+        "stop": "stopped",
+        "force_kill": "stopped",
+        "start": "running",
+        "restart": "running",
+    }.get(str(event or "").strip().lower())
+    if event_status_override:
+        server_status = event_status_override
 
     none_label = "なし" if is_ja else "None"
-    player_list_str = ", ".join(online_names[:20]) if online_names else none_label
-    if len(online_names) > 20:
-        player_list_str = f"{player_list_str} (+{len(online_names) - 20})"
+    clean_event_player = str(player_name or "").strip()
+    is_join_event = str(event or "") == "player.join" or str(trigger_reason or "") == "player.join"
+    is_leave_event = str(event or "") == "player.leave" or str(trigger_reason or "") == "player.leave"
+
+    if eff_server_id and caps is not None and not caps.supports_player_tracking:
+        online_players_str = "-"
+        player_list_str = "-"
+        max_players_raw = None
+    elif eff_server_id and server_status and server_status != "running":
+        online_players_str = "0"
+        player_list_str = none_label
+        max_players_raw = (
+            player_snap.get("max_players")
+            if player_snap and player_snap.get("max_players") is not None
+            else (latest_metrics.get("player_max") or latest_metrics.get("max_players"))
+        )
+        if max_players_raw is None and server_dir:
+            max_players_raw = read_server_max_players_for_type(server_dir, server_type)
+    else:
+        # EN: Merge live tracker names with player_snap without falling back to stale disconnect history LRU.
+        # JA: 切断済み履歴 LRU へ誤フォールバックせず、player_snap の空配列を尊重しつつライブ追跡集合を統合する。
+        names_map: dict[str, str] = {}
+        if player_snap is not None:
+            for n in player_snap.get("names") or ():
+                cn = str(n or "").strip()
+                if cn:
+                    names_map[cn.lower()] = cn
+        if eff_server_id:
+            for n in tracker.get_tracked_online_players(eff_server_id):
+                cn = str(n or "").strip()
+                if cn:
+                    names_map.setdefault(cn.lower(), cn)
+        if is_join_event and clean_event_player:
+            names_map[clean_event_player.lower()] = clean_event_player
+        elif is_leave_event and clean_event_player:
+            names_map.pop(clean_event_player.lower(), None)
+
+        online_names = sorted(names_map.values(), key=lambda s: s.lower())
+        if names_map:
+            online_count_raw: Any = len(online_names)
+        elif player_snap is not None and player_snap.get("count") is not None:
+            base_cnt = int(player_snap["count"])
+            online_count_raw = max(0, base_cnt - 1) if (is_leave_event and clean_event_player) else base_cnt
+        else:
+            online_count_raw = latest_metrics.get("player_count", latest_metrics.get("players_online", 0))
+            if is_leave_event and clean_event_player and isinstance(online_count_raw, (int, float)):
+                online_count_raw = max(0, int(online_count_raw) - 1)
+        online_players_str = str(online_count_raw) if online_count_raw is not None else "0"
+
+        max_players_raw = player_snap.get("max_players") if player_snap else None
+        if max_players_raw is None:
+            max_players_raw = latest_metrics.get("player_max")
+        if max_players_raw is None:
+            max_players_raw = latest_metrics.get("max_players")
+        if max_players_raw is None and server_dir:
+            max_players_raw = read_server_max_players_for_type(server_dir, server_type)
+
+        player_list_str = ", ".join(online_names[:20]) if online_names else none_label
+        if len(online_names) > 20:
+            player_list_str = f"{player_list_str} (+{len(online_names) - 20})"
+
+    cpu_raw = latest_metrics.get("cpu_percent")
+    mem_raw = latest_metrics.get("memory_mb")
+    if proc is not None and server_status == "running" and (cpu_raw is None or mem_raw is None):
+        try:
+            usage = proc.get_resource_usage()
+            if isinstance(usage, dict):
+                if cpu_raw is None:
+                    cpu_raw = usage.get("cpu")
+                if mem_raw is None:
+                    mem_raw = usage.get("memory_mb")
+        except Exception:  # noqa: BLE001
+            pass
+
+    tps_raw = latest_metrics.get("mc_tps") if latest_metrics.get("mc_tps") is not None else latest_metrics.get("tps")
+    mspt_raw = (
+        latest_metrics.get("mc_mspt") if latest_metrics.get("mc_mspt") is not None else latest_metrics.get("mspt")
+    )
 
     started_at = getattr(proc, "started_at", None) or getattr(server, "last_started_at", None)
     uptime_str = _format_uptime(started_at) if server_status == "running" else "-"
@@ -352,6 +456,7 @@ async def build_discord_placeholder_context(
     identity = await resolve_player_identity_and_avatars(
         player_name=player_name,
         server_dir=server_dir,
+        server_id=eff_server_id,
         server_type=server_type or "vanilla",
         xuid=player_xuid,
         uuid_hint=player_uuid,
@@ -379,13 +484,13 @@ async def build_discord_placeholder_context(
         "server_status": server_status,
         "server_port": server_port,
         # Metrics
-        "online_players": str(online_count_raw) if online_count_raw is not None else "0",
+        "online_players": online_players_str,
         "max_players": str(max_players_raw) if max_players_raw is not None else "-",
         "player_list": player_list_str,
-        "cpu_percent": _fmt_metric(latest_metrics.get("cpu_percent"), "%", 1),
-        "memory_mb": _fmt_metric(latest_metrics.get("memory_mb"), " MB", 0),
-        "tps": _fmt_metric(latest_metrics.get("tps"), "", 1),
-        "mspt": _fmt_metric(latest_metrics.get("mspt"), " ms", 1),
+        "cpu_percent": _fmt_metric(cpu_raw, "%", 1),
+        "memory_mb": _fmt_metric(mem_raw, " MB", 0),
+        "tps": _fmt_metric(tps_raw, "", 1),
+        "mspt": _fmt_metric(mspt_raw, " ms", 1),
         "uptime": uptime_str,
         # Context
         "message": str(message or ""),

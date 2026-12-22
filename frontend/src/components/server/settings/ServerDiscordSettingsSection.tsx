@@ -11,7 +11,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Bell, Play, RefreshCw, Square } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Tooltip from '@/components/Tooltip'
+import DiscordBotTokenSourceField from '@/components/discord/DiscordBotTokenSourceField'
 import { useI18n } from '@/contexts/I18nContext'
+import { useBotCredentialOptions } from '@/hooks/useBotCredentialOptions'
 import { discordApi } from '@/lib/api'
 import {
   ServerSettingsForm,
@@ -19,32 +21,44 @@ import {
   SETTINGS_PINK_INPUT_CLS,
 } from '@/lib/serverSettings'
 import { extractErrorMessage, translateI18nText } from '@/lib/utils'
-import { DiscordBotStatus } from '@/types'
+import { DiscordBotStatus, MinecraftServer } from '@/types'
 
 interface Props {
+  server: MinecraftServer
   serverId: string
   botTokenConfigured: boolean
   form: ServerSettingsForm
   webhookTesting: boolean
   canUpdateServer: boolean
   canManageDiscord: boolean
+  credRefreshEpoch?: number
   onChangeForm: (patch: Partial<ServerSettingsForm>) => void
   onTestWebhook: () => void
+  onOpenCredentialsPanel?: () => void
 }
 
 export default function ServerDiscordSettingsSection({
+  server,
   serverId,
   botTokenConfigured,
   form,
   webhookTesting,
   canUpdateServer,
   canManageDiscord,
+  credRefreshEpoch = 0,
   onChangeForm,
   onTestWebhook,
+  onOpenCredentialsPanel,
 }: Props) {
   const { t } = useI18n()
   const [botStatus, setBotStatus] = useState<DiscordBotStatus | null>(null)
   const [botBusy, setBotBusy] = useState(false)
+  const botCreds = useBotCredentialOptions(serverId, credRefreshEpoch, true)
+  const selectedCred =
+    form.discord_bot_token_mode === 'credential'
+      ? botCreds.options.find((c) => c.id === form.discord_bot_credential_id) || null
+      : null
+  const channelPlaceholder = selectedCred?.default_channel_id || '123456789012345678'
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -140,27 +154,27 @@ export default function ServerDiscordSettingsSection({
         </div>
       )}
 
-      <div>
-        <div className="flex items-center justify-between mb-1">
-          <label className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-            <span>{t('server_settings.discord_bot_token')}</span>
-            <Tooltip text={t('server_settings.discord_bot_token_tip')} />
-          </label>
-          {botTokenConfigured && (
-            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-              {t('server_settings.discord_token_configured')}
-            </span>
-          )}
-        </div>
-        <input
-          type="password"
-          value={form.discord_bot_token}
-          onChange={(e) => onChangeForm({ discord_bot_token: e.target.value })}
-          disabled={!canUpdateServer}
-          placeholder={t('server_settings.discord_bot_placeholder')}
-          className={SETTINGS_PINK_INPUT_CLS + ' text-sm disabled:opacity-60'}
-        />
-      </div>
+      <DiscordBotTokenSourceField
+        mode={form.discord_bot_token_mode}
+        credentialId={form.discord_bot_credential_id}
+        directToken={form.discord_bot_token}
+        clearDirectToken={form.clear_discord_bot_token}
+        directTokenConfigured={server.discord_bot_token_source === 'direct' && Boolean(server.discord_bot_token_set)}
+        linkedCredentialName={server.discord_bot_credential_name}
+        linkedCredentialEnabled={server.discord_bot_credential_enabled}
+        options={botCreds.options}
+        loadingOptions={botCreds.loading}
+        disabled={!canUpdateServer}
+        showServerPanelShortcut={true}
+        inputClassName={SETTINGS_PINK_INPUT_CLS}
+        onChangeMode={(discord_bot_token_mode) =>
+          onChangeForm({ discord_bot_token_mode, clear_discord_bot_token: false })
+        }
+        onChangeCredentialId={(discord_bot_credential_id) => onChangeForm({ discord_bot_credential_id })}
+        onChangeDirectToken={(discord_bot_token) => onChangeForm({ discord_bot_token })}
+        onChangeClearDirectToken={(clear_discord_bot_token) => onChangeForm({ clear_discord_bot_token })}
+        onOpenCredentialsPanel={onOpenCredentialsPanel}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -172,7 +186,7 @@ export default function ServerDiscordSettingsSection({
             value={form.discord_channel_id}
             onChange={(e) => onChangeForm({ discord_channel_id: e.target.value })}
             disabled={!canUpdateServer}
-            placeholder="123456789012345678"
+            placeholder={channelPlaceholder}
             className={SETTINGS_PINK_INPUT_CLS + ' disabled:opacity-60'}
           />
         </div>

@@ -44,6 +44,8 @@ export interface CreateServerFormState {
   discord_allowed_role_ids?: string
   discord_channel_id?: string
   discord_bot_token?: string
+  discord_bot_token_mode?: 'credential' | 'direct'
+  discord_bot_credential_id?: string
 }
 
 function optionalInt(raw: string | undefined): number | undefined {
@@ -87,7 +89,12 @@ export function buildCreateServerPayload(
     discord_chat_relay_enabled: form.discord_chat_relay_enabled !== false,
     discord_allowed_role_ids: form.discord_allowed_role_ids?.trim() || '',
     discord_channel_id: form.discord_channel_id?.trim() || '',
-    discord_bot_token: form.discord_bot_token?.trim() || '',
+    discord_bot_token:
+      form.discord_bot_token_mode === 'credential' ? '' : form.discord_bot_token?.trim() || '',
+    discord_bot_credential_id:
+      form.discord_bot_token_mode === 'credential'
+        ? form.discord_bot_credential_id?.trim() || null
+        : null,
   }
 
   if (stype === 'bedrock') {
