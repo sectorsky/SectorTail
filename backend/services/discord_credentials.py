@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from core.crypto import decrypt_str, encrypt_str
 from models import DiscordCredentialSet
@@ -52,11 +52,22 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def to_safe_dict(cred: DiscordCredentialSet) -> dict[str, Any]:
+def to_safe_dict(
+    cred: DiscordCredentialSet,
+    *,
+    linked_servers: Optional[list[dict[str, str]]] = None,
+    visible_server_ids: Optional[set[str]] = None,
+) -> dict[str, Any]:
     """
-    EN: Return safe dictionary representation for API response, masking secrets with has_secret flag.
-    JA: 機密値を has_secret フラグでマスクした安全な API レスポンス辞書表現を返す。
+    EN: Return safe dictionary representation for API response, masking secrets with has_secret flag and linked server counts.
+    JA: 機密値を has_secret フラグでマスクし、参照中サーバー件数・表示名（権限範囲内）を含めた安全な API レスポンス辞書を返す。
     """
+    links = linked_servers or []
+    visible_names = [
+        item["display_name"]
+        for item in links
+        if visible_server_ids is None or item["id"] in visible_server_ids
+    ]
     return {
         "id": cred.id,
         "name": cred.name,
@@ -68,8 +79,177 @@ def to_safe_dict(cred: DiscordCredentialSet) -> dict[str, Any]:
         "has_default_channel_id": bool(cred.default_channel_id),
         "description": cred.description or "",
         "is_enabled": bool(cred.is_enabled),
+        "linked_server_count": len(links),
+        "linked_server_names": visible_names,
         "created_at": cred.created_at.isoformat() if cred.created_at else None,
         "updated_at": cred.updated_at.isoformat() if cred.updated_at else None,
+    }
+
+
+async def get_linked_servers_map(
+    db: AsyncSession,
+    credential_ids: Sequence[str],
+) -> dict[str, list[dict[str, str]]]:
+    """
+    EN: Batch-fetch MinecraftServer references keyed by discord_bot_credential_id.
+    JA: discord_bot_credential_id をキーとして参照中 MinecraftServer 一覧を一括取得する。
+    """
+    from models import MinecraftServer
+
+    clean_ids = [cid for cid in credential_ids if cid]
+    if not clean_ids:
+        return {}
+    res = await db.execute(
+        select(
+            MinecraftServer.id,
+            MinecraftServer.name,
+            MinecraftServer.display_name,
+            MinecraftServer.discord_bot_credential_id,
+        ).where(MinecraftServer.discord_bot_credential_id.in_(clean_ids))
+    )
+    out: dict[str, list[dict[str, str]]] = {}
+    for sid, sname, sdisplay, cid in res.all():
+        if not cid:
+            continue
+        out.setdefault(str(cid), []).append(
+            {
+                "id": str(sid),
+                "name": str(sname or ""),
+                "display_name": str(sdisplay or sname or sid),
+            }
+        )
+    return out
+
+
+async def validate_bot_credential_for_server(
+    db: AsyncSession,
+    credential_id: str,
+    server_id: Optional[str],
+) -> DiscordCredentialSet:
+    """
+    EN: Validate that credential_id references an existing Bot credential permitted for the given server scope.
+    JA: credential_id が対象サーバーで利用可能な種別 bot の資格情報セットであることを検証する。
+    """
+    clean_id = (credential_id or "").strip()
+    cred = await get_credential(db, clean_id)
+    if cred is None:
+        raise ValueError("bot_credential_not_found")
+    if cred.kind != "bot":
+        raise ValueError("bot_credential_invalid_kind")
+    if server_id is None:
+        if cred.scope != "global":
+            raise ValueError("credential_scope_mismatch")
+    elif cred.scope == "server" and cred.server_id != server_id:
+        raise ValueError("credential_scope_mismatch")
+    return cred
+
+
+async def resolve_server_bot_auth(
+    db: AsyncSession,
+    server: Any,
+    *,
+    prefetched_cred: Optional[DiscordCredentialSet] = None,
+) -> dict[str, Any]:
+    """
+    EN: Unified resolver returning decrypted Bot token, effective channel ID (with credential fallback),
+        and safe source metadata for either linked credential sets or legacy direct tokens.
+    JA: 資格情報セット参照および従来の個別トークンの双方を統一解決し、復号済みトークン・実効チャンネル ID・安全メタ情報を返す。
+    """
+    server_channel = str(getattr(server, "discord_channel_id", "") or "").strip()
+    cred_id = str(getattr(server, "discord_bot_credential_id", "") or "").strip()
+    if cred_id:
+        cred = prefetched_cred
+        if cred is None or getattr(cred, "id", None) != cred_id:
+            cred = await get_credential(db, cred_id)
+        if cred is None or cred.kind != "bot":
+            return {
+                "source": "credential",
+                "configured": False,
+                "token": "",
+                "channel_id": server_channel,
+                "credential_id": cred_id,
+                "credential_name": None,
+                "credential_scope": None,
+                "credential_enabled": False,
+                "credential_default_channel_id": "",
+                "credential_missing": True,
+                "error_i18n": "i18n:api.discord.bot_credential_not_found",
+            }
+        server_id = str(getattr(server, "id", "") or "")
+        if cred.scope == "server" and server_id and cred.server_id != server_id:
+            return {
+                "source": "credential",
+                "configured": False,
+                "token": "",
+                "channel_id": server_channel,
+                "credential_id": cred_id,
+                "credential_name": None,
+                "credential_scope": None,
+                "credential_enabled": False,
+                "credential_default_channel_id": "",
+                "credential_missing": True,
+                "error_i18n": "i18n:api.discord.bot_credential_not_found",
+            }
+        default_ch = str(cred.default_channel_id or "").strip()
+        eff_ch = server_channel or default_ch
+        if not cred.is_enabled:
+            return {
+                "source": "credential",
+                "configured": True,
+                "token": "",
+                "channel_id": eff_ch,
+                "credential_id": cred.id,
+                "credential_name": cred.name,
+                "credential_scope": cred.scope,
+                "credential_enabled": False,
+                "credential_default_channel_id": default_ch,
+                "credential_missing": False,
+                "error_i18n": "i18n:discord_cred.error.disabled",
+            }
+        plain = decrypt_secret(cred)
+        return {
+            "source": "credential",
+            "configured": bool(plain),
+            "token": plain,
+            "channel_id": eff_ch,
+            "credential_id": cred.id,
+            "credential_name": cred.name,
+            "credential_scope": cred.scope,
+            "credential_enabled": True,
+            "credential_default_channel_id": default_ch,
+            "credential_missing": False,
+            "error_i18n": "" if plain else "i18n:api.discord.token_not_configured",
+        }
+
+    raw_direct = str(getattr(server, "discord_bot_token", "") or "").strip()
+    if raw_direct:
+        plain_direct = normalize_bot_token(decrypt_str(raw_direct))
+        return {
+            "source": "direct",
+            "configured": bool(plain_direct),
+            "token": plain_direct,
+            "channel_id": server_channel,
+            "credential_id": None,
+            "credential_name": None,
+            "credential_scope": None,
+            "credential_enabled": None,
+            "credential_default_channel_id": "",
+            "credential_missing": False,
+            "error_i18n": "" if plain_direct else "i18n:api.discord.token_not_configured",
+        }
+
+    return {
+        "source": "none",
+        "configured": False,
+        "token": "",
+        "channel_id": server_channel,
+        "credential_id": None,
+        "credential_name": None,
+        "credential_scope": None,
+        "credential_enabled": None,
+        "credential_default_channel_id": "",
+        "credential_missing": False,
+        "error_i18n": "i18n:api.discord.token_not_configured",
     }
 
 

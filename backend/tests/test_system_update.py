@@ -1551,3 +1551,149 @@ def test_update_pipeline_rejects_missing_routes_and_rolls_back_on_incomplete_rou
 
     asyncio.run(_run())
     assert update_service.get_current_version(root) == "0.0.1"
+
+
+def test_v008_to_v009_upgrade_migration_legacy_token_and_rollback(tmp_path: Path):
+    """
+    EN: Verify v0.0.9 release archive contents, v0.0.8 -> v0.0.9 clean sync preserving custom lang/runtime data,
+        idempotent discord_bot_credential_id DB migration with legacy direct token compatibility, and rollback.
+    JA: v0.0.9 リリースアーカイブ構成、v0.0.8→v0.0.9 クリーン同期時のカスタム言語・実行時データ保護、
+        discord_bot_credential_id 冪等マイグレーションと旧個別トークン後方互換性、およびロールバック復元を検証する。
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.9.zip"
+    count, digest = update_archive.build_release_archive(repo_root, out_zip, "0.0.9")
+    assert count > 0 and len(digest) == 64
+
+    info = update_archive.inspect_archive_file(out_zip)
+    assert info["root_prefix"] == "SectorTail-v0.0.9/"
+    with zipfile.ZipFile(out_zip, "r") as zf:
+        names = set(zf.namelist())
+    prefix = "SectorTail-v0.0.9/"
+    expected_pages = [
+        p.relative_to(repo_root).as_posix() for p in (repo_root / "frontend" / "src" / "app").rglob("page.tsx")
+    ]
+    expected_logs = [
+        p.relative_to(repo_root).as_posix() for p in (repo_root / "frontend" / "src" / "components" / "logs").glob("*.tsx")
+    ]
+    for rel in (
+        "frontend/src/components/discord/DiscordBotTokenSourceField.tsx",
+        "frontend/src/hooks/useBotCredentialOptions.ts",
+        "data/lang/en_US.json",
+        "data/lang/ja_JP.json",
+        *expected_pages,
+        *expected_logs,
+    ):
+        assert f"{prefix}{rel}" in names, f"Missing expected v0.0.9 archive file: {rel}"
+    for excluded in (
+        "backend/tests/",
+        "frontend/src/__tests__/",
+        "frontend/e2e/",
+        "docs/release/",
+        "AGENTS.md",
+        "DESIGN.md",
+    ):
+        assert not any(n.startswith(f"{prefix}{excluded}") for n in names), f"Unexpected dev path: {excluded}"
+
+    # Simulate v0.0.8 -> v0.0.9 clean sync + snapshot rollback
+    proj = tmp_path / "proj"
+    for rel, content in _base_archive_files("0.0.8").items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+    protected = {
+        "servers/s1/level.dat": b"WORLD_V8",
+        "backups/b1.zip": b"BK_V8",
+        "logs/app.log": b"LOG_V8",
+        ".env": b"SECRET_KEY=keep-me\n",
+        "data/lang/custom_XX.json": b'{"hello":"custom"}',
+    }
+    for rel, raw in protected.items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw)
+
+    extract_dir = tmp_path / "extracted_v009"
+    update_archive.safe_extract_archive(out_zip, extract_dir)
+    snap = update_archive.create_lightweight_snapshot(proj, "0.0.8", keep_generations=2)
+    update_archive.apply_clean_sync(extract_dir, proj)
+
+    synced_info = json.loads((proj / "data" / "app-info.json").read_text(encoding="utf-8-sig"))
+    assert synced_info["version"] == update_service.get_current_version(repo_root)
+    assert (proj / "frontend/src/components/discord/DiscordBotTokenSourceField.tsx").is_file()
+    assert (proj / "frontend/src/hooks/useBotCredentialOptions.ts").is_file()
+    for rel, raw in protected.items():
+        assert (proj / rel).read_bytes() == raw
+
+    # Verify idempotent SQLite migration from v0.0.8 schema preserves legacy direct Bot token
+    async def _verify_migration() -> None:
+        from core.crypto import encrypt_str
+        from database import _ensure_column
+        from services.discord_credentials import resolve_server_bot_auth
+        from sqlalchemy import text
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        eng = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'v008_legacy.db'}", echo=False)
+        sf = async_sessionmaker(eng, expire_on_commit=False)
+        try:
+            async with eng.begin() as conn:
+                await conn.execute(
+                    text(
+                        "CREATE TABLE minecraft_servers ("
+                        "id VARCHAR PRIMARY KEY, "
+                        "name VARCHAR(128), "
+                        "discord_bot_token TEXT DEFAULT '', "
+                        "discord_channel_id VARCHAR(64) DEFAULT ''"
+                        ")"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO minecraft_servers (id, name, discord_bot_token, discord_channel_id) "
+                        "VALUES (:id, :name, :tok, :ch)"
+                    ),
+                    {
+                        "id": "srv-v8",
+                        "name": "legacy-srv",
+                        "tok": encrypt_str("v008-legacy-bot-token"),
+                        "ch": "123456789012345678",
+                    },
+                )
+                await _ensure_column(conn, "minecraft_servers", "discord_bot_credential_id", "VARCHAR(64)")
+                await _ensure_column(conn, "minecraft_servers", "discord_bot_credential_id", "VARCHAR(64)")
+                await conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_minecraft_servers_discord_bot_credential_id "
+                        "ON minecraft_servers(discord_bot_credential_id)"
+                    )
+                )
+                cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(minecraft_servers)"))).fetchall()}
+                idxs = {row[1] for row in (await conn.execute(text("PRAGMA index_list(minecraft_servers)"))).fetchall()}
+            assert "discord_bot_credential_id" in cols
+            assert "ix_minecraft_servers_discord_bot_credential_id" in idxs
+
+            async with sf() as session:
+                row = (
+                    await session.execute(
+                        text(
+                            "SELECT id, discord_bot_token, discord_channel_id, discord_bot_credential_id "
+                            "FROM minecraft_servers WHERE id = 'srv-v8'"
+                        )
+                    )
+                ).mappings().one()
+                fake_srv = type("FakeSrv", (), dict(row))()
+                auth = await resolve_server_bot_auth(session, fake_srv)
+                assert auth["source"] == "direct"
+                assert auth["token"] == "v008-legacy-bot-token"
+                assert auth["channel_id"] == "123456789012345678"
+        finally:
+            await eng.dispose()
+
+    asyncio.run(_verify_migration())
+
+    # Rollback restores v0.0.8 cleanly without touching runtime data
+    update_archive.restore_from_snapshot(proj, snap, restore_db=False)
+    restored_info = json.loads((proj / "data" / "app-info.json").read_text(encoding="utf-8-sig"))
+    assert restored_info["version"] == "0.0.8"
+    for rel, raw in protected.items():
+        assert (proj / rel).read_bytes() == raw

@@ -175,6 +175,8 @@ export interface DiscordCredentialSetSafe {
   has_default_channel_id: boolean
   description: string
   is_enabled: boolean
+  linked_server_count?: number
+  linked_server_names?: string[]
   created_at?: string | null
   updated_at?: string | null
 }

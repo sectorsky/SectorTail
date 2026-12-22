@@ -244,6 +244,12 @@ export interface MinecraftServer {
   discord_chat_relay_enabled?: boolean
   discord_allowed_role_ids?: string
   discord_bot_token_set?: boolean
+  discord_bot_token_source?: 'none' | 'direct' | 'credential'
+  discord_bot_credential_id?: string | null
+  discord_bot_credential_name?: string | null
+  discord_bot_credential_scope?: 'global' | 'server' | null
+  discord_bot_credential_enabled?: boolean | null
+  discord_bot_credential_default_channel_id?: string
   discord_config?: ServerDiscordCustomizationConfig | null
   dynmap_url: string
   created_at: string

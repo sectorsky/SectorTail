@@ -169,9 +169,11 @@ export const FALLBACK_DISCORD_PLACEHOLDERS: DiscordPlaceholderDef[] = [
   ph('uptime', 'metrics', '3h 42m'),
   // Context-specific
   ph('message', 'context', 'Hello everyone!', { available_in: ['chat_relay'] }),
-  ph('event', 'context', 'start', { available_in: ['server_event'] }),
-  ph('event_label', 'context', 'Started', { available_in: ['server_event'] }),
-  ph('detail', 'context', 'Startup completed normally.', { available_in: ['server_event'] }),
+  ph('event', 'context', 'start', { available_in: ['server_event', 'scheduler'] }),
+  ph('event_label', 'context', 'Started', { available_in: ['server_event', 'scheduler'] }),
+  ph('detail', 'context', 'Startup completed normally.', {
+    available_in: ['server_event', 'scheduler', 'alert'],
+  }),
   ph('profile_name', 'context', 'Nightly Maintenance', { available_in: ['scheduler'] }),
   ph('task_name', 'context', 'discord_send', { available_in: ['scheduler'] }),
   ph('trigger_reason', 'context', 'cron', { available_in: ['scheduler'] }),

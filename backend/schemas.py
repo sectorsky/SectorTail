@@ -440,6 +440,7 @@ class ServerCreate(BaseModel):
     dynmap_url: str = ""
     discord_channel_id: str = ""
     discord_bot_token: str = ""
+    discord_bot_credential_id: Optional[str] = None
     discord_webhook_url: str = ""
     discord_auto_start_mode: str = Field(default="backend_boot", pattern=r"^(backend_boot|server_lifecycle|manual)$")
     discord_chat_relay_enabled: bool = True
@@ -479,6 +480,8 @@ class ServerUpdate(BaseModel):
     eula_accepted: Optional[bool] = None
     discord_channel_id: Optional[str] = None
     discord_bot_token: Optional[str] = None
+    discord_bot_credential_id: Optional[str] = None
+    clear_discord_bot_token: Optional[bool] = None
     discord_webhook_url: Optional[str] = None
     discord_auto_start_mode: Optional[str] = Field(
         default=None, pattern=r"^(backend_boot|server_lifecycle|manual)$"
@@ -538,6 +541,12 @@ class ServerOut(BaseModel):
     discord_chat_relay_enabled: bool = True
     discord_allowed_role_ids: str = ""
     discord_bot_token_set: bool = False
+    discord_bot_token_source: Literal["none", "direct", "credential"] = "none"
+    discord_bot_credential_id: Optional[str] = None
+    discord_bot_credential_name: Optional[str] = None
+    discord_bot_credential_scope: Optional[str] = None
+    discord_bot_credential_enabled: Optional[bool] = None
+    discord_bot_credential_default_channel_id: str = ""
     discord_config: Optional[ServerDiscordCustomizationConfig] = None
     maintenance_mode: bool = False
     upnp_enabled: bool = False
@@ -1602,6 +1611,8 @@ class DiscordCredentialSetOut(BaseModel):
     has_default_channel_id: bool
     description: str
     is_enabled: bool
+    linked_server_count: int = 0
+    linked_server_names: List[str] = Field(default_factory=list)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 

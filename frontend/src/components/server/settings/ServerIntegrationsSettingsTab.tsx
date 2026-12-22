@@ -37,6 +37,7 @@ interface Props {
   onTestWebhook: () => void
   onSave: () => void
   onDiscard: () => void
+  onCredentialsMutated?: () => void
 }
 
 /**
@@ -59,12 +60,15 @@ export default function ServerIntegrationsSettingsTab({
   onTestWebhook,
   onSave,
   onDiscard,
+  onCredentialsMutated,
 }: Props) {
   const { t } = useI18n()
   const isBedrockType = savedServerType === 'bedrock'
   const isProxyType = isProxyServerType(savedServerType)
   const [showBotGuide, setShowBotGuide] = useState(false)
   const [showCredentials, setShowCredentials] = useState(false)
+  const [credRefreshEpoch, setCredRefreshEpoch] = useState(0)
+  const credentialsPanelRef = useRef<HTMLDivElement | null>(null)
   const autoExpandedRef = useRef(false)
   const handleLoadedCount = useCallback((count: number) => {
     if (!autoExpandedRef.current && count > 0) {
@@ -72,6 +76,18 @@ export default function ServerIntegrationsSettingsTab({
       setShowCredentials(true)
     }
   }, [])
+  const handleOpenCredentialsPanel = useCallback(() => {
+    setShowCredentials(true)
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        credentialsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    }
+  }, [])
+  const handleCredsMutated = useCallback(() => {
+    setCredRefreshEpoch((n) => n + 1)
+    onCredentialsMutated?.()
+  }, [onCredentialsMutated])
 
   return (
     <div className="space-y-6">
@@ -183,14 +199,17 @@ export default function ServerIntegrationsSettingsTab({
           </div>
 
           <ServerDiscordSettingsSection
+            server={server}
             serverId={server.id}
             botTokenConfigured={Boolean(server.discord_bot_token_set)}
             form={form}
             webhookTesting={webhookTesting}
             canUpdateServer={canUpdateServer}
             canManageDiscord={canManageDiscord}
+            credRefreshEpoch={credRefreshEpoch}
             onChangeForm={onChangeForm}
             onTestWebhook={onTestWebhook}
+            onOpenCredentialsPanel={handleOpenCredentialsPanel}
           />
 
           <div className="rounded-2xl border border-pastel-pink/35 dark:border-dream-border bg-pastel-pink/10 dark:bg-dream-bg/50 overflow-hidden">
@@ -246,7 +265,7 @@ export default function ServerIntegrationsSettingsTab({
         badgeLabel={t('server_settings.instant_apply_badge')}
       />
 
-      <div className="card-puffy overflow-hidden">
+      <div ref={credentialsPanelRef} className="card-puffy overflow-hidden">
         <button
           type="button"
           onClick={() => setShowCredentials((v) => !v)}
@@ -270,6 +289,7 @@ export default function ServerIntegrationsSettingsTab({
             scope="server"
             serverId={server.id}
             onLoadedCount={handleLoadedCount}
+            onMutated={handleCredsMutated}
           />
         </div>
       </div>

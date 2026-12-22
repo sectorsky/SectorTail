@@ -21,17 +21,20 @@ from services.nbt_parser import categorize_player_inventory, extract_item_summar
 
 logger = get_logger(__name__)
 
+_BEDROCK_LOG_PREFIX = (
+    r"^(?:NO\s+LOG\s+FILE!\s*-\s*)?"
+    r"(?:\[(?:(?P<ts>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(?:[:.]\d+)?\s+)?INFO\]\s*)?"
+)
 _CONNECTED_RE = re.compile(
-    r"^(?:\[(?P<ts>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(?::\d+)?\s+INFO\]\s*)?"
-    r"Player connected:\s*(?P<name>.+?),\s*xuid:\s*(?P<xuid>\S+)"
+    _BEDROCK_LOG_PREFIX + r"Player connected:\s*(?P<name>.+?),\s*xuid:\s*(?P<xuid>[^,\s]+)(?:,.*)?\s*$"
 )
 _SPAWNED_RE = re.compile(
-    r"^(?:\[(?P<ts>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(?::\d+)?\s+INFO\]\s*)?"
-    r"Player Spawned:\s*(?P<name>.+?)\s+xuid:\s*(?P<xuid>[^,\s]+)(?:,\s*pfid:\s*(?P<pfid>\S+))?"
+    _BEDROCK_LOG_PREFIX
+    + r"Player Spawned:\s*(?P<name>.+?),?\s+xuid:\s*(?P<xuid>[^,\s]+)(?:,\s*pfid:\s*(?P<pfid>[^,\s]+))?(?:,.*)?\s*$"
 )
 _DISCONNECTED_RE = re.compile(
-    r"^(?:\[(?P<ts>\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(?::\d+)?\s+INFO\]\s*)?"
-    r"Player disconnected:\s*(?P<name>.+?),\s*xuid:\s*(?P<xuid>[^,\s]+)(?:,\s*pfid:\s*(?P<pfid>\S+))?"
+    _BEDROCK_LOG_PREFIX
+    + r"Player disconnected:\s*(?P<name>.+?)(?:,\s*xuid:\s*(?P<xuid>[^,\s]+))?(?:,\s*pfid:\s*(?P<pfid>[^,\s]+))?(?:,.*)?\s*$"
 )
 _SESSION_START_RE = re.compile(r"^---\s*\[(?P<iso>[^\]]+)\]\s*Server\s+\S+\s+session started")
 _SERVER_STOP_RE = re.compile(
@@ -152,6 +155,34 @@ def _collect_bedrock_log_lines(
                     break
             lines.extend(buf[tail_idx + 1 :] if tail_idx >= 0 else buf)
     return lines
+
+
+def lookup_recent_bedrock_xuid_from_logs(
+    server_dir: str,
+    player_name: str,
+    server_id: Optional[str] = None,
+    extra_logs: Optional[Sequence[str]] = None,
+) -> str:
+    """
+    EN: Reverse-scan recent Bedrock console logs to resolve the latest non-zero numeric XUID for a gamertag.
+    JA: 直近の Bedrock コンソールログを末尾から逆走査し、指定ゲーマータグの最新非ゼロ数値 XUID を取得する。
+    """
+    target_lower = (player_name or "").strip().lower()
+    if not target_lower or (not server_dir and not server_id and not extra_logs):
+        return ""
+    lines = _collect_bedrock_log_lines(server_dir, server_id=server_id, extra_logs=extra_logs)
+    for line in reversed(lines):
+        for rx in (_CONNECTED_RE, _SPAWNED_RE, _DISCONNECTED_RE):
+            m = rx.match(line)
+            if not m:
+                continue
+            cand_name = (m.group("name") or "").strip().lower()
+            if cand_name != target_lower:
+                continue
+            cand_xuid = str(m.group("xuid") or "").strip()
+            if cand_xuid and cand_xuid != "0" and cand_xuid.isdigit():
+                return cand_xuid
+    return ""
 
 
 def _read_bedrock_json_xuid_map(server_dir: str) -> Dict[str, str]:
@@ -296,7 +327,7 @@ def _parse_log_player_records(
         m_disc = _DISCONNECTED_RE.match(line)
         if m_disc:
             dt = _parse_local_log_ts(m_disc.group("ts"))
-            rec = _get_or_create(m_disc.group("name"), m_disc.group("xuid"))
+            rec = _get_or_create(m_disc.group("name"), m_disc.group("xuid") or "")
             if m_disc.group("pfid"):
                 rec["pfid"] = m_disc.group("pfid").strip()
             if dt is not None:

@@ -172,6 +172,51 @@ def read_server_properties_max_players(server_dir: str) -> Optional[int]:
         return None
 
 
+def read_server_max_players_for_type(server_dir: str, server_type: str = "") -> Optional[int]:
+    """
+    EN: Read configured maximum player count from server.properties or proxy config files (TOML/YAML).
+    JA: server.properties またはプロキシ設定ファイル（velocity.toml / config.yml）から最大参加人数を読み取る。
+    """
+    import re
+
+    if not server_dir:
+        return None
+    prop_val = read_server_properties_max_players(server_dir)
+    if prop_val is not None:
+        return prop_val
+
+    stype = (server_type or "").strip().lower()
+    if stype == "velocity":
+        toml_path = os.path.join(server_dir, "velocity.toml")
+        if os.path.isfile(toml_path):
+            try:
+                with open(toml_path, "r", encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        stripped = line.strip()
+                        if stripped.startswith("#"):
+                            continue
+                        m = re.match(r"^show-max-players\s*=\s*(-?\d+)", stripped)
+                        if m:
+                            return int(m.group(1))
+            except (OSError, ValueError):
+                return None
+    if stype in ("bungeecord", "waterdogpe", "geyser_standalone", "bedrock_connect"):
+        yml_path = os.path.join(server_dir, "config.yml")
+        if os.path.isfile(yml_path):
+            try:
+                with open(yml_path, "r", encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        stripped = line.strip()
+                        if stripped.startswith("#"):
+                            continue
+                        m = re.match(r"^(?:max_players|max-players)\s*:\s*(-?\d+)", stripped)
+                        if m:
+                            return int(m.group(1))
+            except (OSError, ValueError):
+                return None
+    return None
+
+
 def _port_keys(server_type: str) -> Tuple[str, ...]:
     """
     EN: Return tuple of recognized port property keys based on server platform type.

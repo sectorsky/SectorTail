@@ -18,6 +18,7 @@ import httpx
 from core.crypto import decrypt_str
 from schemas import ServerDiscordCustomizationConfig, ServerDiscordToMcConfig
 
+from services.discord_credentials import normalize_bot_token, resolve_server_bot_auth
 from services.discord_delivery_service import (
     deliver_via_bot_gateway,
     deliver_via_webhook,
@@ -355,17 +356,15 @@ class DiscordService:
                 if cred and cred.secret_value:
                     webhook_url = decrypt_str(cred.secret_value).strip()
 
-            raw_token = (getattr(server, "discord_bot_token", "") or "").strip()
-            plain_token = decrypt_str(raw_token) if raw_token else ""
-
+            auth = await resolve_server_bot_auth(db, server)
             discord_cfg = parse_server_discord_config(getattr(server, "discord_config_json", "") or "")
             return {
                 "server": server,
                 "server_id": server.id,
                 "server_name": (server.display_name or server.name or server.id).strip(),
                 "server_type": (server.server_type or "vanilla").strip().lower(),
-                "token": plain_token,
-                "channel_id": (getattr(server, "discord_channel_id", "") or "").strip(),
+                "token": auth["token"],
+                "channel_id": auth["channel_id"],
                 "webhook_url": webhook_url,
                 "auto_start_mode": (getattr(server, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip(),
                 "chat_relay_enabled": bool(getattr(server, "discord_chat_relay_enabled", True)),
@@ -582,6 +581,7 @@ class DiscordService:
         *,
         chat_relay_enabled: bool = True,
         allowed_role_ids: str = "",
+        token_is_plain: bool = False,
     ) -> bool:
         """
         EN: Initialize and start a managed Discord bot task with synchronized slash commands and chat relay hooks.
@@ -601,7 +601,13 @@ class DiscordService:
             logger.warning("discord.py not installed; skipping bot start")
             return False
 
-        plain_token = decrypt_str((token or "").strip())
+        raw_tok = (token or "").strip()
+        if token_is_plain:
+            plain_token = normalize_bot_token(raw_tok)
+        elif raw_tok.startswith("gAAAAAB"):
+            plain_token = normalize_bot_token(decrypt_str(raw_tok))
+        else:
+            plain_token = normalize_bot_token(raw_tok)
         if not plain_token:
             state["status"] = "error"
             state["last_error"] = "Discord bot token not configured"
@@ -636,11 +642,15 @@ class DiscordService:
             if non_default_roles:
                 top_role = str(non_default_roles[-1].name)
             att_names = [str(getattr(a, "filename", "file")) for a in (getattr(message, "attachments", None) or [])]
+            raw_content = getattr(message, "clean_content", None) or message.content or ""
+            # EN: Replace custom Discord emoji markup (<:name:id>) with readable :name: tokens for in-game chat.
+            # JA: カスタム絵文字タグ（<:name:id>）をゲーム内チャットで読みやすい :name: 形式へ変換する。
+            clean_msg = re.sub(r"<a?:([A-Za-z0-9_]{1,64}):\d{15,22}>", r":\1:", str(raw_content))
             await self._handle_incoming_discord_message(
                 server_id,
                 getattr(message.channel, "id", ""),
                 str(getattr(author_obj, "name", "") or str(author_obj)),
-                message.content or "",
+                clean_msg,
                 is_bot=bool(getattr(author_obj, "bot", False)),
                 display_name=str(getattr(author_obj, "display_name", "") or str(author_obj)),
                 role_name=top_role,
@@ -796,11 +806,16 @@ class DiscordService:
         state["discord_config"] = discord_cfg
         mc_cfg = discord_cfg.mc_to_discord
         avatar_token = "{player_avatar_3d_url}" if mc_cfg.avatar_style == "3d" else "{player_avatar_2d_url}"
+        from services.scheduler_engine.state_tracker import SchedulerStateTracker
 
+        p_ident = SchedulerStateTracker.instance().get_player_identity(server_id, player_name)
         values, server_icon_path = await build_discord_placeholder_context(
             server=cfg.get("server"),
             server_id=server_id,
             player_name=safe_player,
+            player_xuid=p_ident.get("xuid", ""),
+            player_uuid=p_ident.get("uuid", ""),
+            player_edition=p_ident.get("edition", ""),
             message=safe_msg,
         )
 
@@ -970,12 +985,16 @@ class DiscordService:
             else _DEFAULT_EVENT_LABELS_EN.get(event, event)
         )
 
+        eff_detail = str(detail or "").strip()
+        if not eff_detail and event_rule is not None and event_rule.use_custom_template:
+            eff_detail = f"{label}" if not is_ja else f"{label}イベントが発生しました。"
+
         values, server_icon_path = await build_discord_placeholder_context(
             server=(cfg or {}).get("server"),
             server_id=server_id,
             event=event,
             event_label=label,
-            detail=detail,
+            detail=eff_detail,
             backup_filename=backup_filename,
             backup_size=backup_size,
             lang=lang,
@@ -1072,26 +1091,48 @@ class DiscordService:
         try:
             from database import AsyncSessionLocal
             from models import MinecraftServer
-            from sqlalchemy import select
+            from sqlalchemy import or_, select
 
+            start_targets: list[tuple[str, str, str, bool, str]] = []
             async with AsyncSessionLocal() as db:
                 rows = (
-                    await db.execute(select(MinecraftServer).where(MinecraftServer.discord_bot_token != ""))
+                    await db.execute(
+                        select(MinecraftServer).where(
+                            or_(
+                                MinecraftServer.discord_bot_token != "",
+                                MinecraftServer.discord_bot_credential_id.is_not(None),
+                            )
+                        )
+                    )
                 ).scalars().all()
+                for srv in rows:
+                    mode = (getattr(srv, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip()
+                    if mode != "backend_boot":
+                        continue
+                    auth = await resolve_server_bot_auth(db, srv)
+                    if not auth["token"]:
+                        continue
+                    start_targets.append(
+                        (
+                            srv.id,
+                            auth["token"],
+                            auth["channel_id"],
+                            bool(getattr(srv, "discord_chat_relay_enabled", True)),
+                            getattr(srv, "discord_allowed_role_ids", "") or "",
+                        )
+                    )
 
-            for srv in rows:
-                mode = (getattr(srv, "discord_auto_start_mode", "backend_boot") or "backend_boot").strip()
-                if mode != "backend_boot" or not (srv.discord_bot_token or "").strip():
-                    continue
+            for sid, plain_tok, eff_ch, relay_on, allowed_roles in start_targets:
                 await self.start_bot(
-                    srv.id,
-                    srv.discord_bot_token,
-                    srv.discord_channel_id or "",
-                    chat_relay_enabled=bool(getattr(srv, "discord_chat_relay_enabled", True)),
-                    allowed_role_ids=getattr(srv, "discord_allowed_role_ids", "") or "",
+                    sid,
+                    plain_tok,
+                    eff_ch,
+                    chat_relay_enabled=relay_on,
+                    allowed_role_ids=allowed_roles,
+                    token_is_plain=True,
                 )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("Discord boot auto-start pass failed: %s", exc)
+            logger.warning("Discord boot auto-start pass failed: %s", str(exc))
 
     async def on_mc_server_started(self, server_id: str) -> None:
         """
@@ -1109,6 +1150,7 @@ class DiscordService:
                     cfg.get("channel_id", ""),
                     chat_relay_enabled=bool(cfg.get("chat_relay_enabled", True)),
                     allowed_role_ids=cfg.get("allowed_role_ids", ""),
+                    token_is_plain=True,
                 )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Discord lifecycle start hook failed for %s: %s", server_id, exc)

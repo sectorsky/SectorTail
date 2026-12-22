@@ -698,6 +698,12 @@ class MetricsCollector:
             "tps_status": tps_status,
             "world_probe_status": world_probe_status,
         }
+        if cpu_percent is not None:
+            snapshot["cpu_percent"] = cpu_percent
+        if memory_mb is not None:
+            snapshot["memory_mb"] = memory_mb
+        if player_max is not None:
+            snapshot["player_max"] = player_max
         if player_count is not None:
             snapshot["player_count"] = player_count
         if tps is not None:
@@ -732,9 +738,25 @@ class MetricsCollector:
                 prev_num = prev_cnt.get("count") if isinstance(prev_cnt, dict) else None
                 if prev_num is not None:
                     if prev_num == 0 and player_count > 0:
-                        tr.record_event(server_id, "player.join_from_empty")
+                        join_meta: dict = {}
+                        latest_join = tr.latest_event_record(server_id, "player.join")
+                        if latest_join and isinstance(latest_join.get("meta"), dict):
+                            join_meta = dict(latest_join["meta"])
+                        if not join_meta.get("player"):
+                            cand_names = sorted(tr.get_tracked_online_players(server_id))
+                            if not cand_names:
+                                snap_now = get_cached_player_snapshot(server_id)
+                                cand_names = list((snap_now or {}).get("names") or [])
+                            if cand_names:
+                                first_name = str(cand_names[0]).strip()
+                                join_meta = {"player": first_name, **tr.get_player_identity(server_id, first_name)}
+                        tr.record_event(server_id, "player.join_from_empty", meta=join_meta or None)
                     elif prev_num > 0 and player_count == 0:
-                        tr.record_event(server_id, "player.last_left")
+                        leave_meta: dict = {}
+                        latest_leave = tr.latest_event_record(server_id, "player.leave")
+                        if latest_leave and isinstance(latest_leave.get("meta"), dict):
+                            leave_meta = dict(latest_leave["meta"])
+                        tr.record_event(server_id, "player.last_left", meta=leave_meta or None)
                     if prev_num != player_count:
                         tr.record_event(server_id, "player.count_change")
                         try:

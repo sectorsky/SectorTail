@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.8-85C1FF?style=flat-square" alt="バージョン 0.0.8" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.9-85C1FF?style=flat-square" alt="バージョン 0.0.9" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
   <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -50,7 +50,7 @@
 
 ## 主な機能
 
-| 領域 | `v0.0.8` 検証済み機能 |
+| 領域 | `v0.0.9` 検証済み機能 |
 |---|---|
 | **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
 | **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
@@ -72,7 +72,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **環境別の注意事項 (`v0.0.8`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.9`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 
@@ -216,7 +216,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [アンインストール手順](docs/ja/uninstalling.md) -> [管理者緊急回復](docs/ja/admin-recovery.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.8)](docs/release/v0.0.8/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.8)](docs/release/v0.0.8/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 

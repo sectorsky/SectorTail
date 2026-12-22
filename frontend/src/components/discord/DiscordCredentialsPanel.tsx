@@ -26,15 +26,16 @@ interface Props {
   scope: 'global' | 'server'
   serverId?: string | null
   onLoadedCount?: (count: number) => void
+  onMutated?: () => void
 }
 
 /**
  * EN: Render scoped Discord credential sets with tab filtering and modal confirmations.
  * JA: スコープ別の Discord 資格情報セット一覧、種別タブ切替、および安全確認モーダルを描画する。
  */
-export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount }: Props) {
+export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount, onMutated }: Props) {
   const { t } = useI18n()
-  const state = useDiscordCredentials(scope, serverId)
+  const state = useDiscordCredentials(scope, serverId, onMutated)
 
   useEffect(() => {
     if (!state.loading) {
@@ -133,6 +134,22 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
                       }`}
                     >
                       {cred.has_default_channel_id ? t('discord_cred.channel_set') : t('discord_cred.channel_unset')}
+                    </span>
+                  )}
+                  {(cred.linked_server_count ?? 0) > 0 && (
+                    <span
+                      title={
+                        cred.linked_server_names && cred.linked_server_names.length > 0
+                          ? t('discord_cred.in_use_tooltip', {
+                              servers: cred.linked_server_names.join(', '),
+                            })
+                          : t('discord_cred.in_use_badge', {
+                              count: cred.linked_server_count ?? 0,
+                            })
+                      }
+                      className="rounded-full bg-pastel-blue/25 px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue"
+                    >
+                      {t('discord_cred.in_use_badge', { count: cred.linked_server_count ?? 0 })}
                     </span>
                   )}
                   {cred.description && <span className="truncate text-gray-400">{cred.description}</span>}

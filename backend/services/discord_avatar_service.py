@@ -16,11 +16,16 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote, urlparse
 
 import httpx
 from core.logging import get_logger
 
-from services.bedrock_players import _read_bedrock_json_xuid_map, _xuid_to_floodgate_uuid
+from services.bedrock_players import (
+    _read_bedrock_json_xuid_map,
+    _xuid_to_floodgate_uuid,
+    lookup_recent_bedrock_xuid_from_logs,
+)
 
 logger = get_logger(__name__)
 
@@ -32,6 +37,23 @@ DEFAULT_FALLBACK_AVATAR_ID = "MHF_Steve"
 
 MOJANG_PROFILE_URL = "https://api.mojang.com/users/profiles/minecraft/{username}"
 GEYSER_SKIN_URL = "https://api.geysermc.org/v2/skin/{xuid}"
+GEYSER_XUID_URL = "https://api.geysermc.org/v2/xbox/xuid/{gamertag}"
+MCPROFILE_XUID_URL = "https://mcprofile.io/api/v1/bedrock/xuid/{xuid}"
+MCPROFILE_GAMERTAG_URL = "https://mcprofile.io/api/v1/bedrock/gamertag/{gamertag}"
+MCAPI_BEDROCK_UUID_URL = "https://mc-api.io/uuid/{gamertag}/BEDROCK"
+MCAPI_RENDER_2D_URL = "https://mc-api.io/render/FACE/{xuid}?size=128"
+MCAPI_RENDER_3D_URL = "https://mc-api.io/render/HEAD/{xuid}?size=128"
+
+_ALLOWED_EXTERNAL_AVATAR_HOSTS = frozenset(
+    {
+        "mc-heads.net",
+        "images-eds-ssl.xboxlive.com",
+        "avatar-ssl.xboxlive.com",
+        "mc-api.io",
+        "api.geysermc.org",
+    }
+)
+_BEDROCK_PROXY_TYPES = frozenset({"bedrock", "waterdogpe", "geyser_standalone", "bedrock_connect"})
 
 _HTTP_TIMEOUT_SECONDS = 2.5
 _MAX_CACHE_ENTRIES = 512
@@ -44,15 +66,36 @@ _TEXTURE_ID_RE = re.compile(r"^[0-9a-fA-F]{32,64}$")
 
 _mojang_uuid_cache: OrderedDict[str, tuple[str, float]] = OrderedDict()
 _geyser_texture_cache: OrderedDict[str, tuple[str, float]] = OrderedDict()
+_bedrock_xuid_cache: OrderedDict[str, tuple[str, float]] = OrderedDict()
+_bedrock_secondary_avatar_cache: OrderedDict[str, tuple[str, float]] = OrderedDict()
 
 
 def clear_avatar_caches() -> None:
     """
-    EN: Clear in-memory positive and negative lookup caches for player UUID and Bedrock skin textures.
-    JA: プレイヤー UUID および Bedrock スキンテクスチャのインメモリ TTL キャッシュを全消去する。
+    EN: Clear in-memory positive and negative lookup caches for player UUID and Bedrock skin/XUID lookups.
+    JA: プレイヤー UUID・Bedrock XUID およびスキンテクスチャのインメモリ TTL キャッシュを全消去する。
     """
     _mojang_uuid_cache.clear()
     _geyser_texture_cache.clear()
+    _bedrock_xuid_cache.clear()
+    _bedrock_secondary_avatar_cache.clear()
+
+
+def _is_allowed_avatar_url(raw_url: str) -> bool:
+    cand = str(raw_url or "").strip()
+    if not cand or any(ch.isspace() or ord(ch) < 32 for ch in cand):
+        return False
+    parsed = urlparse(cand)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and host in _ALLOWED_EXTERNAL_AVATAR_HOSTS
+
+
+def _floodgate_uuid_to_xuid(raw_uuid: str) -> str:
+    _, undashed = _normalize_uuid_pair(raw_uuid)
+    if not undashed or not undashed.startswith("0000000000000000"):
+        return ""
+    xuid_num = int(undashed[16:], 16)
+    return str(xuid_num) if xuid_num > 0 else ""
 
 
 def _cache_get(cache: OrderedDict[str, tuple[str, float]], key: str) -> Optional[str]:
@@ -187,10 +230,122 @@ async def _fetch_geyser_texture_id(xuid: str, client: Optional[httpx.AsyncClient
     return texture_id
 
 
+async def _http_get(url: str, client: Optional[httpx.AsyncClient]) -> Optional[httpx.Response]:
+    if client is not None:
+        return await client.get(url, timeout=_HTTP_TIMEOUT_SECONDS)
+    async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS, follow_redirects=False) as owned:
+        return await owned.get(url)
+
+
+async def _fetch_bedrock_xuid(player_name: str, client: Optional[httpx.AsyncClient]) -> str:
+    clean_name = str(player_name or "").strip().lstrip(".")
+    if not clean_name:
+        return ""
+    cache_key = clean_name.lower()
+    cached = _cache_get(_bedrock_xuid_cache, cache_key)
+    if cached is not None:
+        return cached
+
+    encoded = quote(clean_name, safe="")
+    found = ""
+    for url in (GEYSER_XUID_URL.format(gamertag=encoded), MCAPI_BEDROCK_UUID_URL.format(gamertag=encoded)):
+        try:
+            resp = await _http_get(url, client)
+            if resp is not None and resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, dict):
+                    cand = str(data.get("xuid") or "").strip()
+                    if cand.isdigit() and cand != "0":
+                        found = cand
+                        break
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Bedrock XUID lookup skipped for %s (%s): %s", clean_name, url, str(exc))
+
+    _cache_set(_bedrock_xuid_cache, cache_key, found)
+    return found
+
+
+async def _fetch_bedrock_secondary_avatars(
+    xuid: str,
+    gamertag: str,
+    client: Optional[httpx.AsyncClient],
+) -> tuple[str, str]:
+    """
+    EN: Secondary Bedrock avatar fallback for pure BDS players absent from GeyserMC Skin API.
+        Accepts texture hashes, allowlisted HTTPS gamerpics, or image-verified mc-api.io renders.
+    JA: GeyserMC スキン API 未登録の純粋 BDS プレイヤー向けセカンダリアバター解決。
+        テクスチャ ID・許可ホスト検証済み HTTPS アイコン・画像応答確認済み mc-api.io のみ採用する。
+    """
+    clean_xuid = str(xuid or "").strip()
+    clean_tag = str(gamertag or "").strip().lstrip(".")
+    cache_key = f"x:{clean_xuid}" if clean_xuid.isdigit() else f"n:{clean_tag.lower()}"
+    if cache_key in ("x:", "n:"):
+        return "", ""
+
+    cached = _cache_get(_bedrock_secondary_avatar_cache, cache_key)
+    if cached is not None:
+        if not cached:
+            return "", ""
+        parts = cached.split("|", 1)
+        if len(parts) == 2:
+            return parts[0], parts[1]
+        return "", ""
+
+    pair_2d, pair_3d = "", ""
+    profile_url = (
+        MCPROFILE_XUID_URL.format(xuid=clean_xuid)
+        if clean_xuid.isdigit()
+        else MCPROFILE_GAMERTAG_URL.format(gamertag=quote(clean_tag, safe=""))
+    )
+    try:
+        resp = await _http_get(profile_url, client)
+        if resp is not None and resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict):
+                skin_obj = data.get("skin") if isinstance(data.get("skin"), dict) else {}
+                raw_tex = str(
+                    data.get("textureid")
+                    or data.get("texture_id")
+                    or skin_obj.get("textureid")
+                    or skin_obj.get("texture_id")
+                    or ""
+                ).strip().lower()
+                if _TEXTURE_ID_RE.fullmatch(raw_tex):
+                    pair_2d, pair_3d = build_avatar_urls(raw_tex)
+                else:
+                    icon_url = str(data.get("icon") or "").strip()
+                    if _is_allowed_avatar_url(icon_url):
+                        pair_2d = icon_url
+                        pair_3d = icon_url
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Secondary mcprofile lookup skipped (%s): %s", cache_key, str(exc))
+
+    if not pair_2d and clean_xuid.isdigit():
+        probe_2d = MCAPI_RENDER_2D_URL.format(xuid=clean_xuid)
+        probe_3d = MCAPI_RENDER_3D_URL.format(xuid=clean_xuid)
+        try:
+            resp_img = await _http_get(probe_2d, client)
+            ctype = str((resp_img.headers.get("content-type") if resp_img is not None else "") or "").lower()
+            if (
+                resp_img is not None
+                and resp_img.status_code == 200
+                and ctype.startswith("image/")
+                and _is_allowed_avatar_url(probe_2d)
+                and _is_allowed_avatar_url(probe_3d)
+            ):
+                pair_2d, pair_3d = probe_2d, probe_3d
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Secondary mc-api render probe skipped (%s): %s", clean_xuid, str(exc))
+
+    _cache_set(_bedrock_secondary_avatar_cache, cache_key, f"{pair_2d}|{pair_3d}" if pair_2d else "")
+    return pair_2d, pair_3d
+
+
 async def resolve_player_identity_and_avatars(
     *,
     player_name: str,
     server_dir: str = "",
+    server_id: str = "",
     server_type: str = "vanilla",
     xuid: str = "",
     uuid_hint: str = "",
@@ -214,24 +369,60 @@ async def resolve_player_identity_and_avatars(
         }
 
     eff_xuid = str(xuid or "").strip()
-    if eff_xuid and not eff_xuid.isdigit():
+    if eff_xuid and (eff_xuid == "0" or not eff_xuid.isdigit()):
         eff_xuid = ""
-    ed_lower = str(edition_hint or "").strip().lower()
+    eff_uuid_hint = str(uuid_hint or "").strip()
+    eff_ed_hint = str(edition_hint or "").strip()
+
+    if server_id:
+        try:
+            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+
+            ident = SchedulerStateTracker.instance().get_player_identity(server_id, clean_name)
+            if not eff_xuid and ident.get("xuid"):
+                eff_xuid = ident["xuid"]
+            if not eff_uuid_hint and ident.get("uuid"):
+                eff_uuid_hint = ident["uuid"]
+            if not eff_ed_hint and ident.get("edition"):
+                eff_ed_hint = ident["edition"]
+        except Exception:  # noqa: BLE001
+            pass
+
+    if not eff_xuid and eff_uuid_hint:
+        derived_xuid = _floodgate_uuid_to_xuid(eff_uuid_hint)
+        if derived_xuid:
+            eff_xuid = derived_xuid
+
+    ed_lower = eff_ed_hint.lower()
     stype_lower = str(server_type or "vanilla").strip().lower()
-    is_bedrock = ed_lower == "bedrock" or stype_lower == "bedrock" or bool(eff_xuid)
+    is_bedrock = (
+        ed_lower == "bedrock"
+        or stype_lower in _BEDROCK_PROXY_TYPES
+        or bool(eff_xuid)
+        or bool(_floodgate_uuid_to_xuid(eff_uuid_hint))
+    )
 
     if is_bedrock:
         if not eff_xuid and server_dir:
             xuid_map = _read_bedrock_json_xuid_map(server_dir)
             cand_xuid = xuid_map.get(clean_name.lower(), "")
-            if cand_xuid.isdigit():
+            if cand_xuid.isdigit() and cand_xuid != "0":
                 eff_xuid = cand_xuid
+        if not eff_xuid and (server_dir or server_id):
+            eff_xuid = lookup_recent_bedrock_xuid_from_logs(server_dir, clean_name, server_id=server_id or None)
+        if not eff_xuid and allow_network:
+            eff_xuid = await _fetch_bedrock_xuid(clean_name, http_client)
+
         floodgate_uuid = _xuid_to_floodgate_uuid(eff_xuid) or ""
-        texture_id = ""
+        avatar_2d, avatar_3d = "", ""
         if eff_xuid and allow_network:
             texture_id = await _fetch_geyser_texture_id(eff_xuid, http_client)
-        avatar_id = texture_id or DEFAULT_FALLBACK_AVATAR_ID
-        avatar_2d, avatar_3d = build_avatar_urls(avatar_id)
+            if texture_id:
+                avatar_2d, avatar_3d = build_avatar_urls(texture_id)
+        if not avatar_2d and allow_network:
+            avatar_2d, avatar_3d = await _fetch_bedrock_secondary_avatars(eff_xuid, clean_name, http_client)
+        if not avatar_2d:
+            avatar_2d, avatar_3d = build_avatar_urls(DEFAULT_FALLBACK_AVATAR_ID)
         return {
             "player": clean_name,
             "player_uuid": floodgate_uuid,
@@ -241,7 +432,7 @@ async def resolve_player_identity_and_avatars(
             "player_avatar_3d_url": avatar_3d,
         }
 
-    hyph_uuid, undashed_uuid = _normalize_uuid_pair(uuid_hint)
+    hyph_uuid, undashed_uuid = _normalize_uuid_pair(eff_uuid_hint)
     if not hyph_uuid and server_dir:
         hyph_uuid, undashed_uuid = _lookup_local_java_uuid(server_dir, clean_name)
     if not hyph_uuid and allow_network:

@@ -17,7 +17,11 @@ import { DISCORD_SNOWFLAKE_RE, formatSchedulerTaskMessage } from '@/lib/schedule
 import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
 
-export function useDiscordCredentials(scope: 'global' | 'server', serverId?: string | null) {
+export function useDiscordCredentials(
+  scope: 'global' | 'server',
+  serverId?: string | null,
+  onMutated?: () => void,
+) {
   const { t } = useI18n()
   const { hasPermission, hasServerPermission } = useAuth()
   const canWrite =
@@ -112,6 +116,7 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
         toast.success(t('discord_cred.created'))
       }
       setShowEditor(false)
+      onMutated?.()
       void load()
     } catch (e: unknown) {
       toast.error(extractErrorMessage(e, t('common.error'), t))
@@ -146,6 +151,7 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
       }
       toast.success(t('discord_cred.inherited'))
       setShowInherit(false)
+      onMutated?.()
       void load()
     } catch (e: unknown) {
       toast.error(extractErrorMessage(e, t('common.error'), t))
@@ -164,9 +170,10 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
       }
       toast.success(t('discord_cred.deleted'))
       setDeleteTarget(null)
+      onMutated?.()
       void load()
-    } catch {
-      toast.error(t('common.error'))
+    } catch (e: unknown) {
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     } finally {
       setDeleting(false)
     }
@@ -180,9 +187,10 @@ export function useDiscordCredentials(scope: 'global' | 'server', serverId?: str
       } else if (serverId) {
         await discordCredentialsApi.updateServer(serverId, cred.id, body)
       }
+      onMutated?.()
       void load()
-    } catch {
-      toast.error(t('common.error'))
+    } catch (e: unknown) {
+      toast.error(extractErrorMessage(e, t('common.error'), t))
     }
   }
 

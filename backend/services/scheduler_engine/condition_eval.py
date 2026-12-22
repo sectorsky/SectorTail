@@ -375,7 +375,25 @@ def _evaluate_specific_player(
 
     candidates = sorted(candidates_map.values())
     op = (leaf.operator or "eq").strip().lower()
+
+    def _record_matched(matched_name: str) -> None:
+        if not matched_name:
+            return
+        ident = tracker.get_player_identity(server_id, matched_name)
+        meta: dict[str, Any] = {
+            "event_kind": "player.specific_player",
+            "trigger_reason": "player.specific_player",
+            "server_id": server_id,
+            "player": matched_name,
+        }
+        for k in ("xuid", "uuid", "edition"):
+            if ident.get(k):
+                meta[k] = ident[k]
+        runtime.setdefault("_matched_event_metas", []).append(meta)
+
     if op == "exists":
+        if candidates:
+            _record_matched(candidates[-1])
         return bool(candidates), candidates
     if op == "not_exists":
         return not candidates, candidates
@@ -385,13 +403,19 @@ def _evaluate_specific_player(
         return False, candidates
 
     if op == "eq":
-        return target.lower() in candidates_map, candidates
+        hit = target.lower() in candidates_map
+        if hit:
+            _record_matched(candidates_map[target.lower()])
+        return hit, candidates
     if op == "ne":
         return target.lower() not in candidates_map, candidates
     if op == "one_of":
         vals = leaf.value if isinstance(leaf.value, (list, tuple)) else [v.strip() for v in str(leaf.value or "").split(",") if v.strip()]
         wanted = {str(v).strip().lower() for v in vals if str(v).strip()}
-        return any(k in wanted for k in candidates_map), candidates
+        matched_name = next((candidates_map[k] for k in candidates_map if k in wanted), "")
+        if matched_name:
+            _record_matched(matched_name)
+        return bool(matched_name), candidates
     if op == "none_of":
         vals = leaf.value if isinstance(leaf.value, (list, tuple)) else [v.strip() for v in str(leaf.value or "").split(",") if v.strip()]
         wanted = {str(v).strip().lower() for v in vals if str(v).strip()}
@@ -399,16 +423,25 @@ def _evaluate_specific_player(
     if op == "not_contains":
         return all(target.lower() not in c.lower() for c in candidates), candidates
     if op == "contains":
-        return any(target.lower() in c.lower() for c in candidates), candidates
+        matched_name = next((c for c in candidates if target.lower() in c.lower()), "")
+        if matched_name:
+            _record_matched(matched_name)
+        return bool(matched_name), candidates
     if op == "regex":
         if len(target) > _MAX_REGEX_LEN or _UNSAFE_REGEX_RE.search(target):
             return False, candidates
         try:
             rx = re.compile(target, re.IGNORECASE)
-            return any(bool(rx.search(c)) for c in candidates), candidates
+            matched_name = next((c for c in candidates if rx.search(c)), "")
+            if matched_name:
+                _record_matched(matched_name)
+            return bool(matched_name), candidates
         except re.error:
             return False, candidates
-    return any(_compare(c, op, leaf.value, leaf.value2) for c in candidates), candidates
+    matched_name = next((c for c in candidates if _compare(c, op, leaf.value, leaf.value2)), "")
+    if matched_name:
+        _record_matched(matched_name)
+    return bool(matched_name), candidates
 
 
 def _evaluate_event(
@@ -424,33 +457,57 @@ def _evaluate_event(
     kind_key = f"{leaf.category}.{leaf.kind}"
     if leaf.occurrences and leaf.occurrences > 0:
         count = tracker.event_count_within(server_id, kind_key, leaf.occurrences_window_seconds or 0, now=cur_now)
+        if count >= leaf.occurrences and runtime is not None:
+            latest_rec = tracker.latest_event_record(server_id, kind_key)
+            meta = dict((latest_rec or {}).get("meta") or {})
+            runtime.setdefault("_matched_event_metas", []).append(
+                {**meta, "event_kind": kind_key, "trigger_reason": kind_key, "server_id": server_id}
+            )
         return count >= leaf.occurrences
 
-    rec = tracker.latest_event_record(server_id, kind_key)
-    if rec is not None:
-        last = rec["at"]
-        seq = int(rec["seq"])
-    else:
-        last = tracker.last_event_at(server_id, kind_key)
-        seq = 0
-    if not last:
-        return False
-
     win_seconds = leaf.within_seconds if (leaf.within_seconds and leaf.within_seconds > 0) else 60
-    if (cur_now - last).total_seconds() > win_seconds:
-        return False
-
-    if (
-        runtime is not None
-        and runtime.get("consume_events")
-        and not runtime.get("read_only")
-        and seq > 0
-        and leaf_key
-    ):
-        if seq <= tracker.get_leaf_consumed_seq(server_id, leaf_key):
+    consuming = bool(
+        runtime is not None and runtime.get("consume_events") and not runtime.get("read_only") and leaf_key
+    )
+    rec: Optional[dict[str, Any]] = None
+    seq = 0
+    if consuming:
+        unconsumed = tracker.unconsumed_event_records(server_id, kind_key, leaf_key, win_seconds, now=cur_now)
+        if unconsumed:
+            # EN: Consume the oldest unconsumed event first so rapid consecutive joins emit in chronological order.
+            # JA: 短時間の連続参加イベントを時系列順で漏れなく通知するため最古の未消費イベントから 1 件ずつ消費する。
+            rec = unconsumed[0]
+            seq = int(rec.get("seq", 0))
+            if len(unconsumed) > 1 and runtime is not None:
+                runtime["_has_more_unconsumed_events"] = True
+        else:
+            last_fallback = tracker.last_event_at(server_id, kind_key)
+            latest_rec = tracker.latest_event_record(server_id, kind_key)
+            if latest_rec is not None or last_fallback is None:
+                return False
+            if (cur_now - last_fallback).total_seconds() > win_seconds:
+                return False
+    else:
+        rec = tracker.latest_event_record(server_id, kind_key)
+        if rec is not None:
+            last = rec["at"]
+            seq = int(rec["seq"])
+        else:
+            last = tracker.last_event_at(server_id, kind_key)
+            seq = 0
+        if not last:
             return False
+        if (cur_now - last).total_seconds() > win_seconds:
+            return False
+
+    if consuming and seq > 0 and runtime is not None:
         pending = runtime.setdefault("_pending_consumed_events", [])
         pending.append((server_id, leaf_key, seq))
+    if runtime is not None:
+        meta = dict((rec or {}).get("meta") or {})
+        runtime.setdefault("_matched_event_metas", []).append(
+            {**meta, "event_kind": kind_key, "trigger_reason": kind_key, "server_id": server_id}
+        )
     return True
 
 

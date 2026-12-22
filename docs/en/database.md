@@ -43,7 +43,7 @@ Defined in [backend/models.py](../../backend/models.py):
 ## 3. Idempotent Startup Migrations
 
 Rather than requiring separate manual migration CLI commands that self-hosted users might skip or misrun, SectorTail executes idempotent schema creation (`Base.metadata.create_all`) followed by additive `_run_migrations` steps at every backend startup (`init_db()`):
-- Missing columns (`must_change_password`, `recovery_password_expires_at`, `mfa_last_used_step`, `minecraft_servers.upnp_enabled`, `minecraft_servers.discord_config_json` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) and runtime `AppSetting` defaults (`webauthn.*`, `network.upnp_auto_enabled`, `alert_discord_template_json`) are applied safely without failing on already-migrated databases.
+- Missing columns (`must_change_password`, `recovery_password_expires_at`, `mfa_last_used_step`, `minecraft_servers.upnp_enabled`, `minecraft_servers.discord_config_json`, `minecraft_servers.discord_bot_credential_id` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) and runtime `AppSetting` defaults (`webauthn.*`, `network.upnp_auto_enabled`, `alert_discord_template_json`) are applied safely without failing on already-migrated databases.
 - Default RBAC permissions/roles and initial bootstrap admin creation run idempotently after schema readiness.
 
 ---

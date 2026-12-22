@@ -12,9 +12,10 @@ import logging
 from typing import Annotated, Any, Optional
 
 from core.dependencies import CurrentUser, DbSession
+from core.i18n_helper import _i18n_param
 from core.security import require_permission, require_server_permission
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from models import DiscordCredentialSet, User
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from models import DiscordCredentialSet, MinecraftServer, User
 from schemas import (
     DiscordCredentialSetCreate,
     DiscordCredentialSetInherit,
@@ -25,7 +26,9 @@ from services import audit_service
 from services import discord_credentials as svc
 from services import permission_service as perms
 from services.audit_service import AuditAction
+from services.discord_service import get_discord_service
 from services.scheduler_engine.task_handler_discord import test_discord_credential
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -95,6 +98,64 @@ async def _require_server_credential_read_access(db: AsyncSession, current_user:
     raise HTTPException(403, detail="i18n:auth.no_access")
 
 
+async def _serialize_credentials_with_links(
+    db: AsyncSession,
+    creds: list[DiscordCredentialSet],
+    current_user: Any,
+) -> list[dict[str, Any]]:
+    linked_map = await svc.get_linked_servers_map(db, [c.id for c in creds])
+    visible_ids: Optional[set[str]] = None
+    if getattr(current_user, "role", "user") != "admin":
+        allowed = await perms.allowed_server_ids(db, current_user)
+        if allowed is not None:
+            visible_ids = set(allowed)
+    return [
+        svc.to_safe_dict(c, linked_servers=linked_map.get(c.id), visible_server_ids=visible_ids)
+        for c in creds
+    ]
+
+
+async def _sync_linked_bots_after_credential_update(
+    db: AsyncSession,
+    cred: DiscordCredentialSet,
+    *,
+    request: Request,
+    secret_changed: bool,
+    default_channel_changed: bool,
+) -> None:
+    if cred.kind != "bot":
+        return
+    rows = (
+        await db.execute(select(MinecraftServer).where(MinecraftServer.discord_bot_credential_id == cred.id))
+    ).scalars().all()
+    if not rows:
+        return
+    discord_svc = getattr(request.app.state, "discord", None) or get_discord_service()
+    for srv in rows:
+        bot_status = discord_svc.get_bot_status(srv.id, server_row=srv)
+        is_active = bot_status.get("status") in ("running", "starting") or bool(bot_status.get("running"))
+        eff_ch = (srv.discord_channel_id or "").strip() or (cred.default_channel_id or "").strip()
+        if not cred.is_enabled:
+            if is_active:
+                await discord_svc.stop_bot(srv.id)
+            continue
+        if secret_changed and is_active:
+            new_tok = svc.decrypt_secret(cred)
+            if new_tok:
+                await discord_svc.start_bot(
+                    srv.id,
+                    new_tok,
+                    eff_ch,
+                    chat_relay_enabled=bool(getattr(srv, "discord_chat_relay_enabled", True)),
+                    allowed_role_ids=getattr(srv, "discord_allowed_role_ids", "") or "",
+                    token_is_plain=True,
+                )
+            else:
+                await discord_svc.stop_bot(srv.id)
+        elif default_channel_changed and not (srv.discord_channel_id or "").strip():
+            discord_svc.update_runtime_config(srv.id, channel_id=eff_ch)
+
+
 # ===========================================================================
 # EN: Global credential endpoints
 # JA: グローバル資格情報エンドポイント
@@ -112,7 +173,7 @@ async def list_global_credentials(
     """
     await _require_global_credential_read_access(db, current_user)
     creds = await svc.list_credentials(db, scope="global", kind=kind)
-    return [svc.to_safe_dict(c) for c in creds]
+    return await _serialize_credentials_with_links(db, creds, current_user)
 
 
 @router.post("/credentials")
@@ -158,6 +219,7 @@ async def update_global_credential(
     *,
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
+    request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
 ) -> dict[str, Any]:
@@ -167,6 +229,8 @@ async def update_global_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
+    secret_changed = bool(payload.secret_value and payload.secret_value.strip())
+    default_ch_changed = payload.default_channel_id is not None
     try:
         cred = await svc.update_credential(
             db,
@@ -188,7 +252,15 @@ async def update_global_credential(
         server_id=cred.server_id,
     )
     await db.commit()
-    return svc.to_safe_dict(cred)
+    await _sync_linked_bots_after_credential_update(
+        db,
+        cred,
+        request=request,
+        secret_changed=secret_changed,
+        default_channel_changed=default_ch_changed,
+    )
+    serialized = await _serialize_credentials_with_links(db, [cred], current_user)
+    return serialized[0]
 
 
 @router.delete("/credentials/{credential_id}")
@@ -204,6 +276,15 @@ async def delete_global_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, None)
+    linked = (await svc.get_linked_servers_map(db, [credential_id])).get(credential_id, [])
+    if linked:
+        names = ", ".join(item["display_name"] for item in linked[:5])
+        if len(linked) > 5:
+            names = f"{names} (+{len(linked) - 5})"
+        raise HTTPException(
+            409,
+            detail=f"i18n:discord_cred.error.in_use_by_servers?count={len(linked)}&servers={_i18n_param(names)}",
+        )
     cred_name = cred.name
     await svc.delete_credential(db, cred)
     audit_service.record(
@@ -315,7 +396,7 @@ async def list_server_credentials(
     """
     await _require_server_credential_read_access(db, current_user, server_id)
     creds = await svc.list_credentials(db, scope="server", server_id=server_id, kind=kind)
-    return [svc.to_safe_dict(c) for c in creds]
+    return await _serialize_credentials_with_links(db, creds, current_user)
 
 
 @server_router.post("/{server_id}/discord/credentials")
@@ -364,6 +445,7 @@ async def update_server_credential(
     server_id: str,
     credential_id: str,
     payload: DiscordCredentialSetUpdate,
+    request: Request,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.discord.manage"))],
 ) -> dict[str, Any]:
@@ -373,6 +455,8 @@ async def update_server_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
+    secret_changed = bool(payload.secret_value and payload.secret_value.strip())
+    default_ch_changed = payload.default_channel_id is not None
     try:
         cred = await svc.update_credential(
             db,
@@ -394,7 +478,15 @@ async def update_server_credential(
         server_id=server_id,
     )
     await db.commit()
-    return svc.to_safe_dict(cred)
+    await _sync_linked_bots_after_credential_update(
+        db,
+        cred,
+        request=request,
+        secret_changed=secret_changed,
+        default_channel_changed=default_ch_changed,
+    )
+    serialized = await _serialize_credentials_with_links(db, [cred], current_user)
+    return serialized[0]
 
 
 @server_router.delete("/{server_id}/discord/credentials/{credential_id}")
@@ -411,6 +503,15 @@ async def delete_server_credential(
     """
     cred = await _fetch_or_404(db, credential_id)
     _ensure_server_match(cred, server_id)
+    linked = (await svc.get_linked_servers_map(db, [credential_id])).get(credential_id, [])
+    if linked:
+        names = ", ".join(item["display_name"] for item in linked[:5])
+        if len(linked) > 5:
+            names = f"{names} (+{len(linked) - 5})"
+        raise HTTPException(
+            409,
+            detail=f"i18n:discord_cred.error.in_use_by_servers?count={len(linked)}&servers={_i18n_param(names)}",
+        )
     cred_name = cred.name
     await svc.delete_credential(db, cred)
     audit_service.record(
@@ -529,4 +630,4 @@ async def list_for_task(
     creds = await svc.list_for_task_selection(db, server_id=server_id)
     if kind:
         creds = [c for c in creds if c.kind == kind]
-    return [svc.to_safe_dict(c) for c in creds]
+    return await _serialize_credentials_with_links(db, creds, current_user)

@@ -32,6 +32,22 @@ _DISCORD_API_BASE = "https://discord.com/api/v10"
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 _MAX_ICON_BYTES = 8 * 1024 * 1024
 _RESERVED_USERNAME_RE = re.compile(r"(discord|clyde)", re.IGNORECASE)
+_PLACEHOLDER_TOKEN_RE = re.compile(r"\{[a-zA-Z0-9_]+\}")
+_MARKDOWN_DECORATION_RE = re.compile(r"[`*_~\s]+")
+
+
+def _is_effectively_empty_field_value(raw_template: str, expanded: str) -> bool:
+    """
+    EN: Treat fields that contain placeholders and collapse to only Markdown wrappers (e.g. ``) as empty.
+    JA: プレースホルダー展開後に Markdown 装飾記号（`` 等）しか残らない Embed フィールドを空と判定する。
+    """
+    if not expanded.strip():
+        return True
+    if not _PLACEHOLDER_TOKEN_RE.search(raw_template):
+        return False
+    static_part = _MARKDOWN_DECORATION_RE.sub("", _PLACEHOLDER_TOKEN_RE.sub("", raw_template))
+    expanded_part = _MARKDOWN_DECORATION_RE.sub("", expanded)
+    return static_part == "" and expanded_part == ""
 
 
 def _discord_user_agent() -> str:
@@ -236,9 +252,14 @@ def render_discord_payload(
             for entry in raw_fields[:25]:
                 if not isinstance(entry, dict):
                     continue
-                fname, _ = expand_discord_placeholders(str(entry.get("name") or ""), values)
-                fval, _ = expand_discord_placeholders(str(entry.get("value") or ""), values)
-                if fname.strip() and fval.strip():
+                raw_fname = str(entry.get("name") or "")
+                raw_fval = str(entry.get("value") or "")
+                fname, _ = expand_discord_placeholders(raw_fname, values)
+                fval, _ = expand_discord_placeholders(raw_fval, values)
+                if (
+                    fname.strip()
+                    and not _is_effectively_empty_field_value(raw_fval, fval)
+                ):
                     fields_out.append(
                         {
                             "name": fname.strip()[:256],

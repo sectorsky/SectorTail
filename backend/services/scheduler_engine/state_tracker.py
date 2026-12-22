@@ -8,9 +8,9 @@ JA: 単発トリガーイベントおよび継続メトリクス状態を管理�
 
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from datetime import datetime, timezone
-from typing import Any, Deque, Optional
+from typing import Any, Deque, Optional, Sequence
 
 
 class SchedulerStateTracker:
@@ -46,6 +46,13 @@ class SchedulerStateTracker:
         # EN: Volatile per-server online player names updated immediately from console join/leave logs.
         # JA: コンソール入退室ログから即時更新されるサーバー単位の揮発性オンラインプレイヤー名集合。
         self._online_players: dict[str, dict[str, str]] = {}
+        # EN: Bounded volatile per-server player identity cache retained across disconnects (XUID/UUID/edition).
+        # JA: 切断後も退出通知や事後参照に利用できる上限付き揮発性プレイヤー識別子キャッシュ（XUID/UUID/エディション）。
+        self._player_identities: dict[str, OrderedDict[str, dict[str, str]]] = {}
+        self._max_player_identities_per_server: int = 512
+        # EN: Volatile detected software version strings (e.g., Bedrock startup Version log).
+        # JA: コンソール起動ログ等から検出したバージョン文字列の揮発性キャッシュ（例: Bedrock 起動時 Version 行）。
+        self._detected_versions: dict[str, str] = {}
 
     @classmethod
     def instance(cls) -> "SchedulerStateTracker":
@@ -137,6 +144,112 @@ class SchedulerStateTracker:
             return list(recs)
         cur_now = now or datetime.now(timezone.utc)
         return [r for r in recs if (cur_now - r["at"]).total_seconds() <= window_seconds]
+
+    def unconsumed_event_records(
+        self,
+        server_id: str,
+        kind: str,
+        leaf_key: str,
+        window_seconds: int,
+        now: Optional[datetime] = None,
+    ) -> list[dict[str, Any]]:
+        """
+        EN: Return unconsumed event records within window_seconds ordered by monotonic sequence ascending.
+        JA: 指定ウィンドウ内で未消費のイベント記録を単調増加シーケンス番号の昇順で返す。
+        """
+        consumed_seq = self.get_leaf_consumed_seq(server_id, leaf_key)
+        recs = self.recent_event_records(server_id, kind, window_seconds, now=now)
+        return sorted(
+            (r for r in recs if int(r.get("seq", 0)) > consumed_seq),
+            key=lambda r: int(r.get("seq", 0)),
+        )
+
+    def recent_event_records_multi(
+        self,
+        server_id: str,
+        kinds: Sequence[str],
+        window_seconds: int,
+        now: Optional[datetime] = None,
+    ) -> list[dict[str, Any]]:
+        """
+        EN: Merge recorded events across multiple event kinds ordered chronologically by (timestamp, seq).
+        JA: 複数イベント種別を横断して指定ウィンドウ内の記録を (日時, 連番) 昇順で返す。
+        """
+        merged: list[dict[str, Any]] = []
+        for kind in kinds:
+            for rec in self.recent_event_records(server_id, kind, window_seconds, now=now):
+                item = dict(rec)
+                item["kind"] = kind
+                merged.append(item)
+        merged.sort(key=lambda r: (r["at"], int(r.get("seq", 0))))
+        return merged
+
+    def record_player_identity(
+        self,
+        server_id: str,
+        player_name: str,
+        *,
+        xuid: str = "",
+        uuid: str = "",
+        edition: str = "",
+    ) -> None:
+        """
+        EN: Merge player identity attributes (XUID, UUID, edition) into a bounded LRU volatile cache.
+        JA: プレイヤーの識別子情報（XUID・UUID・エディション）を上限付き LRU 揮発キャッシュへマージ保存する。
+        """
+        clean_name = (player_name or "").strip()
+        if not clean_name:
+            return
+        clean_xuid = str(xuid or "").strip()
+        if not clean_xuid or clean_xuid == "0" or not clean_xuid.isdigit():
+            clean_xuid = ""
+        clean_uuid = str(uuid or "").strip()
+        clean_edition = str(edition or "").strip().lower()
+
+        bucket = self._player_identities.setdefault(server_id or "_global", OrderedDict())
+        k = clean_name.lower()
+        existing = dict(bucket.get(k) or {"player": clean_name})
+        existing["player"] = clean_name
+        if clean_xuid:
+            existing["xuid"] = clean_xuid
+        if clean_uuid:
+            existing["uuid"] = clean_uuid
+        if clean_edition:
+            existing["edition"] = clean_edition
+        bucket[k] = existing
+        bucket.move_to_end(k)
+        while len(bucket) > self._max_player_identities_per_server:
+            bucket.popitem(last=False)
+
+    def get_player_identity(self, server_id: str, player_name: str) -> dict[str, str]:
+        """
+        EN: Retrieve cached player identity metadata case-insensitively without mutating online state.
+        JA: 在席状態を変更せず大文字小文字を区別せずにキャッシュ済みプレイヤー識別子情報を返す。
+        """
+        clean_name = (player_name or "").strip()
+        if not clean_name:
+            return {}
+        bucket = self._player_identities.get(server_id or "_global")
+        if not bucket:
+            return {}
+        entry = bucket.get(clean_name.lower())
+        return dict(entry) if entry else {}
+
+    def record_detected_version(self, server_id: str, version: str) -> None:
+        """
+        EN: Cache a version string observed in server console logs (e.g., Bedrock startup banner).
+        JA: サーバーコンソール出力から検出したバージョン文字列を揮発キャッシュへ保存する。
+        """
+        clean_ver = str(version or "").strip()
+        if clean_ver:
+            self._detected_versions[server_id or "_global"] = clean_ver
+
+    def get_detected_version(self, server_id: str) -> str:
+        """
+        EN: Return the last detected console version string for a server, or empty string if absent.
+        JA: 指定サーバーの直近検出バージョン文字列を返す（未検出時は空文字）。
+        """
+        return self._detected_versions.get(server_id or "_global", "")
 
     def get_leaf_consumed_seq(self, server_id: str, leaf_key: str) -> int:
         """

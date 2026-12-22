@@ -431,7 +431,11 @@ class MinecraftProcess:
                                         from services.discord_service import get_discord_service
 
                                         asyncio.create_task(
-                                            get_discord_service().notify_server_event(self.server_id, event="crash")
+                                            get_discord_service().notify_server_event(
+                                                self.server_id,
+                                                event="crash",
+                                                detail=f"Crash keyword detected: {kw}",
+                                            )
                                         )
                                     except Exception:  # noqa: BLE001
                                         pass
@@ -769,7 +773,13 @@ class MinecraftProcess:
             try:
                 from services.discord_service import get_discord_service
 
-                asyncio.create_task(get_discord_service().notify_server_event(self.server_id, event="crash"))
+                asyncio.create_task(
+                    get_discord_service().notify_server_event(
+                        self.server_id,
+                        event="crash",
+                        detail=f"Process exited unexpectedly (code={returncode})",
+                    )
+                )
             except Exception:  # noqa: BLE001
                 pass
             self._cancel_lifecycle_tasks()

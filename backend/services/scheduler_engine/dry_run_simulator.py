@@ -611,8 +611,12 @@ async def _simulate_single_task(
             ok, step_status, message = False, "failed", "source_server_not_found"
         else:
             src = servers_by_id[task_sid]
+            from .timezone_resolver import resolve_tz
+            from .tz_utils import get_app_timezone
+
             raw_template = str(params.get("name_template") or "{server_name} - Clone").strip()
-            today_str = sim_state.virtual_clock.strftime("%Y-%m-%d")
+            app_tz = await get_app_timezone(db)
+            today_str = sim_state.virtual_clock.astimezone(resolve_tz(app_tz)).strftime("%Y-%m-%d")
             target_name = (
                 raw_template.replace("{server_name}", src.name)
                 .replace("{date}", today_str)

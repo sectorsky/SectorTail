@@ -170,6 +170,7 @@ function ServerSettingsContent() {
                 onTestWebhook={() => void settings.testWebhook()}
                 onSave={() => void settings.saveTab('integrations')}
                 onDiscard={() => settings.discardTab('integrations')}
+                onCredentialsMutated={() => void settings.reloadAfterExternalAction()}
               />
               <ServerNetworkExposureCard
                 serverId={serverId}

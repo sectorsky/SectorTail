@@ -12,7 +12,6 @@ import asyncio
 import logging
 import shlex
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
 logger = logging.getLogger(__name__)
@@ -225,10 +224,35 @@ async def _h_backup_run_profile(ctx: TaskExecContext) -> TaskExecResult:
         server_id=ctx.server_id,
     )
     ok = await backup_service.execute_profile_backup(ctx.db, b_prof, srv, notif.id)
+    detail_out: dict[str, Any] = {"profile_id": profile_id, "notif_id": notif.id}
+    if ok:
+        try:
+            import os
+
+            from models import Backup
+
+            from services.backup_runtime import format_backup_size_bytes
+
+            bk_res = await ctx.db.execute(
+                select(Backup)
+                .where(Backup.server_id == ctx.server_id, Backup.profile_id == profile_id)
+                .order_by(Backup.created_at.desc())
+                .limit(1)
+            )
+            latest_bk = bk_res.scalar_one_or_none()
+            if latest_bk is not None:
+                fname = os.path.basename(latest_bk.path or "") or str(latest_bk.name or "")
+                size_str = format_backup_size_bytes(int(latest_bk.size_bytes or 0))
+                if fname:
+                    detail_out["filename"] = fname
+                if int(latest_bk.size_bytes or 0) > 0:
+                    detail_out["size"] = size_str
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("backup_run_profile metadata lookup skipped: %s", str(exc))
     return TaskExecResult(
         ok=bool(ok),
         message="backup_completed" if ok else "backup_failed",
-        detail={"profile_id": profile_id, "notif_id": notif.id},
+        detail=detail_out,
     )
 
 
@@ -251,8 +275,12 @@ async def _h_clone_server(ctx: TaskExecContext) -> TaskExecResult:
     if not source_server:
         return TaskExecResult(ok=False, message="server_not_found")
 
+    from .timezone_resolver import now_in_tz
+    from .tz_utils import get_app_timezone
+
     raw_template = str(ctx.params.get("name_template") or "{server_name} - Clone").strip()
-    today_str = datetime.now().strftime("%Y-%m-%d")
+    app_tz = await get_app_timezone(ctx.db)
+    today_str = now_in_tz(app_tz).strftime("%Y-%m-%d")
     target_name = (
         raw_template.replace("{server_name}", source_server.name)
         .replace("{date}", today_str)
