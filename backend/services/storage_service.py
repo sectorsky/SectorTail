@@ -399,6 +399,14 @@ class StorageService:
             return StorageService._result_dict(target, UploadResult(False, "", False, str(exc)))
 
     @staticmethod
+    def failure_result(target: dict[str, Any], detail: str) -> dict[str, Any]:
+        """
+        EN: Build the result entry for a target that was refused before any transfer started.
+        JA: 転送開始前に拒否された保存先の結果エントリを生成する。
+        """
+        return StorageService._result_dict(target, UploadResult(False, "", False, detail))
+
+    @staticmethod
     def _result_dict(target: dict[str, Any], result: UploadResult) -> dict[str, Any]:
         return {
             "id": target.get("id"),

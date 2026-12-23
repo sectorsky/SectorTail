@@ -282,5 +282,6 @@ export function useServerDetail(serverId: string) {
     confirmForceKill,
     openRestoreModal,
     handleRestore,
+    loadServer,
   }
 }

@@ -21,6 +21,7 @@ import {
   type NotificationItem,
 } from './notificationHelpers'
 import NotificationCardActions from './NotificationCardActions'
+import NotificationCrashSummary from './NotificationCrashSummary'
 import { NotificationServerBadge, NotificationTypeIcon } from './NotificationMetaBadges'
 import NotificationProgressSection from './NotificationProgressSection'
 
@@ -191,6 +192,8 @@ export default function NotificationCardItem({
       />
 
       {notif.message && <p className="break-all text-xs leading-relaxed text-gray-500 dark:text-gray-400">{tr(notif.message)}</p>}
+
+      <NotificationCrashSummary notif={notif} rest={rest} t={t} onClose={onClose} />
 
       {notif.type === 'import' && notif.status === 'success' && (rest.server_name || rest.port != null) && (
         <p className="text-xs font-bold text-teal-600 dark:text-teal-300">

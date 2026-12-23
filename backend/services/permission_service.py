@@ -9,6 +9,7 @@ JA: サーバースコープおよび個別権限付与評価を伴うロール�
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -16,6 +17,7 @@ from models import (
     GroupMember,
     GroupPermissionGrant,
     GroupRole,
+    MinecraftServer,
     Permission,
     Role,
     RolePermission,
@@ -917,6 +919,168 @@ async def user_has_server_permission(
         )
     )
     return int((await db.execute(stmt_g)).scalar_one()) > 0
+
+
+@dataclass(frozen=True)
+class PermissionSnapshot:
+    """
+    EN: Permissions of one user loaded in bulk, for checks that compare many keys across many servers.
+        The precedence matches user_has_permission and user_has_server_permission.
+    JA: 多数のキーとサーバーをまとめて比較するために一括で読み込んだ、1 ユーザー分の権限。
+        優先順位は user_has_permission および user_has_server_permission と同じ。
+    """
+
+    is_active: bool
+    is_admin: bool
+    user_grants: Tuple[Tuple[str, str, Optional[str]], ...]
+    group_grants: Tuple[Tuple[str, str, Optional[str]], ...]
+    # EN: role ID -> permission keys, and role ID -> server IDs where None means every server.
+    # JA: ロール ID ごとの権限キーと、ロール ID ごとのサーバー ID（None は全サーバー）。
+    role_keys: Dict[str, Set[str]]
+    role_servers: Dict[str, Optional[Set[str]]]
+
+    def _granted(self, key: str, server_id: Optional[str]) -> Optional[bool]:
+        for grants in (self.user_grants, self.group_grants):
+            effects = {effect for k, effect, sid in grants if k == key and sid in (None, server_id)}
+            if "deny" in effects:
+                return False
+            if "allow" in effects:
+                return True
+        return None
+
+    def has(self, key: str) -> bool:
+        """
+        EN: Evaluate a key without a server, as user_has_permission does.
+        JA: user_has_permission と同様に、サーバーを指定せずキーを評価する。
+        """
+        if not self.is_active:
+            return False
+        if self.is_admin:
+            return True
+        granted = self._granted(key, None)
+        return granted if granted is not None else any(key in keys for keys in self.role_keys.values())
+
+    def has_on_server(self, key: str, server_id: Optional[str]) -> bool:
+        """
+        EN: Evaluate a server-scoped key. None stands for a server no rule names, such as one created later.
+        JA: サーバー依存キーを評価する。None は、後から作成されるサーバーなど個別指定のないサーバーを表す。
+        """
+        if not self.is_active:
+            return False
+        if self.is_admin:
+            return True
+        granted = self._granted(key, server_id)
+        if granted is not None:
+            return granted
+        for role_id, keys in self.role_keys.items():
+            servers = self.role_servers.get(role_id, set())
+            if key in keys and (servers is None or (server_id is not None and server_id in servers)):
+                return True
+        return False
+
+    def candidate_keys(self) -> Set[str]:
+        """
+        EN: Return every key the user might hold through grants or roles.
+        JA: 個別権限またはロールによってユーザーが保持し得る全キーを返す。
+        """
+        keys = {k for k, effect, _sid in (*self.user_grants, *self.group_grants) if effect == "allow"}
+        return keys.union(*self.role_keys.values()) if self.role_keys else keys
+
+
+async def load_permission_snapshot(db: AsyncSession, user: User) -> PermissionSnapshot:
+    """
+    EN: Load grants, roles, and role server scopes of a user with a fixed number of queries.
+    JA: ユーザーの個別権限・ロール・ロールのサーバースコープを、一定数のクエリで読み込む。
+    """
+    role_ids = set((await db.execute(select(UserRole.role_id).where(UserRole.user_id == user.id))).scalars().all())
+    role_ids |= set(
+        (
+            await db.execute(
+                select(GroupRole.role_id)
+                .join(GroupMember, GroupMember.group_id == GroupRole.group_id)
+                .where(GroupMember.user_id == user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    role_keys: Dict[str, Set[str]] = {rid: set() for rid in role_ids}
+    role_servers: Dict[str, Optional[Set[str]]] = {rid: set() for rid in role_ids}
+    if role_ids:
+        key_rows = await db.execute(
+            select(RolePermission.role_id, Permission.key)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .where(RolePermission.role_id.in_(role_ids))
+        )
+        for rid, key in key_rows.all():
+            role_keys[rid].add(key)
+        scope_rows = await db.execute(select(RoleServerScope).where(RoleServerScope.role_id.in_(role_ids)))
+        for link in scope_rows.scalars().all():
+            current = role_servers[link.role_id]
+            if link.allow_all:
+                role_servers[link.role_id] = None
+            elif current is not None and link.server_id:
+                current.add(link.server_id)
+
+    def _compact(grants: List[Dict[str, Any]]) -> Tuple[Tuple[str, str, Optional[str]], ...]:
+        return tuple((g["permission_key"], g["effect"], g["server_id"]) for g in grants)
+
+    return PermissionSnapshot(
+        is_active=bool(getattr(user, "is_active", True)),
+        is_admin=getattr(user, "role", "user") == "admin",
+        user_grants=_compact(await list_active_grants(db, user)),
+        group_grants=_compact(await list_active_group_grants(db, user)),
+        role_keys=role_keys,
+        role_servers=role_servers,
+    )
+
+
+async def snapshot_holds_keys(
+    db: AsyncSession,
+    snapshot: PermissionSnapshot,
+    keys: Iterable[str],
+    servers: Optional[Set[str]],
+) -> bool:
+    """
+    EN: Check that every key is held on every listed server, where None means all current and future servers.
+    JA: 全キーを指定サーバーすべてで保持しているかを確認する。None は現在および将来の全サーバーを表す。
+    """
+    if servers is None:
+        known = set((await db.execute(select(MinecraftServer.id))).scalars().all())
+        targets: List[Optional[str]] = [None, *known]
+    else:
+        targets = list(servers)
+    for key in keys:
+        if is_server_scoped_permission(key) and targets:
+            if not all(snapshot.has_on_server(key, sid) for sid in targets):
+                return False
+        elif not snapshot.has(key):
+            return False
+    return True
+
+
+async def holds_all_permissions_of(db: AsyncSession, actor: User, target: User) -> bool:
+    """
+    EN: Check that actor already holds everything target can do, so taking over the account gains nothing.
+    JA: 対象アカウントを乗っ取っても権限が増えないよう、対象の全権限を実行者が保持しているかを確認する。
+    """
+    actor_perms = await load_permission_snapshot(db, actor)
+    if actor_perms.is_admin and actor_perms.is_active:
+        return True
+    target_perms = await load_permission_snapshot(db, target)
+    # EN: Judge a disabled target by what it regains when enabled again.
+    # JA: 無効化中の対象は、再有効化されたときに戻る権限で判定する。
+    target_perms = replace(target_perms, is_active=True)
+    if target_perms.is_admin:
+        return False
+    servers: List[Optional[str]] = [None, *(await db.execute(select(MinecraftServer.id))).scalars().all()]
+    for key in target_perms.candidate_keys():
+        if is_server_scoped_permission(key):
+            if any(target_perms.has_on_server(key, s) and not actor_perms.has_on_server(key, s) for s in servers):
+                return False
+        elif target_perms.has(key) and not actor_perms.has(key):
+            return False
+    return True
 
 
 async def role_server_scope_dict(db: AsyncSession, role: Role) -> dict:

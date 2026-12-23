@@ -15,7 +15,7 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 | **`archive`** | アーカイブのチャンク分割アップロード (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.7z`) | チャンク再開（`next_chunk_index`、既定 `8 MiB` `IMPORT_CHUNK_SIZE_BYTES`）、ZipSlip・Symlink 遮断、展開容量上限（`200 GB` `IMPORT_MAX_EXTRACT_BYTES`）・エントリ上限（`200000` `IMPORT_MAX_ENTRIES`）・圧縮率上限（`100倍` `IMPORT_MAX_COMPRESSION_RATIO`） |
 | **`folder`** | 複数ファイルの並列アップロード | セッションごとの `received_files` 追跡、既定並列度 `IMPORT_FOLDER_PARALLEL=6` |
 | **`directory`** | ホスト上の既存ディレクトリ登録（**管理者専用**） | `role == "admin"` 必須。サーバー構成とバイナリを検査し、既存フォルダをそのまま登録 |
-| **`orphan`** | `SERVERS_DIR` 配下の未管理ディレクトリ再登録 | `SERVERS_DIR` 内で DB 未登録のフォルダ（孤立サーバー／未管理サーバー）を検出し、ファイル複製なしで再紐付け |
+| **`orphan`** | `SERVERS_DIR` 直下の未管理ディレクトリ再登録 | `SERVERS_DIR` 直下で DB 未登録のフォルダ（孤立サーバー／未管理サーバー）を検出し、ファイル複製なしで再紐付け |
 
 ### インポートセッションの流れ
 1. セッション作成（`POST /api/v1/import/sessions`）により、空き容量検証・サーバー名候補生成・非競合ポート予約（`IMPORT_PORT_SCAN_LIMIT=200`）・上限返却を行います。
@@ -53,6 +53,12 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 > **SSRF 防御とローカルパス制限境界**
 > ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域への接続は設定にかかわらず**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 宛ても遮断されるため、信頼済み LAN 内の NAS や MinIO へ保存する場合のみ `BACKUP_ALLOW_PRIVATE_NETWORK=true` を有効化してください。また `./backups` 以外のローカルパスを利用する場合は、必ず `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示登録してください（詳細は [環境変数と設定リファレンス](configuration.md)）。
 
+### ローカル保存先と権限
+
+- **非管理者**: `BACKUP_DIR/<サーバー ID>` 配下だけを設定できます。それ以外の場所は管理者が設定してください。管理者が設定した共有フォルダにもバックアップを保存できますが、閲覧・復元できるのは、そのサーバーのバックアップとして記録されたコピーだけです。
+- **全ユーザー**: 他サーバーのバックアップフォルダは保存先に使えません。既存のプロファイルが指している場合は、その保存先への保存が失敗するため、設定を変更してください。
+- **接続先の変更**: 種別、ホスト、ポートのいずれかを変更した場合は、パスワードや鍵を入力し直してください。
+
 ---
 
 ## 4. プレビュー・ダウンロード・安全なリストア手順
@@ -60,3 +66,4 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 1. **アーカイブ内容プレビュー (`/api/backup/{server_id}/preview`)**: 上書き前にアーカイブ内ファイル一覧を事前確認できます。
 2. **POST ワンタイムチケットによる安全・復号ダウンロード**: 復号パスワードを URL クエリへ露出させないため、`POST /api/backup/{server_id}/download-ticket`（ボディ `{ path, decrypt, password }`）で一時チケットを取得し、`GET /api/backup/{server_id}/download?ticket=...` からダウンロードします（要 `server.backup.read` 権限および発行ユーザー一致。クエリに `password` を付けると HTTP `400` で拒否されます）。
 3. **停止時安全リストア (`/api/backup/{server_id}/restore`)**: ワールド破損を防ぐため、復元時は対象サーバー状態が検証されます。リストア後は初回起動ログでワールド整合性を確認してください。
+4. **起動ファイルの扱い**: 非管理者が、手動でアップロードしたアーカイブなど SectorTail の作成物と確認できないものを復元した場合、`run.sh` や `user_jvm_args.txt` などの起動ファイルは復元されず、現在のファイルが残ります。除外した件数は完了通知に表示されます。起動ファイルも復元する場合は、管理者が実行してください。

@@ -533,6 +533,7 @@ class ServerOut(BaseModel):
     auto_restart_on_crash: bool = False
     max_crash_restarts: int = 3
     crash_restart_delay_sec: int = 10
+    crash_guard_state: Literal["closed", "half_open", "open"] = "closed"
     eula_accepted: bool
     jar_ready: bool = False
     ghost: bool = False

@@ -339,7 +339,8 @@
     "qa_java": "Java ランタイム管理",
     "refresh_interval_label": "自動更新間隔",
     "refresh_off": "自動更新: オフ",
-    "refresh_seconds": "自動更新: {sec}秒"
+    "refresh_seconds": "自動更新: {sec}秒",
+    "triage_server_guarded": "クラッシュ停止中・自動起動を遮断"
   },
   "servers": {
     "title": "サーバー管理",
@@ -713,7 +714,8 @@
     "regex_error": "正規表現エラー: {error}",
     "regex_toggle": "正規表現フィルタを切り替え",
     "start_disabled_no_eula": "EULA に同意していないため起動できません（サーバー設定またはカードから EULA に同意してください）",
-    "start_disabled_no_jar": "起動 JAR / バイナリファイルが未設定または存在しないため起動できません"
+    "start_disabled_no_jar": "起動 JAR / バイナリファイルが未設定または存在しないため起動できません",
+    "crash_guard_open": "クラッシュが解消しないため、自動での起動・再起動を止めました。原因を確認してから手動で起動してください。"
   },
   "audit": {
     "title": "監査ログ",
@@ -810,7 +812,9 @@
       "system_update_failed": "システム更新の失敗",
       "system_rollback_start": "システムロールバックの開始",
       "system_rollback_completed": "システムロールバックの完了",
-      "system_rollback_failed": "システムロールバックの失敗"
+      "system_rollback_failed": "システムロールバックの失敗",
+      "server_crash_guard_open": "クラッシュによる自動起動の遮断",
+      "server_crash_guard_reset": "自動起動の遮断解除"
     },
     "actor": "実行者",
     "action_filter": {
@@ -1576,6 +1580,7 @@
       "browserS3Missing": "Access Key / Secret / Bucket が未入力です。入力後にもう一度お試しください。",
       "browserGenericMissing": "必須の接続情報が未入力です。入力後にもう一度お試しください。",
       "browserDestinationNotFound": "保存先の情報が一致しませんでした。設定を保存してから再度お試しください (新規追加直後 / 編集直後の場合は、入力中の情報で再試行します)。",
+      "secretReentryRequired": "接続先を変更したため、保存済みのパスワードや鍵は使用できません。もう一度入力してください",
       "hint": {
         "authenticated": "フォルダ選択が可能です",
         "expiredOauth": "OAuth トークンが期限切れです。トークン更新または再ログインしてください。",
@@ -1710,6 +1715,7 @@
       "restore_force_continue": "サーバー状態を無視して強制的にリストアを続行します…",
       "restore_file_not_found": "復元対象のバックアップファイルが見つかりません。",
       "restore_completed": "リストアが完了しました。",
+      "restore_completed_launch_skipped": "リストアが完了しました。安全のため、アーカイブ内の起動ファイル {count} 件は復元せず、現在の状態を維持しました。",
       "restore_failed": "リストアに失敗しました: {error}",
       "decryption_password_required": "このバックアップは暗号化されています。復号パスワードを入力してください。",
       "decryption_failed": "復号に失敗しました。パスワードが正しいか確認してください。",
@@ -1782,6 +1788,8 @@
     "error_command_hook_timeout": "バックアップ事前・事後コマンドがタイムアウトしました",
     "error_invalid_download_ticket": "バックアップダウンロードチケットが無効・期限切れ・または使用済みです",
     "error_local_path_not_allowed": "指定されたローカルパスは許可されたバックアップディレクトリ配下ではありません",
+    "error_local_path_admin_only": "管理者以外が指定できるローカル保存先は、このサーバー専用のバックアップフォルダ内だけです。別の場所を使う場合は管理者に設定を依頼してください",
+    "error_upload_name_exists": "同じ名前のファイルが既に存在します。ファイル名を変えてからアップロードしてください",
     "error_password_query_forbidden": "復号パスワードを URL クエリパラメータで送信することはできません。ダウンロードチケット経由で取得してください",
     "error_private_network_blocked": "プライベートネットワーク上のストレージホストへの接続はサーバー設定により無効化されています",
     "error_storage_host_unresolvable": "ストレージのホスト名を名前解決できませんでした",
@@ -1873,6 +1881,7 @@
     "error_password_weak": "パスワードには英字と数字の両方を含めてください",
     "error_wrong_current_password": "現在のパスワードが正しくありません",
     "error_cannot_edit_privileged": "権限レベルが同等以上のユーザー (自分自身を含む) は編集できません",
+    "error_target_has_unowned_permissions": "自分が持たない権限を持つユーザーのパスワードや MFA はリセットできません。管理者に依頼してください",
     "error_cannot_edit_superuser": "初期 admin ユーザー (スーパーユーザー) は編集できません",
     "error_cannot_delete_admin": "初期 admin ユーザーは削除できません",
     "error_cannot_self_delete": "自分自身を削除することはできません",
@@ -3384,7 +3393,8 @@
       "webhook_credential_not_found": "指定された Webhook 資格情報セットが見つからないか無効化されています。",
       "webhook_url_required": "Discord Webhook URL が未設定です。",
       "conditions_not_met": "実行条件を満たしていないためスキップされました。",
-      "secret_empty": "資格情報セットの機密値が空です。"
+      "secret_empty": "資格情報セットの機密値が空です。",
+      "crash_guard_open": "クラッシュによる遮断中のため見送りました"
     },
     "cond_op_tip": "AND はグループ内の全条件一致、OR はいずれか 1 つ以上の条件一致で発火します。",
     "cond_negate_tip": "このグループ全体の評価結果を反転します（論理 NOT）。",
@@ -4144,7 +4154,16 @@
     "type_automation": "オートメーション",
     "type_automation_confirmation": "オートメーション承認",
     "type_automation_skipped": "オートメーション見送り",
-    "type_automation_message": "オートメーションからの通知"
+    "type_automation_message": "オートメーションからの通知",
+    "auto_start_skipped_crash_guard": "サーバー「{server}」はクラッシュによる遮断中のため、起動時の自動起動をスキップしました。",
+    "crash_detected_title": "サーバーがクラッシュしました ({server})",
+    "crash_detected_body": "サーバー「{server}」が異常終了しました。",
+    "crash_guard_title": "自動での起動・再起動を止めました ({server})",
+    "crash_guard_window_limit": "サーバー「{server}」が {minutes} 分以内に {count} 回クラッシュしました。原因を確認してから手動で起動してください。",
+    "crash_guard_unrecoverable": "サーバー「{server}」のクラッシュは、再起動しても解消しない原因と判断しました。設定や導入ファイルを確認してください。",
+    "crash_guard_recurred": "サーバー「{server}」は手動で起動した後、安定する前に再びクラッシュしました。",
+    "crash_guard_restart_failed": "サーバー「{server}」の自動再起動に失敗しました。",
+    "crash_open_server": "サーバー画面で確認"
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -4403,9 +4422,9 @@
     "auto_start_on_boot": "システム起動時に自動起動",
     "auto_start_on_boot_desc": "SectorTail システムの起動時に、このサーバーを自動的に起動します。",
     "auto_restart_on_crash": "クラッシュ時に自動再起動",
-    "auto_restart_on_crash_desc": "サーバープロセスが予期せず異常終了した際、自動的に再起動を試みます。",
-    "max_crash_restarts": "最大連続リトライ回数",
-    "max_crash_restarts_hint": "1〜10回。安定稼働後（約3分）にカウントは自動リセットされます。",
+    "auto_restart_on_crash_desc": "サーバープロセスが予期せず異常終了した際、自動的に再起動を試みます。再起動しても解消しない原因の場合は再起動しません。",
+    "max_crash_restarts": "クラッシュ時の最大再起動回数",
+    "max_crash_restarts_hint": "1〜10回。連続または 30 分以内のクラッシュがこの回数を超えると、自動での起動・再起動を止めます。",
     "crash_restart_delay_sec": "再起動待機秒数",
     "crash_restart_delay_sec_hint": "3〜300秒。クラッシュ直後のプロセス停止とファイル書き込み完了を待ちます。",
     "clone_section_title": "サーバーの複製（クローン）",
@@ -4872,6 +4891,7 @@
       "port_active_conflict": "ポート {port} は他の稼働中サーバー（{server}）で使用されているため起動できません",
       "invalid_port": "ポート番号 {port} は無効です。1〜65535 の範囲で指定してください",
       "invalid_server_name": "サーバー名 (server-name) にセミコロン (;) は使用できません",
+      "invalid_property_key": "設定のキー名が空か、使用できない文字（空白、「=」「:」「\\」、先頭の「#」「!」）を含んでいます",
       "name_in_use": "サーバー名 '{name}' は既に使用中です",
       "dir_missing": "サーバーディレクトリが存在しません（ゴーストサーバー）",
       "dir_not_found": "ディレクトリが見つかりません: {path}",
@@ -4931,7 +4951,8 @@
       "name_required": "サーバー名を指定してください",
       "server_dir_missing": "複製元サーバーのディレクトリが見つかりません",
       "server_name_exists": "同じ名前のサーバーがすでに存在します",
-      "invalid_download_url": "ダウンロード URL が無効または許可されていません"
+      "invalid_download_url": "ダウンロード URL が無効または許可されていません",
+      "crash_guard_reset": "自動起動の遮断を解除しました"
     },
     "console": {
       "process_not_found": "サーバープロセスが見つかりません",
@@ -5650,7 +5671,7 @@
     "error_not_delegated": "委任ルールが設定されていないため操作できません",
     "error_cannot_manage_admin": "管理者アカウントは管理できません",
     "error_target_too_strong": "管理対象が委任範囲より強い権限を持っています",
-    "error_role_not_allowed": "委任範囲外のロールは付与できません",
+    "error_role_not_allowed": "委任範囲外のロールは付与・剥奪できません",
     "error_permission_not_allowed": "委任範囲外の権限は付与できません",
     "error_server_not_allowed": "委任範囲外のサーバーには適用できません",
     "error_cannot_grant_unowned": "自分が持たない権限は他者へ付与できません",
@@ -6694,6 +6715,79 @@
     "fetch_content_error": "ログ内容の読み込みに失敗しました",
     "download_raw_gz": "圧縮ファイルをそのまま保存 (.gz)",
     "tail_lines": "末尾表示行数"
+  },
+  "crash": {
+    "title": "クラッシュの状況",
+    "analysis_title": "クラッシュ解析",
+    "probable_cause": "推定原因",
+    "suspects": "関与が疑われる Mod / プラグイン",
+    "suspects_note": "ログから機械的に推定した候補です。原因とは限りません。",
+    "evidence": "根拠となった行",
+    "occurred_at": "発生日時",
+    "exit_code": "終了コード",
+    "uptime": "稼働時間",
+    "detected_exception": "例外",
+    "history": "これまでのクラッシュ ({count} 件)",
+    "open_report": "ログを開く",
+    "open_mods": "Mod / プラグイン一覧へ",
+    "start_server": "サーバーを起動",
+    "reset": "起動せずに遮断を解除",
+    "reset_success": "自動起動の遮断を解除しました",
+    "reset_error": "遮断の解除に失敗しました",
+    "analyzing": "解析しています...",
+    "analysis_error": "このログは解析できませんでした",
+    "category": {
+      "java_version": "Java のバージョン不一致",
+      "jvm_option": "JVM 引数の誤り",
+      "out_of_memory": "メモリ不足",
+      "mod_dependency": "必要な Mod の不足またはバージョン不一致",
+      "mod_error": "Mod / プラグインのエラー",
+      "port_in_use": "ポートの競合",
+      "world_locked": "ワールドが別のプロセスで使用中",
+      "watchdog": "処理の停止（ウォッチドッグによる終了）",
+      "jvm_fatal": "Java 本体の異常終了",
+      "killed": "外部からの強制終了",
+      "unknown": "特定できませんでした"
+    },
+    "advice": {
+      "java_version": "サーバー設定で、必要なバージョン以上の Java を選んでください。",
+      "jvm_option": "サーバー設定の JVM 引数とメモリ量を見直してください。",
+      "out_of_memory": "最大メモリを増やすか、Mod・プラグイン・描画距離を減らしてください。ホストの空きメモリも確認してください。",
+      "mod_dependency": "根拠の行に示された Mod を、対応するバージョンで導入してください。",
+      "mod_error": "候補を更新するか、一時的に無効化して再現するか確認してください。変更前にバックアップを取ることをおすすめします。",
+      "port_in_use": "同じポートを使うプロセスを停止するか、ポート番号を変更してください。",
+      "world_locked": "同じワールドを使う別のサーバープロセスが残っていないか確認してください。",
+      "watchdog": "1 回の処理に時間がかかりすぎて停止しました。候補の Mod や、ホストの負荷を確認してください。",
+      "jvm_fatal": "Java の更新と、ネイティブライブラリを含む Mod の確認をおすすめします。",
+      "killed": "ホストのメモリ不足により OS が終了させた可能性があります。空きメモリと最大メモリの設定を確認してください。",
+      "unknown": "ログを開いて内容を確認してください。"
+    },
+    "java_versions": "必要: Java {required} / 使用中: Java {current}",
+    "java_required": "必要: Java {required} 以上",
+    "confidence": {
+      "high": "可能性: 高",
+      "medium": "可能性: 中",
+      "low": "可能性: 低"
+    },
+    "guard": {
+      "open_title": "自動での起動・再起動を止めています",
+      "half_open_title": "再起動後の安定を確認しています",
+      "half_open_desc": "約 3 分間稼働すると通常の状態へ戻ります。それまでにクラッシュすると、自動での起動・再起動を再び止めます。",
+      "open_hint": "原因に対処してからサーバーを起動してください。手動で起動すると遮断は解除されます。",
+      "reason": {
+        "window_limit": "{minutes} 分以内のクラッシュ回数が上限（{max} 回）を超えました。",
+        "consecutive_limit": "連続クラッシュによる再起動が上限（{max} 回）に達しました。",
+        "unrecoverable": "再起動しても解消しない原因と判断しました。",
+        "recurred": "手動で起動した後、安定する前に再びクラッシュしました。",
+        "restart_failed": "自動再起動でサーバーを起動できませんでした。"
+      }
+    },
+    "discord": {
+      "cause": "推定原因: {cause}",
+      "suspects": "候補: {names}",
+      "exit_code": "終了コード: {code}",
+      "guarded": "自動での起動・再起動を止めました。"
+    }
   },
   "server_properties": {
     "title": "サーバー詳細設定 (server.properties)",

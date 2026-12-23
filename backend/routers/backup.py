@@ -47,12 +47,22 @@ from services.backup_destinations import (
     reorder_targets,
     store_oauth_tokens_ref,
 )
+from services.backup_history import resolve_destination_source
 from services.backup_runtime import (
     decrypt_file_to,
     decrypt_profile_password,
     encrypt_profile_password,
     is_encrypted_backup_file,
     parse_remote_artifacts,
+)
+from services.backup_scope import (
+    backup_area_owner,
+    endpoint_identity,
+    ensure_local_target_usable,
+    ensure_not_foreign_area,
+    is_own_backup_area,
+    is_recorded_local_copy,
+    local_target_path,
 )
 from services.backup_state import (
     is_job_running,
@@ -189,6 +199,28 @@ def _resolve_oauth_ref_in_creds(
     return resolved_creds
 
 
+def _ensure_secrets_stay_on_endpoint(
+    previous: dict[str, Any],
+    storage_type: str,
+    incoming_creds: dict[str, Any],
+) -> bool:
+    """
+    EN: Return whether saved secrets may be reused, and demand re-entry when a masked one would go to a new endpoint.
+        Otherwise anyone who can edit a profile could send a hidden password to a host of their choice.
+    JA: 保存済みの秘密情報を再利用できるかを返し、伏せ字のまま別の接続先へ送られる場合は再入力を求める。
+        これがないと、プロファイルを編集できる利用者が、見えないパスワードを任意のホストへ送信できてしまう。
+    """
+    prev_creds = previous.get("credentials") or {}
+    if not prev_creds:
+        return False
+    prev_type = str(previous.get("storage_type") or "")
+    if endpoint_identity(prev_type, prev_creds) == endpoint_identity(storage_type, incoming_creds):
+        return True
+    if any(incoming_creds.get(key) == _MASK_PLACEHOLDER and prev_creds.get(key) for key in _SECRET_KEYS):
+        raise HTTPException(400, detail="i18n:backup.destination.secretReentryRequired")
+    return False
+
+
 def _restore_masked_secrets(
     incoming_targets_raw: str | None,
     existing_targets_raw: str | None,
@@ -216,10 +248,12 @@ def _restore_masked_secrets(
         else:
             inc_creds = {}
 
-        inc_creds = _resolve_oauth_ref_in_creds(inc_creds, user_id, consume=consume_oauth_ref)
-
         prev = existing_by_id.get(tid) or {}
-        prev_creds = dict(prev.get("credentials") or {})
+        inc_type = str(inc.get("storage_type") or inc.get("type") or "s3")
+        reusable = _ensure_secrets_stay_on_endpoint(prev, inc_type, inc_creds)
+        prev_creds = dict(prev.get("credentials") or {}) if reusable else {}
+
+        inc_creds = _resolve_oauth_ref_in_creds(inc_creds, user_id, consume=consume_oauth_ref)
 
         def _is_blanklike(value: Any) -> bool:
             return value is None or value == "" or value == _MASK_PLACEHOLDER
@@ -407,6 +441,99 @@ def _validate_profile_storage_path(data: dict[str, Any]) -> None:
     data["storage_path"] = str(resolved)
 
 
+def _is_admin(user: User) -> bool:
+    return getattr(user, "role", "user") == "admin"
+
+
+async def _authorize_local_path(
+    db: AsyncSession,
+    current_user: User,
+    server_id: str,
+    raw_path: str,
+    *,
+    previous_path: str = "",
+) -> None:
+    """
+    EN: Allow non-admins to choose only this server's own backup area, and nobody to choose another server's.
+        A path an administrator already configured may be kept as is.
+    JA: 非管理者が指定できるのは自サーバーのバックアップ領域だけとし、他サーバーの領域は誰にも許可しない。
+        管理者が設定済みのパスは、変更しない限りそのまま保持できる。
+    """
+    if not raw_path:
+        return
+    try:
+        resolved = validate_local_backup_path(raw_path)
+        await ensure_not_foreign_area(db, server_id, resolved)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    if _is_admin(current_user) or raw_path == previous_path or is_own_backup_area(resolved, server_id):
+        return
+    raise HTTPException(403, detail="i18n:backup.error_local_path_admin_only")
+
+
+async def _authorize_profile_paths(
+    db: AsyncSession,
+    current_user: User,
+    server_id: str,
+    data: dict[str, Any],
+    existing: BackupProfile | None = None,
+) -> None:
+    """
+    EN: Apply the local path policy to the storage path and every local target of a submitted profile.
+    JA: 送信されたプロファイルの保存パスと、すべての local 保存先へローカルパスの方針を適用する。
+    """
+    previous_targets = StorageService.normalize_targets(existing.storage_targets) if existing is not None else []
+    previous_paths = {str(t.get("id") or ""): local_target_path(t) for t in previous_targets}
+    await _authorize_local_path(
+        db,
+        current_user,
+        server_id,
+        str(data.get("storage_path") or ""),
+        previous_path=str(getattr(existing, "storage_path", "") or ""),
+    )
+    for target in StorageService.normalize_targets(data.get("storage_targets")):
+        await _authorize_local_path(
+            db,
+            current_user,
+            server_id,
+            local_target_path(target),
+            previous_path=previous_paths.get(str(target.get("id") or ""), ""),
+        )
+
+
+async def _authorize_direct_local_access(
+    db: AsyncSession,
+    current_user: User,
+    server_id: str,
+    target: dict[str, Any],
+) -> None:
+    """
+    EN: Guard endpoints that list or write arbitrary names in a local target, which may be shared between servers.
+    JA: 複数サーバーで共有され得る local 保存先に対し、任意名の一覧取得や書き込みを行う API を保護する。
+    """
+    if not _is_admin(current_user):
+        await _authorize_local_path(db, current_user, server_id, local_target_path(target))
+
+
+async def _authorize_adhoc_local_access(db: AsyncSession, current_user: User, target: dict[str, Any]) -> None:
+    """
+    EN: Limit unsaved local targets of non-admins to backup areas of servers they may create backups for.
+    JA: 非管理者の未保存 local 保存先を、バックアップ作成権限を持つサーバーの領域に限定する。
+    """
+    raw_path = local_target_path(target)
+    if _is_admin(current_user) or not raw_path:
+        return
+    from services import permission_service as perms
+
+    try:
+        owner = backup_area_owner(validate_local_backup_path(raw_path))
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    if owner is None or not await perms.user_has_server_permission(db, current_user, "server.backup.create", owner):
+        raise HTTPException(403, detail="i18n:backup.error_local_path_admin_only")
+    await _authorize_local_path(db, current_user, owner, raw_path)
+
+
 def _safe_upload_filename(raw_name: Optional[str]) -> str:
     """
     EN: Validate uploaded filename rejecting directory components, traversal tokens, and control characters.
@@ -438,6 +565,7 @@ async def create_profile(
     if _enforce_admin_command_tasks(current_user, data):
         await require_reauth(current_user=current_user, x_reauth_token=x_reauth_token)
     _validate_profile_storage_path(data)
+    await _authorize_profile_paths(db, current_user, server_id, data)
     raw_pw = data.get("encryption_password") or ""
     if raw_pw == _MASK_PLACEHOLDER or not raw_pw:
         data["encryption_password"] = ""
@@ -475,6 +603,7 @@ async def update_profile(
     if _enforce_admin_command_tasks(current_user, data):
         await require_reauth(current_user=current_user, x_reauth_token=x_reauth_token)
     _validate_profile_storage_path(data)
+    await _authorize_profile_paths(db, current_user, server_id, data, existing=profile)
     raw_pw = data.get("encryption_password")
     if raw_pw == _MASK_PLACEHOLDER:
         data["encryption_password"] = getattr(profile, "encryption_password", "") or ""
@@ -549,6 +678,8 @@ async def _validate_server_backup_access(
     server_id: str,
     backup_path: str,
     source: dict[str, Any] | None = None,
+    *,
+    current_user: User,
 ) -> tuple[Backup | None, Path | None]:
     """
     EN: Verify backup path ownership and local directory containment for preview, restore, check, and download.
@@ -576,19 +707,32 @@ async def _validate_server_backup_access(
     if kind == "destination":
         dest = (source or {}).get("destination") or {}
         if dest.get("storage_type") == "local":
-            root_raw = str(dest.get("remote_path") or "").strip()
+            root_raw = local_target_path(dest)
             remote_raw = str((source or {}).get("remote_path") or "").strip()
             resolved_root: Path | None = None
+            resolved_remote: Path | None = None
             if root_raw:
                 if Path(root_raw).is_symlink():
                     raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
                 resolved_root = validate_local_backup_path(root_raw)
+                await ensure_not_foreign_area(db, server_id, resolved_root)
             if remote_raw:
                 if Path(remote_raw).is_symlink():
                     raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
                 resolved_remote = validate_local_backup_path(remote_raw)
-                if resolved_root is not None and resolved_root.is_dir() and not resolved_remote.is_relative_to(resolved_root):
+                await ensure_not_foreign_area(db, server_id, resolved_remote)
+                if resolved_root is not None and not resolved_remote.is_relative_to(resolved_root):
                     raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+            # EN: A shared root also holds other servers' archives, so non-admins may open only copies recorded here.
+            # JA: 共有ルートには他サーバーのアーカイブも置かれるため、非管理者には記録済みのコピーだけを許可する。
+            if not _is_admin(current_user) and (
+                resolved_remote is None
+                or not (
+                    is_own_backup_area(resolved_remote, server_id)
+                    or is_recorded_local_copy(record, str(dest.get("id") or ""), resolved_remote)
+                )
+            ):
+                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
     return record, None
 
 
@@ -616,22 +760,27 @@ async def check_backup_source(
     local_check_path = str((source or {}).get("remote_path") or body.get("path") or "").strip()
     try:
         if src_kind == "local" and local_check_path:
-            await _validate_server_backup_access(db, server_id, local_check_path, {"kind": "local"})
-        elif src_kind == "destination" and profile is not None:
-            tid = (source or {}).get("destination_id") or (source or {}).get("target_id")
-            if tid:
-                tgt = find_target(profile.storage_targets, str(tid))
-                if tgt and tgt.get("storage_type") == "local":
-                    await _validate_server_backup_access(
-                        db,
-                        server_id,
-                        str(body.get("path") or ""),
-                        {
-                            "kind": "destination",
-                            "destination": tgt,
-                            "remote_path": (source or {}).get("remote_path") or "",
-                        },
-                    )
+            await _validate_server_backup_access(
+                db, server_id, local_check_path, {"kind": "local"}, current_user=current_user
+            )
+        elif src_kind != "local" and profile is not None:
+            # EN: Validate the path that is actually probed, which is derived from the target rather than sent as is.
+            # JA: 実際に確認するパスは保存先から導出されるため、送信値ではなくその導出結果を検証する。
+            resolved_source = resolve_destination_source(
+                profile_targets_raw,
+                body.get("path") or "",
+                body.get("name") or "",
+                body.get("format") or "",
+                source,
+            )
+            if resolved_source is not None and resolved_source[0].get("storage_type") == "local":
+                await _validate_server_backup_access(
+                    db,
+                    server_id,
+                    str(body.get("path") or ""),
+                    {"kind": "destination", "destination": resolved_source[0], "remote_path": resolved_source[1]},
+                    current_user=current_user,
+                )
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
 
@@ -867,7 +1016,7 @@ async def preview_backup(
         profile = prof_row.scalar_one_or_none()
     source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
     try:
-        await _validate_server_backup_access(db, server_id, backup_path, source)
+        await _validate_server_backup_access(db, server_id, backup_path, source, current_user=current_user)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
@@ -939,7 +1088,7 @@ async def restore_backup(
         profile = prof_row.scalar_one_or_none()
     source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
     try:
-        await _validate_server_backup_access(db, server_id, backup_path, source)
+        await _validate_server_backup_access(db, server_id, backup_path, source, current_user=current_user)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
@@ -951,6 +1100,7 @@ async def restore_backup(
         if prof_pw:
             options["decryption_password"] = prof_pw
     options["source"] = source
+    options["protect_launch_files"] = not _is_admin(current_user)
 
     notif = await NotificationService.create(
         db,
@@ -991,12 +1141,17 @@ async def restore_backup(
                 options,
             )
             if result_data.get("success"):
+                skipped = int(result_data.get("skipped_launch_files") or 0)
                 await NotificationService.update(
                     session,
                     notif.id,
                     progress=100,
                     status="success",
-                    message="i18n:backup.notif.restore_completed",
+                    message=(
+                        f"i18n:backup.notif.restore_completed_launch_skipped?count={skipped}"
+                        if skipped
+                        else "i18n:backup.notif.restore_completed"
+                    ),
                 )
             else:
                 err = result_data.get("error") or "i18n:backup.notif.restore_failed?error=unknown"
@@ -1173,14 +1328,26 @@ async def upload_backup(
         file_path = str(resolve_within(backup_dir, safe_name))
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
-    notif = await NotificationService.create(
-        db,
-        type="backup",
-        title=f"i18n:backup.notif_upload_title?name={safe_name}",
-        message="i18n:backup.notif.upload_start",
-        server_id=server_id,
-        user_id=current_user.id,
-    )
+    # EN: Reserve the name exclusively so an upload can never replace an archive that is already recorded.
+    # JA: 記録済みのアーカイブがアップロードで置き換わらないよう、ファイル名を排他的に確保する。
+    try:
+        buffer = open(file_path, "xb")  # noqa: SIM115
+    except FileExistsError:
+        raise HTTPException(409, detail="i18n:backup.error_upload_name_exists") from None
+    registered = False
+    try:
+        notif = await NotificationService.create(
+            db,
+            type="backup",
+            title=f"i18n:backup.notif_upload_title?name={safe_name}",
+            message="i18n:backup.notif.upload_start",
+            server_id=server_id,
+            user_id=current_user.id,
+        )
+    except Exception:
+        buffer.close()
+        Path(file_path).unlink(missing_ok=True)
+        raise
     try:
         await NotificationService.update(
             db,
@@ -1188,7 +1355,7 @@ async def upload_backup(
             progress=10,
             message="i18n:backup.notif.upload_writing",
         )
-        with open(file_path, "wb") as buffer:
+        with buffer:
             shutil.copyfileobj(file.file, buffer)
         size = os.path.getsize(file_path)
 
@@ -1228,6 +1395,7 @@ async def upload_backup(
             server_id=server_id,
         )
         await db.commit()
+        registered = True
 
         await NotificationService.update(
             db,
@@ -1242,6 +1410,9 @@ async def upload_backup(
         )
     except Exception as exc:  # noqa: BLE001
         logger.error("Backup upload failed: %s", exc, exc_info=True)
+        buffer.close()
+        if not registered:
+            Path(file_path).unlink(missing_ok=True)
         await NotificationService.update(
             db,
             notif.id,
@@ -1275,7 +1446,9 @@ async def create_backup_download_ticket(
     if not path:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed")
     try:
-        _, resolved = await _validate_server_backup_access(db, server_id, path, {"kind": "local"})
+        _, resolved = await _validate_server_backup_access(
+            db, server_id, path, {"kind": "local"}, current_user=current_user
+        )
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     if resolved is None or not resolved.exists() or not resolved.is_file():
@@ -1325,7 +1498,9 @@ async def download_backup(
         target_path = path
 
     try:
-        record, resolved = await _validate_server_backup_access(db, server_id, target_path, {"kind": "local"})
+        record, resolved = await _validate_server_backup_access(
+            db, server_id, target_path, {"kind": "local"}, current_user=current_user
+        )
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
 
@@ -1380,6 +1555,7 @@ async def adhoc_test_connection(
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],  # noqa: F821
 ):
     target = _target_from_body(body, user_id=current_user.id)
+    await _authorize_adhoc_local_access(db, current_user, target)
     result = await StorageService.test_connection(target, db=db)
     return result.to_dict()
 
@@ -1392,6 +1568,7 @@ async def adhoc_browse(
     current_user: Annotated[User, Depends(require_permission("server.backup.create"))],
 ):  # noqa: F821
     target = _target_from_body(body, user_id=current_user.id)
+    await _authorize_adhoc_local_access(db, current_user, target)
     path = body.get("path")
     search = body.get("search")
     try:
@@ -1590,6 +1767,10 @@ async def test_destination(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
+    try:
+        await ensure_local_target_usable(db, server_id, target)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     result = await StorageService.test_connection(target, db=db)
     await _persist_test_result(db, profile, target_id, result.to_dict())
     return result.to_dict()
@@ -1623,6 +1804,7 @@ async def browse_destination(
                 detail="i18n:backup.destination.browserDestinationNotFound",
             )
 
+    await _authorize_direct_local_access(db, current_user, server_id, target)
     path = body.get("path")
     search = body.get("search")
     try:
@@ -1663,6 +1845,12 @@ async def select_destination_root(
     current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
 ):
     profile = await _get_profile(db, server_id, profile_id)
+    saved_target = _resolve_destination_or_none(profile, target_id)
+    if saved_target is not None and saved_target.get("storage_type") == "local":
+        new_root = str(body.get("remote_path") or body.get("path") or body.get("root") or "")
+        await _authorize_local_path(
+            db, current_user, server_id, new_root, previous_path=local_target_path(saved_target)
+        )
     items = parse_targets_raw(profile.storage_targets)
     target_updated = False
     for item in items:
@@ -1698,6 +1886,11 @@ async def upload_to_destination(
     profile = await _get_profile(db, server_id, profile_id)
     target = _resolve_destination(profile, target_id)
     safe_name = _safe_upload_filename(file.filename)
+    local_root = local_target_path(target)
+    if local_root:
+        await _authorize_local_path(db, current_user, server_id, local_root)
+        if not _is_admin(current_user) and (Path(local_root) / safe_name).exists():
+            raise HTTPException(409, detail="i18n:backup.error_upload_name_exists")
     with tempfile.TemporaryDirectory(prefix="sectortail-dst-") as tmpdir:
         try:
             local_path = str(resolve_within(tmpdir, safe_name))
@@ -1786,6 +1979,8 @@ def _build_browse_target_from_override(
             except json.JSONDecodeError:
                 pass
 
+    if not _ensure_secrets_stay_on_endpoint(db_target or {}, str(storage_type), raw_creds):
+        db_creds = {}
     raw_creds = _resolve_oauth_ref_in_creds(raw_creds, user_id, consume=False)
 
     # マスク / 空欄を DB の真値で埋め直す

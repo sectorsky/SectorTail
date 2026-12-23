@@ -221,6 +221,12 @@ class MinecraftServer(Base):
     auto_restart_on_crash: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     max_crash_restarts: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
     crash_restart_delay_sec: Mapped[int] = mapped_column(Integer, default=10, server_default="10")
+    # EN: Crash guard state (closed / half_open / open), why it opened, and the start of the current observation period.
+    # JA: クラッシュガードの状態 (closed / half_open / open)、遮断理由、および現在の観察期間の起点。
+    crash_guard_state: Mapped[str] = mapped_column(String(16), default="closed", server_default="closed")
+    crash_guard_reason: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    crash_guard_tripped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    crash_guard_reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     eula_accepted: Mapped[bool] = mapped_column(Boolean, default=False)
     directory: Mapped[str] = mapped_column(String(512), default="")
     motd: Mapped[str] = mapped_column(String(256), default="A Minecraft Server")
@@ -285,6 +291,24 @@ class MinecraftServer(Base):
         lazy="select",
         cascade="all, delete-orphan",
     )
+
+
+class ServerCrashRecord(Base):
+    """
+    EN: One recorded server crash with its bounded analysis result; raw logs are never stored here.
+    JA: 1 件のサーバークラッシュと、長さを制限した解析結果の記録。ログの原文は保存しない。
+    """
+
+    __tablename__ = "server_crash_records"
+    __table_args__ = (Index("ix_server_crash_records_server_time", "server_id", "occurred_at"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    uptime_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    category: Mapped[str] = mapped_column(String(32), default="unknown", server_default="unknown")
+    guard_reason: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    analysis_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
 
 
 class ServerTag(Base):

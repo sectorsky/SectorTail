@@ -141,7 +141,7 @@ async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
 
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id))
+    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id, unattended=True))
 
 
 @register("server_stop")
@@ -159,7 +159,7 @@ async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
 
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id))
+    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id, unattended=True))
 
 
 @register("server_force_stop")
@@ -177,7 +177,7 @@ async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
 
     if not ctx.server_id:
         return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id))
+    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id, unattended=True))
 
 
 @register("command")

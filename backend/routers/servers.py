@@ -84,6 +84,7 @@ from services import alert_events as alertevt
 
 # EN: Used for evaluating server-level scope in list filtering.
 # JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
+from services import crash_guard_service
 from services import permission_service as perms
 
 # EN: Administrative notifications for critical operations (server deletion / force kill).
@@ -97,6 +98,7 @@ from services import server_lifecycle_service as _lifecycle_svc
 # (起動 / 停止 / 再起動 / 強制停止 / 削除 / 新規構築)。
 from services import server_notification_service as srvnotify
 from services.audit_service import AuditAction
+from services.crash_analysis_service import analyze_log_file
 from services.java_manager import (
     ensure_java,
     resolve_java_path_for_version,
@@ -171,6 +173,7 @@ from services.server_logs_service import (
     list_server_logs,
     prepare_server_log_download,
     read_server_log,
+    validate_and_resolve_log_path,
 )
 from services.server_order_service import (
     next_server_sort_order,
@@ -425,6 +428,7 @@ def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) 
         "auto_restart_on_crash": bool(getattr(server, "auto_restart_on_crash", False) or server.auto_restart),
         "max_crash_restarts": int(getattr(server, "max_crash_restarts", 3) or 3),
         "crash_restart_delay_sec": int(getattr(server, "crash_restart_delay_sec", 10) or 10),
+        "crash_guard_state": server.crash_guard_state or crash_guard_service.STATE_CLOSED,
         "eula_accepted": server.eula_accepted,
         "jar_ready": False if ghost else _check_jar_ready(server),
         "ghost": ghost,
@@ -2960,6 +2964,7 @@ async def delete_server(
         PlayerSessionHash,
         RoleServerScope,
         ScheduledTask,
+        ServerCrashRecord,
         ServerMetric,
         ServerMetricEvent,
         ServerPortMapping,
@@ -2978,6 +2983,7 @@ async def delete_server(
 
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
+    await db.execute(_sql_delete(ServerCrashRecord).where(ServerCrashRecord.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
     await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
 
@@ -3290,6 +3296,8 @@ async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) ->
     EN: Synchronize server.properties, construct a fresh process instance from DB, and spawn it.
     JA: server.properties を同期したうえで DB の最新設定からプロセスを構築し起動を実行する。
     """
+    await MinecraftManager.wait_crash_recorded(server.id)
+    MinecraftManager.cancel_pending_restart(server.id)
     if server.directory:
         _sync_server_properties_for(
             server,
@@ -3298,8 +3306,10 @@ async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) ->
 
     proc = await build_process_for_server(server)
     MinecraftManager.set(server.id, proc)
+    was_open = await crash_guard_service.begin_manual_start(db, server)
     success = await proc.start()
     if not success:
+        await crash_guard_service.cancel_manual_start(db, server, was_open)
         if server.status != "stopped":
             server.status = "stopped"
             await db.commit()
@@ -3491,6 +3501,7 @@ async def restart_server(
 
         _assert_server_startable(server)
 
+        await MinecraftManager.wait_crash_recorded(server_id)
         old_proc = MinecraftManager.get(server_id)
         _assert_process_not_busy_for_start(old_proc, allow_running=True)
 
@@ -3932,6 +3943,62 @@ async def download_server_log_file(
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get("/{server_id}/logs/analysis")
+async def get_server_log_analysis(
+    *,
+    server_id: str,
+    log_id: Annotated[str, Query(min_length=1, max_length=255)],
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
+):
+    """
+    EN: Analyze one crash report or log file and return its probable cause and suspected mods or plugins.
+    JA: 1 件のクラッシュレポートまたはログを解析し、推定原因と関与が疑われる Mod / プラグインを返す。
+    """
+    server = await db.get(MinecraftServer, server_id)
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    path = await asyncio.to_thread(validate_and_resolve_log_path, server, log_id)
+    analysis = await asyncio.to_thread(analyze_log_file, server, path, log_id)
+    return analysis.to_dict()
+
+
+@router.get("/{server_id}/crashes")
+async def get_server_crashes(
+    *,
+    server_id: str,
+    limit: Annotated[int, Query(ge=1, le=crash_guard_service.CRASH_HISTORY_LIMIT)] = 10,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.console.read"))],
+):
+    """
+    EN: Return the recorded crashes of a server, newest first, together with its crash guard state.
+    JA: サーバーのクラッシュ履歴を新しい順に、クラッシュガードの状態とあわせて返す。
+    """
+    server = await db.get(MinecraftServer, server_id)
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    return await crash_guard_service.get_overview(db, server, limit)
+
+
+@router.post("/{server_id}/crash-guard/reset")
+async def reset_server_crash_guard(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.start"))],
+):
+    """
+    EN: Allow unattended starts again without launching the server.
+    JA: サーバーを起動せずに、無人起動の遮断を解除する。
+    """
+    server = await db.get(MinecraftServer, server_id)
+    if server is None:
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    await crash_guard_service.reset(db, server, current_user)
+    return {"message": "i18n:api.servers.crash_guard_reset"}
 
 
 # ──────────────────────────────────────────────

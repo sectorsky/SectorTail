@@ -20,6 +20,7 @@ from core.logging import get_logger
 from models import MinecraftServer
 from sqlalchemy import select
 
+from services import crash_guard_service
 from services.java_manager import resolve_java_for_server
 from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.minecraft import (
@@ -350,6 +351,7 @@ async def ensure_minecraft_process(
         _sync_props_impl(server, create=False)
 
     if not proc or (rebuild_inactive and getattr(proc, "status", "") not in ("running", "starting", "stopping")):
+        MinecraftManager.cancel_pending_restart(server_id)
         proc = await build_process_for_server(server)
         MinecraftManager.set(server_id, proc)
 
@@ -360,11 +362,32 @@ async def ensure_minecraft_process(
 # EN: High-level lifecycle workflows shared by automation tasks and maintenance operations.
 # JA: オートメーションおよび保守処理から利用する高水準ライフサイクル制御 API。
 # ---------------------------------------------------------------------------
-async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
+async def _skip_when_crash_guard_open(db: Any, server_id: str) -> Optional[ServerControlResult]:
+    """
+    EN: Return a skipped result when the crash guard blocks unattended starts of the server.
+    JA: クラッシュガードが対象サーバーの無人起動を遮断している場合、見送りの結果を返す。
+    """
+    if not await crash_guard_service.is_blocked(db, server_id):
+        return None
+    logger.info("Unattended start of server %s skipped because the crash guard is open", server_id)
+    return ServerControlResult(
+        ok=True, skipped=True, message=crash_guard_service.RESULT_BLOCKED, detail={"server_id": server_id}
+    )
+
+
+async def perform_server_start(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute server startup with managed-server and host OS port conflict verification.
+        Pass unattended=True for launches no person asked for, which the crash guard may block.
     JA: 管理サーバー間およびホスト OS レベルのポート検証を伴うサーバー起動を実行する。
+        人の操作によらない起動では unattended=True を指定し、クラッシュガードによる遮断の対象とする。
     """
+    await MinecraftManager.wait_crash_recorded(server_id)
+    if unattended:
+        blocked = await _skip_when_crash_guard_open(db, server_id)
+        if blocked is not None:
+            return blocked
+
     existing_proc = MinecraftManager.get(server_id)
     if existing_proc:
         status = getattr(existing_proc, "status", "")
@@ -393,7 +416,12 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     if proc.status == "running":
         return ServerControlResult(ok=True, skipped=True, message="already_running", detail=detail)
 
+    was_open = False
+    if not unattended and server is not None:
+        was_open = await crash_guard_service.begin_manual_start(db, server)
     ok = await proc.start()
+    if not ok and server is not None:
+        await crash_guard_service.cancel_manual_start(db, server, was_open)
     if ok and server is not None:
         try:
             server.status = "running"
@@ -502,6 +530,7 @@ async def _execute_restart_workflow(
     server_id: str,
     *,
     force_kill_existing: bool,
+    unattended: bool = False,
 ) -> ServerControlResult:
     """
     EN: Stop or kill any active process, await host socket release, rebuild process from DB, and restart.
@@ -523,6 +552,12 @@ async def _execute_restart_workflow(
     invalid_reason = validate_server_startable(server)
     if invalid_reason is not None:
         return ServerControlResult(ok=False, message=invalid_reason, detail=detail)
+
+    await MinecraftManager.wait_crash_recorded(server_id)
+    if unattended:
+        blocked = await _skip_when_crash_guard_open(db, server_id)
+        if blocked is not None:
+            return blocked
 
     old_proc = MinecraftManager.get(server_id)
     if old_proc:
@@ -569,11 +604,15 @@ async def _execute_restart_workflow(
     proc = await build_process_for_server(server)
     MinecraftManager.set(server_id, proc)
 
+    was_open = False
+    if not unattended:
+        was_open = await crash_guard_service.begin_manual_start(db, server)
     started = False
     try:
         started = bool(await proc.start())
     except Exception as exc:  # noqa: BLE001
         logger.warning("%s: start failed: %s", action_label, exc)
+        await crash_guard_service.cancel_manual_start(db, server, was_open)
         await _persist_stopped_status(db, server, action_label)
         return ServerControlResult(ok=False, message="start_failed", detail=detail)
 
@@ -614,6 +653,7 @@ async def _execute_restart_workflow(
         except Exception:  # noqa: BLE001
             pass
     else:
+        await crash_guard_service.cancel_manual_start(db, server, was_open)
         await _persist_stopped_status(db, server, action_label)
 
     success_msg = "force_restarted" if force_kill_existing else "restarted"
@@ -624,12 +664,12 @@ async def _execute_restart_workflow(
     )
 
 
-async def perform_server_restart(db: Any, server_id: str) -> ServerControlResult:
+async def perform_server_restart(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute graceful server restart workflow awaiting clean shutdown prior to launching process.
     JA: プロセス再起動前に正常停止とソケット解放の完了を待機してサーバー再起動ワークフローを実行する。
     """
-    return await _execute_restart_workflow(db, server_id, force_kill_existing=False)
+    return await _execute_restart_workflow(db, server_id, force_kill_existing=False, unattended=unattended)
 
 
 async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlResult:
@@ -684,9 +724,9 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
     return ServerControlResult(ok=True, message="force_killed", detail=detail)
 
 
-async def perform_server_force_restart(db: Any, server_id: str) -> ServerControlResult:
+async def perform_server_force_restart(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute force-restart workflow terminating process immediately followed by clean startup.
     JA: プロセスを強制終了しポート解放を確認したうえで再起動を行う強制再起動ワークフローを実行する。
     """
-    return await _execute_restart_workflow(db, server_id, force_kill_existing=True)
+    return await _execute_restart_workflow(db, server_id, force_kill_existing=True, unattended=unattended)

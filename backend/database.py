@@ -339,6 +339,10 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
     await _ensure_column(conn, "minecraft_servers", "discord_config_json", "TEXT NOT NULL DEFAULT ''")
     await _ensure_column(conn, "minecraft_servers", "discord_bot_credential_id", "VARCHAR(64)")
+    await _ensure_column(conn, "minecraft_servers", "crash_guard_state", "VARCHAR(16) NOT NULL DEFAULT 'closed'")
+    await _ensure_column(conn, "minecraft_servers", "crash_guard_reason", "VARCHAR(32) NOT NULL DEFAULT ''")
+    await _ensure_column(conn, "minecraft_servers", "crash_guard_tripped_at", "DATETIME")
+    await _ensure_column(conn, "minecraft_servers", "crash_guard_reset_at", "DATETIME")
     try:
         await conn.execute(
             text(

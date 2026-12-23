@@ -33,6 +33,7 @@ Open `/servers/[id]/console` or `/servers/[id]/logs` to observe and control runn
 - **Shared Realtime Event Bus (`/api/events/ws`)**: Authenticated dashboard, notification bell, background task progress, alert incident, and server/host metrics views subscribe over one shared WebSocket connection (`POST /api/events/ws-ticket` -> `WS /api/events/ws?ticket=...`) for instant state updates without opening extra per-panel sockets.
 - **Automatic HTTP Polling Fallback**: If WebSocket upgrading (`Upgrade` headers) or configured WS connectivity fails in your network path, both the live console and the shared event bus transparently degrade to HTTP polling so operation remains uninterrupted.
 - **Stopped-Server Inspection**: Stopped Java servers display trailing lines from `latest.log`; Bedrock servers report live stream status explicitly when file logging is unavailable.
+- **Crash Details**: After a crash, the server page shows the probable cause, suspected mods or plugins, and what to do next. The log viewer also analyzes the selected crash report. Servers that keep crashing are no longer started automatically (see [Automation & Monitoring](automation-and-monitoring.md)).
 - **Dedicated Instance Logs**: Server stdout/stderr are stored cleanly under `logs/instances/<server_id>.log` without polluting system API logs.
 
 ---

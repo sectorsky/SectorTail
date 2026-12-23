@@ -15,7 +15,7 @@ Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `PO
 | **`archive`** | Chunked archive upload (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.7z`) | Resumable chunk tracking (`next_chunk_index`, default `8 MiB` chunks via `IMPORT_CHUNK_SIZE_BYTES`), ZipSlip & symlink rejection, decompression size (`200 GB` default `IMPORT_MAX_EXTRACT_BYTES`), entry count (`200000` `IMPORT_MAX_ENTRIES`), and compression-ratio limits (`100x` `IMPORT_MAX_COMPRESSION_RATIO`) |
 | **`folder`** | Concurrent multi-file upload | Tracks `received_files` per session with configurable concurrency (`IMPORT_FOLDER_PARALLEL=6`) |
 | **`directory`** | Register an existing local filesystem directory (**admin-only**) | Requires `role == "admin"`; inspects server binaries and configs cleanly before creating database ownership |
-| **`orphan`** | Re-adopt an unregistered folder inside `SERVERS_DIR` | Scans `SERVERS_DIR` for directories not currently bound to any DB record and registers them without file duplication |
+| **`orphan`** | Re-adopt an unregistered folder directly under `SERVERS_DIR` | Scans the top level of `SERVERS_DIR` for directories not currently bound to any DB record and registers them without file duplication |
 
 ### Import Session Lifecycle
 1. Create an import session (`POST /api/v1/import/sessions`): validates available disk space, suggests a server name, reserves non-conflicting server ports (`IMPORT_PORT_SCAN_LIMIT=200`), and returns active validation limits.
@@ -53,6 +53,12 @@ Under `/servers/[id]/backup`, you can configure one or more **Backup Profiles** 
 > **SSRF & Local Path Boundaries**
 > Loopback (`127.0.0.0/8`, `::1`, `localhost`), link-local/cloud metadata (`169.254.0.0/16`), and CGNAT targets are **always blocked** regardless of configuration. By default `BACKUP_ALLOW_PRIVATE_NETWORK=false` also blocks RFC1918/ULA private LAN targets; enable `BACKUP_ALLOW_PRIVATE_NETWORK=true` only when intentionally targeting a trusted internal NAS or MinIO server. For local backups outside `./backups`, configure `BACKUP_ALLOWED_LOCAL_ROOTS` explicitly in `.env` — see [Configuration](configuration.md).
 
+### Local Destinations & Permissions
+
+- **Non-admins**: Can only configure paths inside `BACKUP_DIR/<server ID>`. Ask an administrator to set up any other location. Backups can also be saved to a shared folder set by an administrator, but only copies recorded for that server can be viewed or restored.
+- **All users**: Another server's backup folder cannot be used as a destination. If an existing profile points at one, saving to that destination fails, so change the setting.
+- **Changing the endpoint**: After changing the type, host, or port, enter the password or key again.
+
 ---
 
 ## 4. Preview, Download & Safe Restore Workflow
@@ -60,3 +66,4 @@ Under `/servers/[id]/backup`, you can configure one or more **Backup Profiles** 
 1. **Archive Inspection (`/api/backup/{server_id}/preview`)**: Inspect archive contents safely before overwriting active server files.
 2. **Encrypted/Safe Download via POST One-Time Ticket**: Call `POST /api/backup/{server_id}/download-ticket` (`{ path, decrypt, password }`) so decryption passwords stay inside encrypted-in-transit POST bodies rather than URL query strings, then fetch `GET /api/backup/{server_id}/download?ticket=...` (authenticated user must hold `server.backup.read` and match the ticket issuer; query-string `password` parameters are rejected with HTTP `400`).
 3. **Stop-Guarded Restore (`/api/backup/{server_id}/restore`)**: Verify server status before restoring so live Minecraft world chunks are never corrupted mid-write. Always verify world integrity on startup after restoration.
+4. **Launch Files**: When a non-admin restores an archive that cannot be confirmed as created by SectorTail, such as a manual upload, launch files like `run.sh` and `user_jvm_args.txt` are not restored and the current ones remain. The completion notification shows how many were skipped. To restore launch files as well, have an administrator run the restore.

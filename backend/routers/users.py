@@ -83,6 +83,15 @@ async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
     return user
 
 
+async def _ensure_account_takeover_safe(db: AsyncSession, actor: User, target: User) -> None:
+    """
+    EN: Refuse to reset credentials of a user who holds permissions the actor lacks.
+    JA: 実行者が持たない権限を持つユーザーの認証情報リセットを拒否する。
+    """
+    if not us.is_admin(actor) and not await perms.holds_all_permissions_of(db, actor, target):
+        raise _err(403, "users.error_target_has_unowned_permissions")
+
+
 def _audit(
     db: AsyncSession,
     actor: User,
@@ -333,6 +342,7 @@ async def update_user(
     if new_password:
         if not await perms.user_has_permission(db, current_user, "user.password.change"):
             raise _err(403, "auth.forbidden")
+        await _ensure_account_takeover_safe(db, current_user, target)
         if key := us.validate_password_strength(new_password):
             raise _err(400, key)
         target.hashed_password = hash_password(new_password)
@@ -409,6 +419,7 @@ async def admin_reset_password(
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
             raise _err(403, key)
+        await _ensure_account_takeover_safe(db, current_user, target)
     if key := us.validate_password_strength(payload.new_password):
         raise _err(400, key)
     target.hashed_password = hash_password(payload.new_password)
@@ -494,8 +505,11 @@ async def _assign_roles(
 ) -> None:
     # EN: Non-admin actors cannot assign disallowed roles or permissions they do not own.
     # JA: 非管理者は委任ルールで許可されたロールおよび自身が保持する権限の範囲内でのみ割り当て可能。
+    current_links = (await db.execute(select(UserRole).where(UserRole.user_id == target.id))).scalars().all()
     if not us.is_admin(actor):
-        ok, key = await deleg.validate_role_assignment(db, actor, role_ids or [])
+        ok, key = await deleg.validate_role_assignment(
+            db, actor, role_ids or [], [link.role_id for link in current_links]
+        )
         if not ok:
             raise _err(403, key)
     unique_ids = list(dict.fromkeys(role_ids or []))
@@ -507,8 +521,6 @@ async def _assign_roles(
             raise _err(400, "roles.error_not_found")
     else:
         found = []
-
-    current_links = (await db.execute(select(UserRole).where(UserRole.user_id == target.id))).scalars().all()
 
     admin_role = (await db.execute(select(Role).where(Role.name == perms.SYSTEM_ROLE_ADMIN))).scalar_one_or_none()
     if target.role == "admin" and admin_role is not None and admin_role.id not in {r.id for r in found}:
@@ -803,6 +815,7 @@ async def force_reset_user_mfa(
         ok, key = await deleg.can_manage_target(db, current_user, target)
         if not ok:
             raise _err(403, key)
+        await _ensure_account_takeover_safe(db, current_user, target)
     if not target.mfa_enabled and not target.mfa_secret:
         raise _err(400, "mfa.not_enabled")
     target.mfa_enabled = False

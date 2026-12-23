@@ -100,7 +100,7 @@ flowchart LR
     User["ブラウザ / PWA"] -->|"HTTP & 既定の同一オリジン WS (/api/* プロキシ + Cookie/CSRF)"| Next["Next.js フロントエンド (ポート 3000)"]
     User -.->|"任意の直接 WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI バックエンド (ポート 11443)"]
     Next -->|"/api/* プロキシ転送"| API
-    API --> DB["SQLite WAL (44 ORM モデル)"]
+    API --> DB["SQLite WAL (45 ORM モデル)"]
     API --> MC["Minecraft Java & Bedrock プロセス群 (16 種)"]
     API --> SFTP["統合 SFTP (任意 / ポート 2222 / 既定 OFF)"]
     API --> Net["UPnP / NAT-PMP / トンネル (playit, cloudflared, frpc)"]

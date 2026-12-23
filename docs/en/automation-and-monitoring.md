@@ -74,6 +74,29 @@ Under `/alerts` and `/alerts/incidents`:
 - **Incident Tracking (`AlertIncident` & `AlertIncidentEntry`)**: Triggered rules open tracked incidents capturing timeline entries, alert acknowledgements, and resolution status updates.
 - **Guarded Remediation Execution**: Proposed automated or one-click incident responses support explicit operator approval (`/incidents/{id}/approve`) and execution (`/incidents/{id}/execute`), both enforcing `X-Reauth-Token` and audit logging before running actions.
 
+### Crash Analysis and Blocking of Automatic Starts
+
+When a server terminates unexpectedly, SectorTail looks for evidence written since the current start: `crash-reports/`, the JVM's `hs_err_pid*.log`, then the console output. It records a probable cause and up to three suspected mods or plugins. The analysis runs locally and never sends logs anywhere. Results appear on the server page, the log viewer, notifications, and the Discord `crash` event.
+
+| Likelihood | Evidence |
+|---|---|
+| High | The loader named the mod, or it is the first mod in the innermost exception and is identified by `modid@version` or a JAR name |
+| Medium | The mod appears in an outer exception, or its JAR contains the class of the innermost exception |
+| Low | Any other match, such as code injected by a mixin |
+
+Suspects are inferred from the log and may not be the cause. Mods are never disabled automatically. Out-of-memory crashes list no suspects because the failing code does not indicate the cause.
+
+Automatic starts and restarts are blocked when any of these applies:
+
+- Consecutive crashes, or crashes within 30 minutes, exceed "Max restarts after crashes" (3 by default).
+- The detected cause cannot be resolved by restarting: a Java version mismatch, an invalid JVM argument, or a missing required mod.
+- The server crashes again after a manual start, before staying up for about 3 minutes.
+- An automatic restart could not launch the process.
+
+While blocked, SectorTail skips restarts after crashes, boot auto-start, and starts or restarts requested by automations and backup tasks. The automation history shows why a run was skipped. Manual starts from the web UI or Discord still work and remove the block. To remove it without starting the server, use "Unblock without starting" on the server page. The block does not expire over time.
+
+An exit code of 0 still counts as a crash if the server logged a saved crash report just before exiting. Player chat and commands are never used as evidence.
+
 ---
 
 ## 4. Notifications, Discord Integration & SMTP

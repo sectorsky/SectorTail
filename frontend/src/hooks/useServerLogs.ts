@@ -68,13 +68,15 @@ function ensureStructuredLines(data: ServerLogContentResponse | null): ServerLog
 interface UseServerLogsParams {
   serverId: string
   t: (key: string, params?: Record<string, string | number>) => string
+  /** EN: Log selected first when it exists. / JA: 存在する場合に最初に選択するログ。 */
+  requestedLogId?: string
 }
 
 /**
  * EN: Provide state and actions for the server log archive and crash report viewer page.
  * JA: サーバーログ・クラッシュレポート閲覧画面向けのステートおよび操作関数群を提供する。
  */
-export function useServerLogs({ serverId, t }: UseServerLogsParams) {
+export function useServerLogs({ serverId, t, requestedLogId = '' }: UseServerLogsParams) {
   const [files, setFiles] = useState<ServerLogFileItem[]>([])
   const [selectedLogId, setSelectedLogId] = useState<string>('')
   const [logData, setLogData] = useState<ServerLogContentResponse | null>(null)
@@ -102,6 +104,7 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
         setFiles(list)
         setSelectedLogId((prev) => {
           if (preserveSelection && prev && list.some((item) => item.id === prev)) return prev
+          if (requestedLogId && list.some((item) => item.id === requestedLogId)) return requestedLogId
           return res.data.default_log_id || list[0]?.id || ''
         })
       } catch (err: any) {
@@ -110,7 +113,7 @@ export function useServerLogs({ serverId, t }: UseServerLogsParams) {
         setLoadingFiles(false)
       }
     },
-    [serverId, t],
+    [requestedLogId, serverId, t],
   )
 
   const loadContent = useCallback(

@@ -8,11 +8,12 @@
  */
 
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { FileText, Terminal } from 'lucide-react'
 
 import BackButton from '@/components/BackButton'
 import AppLayout from '@/components/layout/AppLayout'
+import LogCrashAnalysisPanel from '@/components/logs/LogCrashAnalysisPanel'
 import ServerLogsToolbar from '@/components/logs/ServerLogsToolbar'
 import ServerLogViewerPanel from '@/components/logs/ServerLogViewerPanel'
 import { useI18n } from '@/contexts/I18nContext'
@@ -28,6 +29,7 @@ import { langToBcp47 } from '@/lib/utils'
 export default function ServerLogsPage() {
   const params = useParams()
   const serverId = params.id as string
+  const requestedLogId = useSearchParams().get('log') ?? ''
   const { t, lang } = useI18n()
   const locale = langToBcp47(lang)
   const { timezone } = useAppSettings()
@@ -73,7 +75,7 @@ export default function ServerLogsPage() {
     openLatestCrashReport,
     copyVisibleLogs,
     handleDownload,
-  } = useServerLogs({ serverId, t })
+  } = useServerLogs({ serverId, t, requestedLogId })
 
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle} maxWidth="wide">
@@ -136,6 +138,8 @@ export default function ServerLogsPage() {
           onDownloadLog={(decompress) => void handleDownload(decompress ?? true)}
           hasLines={displayedLines.length > 0}
         />
+
+        <LogCrashAnalysisPanel serverId={serverId} logId={selectedLogId} />
 
         <ServerLogViewerPanel
           t={t}

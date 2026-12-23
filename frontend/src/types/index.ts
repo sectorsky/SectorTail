@@ -229,6 +229,7 @@ export interface MinecraftServer {
   jar_file: string
   launch_file: string
   status: ServerStatus
+  crash_guard_state?: CrashGuardState
   auto_restart: boolean
   auto_start_on_boot?: boolean
   auto_restart_on_crash?: boolean
@@ -1224,6 +1225,63 @@ export interface ServerLogContentResponse {
   lines?: ServerLogLineItem[]
 }
 
+export type CrashCategory =
+  | 'java_version'
+  | 'jvm_option'
+  | 'out_of_memory'
+  | 'mod_dependency'
+  | 'mod_error'
+  | 'port_in_use'
+  | 'world_locked'
+  | 'watchdog'
+  | 'jvm_fatal'
+  | 'killed'
+  | 'unknown'
+
+export interface CrashSuspect {
+  id: string
+  name: string
+  version: string
+  file: string
+  confidence: 'high' | 'medium' | 'low'
+  evidence: string
+}
+
+export interface CrashAnalysis {
+  category: CrashCategory
+  params: Record<string, string | number>
+  suspects: CrashSuspect[]
+  evidence: string[]
+  source_log_id: string
+}
+
+export interface ServerCrashRecord extends CrashAnalysis {
+  id: string
+  occurred_at: string
+  exit_code: number | null
+  uptime_seconds: number | null
+  guard_reason: string
+}
+
+export type CrashGuardState = 'closed' | 'half_open' | 'open'
+export type CrashGuardReason =
+  | 'window_limit'
+  | 'consecutive_limit'
+  | 'unrecoverable'
+  | 'recurred'
+  | 'restart_failed'
+
+export interface ServerCrashOverview {
+  guard: {
+    state: CrashGuardState
+    reason: CrashGuardReason | ''
+    tripped_at: string | null
+    window_minutes: number
+    max_restarts: number
+  }
+  items: ServerCrashRecord[]
+}
+
 export type DashboardWidgetId =
   | 'triage'
   | 'kpi_host'
@@ -1286,6 +1344,7 @@ export interface DashboardTriageProblemServer {
   display_name: string
   status: string
   ghost: boolean
+  crash_guard_open?: boolean
 }
 
 export interface DashboardTriageFailedNotification {

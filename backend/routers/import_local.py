@@ -118,7 +118,9 @@ async def import_local(
     # JA: 孤立サーバーは SERVERS_DIR 直下に限定し、ディレクトリ取込でもルート自体や SERVERS_DIR 本体の登録を拒否する。
     base = Path(settings.SERVERS_DIR).resolve()
     if import_type == "orphan":
-        if dir_path == base or base not in dir_path.parents:
+        # EN: Accept direct children only, because deeper folders belong to the server that contains them.
+        # JA: より深い階層のフォルダはそれを含むサーバーの所有物なので、直下のディレクトリだけを受け付ける。
+        if dir_path.parent != base:
             raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "orphan_out_of_root"})
     elif dir_path.parent == dir_path or dir_path == base:
         raise svc._err(
@@ -287,9 +289,9 @@ async def list_local_directories(
             if not entry.is_dir(follow_symlinks=True):
                 continue
             entry_path = Path(entry.path).resolve()
-            # EN: Exclude symbolic links resolving outside servers root directory.
-            # JA: サーバー基底ディレクトリ外へ解決されるシンボリックリンクを除外する。
-            if entry_path == base or base not in entry_path.parents:
+            # EN: Exclude symbolic links that do not resolve to a direct child of the servers root directory.
+            # JA: 解決先がサーバー基底ディレクトリの直下にならないシンボリックリンクを除外する。
+            if entry_path.parent != base:
                 continue
             # EN: Exclude directories already managed by existing servers.
             # JA: 既存サーバーに登録済みのディレクトリを除外する。

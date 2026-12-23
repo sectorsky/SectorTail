@@ -23,7 +23,7 @@ from core.config import settings
 from core.dependencies import AdminUser
 from fastapi import APIRouter, Request
 
-from services.path_safety import is_protected_launch_file
+from services.path_safety import is_protected_launch_file, iter_protected_launch_files
 
 logger = logging.getLogger(__name__)
 
@@ -441,6 +441,15 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
             assert local_path is not None
         os.remove(local_path)
 
+    @staticmethod
+    def _reject_launch_file_tree(local_path: str) -> None:
+        """
+        EN: Refuse to relocate a directory that contains protected launch files.
+        JA: 保護対象の起動ファイルを含むディレクトリの移動を拒否する。
+        """
+        if next(iter_protected_launch_files(local_path), None) is not None:
+            raise asyncssh.SFTPPermissionDenied("i18n:api.files.launch_script_admin_only")
+
     def rename(self, oldpath: bytes, newpath: bytes) -> None:
         if self.is_admin:
             old_local = self._resolve_admin_local(oldpath, follow_leaf=False)
@@ -451,6 +460,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
             if old_scope is None or new_scope is None or old_scope.server_id != new_scope.server_id:
                 raise asyncssh.SFTPPermissionDenied("Cross-server rename is not permitted")
             assert old_local is not None and new_local is not None
+            self._reject_launch_file_tree(old_local)
         if os.path.lexists(new_local):
             raise asyncssh.SFTPFileAlreadyExists("Destination already exists")
         os.rename(old_local, new_local)
@@ -465,6 +475,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
             if old_scope is None or new_scope is None or old_scope.server_id != new_scope.server_id:
                 raise asyncssh.SFTPPermissionDenied("Cross-server rename is not permitted")
             assert old_local is not None and new_local is not None
+            self._reject_launch_file_tree(old_local)
             if os.path.lexists(new_local) and not new_scope.can_delete:
                 raise asyncssh.SFTPPermissionDenied("Delete permission required to overwrite target")
         os.replace(old_local, new_local)

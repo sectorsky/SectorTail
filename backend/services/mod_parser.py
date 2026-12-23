@@ -53,6 +53,14 @@ def _read_icon_as_data_url(zf: zipfile.ZipFile, icon_path: str) -> Optional[str]
     return None
 
 
+def _clean_ids(values: list[Any]) -> list[str]:
+    """
+    EN: Keep non-empty identifier strings in order without duplicates.
+    JA: 空でない識別子の文字列だけを、順序を保って重複なく残す。
+    """
+    return list(dict.fromkeys(str(value).strip() for value in values if value and str(value).strip()))
+
+
 def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
     """fabric.mod.json の解析"""
     try:
@@ -62,6 +70,8 @@ def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
         name = data.get("name")
         version = data.get("version")
         description = data.get("description")
+        provides = data.get("provides")
+        ids = _clean_ids([data.get("id"), *(provides if isinstance(provides, list) else [])])
 
         # authors の抽出
         raw_authors = data.get("authors", [])
@@ -94,6 +104,7 @@ def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
             "description": description,
             "authors": authors,
             "icon": icon_data,
+            "ids": ids,
         }
     except KeyError:
         return None
@@ -104,11 +115,14 @@ def _parse_fabric_json(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
 
 def _parse_mods_toml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
     """
-    EN: Parse Forge and NeoForge META-INF/mods.toml configuration file for mod metadata.
-    JA: Forge および NeoForge の META-INF/mods.toml 設定ファイルを解析して Mod メタ情報を抽出する。
+    EN: Parse NeoForge META-INF/neoforge.mods.toml or Forge META-INF/mods.toml for mod metadata.
+    JA: NeoForge の META-INF/neoforge.mods.toml または Forge の META-INF/mods.toml から Mod メタ情報を抽出する。
     """
     try:
-        content = zf.read("META-INF/mods.toml")
+        try:
+            content = zf.read("META-INF/neoforge.mods.toml")
+        except KeyError:
+            content = zf.read("META-INF/mods.toml")
         data = tomllib.loads(content.decode("utf-8", errors="replace"))
 
         mods_list = data.get("mods", [])
@@ -131,6 +145,7 @@ def _parse_mods_toml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
             "description": description,
             "authors": authors,
             "icon": icon_data,
+            "ids": _clean_ids([mod.get("modId") for mod in mods_list if isinstance(mod, dict)]),
         }
     except KeyError:
         return None
@@ -178,6 +193,7 @@ def _parse_plugin_yml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
                 "description": description,
                 "authors": authors,
                 "icon": icon_data,
+                "ids": _clean_ids([data.get("name"), data.get("id")]),
             }
         except KeyError:
             continue
@@ -195,6 +211,7 @@ def _parse_plugin_yml(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
             "description": data.get("description"),
             "authors": data.get("authors", []) if isinstance(data.get("authors"), list) else [],
             "icon": _read_icon_as_data_url(zf, "icon.png"),
+            "ids": _clean_ids([data.get("id")]),
         }
     except KeyError:
         pass
@@ -233,6 +250,7 @@ def _parse_mcmod_info(zf: zipfile.ZipFile) -> Optional[Dict[str, Any]]:
             "description": description,
             "authors": authors,
             "icon": icon_data,
+            "ids": _clean_ids([mod.get("modid") for mod in mod_list if isinstance(mod, dict)]),
         }
     except KeyError:
         return None
@@ -263,6 +281,7 @@ def parse_mod_jar(file_path: str) -> Dict[str, Any]:
         "description": None,
         "authors": [],
         "icon": None,
+        "ids": [],
     }
 
     try:

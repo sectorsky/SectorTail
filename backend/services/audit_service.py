@@ -135,6 +135,8 @@ class AuditAction:
     SERVER_RESTART = "server_restart"
     SERVER_FORCE_KILL = "server_force_kill"
     SERVER_DOWNLOAD_CANCEL = "server_download_cancel"
+    SERVER_CRASH_GUARD_OPEN = "server_crash_guard_open"
+    SERVER_CRASH_GUARD_RESET = "server_crash_guard_reset"
 
     # セッション
     SESSION_REVOKE = "session.revoke"

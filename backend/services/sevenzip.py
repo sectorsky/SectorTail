@@ -18,6 +18,7 @@ from core.config import settings
 from core.platform_utils import is_termux
 
 from services.path_safety import (
+    PROTECTED_LAUNCH_BASENAMES,
     UnsafePathError,
     ensure_no_symlink_ancestors,
     is_protected_launch_file,
@@ -174,12 +175,13 @@ def _parse_7z_slt_entries(stdout: str, archive_path: str) -> list[dict[str, obje
                     or attrs.startswith("l")
                 )
                 is_dir = block.get("Folder") == "+" or name.endswith("/")
-                if is_link or not is_dir:
-                    try:
-                        size = int(block.get("Size", "0"))
-                    except ValueError:
-                        size = 0
-                    entries.append({"name": name, "size": size, "is_dir": is_dir, "is_link": is_link})
+                # EN: Keep directory records so their paths go through the same traversal validation as files.
+                # JA: ディレクトリもファイルと同じトラバーサル検証を通すため、一覧から除外しない。
+                try:
+                    size = 0 if is_dir else int(block.get("Size") or "0")
+                except ValueError:
+                    size = 0
+                entries.append({"name": name, "size": size, "is_dir": is_dir, "is_link": is_link})
             block = {}
             continue
         if " = " in line:
@@ -320,10 +322,13 @@ def extract(
     targets: list[str] | None = None,
     *,
     reject_launch_files: bool = False,
+    skipped_launch_files: list[str] | None = None,
 ) -> None:
     """
     EN: Validate archive member paths, bounds, and symlink absence before safely extracting into destination.
+        When skipped_launch_files is given, protected launch files are left out and appended to it.
     JA: 展開先ディレクトリ配下への経路安全性・上限・シンボリックリンク不在を検証したうえでアーカイブを安全に展開する。
+        skipped_launch_files を渡した場合、保護対象の起動ファイルは展開せず、そのリストへ追加する。
     """
     entries = list_entries(archive_path)
     if any(bool(e.get("is_link")) for e in entries):
@@ -339,11 +344,37 @@ def extract(
     ):
         raise UnsafePathError("i18n:api.files.launch_script_admin_only")
     validate_archive_members(destination, member_names)
+    exclusions: list[str] = []
+    if skipped_launch_files is not None:
+        prefixes = None if not targets else tuple(str(t).replace("\\", "/").strip("/") for t in targets)
+        launch_names = [
+            str(e["name"])
+            for e in entries
+            if not e.get("is_dir")
+            and is_protected_launch_file(str(e["name"]))
+            and (prefixes is None or any(str(e["name"]) == p or str(e["name"]).startswith(f"{p}/") for p in prefixes))
+        ]
+        if launch_names:
+            skipped_launch_files.extend(launch_names)
+            skipped = set(launch_names)
+            # EN: Names such as "run.bat." only match after OS normalization, which the exclusion switches cannot express.
+            # JA: "run.bat." のような名前は OS の正規化後にのみ一致し、除外スイッチでは表現できないため拒否する。
+            if any(name.rsplit("/", 1)[-1].lower() not in PROTECTED_LAUNCH_BASENAMES for name in launch_names):
+                raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+            # EN: The CLI expands directory targets itself, so exclusion switches are needed besides the target list.
+            # JA: CLI はディレクトリ指定を自身で展開するため、対象一覧とは別に除外スイッチも渡す。
+            exclusions = ["-ssc-", *(f"-xr!{base}" for base in sorted(PROTECTED_LAUNCH_BASENAMES))]
+            if not _use_7z_cli():
+                source_names = targets if targets else [str(e["name"]) for e in entries]
+                targets = [str(name) for name in source_names if str(name) not in skipped]
+                if not targets:
+                    Path(destination).mkdir(parents=True, exist_ok=True)
+                    return
     dest_resolved = Path(destination).resolve()
     dest_resolved.mkdir(parents=True, exist_ok=True)
     ensure_no_symlink_ancestors(dest_resolved, dest_resolved)
     if _use_7z_cli():
-        args = [_command(), "x", "-y", "-p-", f"-o{destination}", "--", archive_path]
+        args = [_command(), "x", "-y", "-p-", *exclusions, f"-o{destination}", "--", archive_path]
         if targets:
             args.extend(targets)
         subprocess.run(args, check=True, timeout=_TIMEOUT_EXEC_SEC)

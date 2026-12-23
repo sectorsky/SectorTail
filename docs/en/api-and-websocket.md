@@ -20,6 +20,13 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 | **Automation, Metrics, Reports & Alerts** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
 | **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
 
+**Crash analysis API (`servers`)**:
+
+- `GET /api/servers/{server_id}/crashes?limit=10`: Crash history and block state (`server.console.read`).
+- `GET /api/servers/{server_id}/logs/analysis?log_id=...`: Analysis of the given log (`server.console.read`).
+- `POST /api/servers/{server_id}/crash-guard/reset`: Removes the block without starting the server (`server.lifecycle.start`).
+- `crash_guard_state` in server responses is `closed` (normal), `half_open` (checking stability after a manual start), or `open` (blocked).
+
 ---
 
 ## 2. Authentication, CSRF & Step-Up Re-Authentication

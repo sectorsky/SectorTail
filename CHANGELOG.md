@@ -11,6 +11,36 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+### Added
+- **Crash Analysis (`crash_analysis_service.py`, `ServerCrashCard.tsx`, `LogCrashAnalysisPanel.tsx`)**: After a crash, SectorTail shows the probable cause from the crash report and logs (Java mismatch, out of memory, missing mods, and so on) with up to three suspected mods or plugins. Results appear on the server page, the log viewer, notifications, and Discord.
+- **Automatic Starts Blocked for Servers That Keep Crashing (`crash_guard_service.py`)**: Automatic starts and restarts stop when crashes within 30 minutes exceed the limit, or when a restart cannot resolve the cause. Starting the server manually, or unblocking it on the server page, restores them.
+
+### Fixed
+- **Automatic Restart After a Crash (`minecraft.py`)**: Servers with "Restart automatically on crash" enabled were not restarted and stayed in "Starting", where they could not be operated. The same defect also interrupted the shutdown triggered by the physical memory limit.
+- **Crashes Mistaken for a Normal Stop (`minecraft.py`)**: A server that saves a crash report and then exits with code 0 is now treated as crashed.
+- **Names and Versions of NeoForge Mods (`mod_parser.py`)**: Mods that only contain `neoforge.mods.toml` now show their details in the mod list.
+- **`server.properties` Setting Swallowed by the Previous Line (`server_properties.py`)**: On Java editions, a value ending in `\` no longer causes the next line to be read as part of that value.
+- **Delegation Rule and Group Errors (`delegation_service.py`)**: Creating a delegation rule, changing its delegatee, and editing group members as a non-admin no longer fail with an internal error (HTTP 500).
+- **Backup Overwritten by an Upload of the Same Name (`backup.py`)**: Uploading a backup whose name already exists no longer replaces the stored file silently. It now returns HTTP 409.
+
+### Changed
+- **Crash Notifications (`crash_guard_service.py`)**: Crashes now appear in the notification center even when automatic restart is disabled.
+- **Automations While Blocked (`minecraft_control.py`)**: While starts are blocked after crashes, automations, backup tasks, and boot auto-start skip starting the server.
+- **Delegation Rules Are Evaluated One by One (`delegation_service.py`)**: Permissions and servers from different rules are no longer combined; an operation must fit into a single rule. Removing a role now needs the same delegation as assigning it, and the servers on which the role takes effect are checked too.
+- **Local Backup Destination Limits (`backup_scope.py`)**: Non-admins can only configure local destinations inside `BACKUP_DIR/<server ID>`. Existing settings that point at another server's backup folder are refused at run time, including those of administrators.
+
+### Security
+- **Server Killed Through Chat (`minecraft.py`)**: A player could make SectorTail mistake chat such as `Segmentation fault` for a crash and kill the server.
+- **RCON Password Protection Bypass (`server_properties.py`)**: Users with `server.settings.write` could change the RCON password without re-authentication, for example by adding a trailing space to the key name. Saving now rejects key names that contain whitespace, `=`, `:`, `\`, or control characters, or that start with `#` or `!`.
+- **Privilege Escalation to Administrator (`user_service.py`)**: Non-admins with `user.update` and a delegation rule could turn another user into an administrator.
+- **Access to Other Servers' Backups (`backup.py`, `backup_scope.py`)**: Users with backup permissions could view, restore, overwrite, and delete backups of servers they had no access to through a local destination.
+- **Launch File Protection Bypass (`path_safety.py`, `files.py`)**: Non-admins could change startup scripts and JVM argument files through spellings such as `run.sh/.`, symbolic links, or by deleting or moving the parent folder.
+- **Launch Files Replaced by a Restore (`backup_restore.py`)**: When a non-admin restores an archive whose hash does not match a backup created by SectorTail, its launch files are skipped and the current ones are kept.
+- **Reuse of Saved Credentials (`backup.py`)**: Changing the host, port, or type of a backup destination no longer reuses the saved password or key. It must be entered again.
+- **Credential Reset of More Privileged Users (`users.py`)**: Non-admins cannot reset the password or MFA of a user who holds permissions they lack.
+- **Importing a Folder of Another Server (`import_local.py`)**: `orphan` imports only accept folders directly under `SERVERS_DIR`.
+- **File Download Tickets Are Rechecked (`files.py`)**: Using a ticket now verifies that its issuer is still active and may still read the files.
+
 ---
 
 ## [0.0.10] - 2026-12-23

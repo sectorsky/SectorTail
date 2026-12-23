@@ -31,6 +31,8 @@ import type {
   DashboardOverview,
   DashboardPresetId,
   ServerClonePayload,
+  CrashAnalysis,
+  ServerCrashOverview,
   ServerLogContentResponse,
   ServerLogFileListResponse,
   SystemHealthResponse,
@@ -410,6 +412,10 @@ export const serverApi = {
   restart: (id: string) => api.post(`/servers/${id}/restart`),
   //  強制停止は高危険操作のため再認証 (withReauth) を必須化。
   forceKill: (id: string) => withReauth(() => api.post(`/servers/${id}/force-kill`)),
+  getCrashes: (id: string) => api.get<ServerCrashOverview>(`/servers/${id}/crashes`),
+  resetCrashGuard: (id: string) => api.post(`/servers/${id}/crash-guard/reset`),
+  analyzeLog: (id: string, logId: string) =>
+    api.get<CrashAnalysis>(`/servers/${id}/logs/analysis`, { params: { log_id: logId } }),
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   cancelDownload: (id: string, notificationId?: string) =>

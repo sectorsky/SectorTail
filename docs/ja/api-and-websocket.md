@@ -20,6 +20,13 @@ SectorTail のバックエンドは、FastAPI 製の **49 ルーターモジュ�
 | **オートメーション・指標・レポート・アラート** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
 | **システム・ログ・監査・メタ情報** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
 
+**クラッシュ解析 API（`servers`）**:
+
+- `GET /api/servers/{server_id}/crashes?limit=10`: クラッシュ履歴と遮断の状態（`server.console.read`）。
+- `GET /api/servers/{server_id}/logs/analysis?log_id=...`: 指定したログの解析結果（`server.console.read`）。
+- `POST /api/servers/{server_id}/crash-guard/reset`: 起動せずに遮断を解除（`server.lifecycle.start`）。
+- サーバー情報の `crash_guard_state` は `closed`（通常）、`half_open`（手動起動後の確認中）、`open`（遮断中）のいずれかです。
+
 ---
 
 ## 2. 認証方式・CSRF 防御・高権限再認証 (`X-Reauth-Token`)

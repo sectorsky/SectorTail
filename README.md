@@ -100,7 +100,7 @@ flowchart LR
     User["Browser / PWA"] -->|"HTTP & Default Same-Origin WS (/api/* Proxy + Cookie/CSRF)"| Next["Next.js Frontend (Port 3000)"]
     User -.->|"Optional Direct WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI Backend (Port 11443)"]
     Next -->|"Proxy /api/*"| API
-    API --> DB["SQLite WAL (44 ORM Models)"]
+    API --> DB["SQLite WAL (45 ORM Models)"]
     API --> MC["Minecraft Java & Bedrock Processes (16 Types)"]
     API --> SFTP["Embedded SFTP (Optional / Port 2222 / Default OFF)"]
     API --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
