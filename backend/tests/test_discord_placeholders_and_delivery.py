@@ -186,9 +186,9 @@ async def test_player_identity_and_avatar_resolution_java_and_bedrock(tmp_path: 
 async def test_render_and_multipart_delivery_and_mention_guards(tmp_path: Path, monkeypatch):
     """
     EN: Verify multipart server-icon attachment, missing icon/webhook avatar pruning, username sanitization,
-        and allowed_mentions enforcement across chat_relay vs scheduler contexts.
+        and allowed_mentions enforcement across chat_relay vs automation contexts.
     JA: server-icon.png の multipart 添付、アイコン不在・Webhook avatar_url 時の自動省略、
-        Webhook 名無害化、および chat_relay と scheduler の allowed_mentions 制御を検証する。
+        Webhook 名無害化、および chat_relay と automation の allowed_mentions 制御を検証する。
     """
     srv_dir = tmp_path / "srv_icon"
     srv_dir.mkdir()
@@ -244,16 +244,16 @@ async def test_render_and_multipart_delivery_and_mention_guards(tmp_path: Path, 
         assert relay_payload["embeds"][0]["description"] == "hi {server_name}"
         assert len(relay_atts) == 1 and relay_atts[0][0] == "server-icon.png" and relay_atts[0][1] == icon_bytes
 
-        # EN: scheduler context allows users/roles mentions only when explicitly opted in.
-        # JA: scheduler 文脈では明示指定時のみ users/roles メンションを許可する。
+        # EN: automation context allows users/roles mentions only when explicitly opted in.
+        # JA: automation 文脈では明示指定時のみ users/roles メンションを許可する。
         sched_payload, _ = deliv_svc.render_discord_payload(
-            tpl, values, server_icon_path=None, context_kind="scheduler", allow_mentions=True
+            tpl, values, server_icon_path=None, context_kind="automation", allow_mentions=True
         )
         assert sched_payload["allowed_mentions"] == {"parse": ["users", "roles"]}
         assert "thumbnail" not in sched_payload["embeds"][0]
 
         sched_default, _ = deliv_svc.render_discord_payload(
-            {**tpl, "allow_mentions": False}, values, server_icon_path=None, context_kind="scheduler"
+            {**tpl, "allow_mentions": False}, values, server_icon_path=None, context_kind="automation"
         )
         assert sched_default["allowed_mentions"] == {"parse": []}
 
@@ -360,7 +360,7 @@ async def test_discord_templates_crud_rbac_and_audit_logs(tmp_path: Path, monkey
                 headers=adm_h,
                 json={
                     "name": "Ops Card",
-                    "category": "scheduler",
+                    "category": "automation",
                     "scope": "global",
                     "description": "Ops notification",
                     "template": {"embed_enabled": True, "embed_title": "{server_name}", "embed_description": "ok"},
@@ -374,7 +374,7 @@ async def test_discord_templates_crud_rbac_and_audit_logs(tmp_path: Path, monkey
                 headers=adm_h,
                 json={
                     "name": "Ops Card",
-                    "category": "scheduler",
+                    "category": "automation",
                     "scope": "global",
                     "template": {"content": "dup"},
                 },

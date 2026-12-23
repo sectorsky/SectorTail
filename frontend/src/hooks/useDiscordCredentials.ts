@@ -13,9 +13,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { discordCredentialsApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
-import { DISCORD_SNOWFLAKE_RE, formatSchedulerTaskMessage } from '@/lib/scheduler'
+import { DISCORD_SNOWFLAKE_RE, formatAutomationTaskMessage } from '@/lib/automation'
 import { extractErrorMessage } from '@/lib/utils'
-import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
+import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
 export function useDiscordCredentials(
   scope: 'global' | 'server',
@@ -221,7 +221,7 @@ export function useDiscordCredentials(
         toast.success(t('discord_cred.test_success'))
         setTestTarget(null)
       } else {
-        const detail = formatSchedulerTaskMessage(t, data?.message, data || null)
+        const detail = formatAutomationTaskMessage(t, data?.message, data || null)
         toast.error(t('discord_cred.test_failed', { detail: detail || t('common.error') }))
       }
     } catch (e: unknown) {

@@ -68,7 +68,7 @@
 | ライセンス一覧の生成・検証 | **PASS** | `node-licenses.json` / `python-licenses.json` / `validation-report.json` が `package-lock.json` および `requirements*.txt` と同期整合（`713` 件、エラー 0・警告 0）。 |
 | 画像・アイコン・フォント等の第三者アセット | **WARN / NOT VERIFIED** | Google Font `Nunito` (`OFL-1.1`) は `NOTICE` 記載済。一次創作 SVG/PNG `41` 件＋スクショ `5` 件の実在確認。SVG 内第三者商標タグ（`XBOX`, `NEO`, `PURPUR` 等）の法務判断は未確認（`R-LEG-03`）。 |
 | Minecraft 関連・言語ファイルの再配布条件 | **PASS / NOT VERIFIED** | Mojang 公式言語 JSON (`en_us.json`, `ja_jp.json`) は作業ツリー・ZIP から完全排除済。実行時 `vanilla_downloader.py` 取得・HTTP 配信および `vanilla_lang.py` 185 語彙は Gate 1 法務確認待ち（`R-LEG-02`, `R-LEG-03`）。 |
-| 配布物内ファイルの権利関係 | **PASS** | `SectorTail-v0.0.1.zip` (`774` 件) は GPL-3.0-or-later の自社コード／文書と `LICENSE` / `NOTICE` / `data/license/*.json` のみで構成され Mojang 素材混入 0 件。 |
+| 配布物内ファイルの権利関係 | **PASS** | `SectorTail-v0.0.1.zip` (`820` 件) は GPL-3.0-or-later の自社コード／文書と `LICENSE` / `NOTICE` / `data/license/*.json` のみで構成され Mojang 素材混入 0 件。 |
 
 ### 3.4 QA・CI/CD
 

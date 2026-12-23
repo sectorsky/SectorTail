@@ -244,6 +244,7 @@ def test_ubuntu_shell_scripts_syntax_and_cli_guards():
             "start-ubuntu-prod.sh",
             "start-ubuntu-dev.sh",
             "start-ubuntu-dev-concurrently.sh",
+            "start-termux.sh",
             "start-termux-dev.sh",
             "start-termux-prod.sh",
             "setup-ubuntu.sh",
@@ -545,3 +546,34 @@ def test_setup_and_launcher_scripts_protect_frontend_dev_dependencies():
     proc_ops = (REPO_ROOT / "scripts" / "startup_process_ops.py").read_text(encoding="utf-8")
     assert 'build_env["NODE_ENV"] = "production"' in proc_ops
     assert 'fe_env["NODE_ENV"] = "production"' in proc_ops
+
+
+@_REQUIRE_BASH
+@pytest.mark.parametrize("has_legacy_db", [False, True])
+def test_start_termux_uses_repository_root_unless_legacy_data_exists(tmp_path: Path, has_legacy_db: bool):
+    """
+    EN: Verify start-termux.sh runs from the repository root, or from backend/ when a database already exists there.
+    JA: start-termux.sh がリポジトリルートで起動し、backend/ に既存 DB がある場合だけ backend/ を使うことを検証する。
+    """
+    app = tmp_path / "app"
+    stubs = tmp_path / "bin"
+    for directory in (app / "backend" / "data", app / "frontend", stubs):
+        directory.mkdir(parents=True)
+    shutil.copyfile(REPO_ROOT / "start-termux.sh", app / "start-termux.sh")
+    if has_legacy_db:
+        (app / "backend" / "data" / "sector_tail.db").write_bytes(b"")
+
+    record = tmp_path / "cwd.txt"
+    python_stub = f'#!/usr/bin/env bash\ncase "$1" in */backend/main.py) pwd > "{record}" ;; esac\n'
+    npm_stub = "#!/usr/bin/env bash\nexec sleep 5\n"
+    for name, body in (("python", python_stub), ("npm", npm_stub)):
+        (stubs / name).write_text(body, encoding="utf-8")
+        (stubs / name).chmod(0o755)
+
+    env = {**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}
+    result = _run_bash(["bash", str(app / "start-termux.sh")], cwd=tmp_path, env=env)
+
+    assert result.returncode == 0, result.stderr
+    expected = app / "backend" if has_legacy_db else app
+    assert Path(record.read_text(encoding="utf-8").strip()).resolve() == expected.resolve()
+    assert ("using the existing data in backend/" in result.stderr) is has_legacy_db

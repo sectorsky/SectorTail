@@ -199,18 +199,18 @@ async def check_server_mods_updates(
         if fname not in updates:
             updates[fname] = {"status": "unknown"}
 
-    # EN: Emit mod/plugin update detection events into the scheduler state tracker.
-    # JA: Mod またはプラグインの更新が検出された場合にスケジューライベントを記録する。
+    # EN: Emit mod/plugin update detection events into the automation state tracker.
+    # JA: Mod またはプラグインの更新が検出された場合にオートメーションイベントを記録する。
     if any(isinstance(v, dict) and v.get("status") == "update_available" for v in updates.values()):
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
             evt_kind = (
                 "update.plugin_update_detected"
                 if st in ("paper", "spigot", "purpur", "folia", "velocity", "bungeecord", "waterdogpe")
                 else "update.mod_update_detected"
             )
-            SchedulerStateTracker.instance().record_event(server_id, evt_kind)
+            AutomationStateTracker.instance().record_event(server_id, evt_kind)
         except Exception:  # noqa: BLE001
             pass
 
@@ -307,19 +307,19 @@ async def update_server_mod(
             source="user",
         )
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().record_event(server_id, "update.apply_done")
-            SchedulerStateTracker.instance().record_event(server_id, "update.version_changed")
+            AutomationStateTracker.instance().record_event(server_id, "update.apply_done")
+            AutomationStateTracker.instance().record_event(server_id, "update.version_changed")
         except Exception:  # noqa: BLE001
             pass
         return {"message": "i18n:api.mods.update_successful"}
     except Exception as e:  # noqa: BLE001
         logger.error(f"Failed to update mod {old_filename}: {e}")
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().record_event(server_id, "update.apply_failed")
+            AutomationStateTracker.instance().record_event(server_id, "update.apply_failed")
         except Exception:  # noqa: BLE001
             pass
         # Rollback

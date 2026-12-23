@@ -20,9 +20,9 @@ export function NotificationTypeIcon({ type }: { type: string }) {
   switch (type) {
     case 'backup': return <Archive size={14} className="shrink-0 text-purple-500" />
     case 'restore': return <Download size={14} className="shrink-0 text-blue-500" />
-    case 'schedule':
-    case 'schedule_suppressed':
-    case 'schedule_confirmation': return <Calendar size={14} className="shrink-0 text-yellow-500" />
+    case 'automation':
+    case 'automation_skipped':
+    case 'automation_confirmation': return <Calendar size={14} className="shrink-0 text-yellow-500" />
     case 'server': return <Server size={14} className="shrink-0 text-green-500" />
     case 'server_auto_start': return <Server size={14} className="shrink-0 text-amber-500" />
     case 'server_crash': return <AlertCircle size={14} className="shrink-0 text-red-500" />

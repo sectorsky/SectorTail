@@ -26,8 +26,8 @@ from services import audit_service
 from services import discord_credentials as svc
 from services import permission_service as perms
 from services.audit_service import AuditAction
+from services.automation_engine.task_handler_discord import test_discord_credential
 from services.discord_service import get_discord_service
-from services.scheduler_engine.task_handler_discord import test_discord_credential
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -73,11 +73,11 @@ async def _require_global_credential_read_access(db: AsyncSession, current_user:
         "menu.settings.read",
         "menu.settings.write",
         "admin.settings",
-        "scheduler.read",
+        "automation.read",
         "server.settings.read",
         "server.discord.manage",
-        "server.scheduler.read",
-        "server.scheduler.write",
+        "server.automation.read",
+        "server.automation.write",
     ):
         if await perms.user_has_permission(db, current_user, key):
             return
@@ -92,7 +92,7 @@ async def _require_server_credential_read_access(db: AsyncSession, current_user:
     allowed = await perms.allowed_server_ids(db, current_user)
     if not perms.server_scope_allows(allowed, server_id):
         raise HTTPException(403, detail="i18n:auth.no_access")
-    for key in ("server.settings.read", "server.discord.manage", "server.scheduler.read", "server.scheduler.write"):
+    for key in ("server.settings.read", "server.discord.manage", "server.automation.read", "server.automation.write"):
         if await perms.user_has_server_permission(db, current_user, key, server_id):
             return
     raise HTTPException(403, detail="i18n:auth.no_access")

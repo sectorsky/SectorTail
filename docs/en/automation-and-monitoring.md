@@ -6,14 +6,50 @@ SectorTail automates repetitive server maintenance, captures real-time and histo
 
 ---
 
-## 1. Multi-Action Scheduler, Dry-Run & Confirmation Gates
+## 1. Automation (Trigger, Conditions, Actions)
 
-Manage global schedules (`/admin/scheduler`) and per-server schedules (`/servers/[id]/scheduler`) backed by `APScheduler` (`SchedulerService`):
+Global automations (`/admin/automation`) and per-server automations (`/servers/[id]/automation`) consist of three parts (`AutomationProfile`, `AutomationService`).
 
-- **Chained Workflows (`SchedulerProfile`)**: Combine Cron expressions (`cron`), intervals (`interval`), one-shot timers (`once`), manual runs (`manual`), condition-driven triggers across host metrics, server states, player joins/leaves/presence (`Player connected:` / `Player disconnected:` on Bedrock and authenticated server log headers on Java editions), or external webhook/event triggers (`POST /api/scheduler/events`) with multi-step built-in task types (`server_{start,stop,restart,force_stop,force_restart}`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `schedule_{enable,disable}` — running in-game announcements or saves via `command`). Immediate manual triggers (`POST /api/scheduler/profiles/{profile_id}/run-now`) support optional `bypass_conditions=true` to test task pipelines directly while still enforcing confirmation gates and execution locks.
-- **Cron & Execution Dry-Run Simulator (`/admin/scheduler/test`, `/servers/[id]/scheduler/test`)**: Preview upcoming cron trigger times (`POST /api/scheduler/cron/preview`, `POST /api/scheduler/preview`) and simulate saved or draft profiles (`POST /api/scheduler/profiles/{profile_id}/dry-run`, `POST /api/scheduler/dry-run/draft`) without executing side effects.
-- **Confirmation Gates (`SchedulerConfirmation`)**: High-impact scheduled jobs can require explicit operator approval (`approve` / `reject` under `/api/scheduler/confirmations`) before proceeding.
-- **Portability, Presets & Audit**: Duplicate, JSON-export/import schedules, start from built-in starter templates (including `countdown_restart`, `periodic_save`, `discord_daily_report`, and `player_join_discord_welcome`) plus one-click task and condition presets, and inspect per-run records in `SchedulerExecutionLog`.
+| Part | Role | Options |
+|---|---|---|
+| **Trigger** | What starts a run | A **schedule** (`cron` / `interval` / `once` / manual-only `manual`), or up to 20 **events**, running once each time any of them occurs |
+| **Conditions** | Checked when it fires (optional) | AND / OR / NOT combinations of states such as player count, server status, maintenance mode, time of day, CPU, and TPS, and of "event occurred / did not occur within the last N seconds" |
+| **Actions** | Actions run in order | `server_{start,stop,restart,force_stop,force_restart}`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
+
+### How Events Behave
+
+- Each occurrence starts exactly one run. Events from before an automation was saved or enabled never start one.
+- **State changes (`state.changed`)** run once when a condition such as "CPU is at least 90%" becomes true. They do not run if the condition is already true when saved or at startup. Set a repeat interval to run again while it stays true.
+- To run when events A and B have both happened, register A and B as triggers, and add "A occurred within N seconds" and "B occurred within N seconds" as conditions.
+- Automations can trigger each other. A chain stops after 8 runs so it cannot loop forever.
+- External systems can push events with `POST /api/automations/events`, for example `{"kind": "webhook", "value": "ci-passed"}`.
+
+### Variables in Discord Messages
+
+Variables such as `{player}` or the backup file name can be selected only if the chosen trigger provides them. A variable that only some of the registered events provide is marked "Empty for some events".
+
+### Notification Center Display
+
+Each automation has a `notification_center_mode`.
+
+| Value | Results shown | Default for |
+|---|---|---|
+| `always` (Always) | Success, failure, and skipped runs | New schedules, and automations migrated from v0.0.9 or earlier |
+| `on_error` (Failures only) | Failures only | New event automations |
+| `none` (Never) | None | - |
+
+- Only the notification center display changes. Run history (`AutomationExecutionLog`), logs, and Discord or other deliveries are unaffected.
+- Approval requests and notifications from the in-app notification (`notify`) action are always shown.
+- When an event fires but the conditions are not met, the skipped run appears only in the history.
+- With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from the notification center.
+- The dashboard's action-needed list also reads notifications, so failures hidden by `none` do not appear there.
+
+### Testing, Approval, and Reuse
+
+- **Test pages (`/admin/automation/test`, `/servers/[id]/automation/test`)**: Choose virtual events and server states to see whether an automation would fire and what it would do, without side effects (`POST /api/automations/{automation_id}/dry-run`, `POST /api/automations/dry-run/draft`). `POST /api/automations/preview` returns upcoming runs.
+- **Run now (`POST /api/automations/{automation_id}/run-now`)**: `bypass_conditions=true` ignores the conditions. Approval and exclusive groups still apply.
+- **Approval before running (`AutomationConfirmation`)**: High-impact work can wait for an administrator (`/api/automations/confirmations`). Requests expire after 30 minutes.
+- **Duplicate, JSON import/export, and templates**: Templates are offered per trigger type. The JSON format version is 2; files from v0.0.9 or earlier (format version 1) cannot be imported.
 
 ---
 
@@ -43,5 +79,5 @@ Under `/alerts` and `/alerts/incidents`:
 ## 4. Notifications, Discord Integration & SMTP
 
 - **In-App Notifications**: Real-time unread/read tracking (`Notification`, `NotificationRead`) across backup completions, expiring permission grants (`GRANT_EXPIRY_NOTIFY_MINUTES=60`), security alerts (MFA recovery usage), and incidents (`/notifications`).
-- **Discord Bot & Webhooks (`/api/discord/...`, `/api/discord/credentials`, `/api/discord/placeholders`, `/api/discord/templates`, `/api/servers/{server_id}/discord/...`)**: Manage multiple Discord bots or webhook credential sets (`DiscordCredentialSet`, secrets encrypted with `SECRET_KEY`), link per-server Discord Bots either to a managed Bot credential set (`minecraft_servers.discord_bot_credential_id` with `default_channel_id` fallback, `409 Conflict` delete guard, disable auto-stop, and active-only restart on token rotation) or legacy direct tokens, toggle bots per server (`start` / `stop`), run customizable bidirectional chat relay (`plain` / `embed` / `webhook_persona` MC→Discord modes with `2d`/`3d` avatars and customizable Discord→MC format/color/Bedrock `tellraw|say` with `clean_content` / custom emoji normalization) and per-event notifications (`start`, `stop`, `crash`, `restart`, `force_kill`, `backup`) stored in `minecraft_servers.discord_config_json`, use interactive slash commands (`/status`, `/players`, `/server`), send legacy server webhook tests (`/webhook-test`), and verify individual credential sets directly via `POST .../credentials/{credential_id}/test`. All Discord surfaces (server events, chat relay, scheduler `discord_send`, and alerts) share a unified single-pass 42-placeholder engine with safe-by-default `allowed_mentions` (`{"parse": []}`), event-scoped `trigger_meta` propagation (FIFO-serialized for rapid consecutive player events), multi-tier 2D/3D player avatars (shared volatile player identity cache, Floodgate UUID→XUID, Mojang/GeyserMC/`mcprofile.io`/verified `mc-api.io` lookups with `MHF_Steve` fallback and bounded TTL caches), empty Markdown-wrapper Embed field pruning, local `server-icon.png` multipart `attachment://server-icon.png` attachments, 17 built-in presets, DB-backed global/server custom templates (`DiscordMessageTemplate`), per-field searchable `+ Var` pickers (desktop popover / mobile bottom sheet with URL-field auto-filtering), and responsive live preview (`DiscordResponsiveWorkspace`: sticky 2-column desktop, `Edit / Preview` mobile tabs, fullscreen modal). Scheduler `discord_send` Bot tasks deliver messages directly over Discord REST API v10 (`POST /channels/{channel_id}/messages`), allowing task-level `channel_id` inputs to override a credential set's `default_channel_id` while surfacing HTTP `401` / `403` / `404` / `429` diagnostics inside `SchedulerExecutionLog` history. Unlike Web UI components, Discord message templates permit Unicode emojis for native Discord readability.
+- **Discord Bot & Webhooks (`/api/discord/...`, `/api/discord/credentials`, `/api/discord/placeholders`, `/api/discord/templates`, `/api/servers/{server_id}/discord/...`)**: Manage multiple Discord bots or webhook credential sets (`DiscordCredentialSet`, secrets encrypted with `SECRET_KEY`), link per-server Discord Bots either to a managed Bot credential set (`minecraft_servers.discord_bot_credential_id` with `default_channel_id` fallback, `409 Conflict` delete guard, disable auto-stop, and active-only restart on token rotation) or legacy direct tokens, toggle bots per server (`start` / `stop`), run customizable bidirectional chat relay (`plain` / `embed` / `webhook_persona` MC→Discord modes with `2d`/`3d` avatars and customizable Discord→MC format/color/Bedrock `tellraw|say` with `clean_content` / custom emoji normalization) and per-event notifications (`start`, `stop`, `crash`, `restart`, `force_kill`, `backup`) stored in `minecraft_servers.discord_config_json`, use interactive slash commands (`/status`, `/players`, `/server`), send legacy server webhook tests (`/webhook-test`), and verify individual credential sets directly via `POST .../credentials/{credential_id}/test`. All Discord surfaces (server events, chat relay, automation `discord_send`, and alerts) share a unified single-pass 42-placeholder engine with safe-by-default `allowed_mentions` (`{"parse": []}`), event-scoped `trigger_meta` propagation (FIFO-serialized for rapid consecutive player events), multi-tier 2D/3D player avatars (shared volatile player identity cache, Floodgate UUID→XUID, Mojang/GeyserMC/`mcprofile.io`/verified `mc-api.io` lookups with `MHF_Steve` fallback and bounded TTL caches), empty Markdown-wrapper Embed field pruning, local `server-icon.png` multipart `attachment://server-icon.png` attachments, 17 built-in presets, DB-backed global/server custom templates (`DiscordMessageTemplate`), per-field searchable `+ Var` pickers (desktop popover / mobile bottom sheet with URL-field auto-filtering), and responsive live preview (`DiscordResponsiveWorkspace`: sticky 2-column desktop, `Edit / Preview` mobile tabs, fullscreen modal). Automation `discord_send` Bot tasks deliver messages directly over Discord REST API v10 (`POST /channels/{channel_id}/messages`), allowing task-level `channel_id` inputs to override a credential set's `default_channel_id` while surfacing HTTP `401` / `403` / `404` / `429` diagnostics inside `AutomationExecutionLog` history. Unlike Web UI components, Discord message templates permit Unicode emojis for native Discord readability.
 - **SMTP Email, Alert Discord Embeds & Channel Testing (`/api/alerts/channels/test`, `/alerts`)**: Configure SMTP delivery settings (with quick presets) and customizable severity-colored Alert Discord Embed templates (`alert_discord_template_json`) inside the `/alerts` channel settings panel (persisted via `PATCH /api/settings`), and verify outbound `"email"`, `"webhook"`, or `"discord"` delivery cleanly.

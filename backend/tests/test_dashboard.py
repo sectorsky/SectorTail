@@ -23,6 +23,8 @@ from models import (
     AlertRule,
     AppSetting,
     AuditLog,
+    AutomationConfirmation,
+    AutomationProfile,
     Backup,
     MinecraftServer,
     Notification,
@@ -30,8 +32,6 @@ from models import (
     Role,
     RolePermission,
     RoleServerScope,
-    SchedulerConfirmation,
-    SchedulerProfile,
     User,
     UserRole,
 )
@@ -206,7 +206,7 @@ async def test_dashboard_overview_sort_order_and_triage_aggregation(
     now = datetime.now(timezone.utc)
 
     rule = AlertRule(id="rule-cpu", name="High CPU", metric="cpu", operator="gt", threshold=90.0)
-    prof = SchedulerProfile(id="prof-1", server_id="srv-zeta", name="Nightly Restart", trigger_type="cron")
+    prof = AutomationProfile(id="prof-1", server_id="srv-zeta", name="Nightly Restart", trigger_type="cron")
     db_session.add_all([rule, prof])
     await db_session.flush()
 
@@ -214,7 +214,7 @@ async def test_dashboard_overview_sort_order_and_triage_aggregation(
         AlertIncident(id="inc-1", rule_id="rule-cpu", server_id="srv-zeta", metric="cpu", severity="critical", status="open")
     )
     db_session.add(
-        SchedulerConfirmation(
+        AutomationConfirmation(
             id="conf-1",
             profile_id="prof-1",
             server_id="srv-zeta",
@@ -277,7 +277,7 @@ async def test_dashboard_overview_sort_order_and_triage_aggregation(
     # JA: 全問題を解消すると issue_count が 0 になり正常状態が返ることを検証する。
     monkeypatch.setattr("services.dashboard_triage_service.get_cached_update_summary", lambda: None)
     await db_session.execute(update(AlertIncident).values(status="resolved"))
-    await db_session.execute(update(SchedulerConfirmation).values(status="approved"))
+    await db_session.execute(update(AutomationConfirmation).values(status="approved"))
     await db_session.execute(update(Notification).values(status="success"))
     fixed_dir = tmp_path / "fixed_ghost"
     fixed_dir.mkdir()

@@ -3,9 +3,9 @@
 
 """
 EN: Integration tests for bidirectional Discord chat relay customization, server lifecycle event overrides,
-    server API discord_config persistence, scheduler placeholder expansion, and Alert Discord Embed delivery.
+    server API discord_config persistence, automation placeholder expansion, and Alert Discord Embed delivery.
 JA: 双方向 Discord チャット中継カスタマイズ、サーバーイベント通知制御、サーバー API の discord_config 永続化、
-    スケジューラ動的プレースホルダー展開、およびアラート Discord Embed 配信の統合テスト。
+    オートメーション動的プレースホルダー展開、およびアラート Discord Embed 配信の統合テスト。
 """
 
 from __future__ import annotations
@@ -26,14 +26,14 @@ from main import app
 from models import AppSetting, DiscordCredentialSet, MinecraftServer, User
 from schemas import ServerDiscordCustomizationConfig, ServerDiscordToMcConfig
 from services import alert_notify, session_registry, webhook_guard
+from services.automation_engine import task_handler_discord as thd
+from services.automation_engine.task_handlers import TaskExecContext
 from services.discord_service import (
     DiscordService,
     extract_mc_chat_message,
     format_discord_to_mc_command,
 )
 from services.minecraft import MinecraftManager
-from services.scheduler_engine import task_handler_discord as thd
-from services.scheduler_engine.task_handlers import TaskExecContext
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -215,11 +215,11 @@ async def test_relay_modes_bot_fallback_and_server_event_overrides(tmp_path: Pat
 
 
 @pytest.mark.asyncio
-async def test_server_api_discord_config_scheduler_and_alert_embed(tmp_path: Path, monkeypatch):
+async def test_server_api_discord_config_automation_and_alert_embed(tmp_path: Path, monkeypatch):
     """
-    EN: Verify PUT/GET /api/servers persists discord_config, scheduler discord_send expands dynamic placeholders
+    EN: Verify PUT/GET /api/servers persists discord_config, automation discord_send expands dynamic placeholders
         with multipart attachments, and Alert Discord sends severity-colored Embeds with Bot/Webhook fallback.
-    JA: サーバー API での discord_config 保存/取得、スケジューラ discord_send の動的変数展開＆multipart 送信、
+    JA: サーバー API での discord_config 保存/取得、オートメーション discord_send の動的変数展開＆multipart 送信、
         およびアラート Discord の重要度別 Embed 送信と Bot/Webhook フォールバックを検証する。
     """
     eng, sf = await _make_test_db(tmp_path, "full_p2.db")
@@ -289,7 +289,7 @@ async def test_server_api_discord_config_scheduler_and_alert_embed(tmp_path: Pat
             assert dc_out["mc_to_discord"]["avatar_style"] == "3d"
             assert dc_out["discord_to_mc"]["color"] == "gold"
 
-        # 2. Scheduler discord_send dynamic placeholder expansion + multipart icon
+        # 2. Automation discord_send dynamic placeholder expansion + multipart icon
         captured_sched: dict = {}
 
         async def _fake_validate(_url: str, resolve_dns: bool = True):
@@ -404,17 +404,17 @@ def _lookup_nested_i18n(tree: dict, dotted_key: str) -> str | None:
     return current if isinstance(current, str) else None
 
 
-def test_scheduler_send_command_alias_and_catalog_i18n_parity():
+def test_automation_send_command_alias_and_catalog_i18n_parity():
     """
     EN: Verify send_command normalizes to command and every task, Discord placeholder, and built-in
         template i18n key resolves consistently across both en_US.json and ja_JP.json.
     JA: send_command の command 正規化と、タスク定義・Discord プレースホルダー・組み込みテンプレートの
         全 i18n キーが en_US.json / ja_JP.json 双方で解決できることを検証する。
     """
+    from services.automation_engine.task_definitions import ALL_TASKS
+    from services.automation_engine.task_normalize import normalize_task_list
     from services.discord_placeholder_service import DISCORD_PLACEHOLDER_CATALOG
     from services.discord_template_catalog import BUILTIN_DISCORD_TEMPLATES
-    from services.scheduler_engine.task_definitions import ALL_TASKS
-    from services.scheduler_engine.task_normalize import normalize_task_list
 
     normalized = normalize_task_list([{"task_type": "send_command", "params": {"command": "save-all"}}])
     assert len(normalized) == 1

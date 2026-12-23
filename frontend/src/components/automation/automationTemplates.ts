@@ -1,0 +1,233 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * EN: Ready-to-use automation templates grouped by trigger type.
+ * JA: トリガー種別ごとに提示するオートメーションの定型テンプレート群。
+ */
+
+import { blankFormState, type AutomationFormState } from '@/components/automation/useAutomationProfileForm'
+import {
+  defaultCronFields,
+  defaultSchedule,
+  FALLBACK_TASK_META,
+  migrateTaskArray,
+  newConditionLeaf,
+  newEventSpec,
+  type AutomationTrigger,
+  type ConditionLeaf,
+  type TriggerType,
+} from '@/lib/automation'
+
+export type AutomationTemplateId =
+  | 'nightly_backup'
+  | 'idle_auto_restart'
+  | 'countdown_restart'
+  | 'periodic_save'
+  | 'discord_daily_report'
+  | 'player_join_discord_welcome'
+  | 'crash_discord_alert'
+  | 'empty_server_backup'
+  | 'blank_custom'
+
+/**
+ * EN: Descriptor for a selectable quick-start automation template card.
+ * JA: スケジュールテンプレート選択カードの表示・識別用定義。
+ */
+export interface AutomationTemplateMeta {
+  id: AutomationTemplateId
+  titleKey: string
+  descKey: string
+  /** EN: Trigger types offering this template. / JA: このテンプレートを提示するトリガー種別。 */
+  types: readonly TriggerType[]
+  hasConditionBadge?: boolean
+}
+
+export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
+  {
+    id: 'nightly_backup',
+    titleKey: 'automation.templates.nightly_backup_title',
+    descKey: 'automation.templates.nightly_backup_desc',
+    types: ['schedule'],
+  },
+  {
+    id: 'idle_auto_restart',
+    titleKey: 'automation.templates.idle_auto_restart_title',
+    descKey: 'automation.templates.idle_auto_restart_desc',
+    types: ['schedule'],
+    hasConditionBadge: true,
+  },
+  {
+    id: 'countdown_restart',
+    titleKey: 'automation.templates.countdown_restart_title',
+    descKey: 'automation.templates.countdown_restart_desc',
+    types: ['schedule'],
+  },
+  {
+    id: 'periodic_save',
+    titleKey: 'automation.templates.periodic_save_title',
+    descKey: 'automation.templates.periodic_save_desc',
+    types: ['schedule'],
+  },
+  {
+    id: 'discord_daily_report',
+    titleKey: 'automation.templates.discord_daily_report_title',
+    descKey: 'automation.templates.discord_daily_report_desc',
+    types: ['schedule'],
+  },
+  {
+    id: 'player_join_discord_welcome',
+    titleKey: 'automation.templates.player_join_discord_welcome_title',
+    descKey: 'automation.templates.player_join_discord_welcome_desc',
+    types: ['event'],
+  },
+  {
+    id: 'crash_discord_alert',
+    titleKey: 'automation.templates.crash_discord_alert_title',
+    descKey: 'automation.templates.crash_discord_alert_desc',
+    types: ['event'],
+  },
+  {
+    id: 'empty_server_backup',
+    titleKey: 'automation.templates.empty_server_backup_title',
+    descKey: 'automation.templates.empty_server_backup_desc',
+    types: ['event'],
+  },
+  {
+    id: 'blank_custom',
+    titleKey: 'automation.templates.blank_custom_title',
+    descKey: 'automation.templates.blank_custom_desc',
+    types: ['schedule', 'event'],
+  },
+] as const
+
+interface TemplateOptions {
+  t: (key: string) => string
+  type: TriggerType
+  serverId?: string
+  servers: { id?: string }[]
+  backupProfiles: { id?: string; server_id?: string }[]
+}
+
+interface TemplateContent {
+  trigger: AutomationTrigger
+  conditions?: ConditionLeaf[]
+  tasks: Record<string, unknown>[]
+}
+
+function dailyAt(hour: number): AutomationTrigger {
+  return {
+    ...defaultSchedule(),
+    cron: `0 ${hour} * * *`,
+    builder_state: {
+      mode: 'easy',
+      fields: { ...defaultCronFields(), hour: { mode: 'single', value: hour } },
+    },
+  }
+}
+
+const DISCORD_EMBED_DEFAULTS = {
+  mode: 'webhook',
+  embed_enabled: true,
+  embed_footer: '{server_name}',
+  embed_footer_icon_url: '{server_icon_url}',
+  embed_timestamp: true,
+}
+
+/**
+ * EN: Build a complete form state from a template, resolving default server and backup targets.
+ * JA: テンプレートから、初期サーバー・バックアップ設定を反映した完全なフォーム状態を生成する。
+ */
+export function buildFormStateFromTemplate(templateId: AutomationTemplateId, options: TemplateOptions): AutomationFormState {
+  const { t, type, serverId, servers, backupProfiles } = options
+  const targetServerId = serverId ?? servers[0]?.id ?? ''
+  const eventTarget = serverId ? '' : targetServerId
+  const base = blankFormState(type, eventTarget)
+  if (templateId === 'blank_custom') return base
+
+  const task = (task_type: string, params: Record<string, unknown> = {}) => ({
+    task_type,
+    server_id: targetServerId || null,
+    params: { ...(targetServerId ? { server_id: targetServerId } : {}), ...params },
+  })
+  const onEvent = (kind: string): AutomationTrigger => ({ type: 'event', events: [newEventSpec(kind, eventTarget)] })
+  const backupTask = () => {
+    const match = backupProfiles.find((p) => !targetServerId || p.server_id === targetServerId) || backupProfiles[0]
+    return task('backup_run_profile', { profile_id: match?.id || '' })
+  }
+
+  const builders: Record<Exclude<AutomationTemplateId, 'blank_custom'>, () => TemplateContent> = {
+    nightly_backup: () => ({ trigger: dailyAt(4), tasks: [backupTask()] }),
+    idle_auto_restart: () => ({
+      trigger: dailyAt(5),
+      conditions: [newConditionLeaf({ operator: 'eq', value: 0, target_server_id: eventTarget })],
+      tasks: [task('server_restart')],
+    }),
+    countdown_restart: () => ({
+      trigger: dailyAt(5),
+      tasks: [
+        task('command', { command: t('automation.templates.countdown_msg_5m') }),
+        task('wait', { seconds: 240 }),
+        task('command', { command: t('automation.templates.countdown_msg_1m') }),
+        task('wait', { seconds: 60 }),
+        task('server_restart'),
+      ],
+    }),
+    periodic_save: () => ({
+      trigger: { ...defaultSchedule(), kind: 'interval', interval_seconds: 1800 },
+      tasks: [task('command', { command: 'save-all' })],
+    }),
+    discord_daily_report: () => ({
+      trigger: dailyAt(9),
+      tasks: [
+        task('discord_send', {
+          mode: 'webhook',
+          embed_enabled: true,
+          embed_title: '📊 {server_name} Daily Status',
+          embed_description:
+            'Players: **{online_players}/{max_players}**\nTPS: **{tps}** • CPU: **{cpu_percent}** • RAM: **{memory_mb}**',
+          embed_color: '#5865F2', // design-allow: discord ブランド色 (外部固定色)
+          embed_thumbnail_url: '{server_icon_url}',
+          embed_footer: 'SectorTail • {timestamp}',
+          embed_timestamp: true,
+        }),
+      ],
+    }),
+    player_join_discord_welcome: () => ({
+      trigger: onEvent('player.join'),
+      tasks: [
+        task('discord_send', {
+          ...DISCORD_EMBED_DEFAULTS,
+          embed_title: '👋 {player} joined {server_name}!',
+          embed_description: 'Edition: **{player_edition}** • Online: **{online_players}/{max_players}**',
+          embed_color: '#57F287', // design-allow: discord 埋め込み緑 (外部固定色)
+          embed_thumbnail_url: '{player_avatar_3d_url}',
+        }),
+      ],
+    }),
+    crash_discord_alert: () => ({
+      trigger: onEvent('server_state.crashed'),
+      tasks: [
+        task('discord_send', {
+          ...DISCORD_EMBED_DEFAULTS,
+          embed_title: '🚨 {server_name} crashed',
+          embed_description: 'Detected at {discord_timestamp}',
+          embed_color: '#ED4245', // design-allow: discord 埋め込み赤 (外部固定色)
+        }),
+      ],
+    }),
+    empty_server_backup: () => ({ trigger: onEvent('player.last_left'), tasks: [backupTask()] }),
+  }
+
+  const content = builders[templateId]()
+  return {
+    ...base,
+    name: t(`automation.templates.${templateId}_name`),
+    definition: {
+      ...base.definition,
+      trigger: content.trigger,
+      conditions: { ...base.definition.conditions, children: content.conditions ?? [] },
+    },
+    tasks: migrateTaskArray(content.tasks, FALLBACK_TASK_META, serverId ?? null),
+  }
+}

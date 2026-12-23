@@ -12,9 +12,9 @@ import { useEffect, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
-import { DISCORD_SNOWFLAKE_RE } from '@/lib/scheduler'
+import { DISCORD_SNOWFLAKE_RE } from '@/lib/automation'
 import { extractErrorMessage } from '@/lib/utils'
-import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
+import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
 const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'

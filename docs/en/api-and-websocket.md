@@ -17,7 +17,7 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 | **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`), `discord_templates` (2 mounts; `/placeholders` + global/server `/templates` CRUD) |
-| **Scheduler, Metrics, Reports & Alerts** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
+| **Automation, Metrics, Reports & Alerts** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
 | **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
 
 ---

@@ -9,7 +9,51 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-- Future post-`v0.0.9` enhancements and community requests will be tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
+
+---
+
+## [0.0.10] - 2026-12-23
+
+### Added
+- **Event-Driven Automations (`event_dispatcher.py`, `AutomationTypePicker.tsx`)**: Choose "Schedule" or "Event" when creating an automation. Several events can be registered, and each occurrence of any of them starts one run. Conditions accept AND / OR combinations of states and "event occurred / did not occur within the last N seconds".
+- **State Change Trigger (`state.changed`)**: Runs once when a condition such as "CPU is at least 90%" becomes true, with an optional repeat interval while it stays true.
+- **Notification Center Display Setting (`notification_center_mode`)**: Choose "Always", "Failures only", or "Never" per automation. Schedules default to "Always" and events to "Failures only". Run history, logs, Discord deliveries, approval requests, and the in-app notification action are unaffected.
+- **Type Tabs and Summaries (`AutomationListView.tsx`)**: Switch the list between "All / Schedule / Event" and see the trigger, conditions, and actions on each card.
+- **Discord Variable Availability (`discord_placeholder_service.py`)**: Variables such as `{player}` can be selected only if the chosen trigger provides them.
+- **Stale Documentation Detection (`doc_facts.py`, `check_docs_sync.py`, `check_app_info_sync.py`, `check_design.py`)**: `check_docs_sync.py --require-full-tree` compares counts, CI and Docker runtime versions, and `pip-audit` exemptions stated in the docs with their source files. `check_app_info_sync.py` checks every documented version string and latest-release link. `check_design.py` enforces the 300-line component limit and blocks growth of the 10 existing oversized files.
+- **Change-Driven Update Map (`AGENTS.{md,ja.md}`, `release-guide.md`, `CLAUDE.md`)**: Lists what must be updated together for version bumps and other recurring changes, and adds a `CLAUDE.md` entry point that imports `AGENTS.md`.
+
+### Changed
+- **Scheduler Renamed and Redesigned as "Automation"**: Pages, database tables, permission keys, and translation keys use the new name.
+  - The pages are `/admin/automation` and `/servers/[id]/automation` (each with `/test`). The former `/admin/scheduler` and `/servers/[id]/scheduler` URLs (each with `/test`) redirect with HTTP 307. These redirects are planned for removal in v0.1.0.
+  - The API is `/api/automations`, and the permission keys are `server.automation.{read,write,execute}` and `menu.automation.read`.
+  - Logs go to `logs/tasks/automation_YYYY-MM-DD.log` under the logger name `tasks.automation`.
+- **Automatic Migration of Existing Data (`automation_migration.py`)**: The first start converts schedules, run history, approvals, permissions, and delegation rules. Migrated automations are set to "Always" in the notification center. A schedule that the new format cannot express is disabled with its name and actions kept, and its former trigger is written to the log.
+- **Skipped Runs and Approval Order**: Runs skipped by unmet conditions are always recorded in the history. Approval is requested only after the conditions are met.
+- **Node.js 22 for New Ubuntu Installations (`setup-ubuntu.sh`, `install-ubuntu-service.sh`)**: The scripts install Node.js 22 instead of 20, whose upstream support ended on 2026-04-30. An existing Node.js `20.9+` is not replaced.
+
+### Removed
+- **`/api/scheduler`**: External callers must switch to `/api/automations`.
+- **Former JSON Imports**: Schedule JSON exported from v0.0.9 or earlier (format version 1) cannot be imported.
+- **Options That Never Worked**: Removed 6 events without a source (`host.net_anomaly`, `backup.verified_failed`, `backup.rotation_done`, `update.server_update_detected`, `update.download_done`, `update.incompatible`) and 3 conditions without a measurement (`host.cpu_temp`, `backup.size_changed_mb`, `world.dimension_size_growth_mb`).
+
+### Fixed
+- **Duplicate Join Notifications and Skip Notification Floods**: One event starts exactly one run. The join notification template now uses an event trigger.
+- **Repeated Runs from External Events and Log Matches**: A single received event or log match no longer keeps starting runs.
+- **Cancelled Runs**: Their notifications no longer stay in progress, and the history records them as aborted.
+- **Condition Summaries (`data/lang/{en_US,ja_JP}.json`)**: Corrected English word order such as "CPU usage is 80 is less than" and a doubled Japanese particle.
+- **Failed Updates after Using Development Mode (`frontend/scripts/run-next.js`)**: Types left by the development server no longer reference deleted pages and break production builds or in-app updates.
+- **Test Database Isolation (`backend/tests/conftest.py`)**: pytest uses a temporary database and no longer touches the working `data/sector_tail.db`.
+- **Termux Data Location (`start-termux.sh`)**: The backend starts from the repository root, so `data/`, `servers/`, and `backups/` match `start-termux-dev.sh` and `start-termux-prod.sh`. Installations that already have `backend/data/sector_tail.db` keep using `backend/` and show a warning.
+- **Documentation Corrections**: Fixed the console WebSocket path, a nonexistent `DATA_ENCRYPTION_KEY` variable, the `SECRET_KEY` placeholder, `pip-audit` commands, outdated counts and runtime versions, index links, and inconsistent or broken references in past release records.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.8` or `v0.0.9` to `v0.0.10`**: Direct Web UI **`/admin/update`** (Online or Manual ZIP) is supported. From `v0.0.9`, Python and Node.js dependencies are unchanged, so offline hosts need no extra preparation. From `v0.0.8`, `npm ci --include=dev` runs automatically; offline hosts should prepare their npm cache first.
+- **Automatic Conversion on First Start**: Scheduler settings, run history, approvals, and permissions are converted into automations. Review them on `/admin/automation` after updating.
+- **Returning to `v0.0.9` or Earlier**: Restore code + DB. After a code-only rollback, schedules appear empty and non-administrators need their permissions assigned again.
+- **Notification Center Setting and Backups**: A backup run by an automation set to "Failures only" or "Never" cannot be cancelled from the notification center.
+- **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.10`**: Perform a one-time CLI/installer/Docker upgrade (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, or `docker compose up -d --build`) to bypass the pre-`v0.0.8` `apply_clean_sync()` source-exclusion defect.
 
 ---
 

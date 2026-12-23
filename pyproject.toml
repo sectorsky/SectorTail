@@ -1,6 +1,6 @@
 [project]
 name = "sector-tail"
-version = "0.0.9"
+version = "0.0.10"
 description = "SectorTail - Minecraft Server Management Platform"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -11,7 +11,6 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
 ]
 
 # ==============================================================================

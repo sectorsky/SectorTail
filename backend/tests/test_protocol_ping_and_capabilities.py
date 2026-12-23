@@ -25,10 +25,10 @@ from services import metrics_probe as mp
 from services import metrics_service as ms
 from services import server_download as sd
 from services import server_protocol_ping as spp
+from services.automation_engine.log_event_bridge import reset_log_index
+from services.automation_engine.state_tracker import AutomationStateTracker
 from services.dashboard_widget_builders import build_online_players_widget
 from services.minecraft import MinecraftManager, MinecraftProcess
-from services.scheduler_engine import reset_log_index
-from services.scheduler_engine.state_tracker import SchedulerStateTracker
 from services.server_capabilities import SERVER_CAPABILITIES, get_server_capabilities
 
 
@@ -277,9 +277,9 @@ async def test_hybrid_ping_drift_cooldown_and_tps_throttling(monkeypatch):
 
     MinecraftManager._processes[sid] = proc
     ms.clear_latest_metrics(sid)
-    SchedulerStateTracker.instance().clear_tracked_online_players(sid)
-    SchedulerStateTracker.instance().record_player_join(sid, "Alice")
-    SchedulerStateTracker.instance().record_player_join(sid, "Bob")
+    AutomationStateTracker.instance().clear_tracked_online_players(sid)
+    AutomationStateTracker.instance().record_player_join(sid, "Alice")
+    AutomationStateTracker.instance().record_player_join(sid, "Bob")
 
     tps_mock = AsyncMock(return_value=(20.0, 12.0, 0.0, mp.TPS_MEASURED, None))
     # EN: Simulate a freshly booted Linux VM where time.monotonic() starts well below the 300s cooldown.
@@ -309,7 +309,7 @@ async def test_hybrid_ping_drift_cooldown_and_tps_throttling(monkeypatch):
             assert tps_mock.await_count == 1
 
             # Simulate mismatch at t=30s/40s (still < 300s): reconcile on 2nd consecutive mismatch.
-            SchedulerStateTracker.instance().clear_tracked_online_players(sid)
+            AutomationStateTracker.instance().clear_tracked_online_players(sid)
             fake_clock["now"] = 30.0
             await collector._collect_one(sid, "paper", "running", "", 1.0, 0, 0, 6, console_probe_interval=60.0)
             proc.get_online_player_names.assert_not_awaited()  # 1st mismatch only
@@ -318,7 +318,7 @@ async def test_hybrid_ping_drift_cooldown_and_tps_throttling(monkeypatch):
             assert proc.get_online_player_names.await_count == 1  # 2nd mismatch reconciles!
 
             # Immediate 3rd/4th mismatch stays suppressed by 300s cooldown.
-            SchedulerStateTracker.instance().clear_tracked_online_players(sid)
+            AutomationStateTracker.instance().clear_tracked_online_players(sid)
             fake_clock["now"] = 50.0
             await collector._collect_one(sid, "paper", "running", "", 1.0, 0, 0, 6, console_probe_interval=60.0)
             fake_clock["now"] = 60.0
@@ -331,12 +331,12 @@ async def test_hybrid_ping_drift_cooldown_and_tps_throttling(monkeypatch):
             assert proc.get_online_player_names.await_count == 2
 
             # Verify _collect_one invokes scan_logs_and_record with the real signature (no silent TypeError).
-            SchedulerStateTracker.instance().clear_tracked_online_players(sid)
+            AutomationStateTracker.instance().clear_tracked_online_players(sid)
             proc.log_buffer = ["[12:00:00] [Server thread/INFO]: Charlie joined the game"]
             proc._total_log_lines = 1
             fake_clock["now"] = 361.0
             await collector._collect_one(sid, "paper", "running", "", 1.0, 0, 0, 6, console_probe_interval=60.0)
-            assert "Charlie" in SchedulerStateTracker.instance().get_tracked_online_players(sid)
+            assert "Charlie" in AutomationStateTracker.instance().get_tracked_online_players(sid)
 
             # /status reads shared cache without invoking proc.get_online_player_count().
             proc.get_online_player_count = AsyncMock(return_value=99)
@@ -352,7 +352,7 @@ async def test_hybrid_ping_drift_cooldown_and_tps_throttling(monkeypatch):
         MinecraftManager._processes.pop(sid, None)
         ms.clear_latest_metrics(sid)
         reset_log_index(sid)
-        SchedulerStateTracker.instance().clear_tracked_online_players(sid)
+        AutomationStateTracker.instance().clear_tracked_online_players(sid)
 
 
 @pytest.mark.asyncio

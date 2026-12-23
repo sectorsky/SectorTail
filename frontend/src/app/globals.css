@@ -348,9 +348,8 @@ input[type="checkbox"]:not(.sr-only) {
 }
 
 /*
- * スクロールバーのカスタマイズ
- * 長い文字列（Javaのパスなど）の横スクロールを容易にするため、
- * 少し太めで掴みやすいデザインを適用。
+ * EN: Use a slightly thicker scrollbar that is easy to grab when scrolling long strings such as Java paths horizontally.
+ * JA: Java のパスなど長い文字列を横スクロールしやすいよう、少し太めで掴みやすいスクロールバーを適用する。
  */
 .custom-scrollbar::-webkit-scrollbar {
   height: 8px;

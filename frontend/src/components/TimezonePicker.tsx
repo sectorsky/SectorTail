@@ -141,7 +141,7 @@ export default function TimezonePicker({
         <Clock size={compact ? 14 : 16} className="flex-shrink-0 text-pastel-blue" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-gray-700 dark:text-white">
-            {effectiveTz || t('scheduler.timezone_inherit')}
+            {effectiveTz || t('automation.timezone_inherit')}
           </p>
           {!compact && currentEntry && currentEntry.label !== effectiveTz && (
             <p className="truncate text-xs text-gray-400">
@@ -173,7 +173,7 @@ export default function TimezonePicker({
       )}
       {showFollowsGlobalHint && !value && (
         <p className="mt-1 text-xs text-gray-400">
-          {t('scheduler.timezone_inherit_hint', { tz: globalTz || 'UTC' })}
+          {t('automation.timezone_inherit_hint', { tz: globalTz || 'UTC' })}
         </p>
       )}
 
@@ -373,7 +373,7 @@ function TzSearchModal({
               onClick={onClear}
               className="rounded-xl bg-pastel-pink/15 px-3 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-pastel-pink/30 dark:text-gray-300"
             >
-              {t('scheduler.timezone_use_global')}
+              {t('automation.timezone_use_global')}
             </button>
           )}
         </div>

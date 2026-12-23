@@ -22,8 +22,9 @@
 ### 2.1 ネイティブ環境でのオンライン更新 (`/admin/update`)
 
 > [!WARNING]
-> **`v0.0.9` への更新について（`v0.0.8` からの直接更新と `v0.0.1`〜`v0.0.7` からの初回 CLI 更新）:**
-> - **`v0.0.8` → `v0.0.9`（Web UI 直接更新対応）**: `v0.0.8` 稼働環境は Web UI `/admin/update`（オンライン／手動 ZIP）からそのまま更新できます。オンライン更新時は `devDependencies`（`happy-dom` / `minimatch`）変更に伴い `npm ci --include=dev` が自動実行され、起動時に `minecraft_servers.discord_bot_credential_id` の冪等マイグレーションが適用されます（既存の `discord_bot_token` は `direct` モードでそのまま動作継続）。閉域網／オフライン環境では `devDependencies` 変更のため事前に npm キャッシュを準備してください。
+> **`v0.0.10` への更新について（`v0.0.8`・`v0.0.9` からの直接更新と `v0.0.1`〜`v0.0.7` からの初回 CLI 更新）:**
+> - **`v0.0.9` → `v0.0.10`（Web UI 直接更新対応）**: `/admin/update`（オンライン／手動 ZIP）からそのまま更新できます。Python・Node.js の依存は変わらないため、オフライン環境でも追加の準備は不要です。更新後の初回起動時に、スケジューラーの設定・実行履歴・承認・権限をオートメーションへ自動変換します。新形式で表現できない設定は無効化して残し、元の内容を `logs/tasks/automation_YYYY-MM-DD.log` に記録します。更新後に `/admin/automation` で設定を確認してください。
+> - **`v0.0.8` → `v0.0.10`（Web UI 直接更新対応）**: 同じ手順で更新できます。`devDependencies`（`happy-dom` / `minimatch`）が変わるため `npm ci --include=dev` が自動実行されます。オフライン環境では事前に npm キャッシュを準備してください。
 > - **`v0.0.1`〜`v0.0.7`（`servers`/`logs` ソース除外不具合）**: `v0.0.7` 以前で稼働中のアップデータは旧 `apply_clean_sync()` 除外ルールを実行し、`frontend/src/app/servers/**`・`frontend/src/app/admin/logs/page.tsx`・`frontend/src/components/logs/*.tsx` を除外・削除するため、Web UI 更新後にサーバー管理やシステムログが `404` になります。`v0.0.8` 以降への移行時のみ一度 CLI／インストーラ／Docker（Ubuntu `systemd` は `sudo bash install-ubuntu-service.sh`、Git クローン環境は第 `2.3` 節の `git pull --ff-only`＋セットアップ再実行、Docker は第 `2.4` 節）で更新してください。移行後は Web UI `/admin/update` とスナップショットロールバックが全ルートを安全に保全します。
 > - **その他の旧版固有注記**: `v0.0.1`〜`v0.0.3` には再認証モーダルの重なり不具合、`v0.0.4`〜`v0.0.5`（`systemd` `/opt/sectortail`・`start-termux-prod.sh`・グローバル `NODE_ENV=production`）には `npm install` 時の `devDependencies` 削除不具合が含まれます。いずれも `v0.0.8` 以降へ更新することで一括解消されます。
 
@@ -68,6 +69,7 @@ docker compose up -d --build
 ## 3. ロールバックと緊急オフライン CLI 復旧
 
 - **Web UI からのロールバック (`/admin/update`)**: ネイティブ環境で本体が起動している場合は `/admin/update` から `data/update_backups/` 内のスナップショット世代を選択し、「コード＋DB」または「コードのみ」を指定してロールバックできます。
+- **`v0.0.10` から `v0.0.9` 以前へ戻す場合**: 必ず「コード＋DB」を選んでください。`v0.0.10` の初回起動時に、スケジューラーのデータはオートメーションへ変換されます。「コードのみ」で戻すと、旧版ではスケジュールが空に見え、管理者以外はスケジューラー権限の再設定が必要になります。
 - **緊急 CLI ロールバック（オフライン復旧）**: 万一更新後に Web UI が起動しない場合でも、Git 非依存で [scripts/rollback_update.py](../../scripts/rollback_update.py) のラッパーを実行して直近保持スナップショットから復旧できます:
 
 ```bash

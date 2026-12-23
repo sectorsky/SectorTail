@@ -192,7 +192,7 @@ export default function ServerTagManager({ serverId, autoTags = [] }: Props) {
         </button>
       </div>
       <p className="mt-2 text-[11px] text-gray-400 break-words">
-        {t('server_tags.hint_scheduler_link')}
+        {t('server_tags.hint_automation_link')}
       </p>
     </div>
   )

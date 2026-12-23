@@ -19,6 +19,7 @@ Detail JSON example while running / 実行中 detail JSON 構造例:
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -42,6 +43,65 @@ def _get_session_factory():
 
 logger = logging.getLogger(__name__)
 
+_TERMINAL_STATUSES = ("success", "failed", "cancelled")
+
+
+@dataclass
+class _DeferredNotification:
+    """
+    EN: Notification kept out of the database until its outcome shows whether it should be displayed.
+    JA: 表示すべきかが結果で決まるまで、データベースに保存せず保持する通知。
+    """
+
+    fields: dict[str, Any]
+    save_on_failure: bool
+
+
+# EN: Jobs address notifications by ID, so hidden ones still need an entry that absorbs progress updates.
+# JA: ジョブは通知を ID で参照するため、非表示の通知にも進捗更新を受け止める項目が必要となる。
+_deferred: dict[str, _DeferredNotification] = {}
+
+
+def _merge_detail(current_raw: Optional[str], changes: dict[str, Any], *, clear_sub: bool) -> str:
+    """
+    EN: Merge structured progress fields into a detail JSON string; None removes a key.
+    JA: 構造化された進捗項目を detail JSON 文字列へマージする。None はキーの削除を表す。
+    """
+    try:
+        current = json.loads(current_raw or "{}")
+    except (TypeError, json.JSONDecodeError):
+        current = {}
+    if not isinstance(current, dict):
+        current = {}
+    if clear_sub:
+        for key in ("sub_progress", "sub_label_key", "sub_label_params", "sub_eta_seconds"):
+            current.pop(key, None)
+    for key, value in changes.items():
+        if value is None:
+            current.pop(key, None)
+        else:
+            current[key] = value
+    return json.dumps(current, ensure_ascii=False)
+
+
+def _publish_upserted(notif: Notification) -> None:
+    """
+    EN: Announce a saved notification to realtime subscribers without failing the caller.
+    JA: 保存済み通知をリアルタイム購読者へ配信する。失敗しても呼び出し元の処理は継続する。
+    """
+    try:
+        from services.event_bus import event_bus
+
+        event_bus.publish_sync(
+            "notifications",
+            "notification.upserted",
+            server_id=notif.server_id,
+            target_user_id=notif.user_id,
+            payload={"id": notif.id, "type": notif.type, "status": notif.status, "progress": notif.progress},
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
 
 class NotificationService:
     @staticmethod
@@ -56,7 +116,12 @@ class NotificationService:
         user_id: str = None,
         status: str = "running",
         progress: int = 0,
+        visibility: str = "always",
     ) -> Notification:
+        """
+        EN: Create a notification. With visibility "on_error" it is saved only once it fails; with "none", never.
+        JA: 通知を作成する。visibility が "on_error" なら失敗確定時のみ保存し、"none" なら保存しない。
+        """
         notif = Notification(
             id=str(uuid.uuid4()),
             type=type,
@@ -69,23 +134,17 @@ class NotificationService:
             status=status,
             progress=progress,
             created_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc) if status in ["success", "failed", "cancelled"] else None,
+            completed_at=datetime.now(timezone.utc) if status in _TERMINAL_STATUSES else None,
         )
+        if visibility == "none" or (visibility == "on_error" and status != "failed"):
+            if status not in _TERMINAL_STATUSES:
+                fields = {col.key: getattr(notif, col.key) for col in Notification.__table__.columns}
+                _deferred[notif.id] = _DeferredNotification(fields, save_on_failure=visibility == "on_error")
+            return notif
         db.add(notif)
         await db.commit()
         await db.refresh(notif)
-        try:
-            from services.event_bus import event_bus
-
-            event_bus.publish_sync(
-                "notifications",
-                "notification.upserted",
-                server_id=notif.server_id,
-                target_user_id=notif.user_id,
-                payload={"id": notif.id, "type": notif.type, "status": notif.status, "progress": notif.progress},
-            )
-        except Exception:  # noqa: BLE001
-            pass
+        _publish_upserted(notif)
         return notif
 
     @staticmethod
@@ -137,71 +196,57 @@ class NotificationService:
             values["progress"] = progress
         if status is not None:
             values["status"] = status
-            if status in ["success", "failed", "cancelled"]:
+            if status in _TERMINAL_STATUSES:
                 values["completed_at"] = datetime.now(timezone.utc)
         if message is not None:
             values["message"] = message
 
-        # EN: Merge sub_progress fields into existing detail JSON unless explicit detail replacement is given.
-        # JA: 明示的な detail 全置換が指定されていない場合、既存 JSON へ sub_progress 系フィールドをマージする。
-        sub_fields_specified = (
-            sub_progress is not None
-            or sub_label_key is not None
-            or sub_label_params is not None
-            or sub_eta_seconds is not None
-            or task_index is not None
-            or task_total is not None
-            or clear_sub
-            or bool(extra_detail)
-        )
+        # EN: Merge structured progress into the existing detail JSON unless a full replacement is given.
+        # JA: detail の全置換が指定されていない場合、構造化された進捗を既存 JSON へマージする。
+        # EN: Zero ETA ("almost done") is meaningful, so only None counts as "not specified".
+        # JA: 残り 0 秒（ほぼ完了）にも意味があるため、None のみを未指定とみなす。
+        changes: dict[str, Any] = {}
+        if sub_progress is not None:
+            changes["sub_progress"] = max(0, min(100, int(sub_progress)))
+        if sub_label_key is not None:
+            changes["sub_label_key"] = sub_label_key
+        if sub_label_params is not None:
+            changes["sub_label_params"] = sub_label_params
+        if sub_eta_seconds is not None:
+            changes["sub_eta_seconds"] = max(0, int(sub_eta_seconds))
+        if task_index is not None:
+            changes["task_index"] = max(0, int(task_index))
+        if task_total is not None:
+            changes["task_total"] = max(0, int(task_total))
+        changes.update(extra_detail or {})
+
+        deferred = _deferred.get(id)
+        if deferred is not None:
+            if detail is not None:
+                values["detail"] = detail
+            elif changes or clear_sub:
+                values["detail"] = _merge_detail(deferred.fields["detail"], changes, clear_sub=clear_sub)
+            deferred.fields.update(values)
+            if status in _TERMINAL_STATUSES:
+                del _deferred[id]
+                if status == "failed" and deferred.save_on_failure:
+                    await NotificationService._save_deferred(db, deferred.fields)
+            return
+
         if detail is not None:
             values["detail"] = detail
-        elif sub_fields_specified:
-            try:
-                res = await db.execute(select(Notification.detail).where(Notification.id == id))
-                current_raw = res.scalar_one_or_none() or "{}"
-                try:
-                    current = json.loads(current_raw) if current_raw else {}
-                    if not isinstance(current, dict):
-                        current = {}
-                except (TypeError, json.JSONDecodeError):
-                    current = {}
-                if clear_sub:
-                    for k in (
-                        "sub_progress",
-                        "sub_label_key",
-                        "sub_label_params",
-                        "sub_eta_seconds",
-                    ):
-                        current.pop(k, None)
-                if sub_progress is not None:
-                    current["sub_progress"] = max(0, min(100, int(sub_progress)))
-                if sub_label_key is not None:
-                    current["sub_label_key"] = sub_label_key
-                if sub_label_params is not None:
-                    current["sub_label_params"] = sub_label_params
-                if sub_eta_seconds is not None:
-                    # EN: Distinguish explicit 0 ("almost done") from None ("unknown").
-                    # JA: 0（ほぼ完了）と None（未推定）を区別するため明示値のみ設定する。
-                    current["sub_eta_seconds"] = max(0, int(sub_eta_seconds))
-                if task_index is not None:
-                    current["task_index"] = max(0, int(task_index))
-                if task_total is not None:
-                    current["task_total"] = max(0, int(task_total))
-                if isinstance(extra_detail, dict):
-                    for ek, ev in extra_detail.items():
-                        if ev is None:
-                            current.pop(ek, None)
-                        else:
-                            current[ek] = ev
-                values["detail"] = json.dumps(current, ensure_ascii=False)
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
-                logger.warning("notification sub-progress merge failed for %s: %s", id, exc)
+        elif changes or clear_sub:
+            current_raw = (await db.execute(select(Notification.detail).where(Notification.id == id))).scalar_one_or_none()
+            values["detail"] = _merge_detail(current_raw, changes, clear_sub=clear_sub)
 
         if values:
             try:
-                await db.execute(update(Notification).where(Notification.id == id).values(**values))
+                result = await db.execute(update(Notification).where(Notification.id == id).values(**values))
                 await db.commit()
+                if not result.rowcount:
+                    # EN: Late progress for a discarded or deleted notification must not make clients refetch.
+                    # JA: 破棄・削除済みの通知への遅れた進捗更新で、クライアントに再取得させない。
+                    return
                 try:
                     from services.event_bus import event_bus
 
@@ -213,10 +258,21 @@ class NotificationService:
                             "status": values.get("status"),
                             "progress": values.get("progress"),
                         },
-                        throttle_key=f"notif:{id}" if values.get("status") not in ("success", "failed", "cancelled") else None,
-                        throttle_seconds=0.25 if values.get("status") not in ("success", "failed", "cancelled") else 0.0,
+                        throttle_key=f"notif:{id}" if values.get("status") not in _TERMINAL_STATUSES else None,
+                        throttle_seconds=0.25 if values.get("status") not in _TERMINAL_STATUSES else 0.0,
                     )
                 except Exception:  # noqa: BLE001
                     pass
             except (OSError, ValueError) as exc:
                 logger.exception("Failed to update notification %s: %s", id, exc)
+
+    @staticmethod
+    async def _save_deferred(db: AsyncSession, fields: dict[str, Any]) -> None:
+        """
+        EN: Persist a deferred notification that turned out to be a failure and announce it to clients.
+        JA: 失敗が確定した保留中の通知を保存し、クライアントへ配信する。
+        """
+        notif = Notification(**fields)
+        db.add(notif)
+        await db.commit()
+        _publish_upserted(notif)

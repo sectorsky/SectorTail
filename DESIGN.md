@@ -182,7 +182,7 @@ Use `text-gray-700`/`text-gray-800` in Light mode and `dark:text-white`/`dark:te
 
 - **Spacing Grid**: Use Tailwind's 4px grid (`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`); avoid arbitrary pixel spacing values.
 - **Application Shell**: `AppLayout` (header + collapsible mobile drawer sidebar) frames `.card-puffy` grids cleanly across `sm:`, `md:`, and `lg:` breakpoints.
-- **z-index Hierarchy**: Page content < Sidebar/drawer (`z-40`) < Standard modals (`z-50`) < Nested modals (`z-[60]`, `z-[70]`) < Critical global overlays (`z-[9999]+`).
+- **z-index Hierarchy**: Page content < Sidebar/drawer (`z-40`) < Standard modals (`z-50`) < Nested confirmation modals (`z-[60]`–`z-[70]`) < Navigation/splash/priority modals (`z-[9999]`–`z-[10000]`) < Fullscreen update overlay (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`). Component-level details live in [frontend/AGENTS.md](frontend/AGENTS.md) Section 1.
 
 ---
 
@@ -249,6 +249,6 @@ SectorTail ships **26 first-party vector SVGs** and **15 PNG PWA / Apple Touch i
 
 ## 9. Do's, Don'ts & Governance
 
-- **Do**: Reference `@theme` tokens and shared utility classes; provide both light and `dark:` classes; store every visible string in both `data/lang/en_US.json` and `data/lang/ja_JP.json`; split components exceeding ~300 lines into reusable subcomponents and custom hooks under `frontend/src/hooks/`.
+- **Do**: Reference `@theme` tokens and shared utility classes; provide both light and `dark:` classes; store every visible string in both `data/lang/en_US.json` and `data/lang/ja_JP.json`; split components exceeding 300 lines (enforced by `check_design.py`) into reusable subcomponents and custom hooks under `frontend/src/hooks/`.
 - **Don't**: Hardcode HEX or Tailwind arbitrary colors outside annotated Minecraft/Discord brand constants (`python3 scripts/check_design.py`); introduce sharp/flat elements or gray disabled states; mix inline `animationDelay` with shorthand `animation`.
 - **Synchronization Rule**: Any token update must modify [frontend/src/app/globals.css](frontend/src/app/globals.css), `DESIGN.md`, [DESIGN.ja.md](DESIGN.ja.md), and [docs/design-tokens.json](docs/design-tokens.json) in the same change set.

@@ -31,7 +31,7 @@
     "files": "File Manager",
     "users": "Users",
     "audit": "Audit Logs",
-    "scheduler": "Scheduler",
+    "automation": "Automation",
     "settings": "Settings",
     "admin_section": "Admin",
     "light_mode": "Light Mode",
@@ -269,8 +269,8 @@
     "triage_open_link": "Inspect",
     "triage_acknowledge": "Acknowledge",
     "triage_notif_acknowledged": "Marked notification as acknowledged",
-    "triage_confirm_approved": "Schedule confirmation approved",
-    "triage_confirm_rejected": "Schedule confirmation rejected",
+    "triage_confirm_approved": "Automation approved",
+    "triage_confirm_rejected": "Automation rejected",
     "triage_global_scope": "Global",
     "total_online_players": "Online Players",
     "recent_samples": "Trend ({count} samples)",
@@ -330,7 +330,7 @@
     "qa_alerts": "Alerts",
     "qa_files": "File Manager",
     "qa_notifications": "Notifications",
-    "qa_scheduler": "Scheduler",
+    "qa_automation": "Automation",
     "qa_users": "Users",
     "qa_logs": "System Logs",
     "qa_update": "System Update",
@@ -1091,7 +1091,7 @@
     "ev_restore_start": "Restore started",
     "ev_restore_success": "Restore completed",
     "ev_restore_failed": "Restore failed",
-    "ev_scheduler_execute": "Scheduler run",
+    "ev_automation_execute": "Automation run",
     "ev_audit": "Audit log",
     "ev_anomaly_zscore": "Z-score anomaly",
     "ev_anomaly_spike": "Spike anomaly",
@@ -1968,13 +1968,13 @@
     "error_language_not_found": "The specified language was not found",
     "inspect_permissions": "Inspect Effective Permissions"
   },
-  "scheduler": {
-    "title": "Scheduler",
-    "add_task": "Add Task",
+  "automation": {
+    "title": "Automation",
+    "add_task": "Add action",
     "tasks_expand_all": "Expand all",
     "tasks_collapse_all": "Collapse all",
     "task_unselected": "Select task type",
-    "no_tasks": "No scheduled tasks",
+    "no_tasks": "Nothing to run yet",
     "enabled": "Enabled",
     "disabled": "Disabled",
     "last_run": "Last Run",
@@ -1984,20 +1984,9 @@
     "cron": "Cron Expression",
     "server": "Server",
     "all_servers": "All Servers",
-    "task_types": {
-      "backup": "Backup",
-      "restart": "Restart",
-      "command": "Run Command",
-      "broadcast": "Broadcast",
-      "start": "Start Server",
-      "stop": "Stop Server",
-      "wait": "Wait"
-    },
     "create_success": "Task created",
     "delete_success": "Deleted",
-    "page_title": "Scheduled Tasks ({count})",
     "add_btn": "Add Task",
-    "modal_title": "Add Scheduled Task",
     "task_name_label": "Task Name *",
     "task_name_placeholder": "e.g. Daily Backup",
     "task_type_label": "Task Type *",
@@ -2032,13 +2021,13 @@
     "last_run_label": "Last run: {date}",
     "target_label": "Target: {server}",
     "create_error": "Failed to create task",
-    "create_profile": "Create Profile",
-    "edit_profile": "Edit Profile",
-    "no_profiles": "No profiles found",
+    "create_profile": "Create",
+    "edit_profile": "Edit Automation",
+    "no_profiles": "No automations yet",
     "tab_basic": "Basic",
     "tab_trigger": "Trigger",
-    "tab_tasks": "Tasks",
-    "profile_name": "Profile Name",
+    "tab_tasks": "Actions",
+    "profile_name": "Name",
     "trigger_type": "Trigger Type",
     "scope_global": "(Global)",
     "profile_name_placeholder": "e.g. Daily Maintenance",
@@ -2046,36 +2035,28 @@
     "trigger_type_resource": "Resource (CPU / RAM)",
     "resource_metric": "Metric",
     "resource_threshold": "Threshold",
-    "resource_metric_cpu": "CPU Usage (%)",
-    "resource_metric_ram": "RAM Usage (MB)",
-    "trigger_summary_cron": "CRON: {cron}",
-    "trigger_summary_resource": "Resource: {metric} >= {threshold}",
     "task_count": "{count} tasks configured",
     "select_backup_profile": "Select Backup Profile",
     "command_placeholder": "e.g. say Hello",
     "wait_seconds_placeholder": "Seconds",
     "broadcast_placeholder": "Message",
-    "trigger_summary_unknown": "No trigger configured",
-    "definitions_load_error": "Failed to load scheduler definitions",
-    "tab_schedule": "Schedule",
+    "definitions_load_error": "Failed to load automation definitions",
     "tab_conditions": "Conditions",
-    "tab_execution": "Execution",
     "tab_targets": "Targets",
-    "schedule_kind": "Schedule kind",
-    "schedule_kind_help": "Choose how the profile fires. Cron repeats on a calendar schedule, Interval runs every N seconds, Once fires a single time, and Condition / manual only triggers via condition match or manual run (no time trigger).",
+    "schedule_kind": "Schedule type",
+    "schedule_kind_help": "Cron repeats on a calendar, Interval runs every N seconds, and Once runs a single time. Manual only never runs by itself.",
     "interval_seconds": "Interval (seconds)",
     "interval_seconds_help": "Run repeatedly every N seconds.",
     "run_at": "Run at",
     "run_at_help": "Run exactly once at this date and time. The value entered here is stored as the wall-clock time of the timezone shown below.",
     "run_at_tz_hint": "This date and time is stored and evaluated as wall-clock time in {tz}.",
     "delay_seconds": "Delay (seconds)",
-    "delay_seconds_help": "Fixed delay (in seconds) between the scheduled run time and the actual task start. For example, a Cron at 03:00 with delay=30 starts the task at 03:00:30. Also applied when launched by a condition match.",
-    "delay_seconds_help_short": "Fixed delay between scheduled time and actual start (s)",
+    "delay_seconds_help": "Seconds to wait between firing and running. With 30, a 03:00 schedule starts at 03:00:30.",
     "jitter_seconds": "Random jitter (seconds)",
-    "jitter_seconds_help": "Adds a random 0-N seconds shift on top of the scheduled run time, so multiple servers don't all run at the exact same instant. When combined with Delay, the jitter is added after the fixed delay. For Interval kind, the scheduler itself absorbs jitter.",
-    "jitter_seconds_help_short": "Random shift of 0 to N seconds applied to the scheduled run time",
+    "jitter_seconds_help": "Delays each scheduled run by a random 0 to N seconds, so work on several servers does not start at once.",
+    "jitter_seconds_help_short": "Random delay of 0 to N seconds",
     "timezone_label": "Timezone",
-    "timezone_help": "Timezone used to evaluate this schedule. Leave empty to inherit the global timezone.",
+    "timezone_help": "Timezone for the schedule. Leave empty to use the global setting.",
     "timezone_inherit": "Inherit global timezone",
     "timezone_inherit_hint": "No timezone set — inheriting global setting ({tz}).",
     "timezone_use_global": "Use global setting",
@@ -2093,28 +2074,27 @@
     "task_type_unknown": "Task #{index} has an unrecognized task type.",
     "task_field_required": "Task #{index}: field \"{field}\" is required.",
     "run_now": "Run now",
-    "run_now_title": "Run this profile immediately without waiting for the schedule timer or time window",
     "run_now_queued": "Triggered immediate profile execution",
     "run_now_failed": "Failed to trigger immediate profile execution",
     "run_now_running": "Running...",
     "test_console": {
       "open_button": "Test Simulator",
-      "open_tooltip": "Open the isolated Dry-Run Simulator separated from the production scheduler. Test server state transitions, OS reboot command handling, trigger conditions, and task chains with zero side effects.",
+      "open_tooltip": "Check whether it would fire and what it would do, without touching any server.",
       "test_this_profile": "Test in Dry-Run Simulator",
-      "page_title": "Scheduler Test & Simulator",
+      "page_title": "Automation Test",
       "page_title_tip": "Simulate condition evaluations and chained task execution (server start/stop, OS reboot detection, wait delays) inside an isolated virtual environment.",
-      "back_to_scheduler": "Back to Scheduler",
+      "back_to_automation": "Back to Automation",
       "run_failed": "Failed to run dry-run simulation",
       "tip_banner_title": "Dry-Run Sandbox Mode (Zero Production Side Effects)",
       "tip_banner_body": "Every test here runs inside an isolated in-memory sandbox. It never starts or stops real servers, never executes RCON commands or OS reboot/shutdown scripts, never creates backups or notifications, never dispatches webhooks, and never modifies last_run or period run counters.",
       "profile_select_label": "Target Profile",
-      "profile_select_tip": "Select the scheduler profile to simulate. Both enabled and disabled profiles can be verified here.",
+      "profile_select_tip": "Choose an automation to test. Disabled ones work too.",
       "profile_enabled": "Enabled",
       "profile_disabled": "Disabled",
       "eval_mode_label": "Evaluation Mode",
-      "eval_mode_tip": "Choose whether to evaluate real schedule windows, conditions, and guards, or bypass them to force-verify every step of the task pipeline.",
+      "eval_mode_tip": "Choose whether to evaluate everything as in production or to skip the checks and simulate only the actions.",
       "eval_mode_standard": "Evaluate Triggers & Window",
-      "eval_mode_standard_desc": "Evaluate schedule window, guards, and condition tree using live or mock values",
+      "eval_mode_standard_desc": "Checks the trigger, conditions, and controls before simulating",
       "eval_mode_bypass": "Bypass Conditions & Guards",
       "eval_mode_bypass_desc": "Force step-by-step simulation of all task transitions, OS reboot checks, and previews",
       "overrides_title": "Virtual Environment & Trigger Overrides",
@@ -2139,20 +2119,9 @@
       "maintenance_on": "Maintenance ON",
       "maintenance_off": "Normal OFF",
       "mock_now_label": "Simulated Current Timestamp",
-      "mock_now_tip": "Simulate schedule window evaluation, event age, and wait task target progression at a custom wall-clock timestamp.",
+      "mock_now_tip": "Treats this as the current time when checking time of day, active period, and waits.",
       "mock_events_label": "Mock Trigger Events Injection",
       "mock_events_tip": "Simulate recent occurrence of OS boot/reboot completion (host.host_started), crashes, or backup completions without writing to the live tracker.",
-      "event_host_host_started": "OS Boot / Reboot Completed (host.host_started)",
-      "event_server_state_start_complete": "Server Started",
-      "event_server_state_stop_complete": "Server Stopped",
-      "event_server_state_crashed": "Server Crashed",
-      "event_server_state_start_failed": "Server Start Failed",
-      "event_backup_completed": "Backup Completed",
-      "event_backup_failed": "Backup Failed",
-      "event_player_join_from_empty": "First Player Joined",
-      "event_player_last_left": "Last Player Left",
-      "event_update_server_update_detected": "Server Update Detected",
-      "event_manual_system_started": "System Started",
       "run_btn": "Run Dry-Run Simulation (No Side Effects)",
       "running_btn": "Simulating...",
       "empty_trace_title": "Simulation diagnostic trace appears here",
@@ -2160,13 +2129,10 @@
       "zero_side_effects_badge": "Zero Side Effects",
       "zero_side_effects_tip": "This simulation completed without mutating any database rows, server processes, OS power state, notifications, or metric caches.",
       "effective_now_label": "Simulated Clock",
-      "schedule_check_title": "Schedule Window Check",
       "status_pass": "Passed",
       "status_fail": "Not Met",
       "status_bypassed": "Bypassed",
-      "global_check_title": "Global Execution Controls",
       "confirm_simulated_note": "Confirmation enabled (no confirmation created)",
-      "exclusive_group": "Exclusive Group",
       "runs_counter": "Runs in Period",
       "would_execute_yes": "Tasks Would Execute",
       "would_execute_no": "Triggers Not Met (Tasks Blocked)",
@@ -2177,8 +2143,6 @@
       "conditions_title": "Condition Evaluation Trace",
       "no_conditions": "No conditions configured (always true)",
       "observed_value": "Observed",
-      "guards_title": "Per-Server Guard Check",
-      "guards_clear": "All guards passed",
       "task_steps_title": "Task Pipeline Simulation Trace",
       "virtual_clock": "Virtual Clock Progression",
       "preset_idle_night": "Idle Night (03:00 / 0 players)",
@@ -2186,41 +2150,18 @@
       "preset_maintenance_mode": "Maintenance Stopped",
       "scenario_presets_label": "Quick Scenario Presets",
       "toggle_raw_preview": "Toggle Raw Preview JSON",
-      "reason_schedule": {
-        "ok": "Within permitted date range and time window",
-        "before_start_at": "Skipped before start_at timestamp",
-        "after_end_at": "Skipped after end_at timestamp",
-        "outside_time_window": "Outside configured time window"
-      },
-      "reason_global": {
-        "ok": "Execution controls and rate limits passed",
-        "max_runs_reached": "Maximum runs per period reached",
-        "exclusive_group_busy": "Another profile in the exclusive group is already running"
-      },
-      "reason_guard": {
-        "skip_not_running": "Requires server running",
-        "skip_not_stopped": "Requires server stopped",
-        "skip_not_empty": "Requires server to be empty",
-        "skip_not_healthy": "Requires server healthy",
-        "skip_not_unhealthy": "Requires server unhealthy",
-        "skip_not_maintenance": "Requires maintenance mode enabled",
-        "cooldown_active": "Skipped due to execution cooldown",
-        "no_matching_target_servers": "No servers matched target filter",
-        "skip_no_include_tag": "Missing required server include tag",
-        "skip_excluded_tag": "Blocked by server exclude tag"
-      },
       "reason_cond": {
-        "no_recent_logs": "No recent log lines available",
-        "leaf_cooldown": "Condition cooldown active ({target})",
         "edge_not_triggered": "Edge transition not triggered ({target})",
         "debouncing": "Waiting for debounce duration ({target})",
         "unsupported_dep": "Unsupported dependency ({target})",
-        "obsolete_condition": "Deprecated condition type ({target})",
         "server_not_running": "Server not running ({target})",
         "missing_metric": "Metric unavailable ({target})",
         "unsupported_condition": "Unsupported condition type ({target})",
-        "bad_regex": "Invalid regex pattern: {detail}",
-        "leaf_error": "Condition evaluation error: {detail}"
+        "leaf_error": "Condition evaluation error: {detail}",
+        "event_not_occurred": "Not occurred recently",
+        "event_occurred": "Occurred recently",
+        "event_filter_mismatch": "Occurred, but the filter did not match",
+        "missing_server": "No target server"
       },
       "os_state": {
         "online": "Online",
@@ -2258,8 +2199,8 @@
         "simulated_backup_no_io": "Simulated backup execution (no disk I/O)",
         "source_server_not_found": "Source server not found",
         "simulated_clone_no_io": "Simulated server clone (no file copy)",
-        "target_profile_id_required": "Target scheduler profile ID is required",
-        "target_profile_not_found": "Target scheduler profile not found",
+        "target_profile_id_required": "No target automation selected",
+        "target_profile_not_found": "Target automation not found",
         "simulated_enable_profile_no_db_write": "Simulated profile enable (no DB changes)",
         "simulated_disable_profile_no_db_write": "Simulated profile disable (no DB changes)",
         "simulated_trigger_profile_no_db_write": "Simulated profile trigger (no DB changes)",
@@ -2275,31 +2216,32 @@
         "backup_profile_server_mismatch": "The selected backup profile does not belong to the target server"
       },
       "bypass_conditions": "Bypass condition evaluation",
-      "run_error": "Test run failed"
+      "run_error": "Test run failed",
+      "control_check_title": "Run controls",
+      "controls_clear": "No control would block this run",
+      "schedule_assumed": "Assumes the scheduled time has come",
+      "no_mock_events": "This automation does not use events",
+      "mock_event_value": "Player name or value for the event (optional)"
     },
     "start_at": "Active From",
-    "start_at_help": "Do not trigger scheduled runs before this timestamp (leave empty for no start bound)",
+    "start_at_help": "Does not run before this time (empty = no limit)",
     "end_at": "Active Until",
-    "end_at_help": "Stop triggering scheduled runs after this timestamp (leave empty for no end bound)",
-    "time_window_start": "Daily Window Start",
-    "time_window_end": "Daily Window End",
-    "time_window_help": "Allowed daily HH:MM execution window (overnight ranges such as 22:00-06:00 are supported)",
+    "end_at_help": "Does not run after this time (empty = no limit)",
     "debounce_seconds": "Debounce(s)",
     "debounce_seconds_help": "Require state change to remain stable for this many seconds before firing",
-    "confirmations_pending_title": "Pending Schedule Confirmations",
+    "confirmations_pending_title": "Automations Waiting for Approval",
     "confirmation_expires": "Expires",
     "confirmation_approve": "Approve & Run",
     "confirmation_reject": "Reject",
     "confirmation_requested": "Execution confirmation request created.",
-    "confirmation_approved": "Execution approved and queued.",
-    "confirmation_rejected": "Execution request rejected.",
-    "confirmation_expired": "Schedule confirmation request expired.",
+    "confirmation_approved": "Approved and started.",
+    "confirmation_rejected": "Run rejected.",
+    "confirmation_expired": "The approval request expired.",
     "confirmation_action_failed": "Failed to process confirmation action.",
     "next_runs": "Next runs",
     "next_runs_empty": "No upcoming runs",
     "value_placeholder": "value",
     "value2_placeholder": "value2",
-    "value_event_hint": "Triggered when the event occurs (no value required)",
     "task_ref_placeholder": "Target task ID",
     "task_ref_list_placeholder": "Comma-separated task IDs (e.g. id-1, id-2)",
     "cond_unimplemented_hint": "This trigger is not yet evaluated by the backend, so the task may not actually run even if selected.",
@@ -2309,20 +2251,12 @@
     "tooltip_aria_value": "Value description",
     "tooltip_aria_negate": "Negate description",
     "duration_seconds_help": "Condition must hold for at least this many seconds (e.g. TPS <= 18 for 60s)",
-    "within_seconds_help": "Event must have occurred within the last N seconds",
-    "cooldown_seconds_help": "Suppress re-running for N seconds after the previous match",
-    "occurrences_help": "Match when the event occurred at least N times within the window",
-    "occurrences_window_help": "Window length (in seconds) used to count occurrences",
     "edge_help": "Edge filter: only match on rising / falling / changed / recovered transitions",
     "negate": "Negate",
     "negate_help": "Inverts the result of this condition (e.g. \"CPU >= 80%\" becomes \"CPU < 80%\").",
     "negate_group": "Negate this group",
     "modifier_toggle": "Modifiers",
     "duration_seconds": "Duration(s)",
-    "within_seconds": "Within(s)",
-    "cooldown_seconds": "Cooldown(s)",
-    "occurrences": "Occurrences",
-    "occurrences_window": "Window(s)",
     "edge_label": "Edge",
     "group_label": "Condition group",
     "op_and": "All match (AND)",
@@ -2334,13 +2268,13 @@
       "cron": "Cron repeat",
       "interval": "Interval",
       "once": "Once",
-      "manual": "Condition / manual run only"
+      "manual": "Manual run only"
     },
     "kind_desc": {
       "cron": "Repeat using a Cron expression (minute / hour / day / month / weekday).",
       "interval": "Run repeatedly every N seconds.",
       "once": "Run exactly once at the specified date/time.",
-      "manual": "No time trigger. Runs only when a condition matches or the user runs it manually."
+      "manual": "Never runs by itself; only with \"Run now\"."
     },
     "cron_tab": {
       "easy": "Easy",
@@ -2417,7 +2351,7 @@
       "monthly_last": "Monthly last day 03:00"
     },
     "cat": {
-      "time": "Time",
+      "time": "Time of day",
       "host": "Host",
       "mc_perf": "Minecraft performance",
       "server_state": "Server state",
@@ -2426,9 +2360,12 @@
       "backup": "Backup & Restore",
       "update": "Update",
       "log": "Log",
-      "dependency": "Dependency",
+      "dependency": "Other automation results",
       "external": "External",
-      "manual": "Manual / System"
+      "event": "Recent event",
+      "state": "State change",
+      "automation": "Automations",
+      "system": "System"
     },
     "cat_desc": {
       "host": "Conditions about the host OS that runs SectorTail (CPU, RAM, power, startup, etc.).",
@@ -2437,11 +2374,15 @@
       "player": "Conditions about player count and join / leave events.",
       "world": "Conditions about world saves and world files.",
       "backup": "Conditions about ongoing backup or restore operations.",
-      "update": "Conditions about server / plugin / mod update detection. Evaluated via incoming external events.",
+      "update": "Events about server, plugin, and mod updates.",
       "log": "Conditions about server console logs (string match, regex, log levels, etc.).",
-      "dependency": "Depend on completion status of other scheduler tasks.",
-      "external": "External events such as webhooks, file watchers, or port monitoring. Push via POST /scheduler/events.",
-      "manual": "SectorTail's own system events (manual run, registered, system started, etc.)."
+      "dependency": "Checks the latest result of other automations.",
+      "external": "Events pushed from outside, such as webhooks or monitors, via POST /api/automations/events.",
+      "event": "Checks whether an event did or did not occur within the last N seconds. Use it to require several events together.",
+      "time": "Limits runs to a time of day.",
+      "state": "Fires when a condition such as CPU or player count becomes true.",
+      "automation": "Start, success, or failure of other automations.",
+      "system": "Events of SectorTail itself."
     },
     "op": {
       "eq": "equals",
@@ -2460,8 +2401,7 @@
       "exists": "exists",
       "not_exists": "not exists",
       "one_of": "one of",
-      "none_of": "none of",
-      "occurred": "occurred"
+      "none_of": "none of"
     },
     "op_desc": {
       "eq": "Match when the value is exactly equal.",
@@ -2480,8 +2420,7 @@
       "exists": "Match when the value is present.",
       "not_exists": "Match when the value is absent.",
       "one_of": "Match when the value is one of the listed entries.",
-      "none_of": "Match when the value is none of the listed entries.",
-      "occurred": "Match when the event has occurred (no value required)."
+      "none_of": "Match when the value is none of the listed entries."
     },
     "value": {
       "bool_true": "True",
@@ -2498,6 +2437,15 @@
           "low_power": "Low power",
           "unknown": "Unknown"
         }
+      },
+      "server_state": {
+        "status": {
+          "running": "Running",
+          "stopped": "Stopped",
+          "starting": "Starting",
+          "stopping": "Stopping",
+          "crashed": "Crashed"
+        }
       }
     },
     "edge": {
@@ -2510,12 +2458,6 @@
       "recovered": "Recovered from anomaly"
     },
     "exec": {
-      "only_when_empty": "Only when empty",
-      "only_when_running": "Only when running",
-      "only_when_stopped": "Only when stopped",
-      "only_when_healthy": "Only when healthy",
-      "only_when_unhealthy": "Only when unhealthy",
-      "only_when_maintenance": "Only during maintenance",
       "if_already_running": "If already running",
       "if_skip": "Skip",
       "if_wait": "Wait",
@@ -2528,13 +2470,7 @@
       "require_confirmation": "Require manual confirmation",
       "include_tags": "Target server tags",
       "exclude_tags": "Excluded server tags",
-      "only_when_empty_help": "Run only when 0 players are online (nobody connected). Use for heavy operations (restart / backup) without disturbing players.",
-      "only_when_running_help": "Run only when the target server's process is running. Servers that are stopped are skipped.",
-      "only_when_stopped_help": "Run only when the target server's process is stopped. Running servers are skipped (e.g. cold backups).",
-      "only_when_healthy_help": "Run only when the server is in a healthy running state. Skip if crashed / unresponsive.",
-      "only_when_unhealthy_help": "Run only when the server is in a bad state (crashed / unresponsive / start-failed). Useful for auto-recovery tasks.",
-      "only_when_maintenance_help": "Run only when the target server is in maintenance mode. Skipped during normal operation.",
-      "require_confirmation_help": "Don't run automatically when the schedule conditions are met. Instead, queue a 'pending approval' entry in notifications. The job runs only after an administrator approves it from the UI.",
+      "require_confirmation_help": "Waits for approval in the notification center instead of running. Requests expire after 30 minutes.",
       "if_already_running_help": "What to do if this profile is triggered again while a previous run is still in progress. 'Skip' drops the new run; 'Wait' queues it until the previous one ends; 'Cancel previous' aborts the previous run and starts the new one.",
       "exclusive_group_help": "If another profile sharing the same exclusive group name is currently running, skip this run. Use this to gate combinations that must not run concurrently (e.g. backup vs restore). Pick a meaningful shared name (e.g. backup-group / world-write).",
       "exclusive_group_none": "None (no exclusion)",
@@ -2542,9 +2478,7 @@
       "exclusive_group_summary": "Exclusive group: {name}",
       "max_runs_per_period_help": "Max runs allowed within the period (seconds). 0 means no limit. Use to guard against running too often in a short window.",
       "period_seconds_help": "Time window (seconds) used to count runs. With period=600 / max=5, up to 5 runs are allowed every 600s.",
-      "include_tags_help": "Run only on servers that have one of the listed tags. Tags come from server type (paper / forge etc.), status (running / stopped etc.) and user-defined tags added in the server settings screen. Empty = match all servers. Only meaningful in the admin global scheduler.",
       "include_tags_summary": "Target server tags: {tags}",
-      "exclude_tags_help": "Skip servers that have any of the listed tags. e.g. selecting 'crashed' avoids running on crashed servers. Only meaningful in the admin global scheduler.",
       "exclude_tags_summary": "Excluded server tags: {tags}",
       "tags_placeholder": "Pick from real tags (empty = all servers)",
       "tags_empty_hint": "No servers registered yet. Once you add servers, their type / status will appear as candidate tags.",
@@ -2552,8 +2486,6 @@
       "tags_group_status": "Status tags",
       "tags_group_custom": "User-defined tags",
       "tags_group_saved": "Saved tags",
-      "tags_hidden_in_server_scope": "In a server-scoped scheduler the target is fixed to this server, so target/excluded server tags are hidden (they only apply in the admin global scheduler).",
-      "basic_title": "Basic Execution Guards & Concurrency",
       "advanced_toggle": "Advanced Execution Controls (Exclusive Lock, Rate Limit, Health)"
     },
     "targets": {
@@ -2569,13 +2501,11 @@
       "status_crashed": "Crashed"
     },
     "preview": {
-      "schedule": "Schedule",
-      "conditions": "Conditions",
       "execution": "Execution",
       "error": "Failed to fetch preview"
     },
     "desc": {
-      "schedule_manual": "Condition / manual run only (no time trigger)",
+      "schedule_manual": "Manual run only",
       "schedule_once": "Run once at {at}",
       "schedule_interval": "Every {seconds} seconds",
       "schedule_cron": "Cron: {cron} (sec={seconds}, year={year})",
@@ -2589,22 +2519,22 @@
       "join_or": "or",
       "not_wrap": "NOT ({body})",
       "leaf_op": "{head} {op}",
-      "leaf_op_value": "{head} is {value} {op}",
-      "leaf_op_range": "{head} is {value} to {value2} ({op})",
-      "leaf_event": "{head} occurred",
+      "leaf_op_value": "{head} {op} {value}",
+      "leaf_op_range": "{head} {op} {value} and {value2}",
       "leaf_duration": "{body} sustained for {seconds}s",
-      "leaf_occurrences": "{body} {count} times within {window}s",
       "leaf_edge": "{body} ({edge})",
       "task_clone_server": "Clone server '{name}' (port: {port_mode})",
-      "group": "Condition group ({count})",
-      "unknown": "Unknown condition",
-      "leaf": "Condition leaf",
-      "leaf_server_prefix": "[{server}] {body}"
+      "leaf_server_prefix": "[{server}] {body}",
+      "events": "{count} event(s)",
+      "state_becomes": "When {body}",
+      "event_filter": "{body} ({op} {value})",
+      "event_occurred": "\"{event}\" occurred within {seconds}s",
+      "event_not_occurred": "\"{event}\" did not occur within {seconds}s",
+      "event_min_count": "{body} (at least {count} times)"
     },
     "cond": {
       "host": {
         "cpu_percent": "CPU usage",
-        "cpu_temp": "CPU temperature",
         "ram_percent": "RAM usage",
         "ram_free_mb": "Free RAM",
         "swap_percent": "Swap usage",
@@ -2613,11 +2543,9 @@
         "disk_io_mbps": "Disk I/O",
         "load_average": "Load average (1 min)",
         "net_bandwidth_mbps": "Net bandwidth",
-        "net_anomaly": "Network anomaly",
         "process_count": "Process count",
         "host_uptime_minutes": "Host uptime",
-        "power_state": "Power state",
-        "host_started": "Host startup event"
+        "power_state": "Power state"
       },
       "mc_perf": {
         "tps": "TPS",
@@ -2627,126 +2555,45 @@
         "tile_entity_count": "Tile entity count",
         "chunk_loads_per_sec": "Chunk loads per second",
         "world_size_gb": "World size",
-        "world_growth_mb": "World growth"
+        "world_growth_mb": "World growth",
+        "process_cpu_percent": "Server process CPU usage",
+        "process_memory_mb": "Server process memory"
       },
       "server_state": {
-        "start_begin": "Start begin",
-        "start_complete": "Start complete",
-        "stop_begin": "Stop begin",
-        "stop_complete": "Stop complete",
-        "crashed": "Crashed",
-        "force_killed": "Force killed",
-        "unresponsive": "Unresponsive",
-        "start_failed": "Start failed",
         "consecutive_start_failed": "Consecutive start failures",
-        "watchdog_kill": "Watchdog kill",
-        "cpu_quota_exceeded": "CPU quota exceeded",
-        "sleep_enter": "Sleep enter",
-        "sleep_exit": "Sleep exit",
-        "exit_code_eq": "Exit code"
+        "exit_code_eq": "Exit code",
+        "status": "Server status",
+        "maintenance_mode": "Maintenance mode"
       },
       "player": {
         "count": "Player count",
         "count_change": "Player count change",
-        "join_from_empty": "Join from empty",
-        "last_left": "Last player left",
-        "join": "Join",
-        "leave": "Leave",
-        "first_join": "First join",
-        "specific_player": "Specific player",
-        "login_failed": "Login failed",
-        "kick": "Kick",
-        "ban": "Ban",
-        "whitelist_reject": "Whitelist reject"
+        "specific_player": "Specific player"
       },
       "world": {
-        "save_start": "Save start",
-        "save_complete": "Save complete",
-        "save_failed": "Save failed",
-        "auto_save": "Auto save",
-        "no_save_for_minutes": "No save for X minutes",
-        "world_file_changed": "World file changed",
-        "world_corrupted": "World corrupted",
-        "playerdata_save_failed": "Player data save failed",
-        "dimension_size_growth_mb": "Dimension growth"
-      },
-      "backup": {
-        "started": "Backup started",
-        "completed": "Backup completed",
-        "failed": "Backup failed",
-        "aborted": "Backup aborted",
-        "verified_ok": "Backup verified",
-        "verified_failed": "Backup verify failed",
-        "rotation_done": "Rotation done",
-        "size_changed_mb": "Size changed",
-        "restore_started": "Restore started",
-        "restore_completed": "Restore completed",
-        "restore_failed": "Restore failed",
-        "restore_verify_failed": "Restore verify failed"
-      },
-      "update": {
-        "server_update_detected": "Server update detected",
-        "plugin_update_detected": "Plugin update detected",
-        "mod_update_detected": "Mod update detected",
-        "download_done": "Download done",
-        "apply_done": "Apply done",
-        "apply_failed": "Apply failed",
-        "added": "Added",
-        "removed": "Removed",
-        "version_changed": "Version changed",
-        "incompatible": "Incompatible"
+        "no_save_for_minutes": "No save for X minutes"
       },
       "log": {
-        "match_string": "String match",
-        "match_regex": "Regex match",
-        "no_log_for_minutes": "No log for X minutes",
-        "error_log": "Error log",
-        "warning_log": "Warning log",
-        "exception": "Exception",
-        "fatal": "Fatal",
-        "load_warning": "Load warning",
-        "chat": "Chat",
-        "command_executed": "Command executed",
-        "rcon_response": "RCON response match"
+        "no_log_for_minutes": "No log for X minutes"
       },
       "dependency": {
-        "task_started": "Task started",
-        "task_succeeded": "Task succeeded",
-        "task_finished": "Task finished",
-        "task_failed": "Task failed",
-        "task_aborted": "Task aborted",
-        "task_timeout": "Task timeout",
-        "task_exit_code": "Task exit code",
-        "all_succeeded": "All succeeded",
-        "any_failed": "Any failed",
-        "chain_completed": "Chain completed"
-      },
-      "external": {
-        "webhook": "Webhook received",
-        "http_health_changed": "HTTP health changed",
-        "file_created": "File created",
-        "file_modified": "File modified",
-        "file_deleted": "File deleted",
-        "port_open": "Port open",
-        "port_close": "Port close",
-        "process_started": "Process started",
-        "process_stopped": "Process stopped",
-        "api_value_eq": "API value match",
-        "queue_count": "External queue count"
-      },
-      "manual": {
-        "manual_run": "Manual run",
-        "registered": "Registered",
-        "updated": "Updated",
-        "system_started": "System started"
+        "task_succeeded": "Last run succeeded",
+        "task_finished": "Last run finished",
+        "task_failed": "Last run failed",
+        "task_aborted": "Last run aborted",
+        "all_succeeded": "All last runs succeeded",
+        "any_failed": "Any last run failed",
+        "chain_completed": "All last runs finished"
       },
       "target_server_label": "Target Server",
-      "target_server_select": "Select target server..."
+      "target_server_select": "Select target server...",
+      "time": {
+        "between": "Time of day"
+      }
     },
     "cond_desc": {
       "host": {
         "cpu_percent": "Overall host CPU utilization (%). Useful for hold-off when load is high. e.g. >= 60% to defer.",
-        "cpu_temp": "Host CPU temperature (℃). Only available on systems exposing thermal sensors. e.g. >= 80℃ to safe-stop.",
         "ram_percent": "Host RAM usage as a percentage. e.g. >= 90% to trigger GC.",
         "ram_free_mb": "Host free RAM in MB. Match when free memory drops below the threshold. e.g. <= 512MB to warn.",
         "swap_percent": "Host swap usage (%). High swap means performance degradation.",
@@ -2755,11 +2602,9 @@
         "disk_io_mbps": "Host disk I/O throughput (MB/s). Sampled as a delta between intervals.",
         "load_average": "Host 1-minute load average (Linux). Compare with a numeric threshold.",
         "net_bandwidth_mbps": "Host network bandwidth in Mbps. Sampled as a delta between intervals.",
-        "net_anomaly": "Host network anomaly detection. Fires when errin/errout/dropin/dropout counters increase.",
         "process_count": "Number of host processes. Compare with a numeric threshold.",
         "host_uptime_minutes": "Minutes since the host last booted.",
-        "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown.",
-        "host_started": "Fires once when the host (and SectorTail) just started."
+        "power_state": "Host power state. Choose from AC powered / On battery / Charging / Low power / Unknown."
       },
       "mc_perf": {
         "tps": "Minecraft TPS (ticks per second). 20 is ideal; lower means lag. e.g. <= 18 to auto-restart.",
@@ -2769,124 +2614,43 @@
         "tile_entity_count": "Total tile entities (chests, hoppers, etc.).",
         "chunk_loads_per_sec": "Chunk loads per second, parsed from server log tail.",
         "world_size_gb": "World folder total size (GB).",
-        "world_growth_mb": "Growth in MB since the previous sample."
+        "world_growth_mb": "Growth in MB since the previous sample.",
+        "process_cpu_percent": "CPU usage of the server process alone.",
+        "process_memory_mb": "Memory used by the server process alone."
       },
       "server_state": {
-        "start_begin": "Fires the moment the Minecraft server begins starting.",
-        "start_complete": "Fires the moment the Minecraft server finishes starting.",
-        "stop_begin": "Fires the moment the server begins stopping.",
-        "stop_complete": "Fires the moment the server has stopped.",
-        "crashed": "Fires the moment the server crashes.",
-        "force_killed": "Fires the moment the server is force-killed.",
-        "unresponsive": "Fires when the server becomes unresponsive (e.g. \"Can't keep up!\").",
-        "start_failed": "Fires when the server start fails.",
         "consecutive_start_failed": "Number of consecutive start failures. e.g. >= 3 to alert.",
-        "watchdog_kill": "Fires when the watchdog forcibly stopped the server.",
-        "cpu_quota_exceeded": "Fires when sustained CPU usage exceeds the configured quota for 60s+.",
-        "sleep_enter": "Fires when the Minecraft server enters its sleeping state (Paper).",
-        "sleep_exit": "Fires when the Minecraft server resumes from sleeping state (Paper).",
-        "exit_code_eq": "Server process exit code. e.g. = 0 for normal termination."
+        "exit_code_eq": "Server process exit code. e.g. = 0 for normal termination.",
+        "status": "Checks whether the server is running, stopped, and so on at that moment.",
+        "maintenance_mode": "Checks whether maintenance mode is enabled in the server settings."
       },
       "player": {
         "count": "Current online player count. e.g. >= 1 to broadcast.",
         "count_change": "Difference from the previous sample. e.g. >= 1 means \"someone joined\".",
-        "join_from_empty": "Fires when the very first player joins on an empty server.",
-        "last_left": "Fires when the last player leaves and the server becomes empty.",
-        "join": "Fires when any player joins.",
-        "leave": "Fires when any player leaves.",
-        "first_join": "Fires when a player who has never joined this server before joins.",
-        "specific_player": "Match when the player name equals the value. e.g. \"Notch\".",
-        "login_failed": "Fires on failed login authentication.",
-        "kick": "Fires when a player is kicked.",
-        "ban": "Fires when a player is banned.",
-        "whitelist_reject": "Fires when a non-whitelisted user is rejected."
+        "specific_player": "Checks whether the named player is online, e.g. Notch."
       },
       "world": {
-        "save_start": "Fires when world save starts.",
-        "save_complete": "Fires when world save completes successfully.",
-        "save_failed": "Fires when world save fails.",
-        "auto_save": "Fires when auto-save runs.",
-        "no_save_for_minutes": "Match when no save_complete event has occurred for the given number of minutes.",
-        "world_file_changed": "Fires when the world file is modified externally.",
-        "world_corrupted": "Fires when world corruption (chunk/data) is detected.",
-        "playerdata_save_failed": "Fires when player data save fails.",
-        "dimension_size_growth_mb": "Per-dimension growth in MB."
-      },
-      "backup": {
-        "started": "Fires when a backup starts.",
-        "completed": "Fires when a backup completes successfully.",
-        "failed": "Fires when a backup fails.",
-        "aborted": "Fires when a backup is cancelled / aborted.",
-        "verified_ok": "Fires when backup integrity verification passes.",
-        "verified_failed": "Fires when backup integrity verification fails.",
-        "rotation_done": "Fires when retention rotation removed older backups.",
-        "size_changed_mb": "Difference (MB) from the previous backup size.",
-        "restore_started": "Fires when restore starts.",
-        "restore_completed": "Fires when restore completes successfully.",
-        "restore_failed": "Fires when restore fails.",
-        "restore_verify_failed": "Fires when post-restore verification fails."
-      },
-      "update": {
-        "server_update_detected": "New server build detected (push via external event).",
-        "plugin_update_detected": "Plugin update detected (push via external event).",
-        "mod_update_detected": "Mod update detected (push via external event).",
-        "download_done": "Update downloaded (push via external event).",
-        "apply_done": "Update applied successfully (push via external event).",
-        "apply_failed": "Update application failed (push via external event).",
-        "added": "Plugin / mod added (push via external event).",
-        "removed": "Plugin / mod removed (push via external event).",
-        "version_changed": "Plugin / mod version changed (push via external event).",
-        "incompatible": "Plugin / mod compatibility error detected (push via external event)."
+        "no_save_for_minutes": "Match when no save_complete event has occurred for the given number of minutes."
       },
       "log": {
-        "match_string": "Match when the server log contains the value as a substring. e.g. \"OutOfMemoryError\".",
-        "match_regex": "Match when the server log line matches the regex. e.g. \"^\\\\[ERROR\\\\].*Failed\".",
-        "no_log_for_minutes": "Match when no log line has been emitted for the given number of minutes.",
-        "error_log": "Fires when an [ERROR] level log line is emitted.",
-        "warning_log": "Fires when a [WARN] level log line is emitted.",
-        "exception": "Fires when a Java exception stack trace appears in the log.",
-        "fatal": "Fires when a [FATAL] level log line is emitted.",
-        "load_warning": "Fires on load warning logs (e.g. \"Can't keep up!\").",
-        "chat": "Fires when a chat line (`<player> message`) is emitted.",
-        "command_executed": "Fires when a /command is executed by a user.",
-        "rcon_response": "Match when an RCON response contains the value. Requires RCON integration."
+        "no_log_for_minutes": "Match when no log line has been emitted for the given number of minutes."
       },
       "dependency": {
-        "task_started": "Fires when the referenced task started.",
         "task_succeeded": "Fires when the referenced task ended successfully.",
         "task_finished": "Fires when the referenced task ended (success/failed/aborted).",
         "task_failed": "Fires when the referenced task ended with failure.",
         "task_aborted": "Fires when the referenced task was aborted.",
-        "task_timeout": "Fires when the referenced task timed out.",
-        "task_exit_code": "Match the referenced task's exit code. e.g. = 0.",
         "all_succeeded": "Provide a comma-separated list of task IDs in the value. Match when ALL succeeded.",
         "any_failed": "Provide a comma-separated list of task IDs in the value. Match when ANY failed.",
         "chain_completed": "Provide a comma-separated list of task IDs in the value. Match when ALL terminated (success / failed / aborted)."
       },
-      "external": {
-        "webhook": "Webhook event received via POST /scheduler/events. Use the value to identify the event name. e.g. \"ci-passed\".",
-        "http_health_changed": "External HTTP health change event (push from external monitor).",
-        "file_created": "File created event (push from external watcher). Value: file name / path.",
-        "file_modified": "File modified event (push from external watcher). Value: file name / path.",
-        "file_deleted": "File deleted event (push from external watcher). Value: file name / path.",
-        "port_open": "Port-open event (push from external monitor). Value: port number.",
-        "port_close": "Port-close event (push from external monitor). Value: port number.",
-        "process_started": "External process started event. Value: process name / PID.",
-        "process_stopped": "External process stopped event. Value: process name / PID.",
-        "api_value_eq": "External API returned the expected value. Value: expected payload.",
-        "queue_count": "External queue depth. Value: numeric threshold."
-      },
-      "manual": {
-        "manual_run": "Fires when the user clicks the manual run button.",
-        "registered": "Fires when this scheduler profile is newly registered.",
-        "updated": "Fires when this scheduler profile is updated.",
-        "system_started": "Fires when SectorTail itself starts up."
+      "time": {
+        "between": "A start later than the end spans midnight, e.g. 22:00 to 06:00."
       }
     },
     "cond_placeholder": {
       "host": {
         "cpu_percent": "e.g. 60",
-        "cpu_temp": "e.g. 80",
         "ram_percent": "e.g. 90",
         "ram_free_mb": "e.g. 512",
         "swap_percent": "e.g. 50",
@@ -2918,48 +2682,24 @@
         "specific_player": "e.g. Notch"
       },
       "world": {
-        "no_save_for_minutes": "e.g. 30",
-        "dimension_size_growth_mb": "e.g. 100"
-      },
-      "backup": {
-        "size_changed_mb": "e.g. 100"
+        "no_save_for_minutes": "e.g. 30"
       },
       "log": {
-        "match_string": "e.g. OutOfMemoryError",
-        "match_regex": "e.g. ^\\[ERROR\\].*Failed",
-        "no_log_for_minutes": "e.g. 5",
-        "rcon_response": "e.g. Saved the game"
+        "no_log_for_minutes": "e.g. 5"
       },
       "dependency": {
-        "task_started": "Target task ID",
         "task_succeeded": "Target task ID",
         "task_finished": "Target task ID",
         "task_failed": "Target task ID",
         "task_aborted": "Target task ID",
-        "task_timeout": "Target task ID",
-        "task_exit_code": "e.g. 0",
         "all_succeeded": "Comma-separated task IDs (e.g. id-1, id-2)",
         "any_failed": "Comma-separated task IDs (e.g. id-1, id-2)",
         "chain_completed": "Comma-separated task IDs (e.g. id-1, id-2)"
-      },
-      "external": {
-        "webhook": "e.g. ci-passed",
-        "http_health_changed": "e.g. api.example.com",
-        "file_created": "e.g. /data/incoming/*.zip",
-        "file_modified": "e.g. /etc/server.properties",
-        "file_deleted": "e.g. /tmp/lock",
-        "port_open": "e.g. 25565",
-        "port_close": "e.g. 25565",
-        "process_started": "e.g. nginx",
-        "process_stopped": "e.g. nginx",
-        "api_value_eq": "e.g. status=ok",
-        "queue_count": "e.g. 100"
       }
     },
     "cond_example": {
       "host": {
         "cpu_percent": "e.g. CPU usage >= 60% → defer heavy tasks",
-        "cpu_temp": "e.g. CPU temp >= 80℃ → safe stop",
         "ram_percent": "e.g. RAM usage >= 90% → trigger GC",
         "ram_free_mb": "e.g. Free RAM <= 512MB → warn",
         "disk_percent": "e.g. Disk usage >= 90% → rotate old backups",
@@ -2978,13 +2718,7 @@
         "specific_player": "e.g. Specific player \"Notch\" → extra action"
       },
       "log": {
-        "match_string": "e.g. Log contains \"OutOfMemoryError\" → restart",
-        "match_regex": "e.g. Regex \"^\\\\[ERROR\\\\].*Failed\" matches → notify",
         "no_log_for_minutes": "e.g. No log for 5 min → restart"
-      },
-      "external": {
-        "webhook": "e.g. Webhook event \"ci-passed\" received → deploy",
-        "port_open": "e.g. Port 25565 opened → notify"
       }
     },
     "task_cat": {
@@ -2993,7 +2727,7 @@
       "execution_control": "Execution control",
       "notification": "Notifications / external",
       "custom": "Custom",
-      "schedule_control": "Schedule control"
+      "schedule_control": "Automation control"
     },
     "task_cat_desc": {
       "server_control": "Start/stop/restart/force-kill the server process.",
@@ -3001,7 +2735,7 @@
       "execution_control": "Flow control such as waiting.",
       "notification": "Notifications, webhooks, Discord, HTTP requests.",
       "custom": "Send a command or run a script.",
-      "schedule_control": "Enable / disable another schedule."
+      "schedule_control": "Enables or disables other automations."
     },
     "task_label": {
       "server_start": "Start server",
@@ -3017,8 +2751,8 @@
       "webhook": "Send webhook",
       "discord_send": "Send to Discord",
       "http_request": "HTTP request",
-      "schedule_enable": "Enable schedule",
-      "schedule_disable": "Disable schedule",
+      "automation_enable": "Enable automation",
+      "automation_disable": "Disable automation",
       "clone_server": "Clone Server"
     },
     "task_desc": {
@@ -3035,8 +2769,8 @@
       "webhook": "Send an HTTP request to a generic webhook URL (no Discord-specific features).",
       "discord_send": "Sends a message to a Discord channel via Webhook or Bot. Supports Embed, templates and raw JSON override.",
       "http_request": "Send an arbitrary HTTP request. Success is judged by the response status code.",
-      "schedule_enable": "Enables another scheduler profile. Future runs will resume.",
-      "schedule_disable": "Disables another scheduler profile. The currently running step list is not affected; only future runs are suppressed.",
+      "automation_enable": "Enables another automation so it can fire again.",
+      "automation_disable": "Disables another automation. A run in progress continues, and it no longer fires.",
       "clone_server": "Duplicates server data and configuration to create a new instance or synchronized clone."
     },
     "task_tip": {
@@ -3053,8 +2787,8 @@
       "webhook": "Generic webhook send. Authorization etc. are masked automatically.",
       "discord_send": "Toggle between Webhook and Bot mode. Selecting a credential set keeps secrets out of payloads.",
       "http_request": "Arbitrary HTTP request, evaluated by status code.",
-      "schedule_enable": "Enable the chosen scheduler profile. Targeting yourself is a no-op success.",
-      "schedule_disable": "Disable the chosen scheduler profile. Targeting yourself is allowed (current step list still finishes).",
+      "automation_enable": "Enables the chosen automation. Targeting itself does nothing and succeeds.",
+      "automation_disable": "Disables the chosen automation. It may target itself; the current run still finishes.",
       "clone_server": "Duplicates worlds and configuration from source server. Flushes live world writes safely if running."
     },
     "task_result_msg": {
@@ -3095,7 +2829,7 @@
       "channel_id": "Channel ID",
       "credential_set_id": "Credential set",
       "token": "Token",
-      "target_profile_id": "Target schedule ID",
+      "target_profile_id": "Target automation",
       "wait_mode": "Wait mode",
       "relative_days": "Days",
       "relative_hours": "Hours",
@@ -3167,7 +2901,7 @@
       "channel_id": "Discord channel ID.",
       "credential_set_id": "Select a registered Discord credential set.",
       "token": "Discord bot token. Masked.",
-      "target_profile_id": "ID of the schedule to toggle.",
+      "target_profile_id": "The automation to enable or disable.",
       "wait_mode": "Choose between relative time, a specific datetime, or a weekday+time.",
       "relative_days": "Days to wait (0–365).",
       "relative_hours": "Hours to wait (0–8760).",
@@ -3216,7 +2950,7 @@
       "category": "Category icon and severity displayed in the notification center.",
       "content_type": "Content-Type header sent with the HTTP request.",
       "headers": "Additional custom HTTP headers formatted as JSON.",
-      "profile_id": "Target scheduler profile to operate on.",
+      "profile_id": "Automation to enable or disable.",
       "timeout_seconds": "Execution timeout in seconds.",
       "title": "Heading title of the notification message.",
       "discord_author_name": "Optional author header line inside the Embed (supports placeholders like {player}).",
@@ -3224,7 +2958,7 @@
       "discord_footer_icon": "Small icon URL in the Embed footer (supports {server_icon_url} attachment).",
       "discord_webhook_username": "Overrides webhook sender display name (supports {player}, {server_name}; reserved words neutralized).",
       "discord_webhook_avatar": "Overrides webhook sender avatar with an HTTPS URL (attachment:// server icons are omitted here by Discord).",
-      "discord_allow_mentions": "When enabled, permits user and role mentions inside this scheduled message. Disabled by default for safety."
+      "discord_allow_mentions": "When enabled, permits user and role mentions in this message. Disabled by default for safety."
     },
     "task_field_ph": {
       "server_id": "Choose server",
@@ -3245,7 +2979,7 @@
       "channel_id": "1234567890",
       "credential_set_id": "Select credential set",
       "token": "(masked)",
-      "target_profile_id": "target schedule ID",
+      "target_profile_id": "Target automation",
       "wait_mode": "relative",
       "relative_days": "0",
       "relative_hours": "0",
@@ -3446,37 +3180,24 @@
     "embed_fields_add": "Add field",
     "embed_fields_remove": "Remove",
     "disabled_suffix": "disabled",
-    "notif_title": "Schedule: {profile}",
+    "notif_title": "Automation: {profile}",
     "notif_starting": "Starting tasks...",
     "notif_running": "Running {task} ({current}/{total})",
     "notif_completed": "All tasks completed",
     "notif_aborted": "Aborted after {completed}/{total} task(s)",
-    "notif_suppressed_title": "Schedule run skipped: {profile}",
+    "notif_suppressed_title": "Automation skipped: {profile}",
     "suppressed_reason_exclusive_group_busy": "Skipped because another profile in the exclusive group is running",
     "suppressed_reason_max_runs_reached": "Skipped because the maximum run count for the period was reached",
-    "suppressed_reason_awaiting_confirmation": "Skipped because the run is awaiting confirmation",
     "suppressed_reason_conditions_not_met": "Skipped because the run conditions were not met",
-    "suppressed_reason_skip_not_running": "Skipped because the server is not running",
-    "suppressed_reason_skip_not_stopped": "Skipped because the server is not stopped",
-    "suppressed_reason_skip_not_empty": "Skipped because players are online",
-    "suppressed_reason_skip_not_healthy": "Skipped because the server is not healthy",
-    "suppressed_reason_skip_not_unhealthy": "Skipped because the server is not unhealthy",
     "suppressed_reason_skip_no_include_tag": "Skipped because no include tag matched",
     "suppressed_reason_skip_excluded_tag": "Skipped because an excluded tag matched",
-    "suppressed_reason_skip_not_maintenance": "Skipped because the server is not in maintenance mode",
     "suppressed_reason_before_start_at": "Skipped because current time is before Active From date",
     "suppressed_reason_after_end_at": "Skipped because Active Until date has passed",
-    "suppressed_reason_outside_time_window": "Skipped because current time is outside the daily window",
     "suppressed_reason_already_running": "Skipped because the same profile is already running",
-    "notif_confirmation_title": "Confirmation Required: {profile}",
+    "notif_confirmation_title": "Approval required: {profile}",
     "notif_confirmation_message": "Approval is required before running profile \"{profile}\"",
     "advanced_task_meta_toggle": "Advanced Task Options (Label, Retries, Timeout, Failure Policy)",
-    "advanced_timing_toggle": "Advanced Timing (Delay, Jitter, Date Bounds, Time Window)",
-    "show_advanced_options": "Show Advanced Options (Controls & Condition Tree)",
-    "hide_advanced_options": "Hide Advanced Options",
-    "run_now_confirm": "Run scheduler profile \"{name}\" immediately?",
-    "resource_metric_memory": "Memory Usage (MB)",
-    "resource_metric_disk": "Disk Usage (%)",
+    "run_now_confirm": "Run \"{name}\" now?",
     "task_field_enum": {
       "category": {
         "info": "Info",
@@ -3512,11 +3233,11 @@
     },
     "templates": {
       "gallery_title": "Start from a Recommended Template",
-      "gallery_subtitle": "Pick a common automation scenario to prefill schedule and tasks cleanly.",
+      "gallery_subtitle": "Pick a common use to start with the settings filled in.",
       "back_to_gallery": "Back to Templates",
       "condition_attached_badge": "Conditions Included",
-      "blank_custom_title": "Blank Custom Profile",
-      "blank_custom_desc": "Configure schedule, conditions, and tasks from scratch.",
+      "blank_custom_title": "Start from Scratch",
+      "blank_custom_desc": "Configure everything yourself.",
       "nightly_backup_title": "Nightly Backup (04:00 Daily)",
       "nightly_backup_desc": "Automatically runs a backup profile every morning at 04:00.",
       "nightly_backup_name": "Nightly Backup",
@@ -3536,39 +3257,44 @@
       "discord_daily_report_name": "Daily Discord Status Report (09:00)",
       "player_join_discord_welcome_title": "Player Join Discord Welcome",
       "player_join_discord_welcome_desc": "Sends a 3D avatar welcome card to Discord whenever a player joins.",
-      "player_join_discord_welcome_name": "Player Join Discord Welcome"
+      "player_join_discord_welcome_name": "Player Join Discord Welcome",
+      "crash_discord_alert_title": "Crash Alert to Discord",
+      "crash_discord_alert_desc": "Tells Discord as soon as the server crashes.",
+      "crash_discord_alert_name": "Crash Alert",
+      "empty_server_backup_title": "Backup When Empty",
+      "empty_server_backup_desc": "Creates a backup after the last player leaves.",
+      "empty_server_backup_name": "Backup When Empty"
     },
     "draft_dry_run_btn": "Dry-Run Draft",
     "draft_dry_run_default_name": "Draft Profile",
     "draft_dry_run_rerun": "Re-run Dry-Run",
-    "draft_dry_run_title": "Schedule Draft Dry-Run",
+    "draft_dry_run_title": "Test Before Saving",
     "duplicate_profile": "Duplicate",
-    "duplicate_success": "Schedule profile duplicated",
+    "duplicate_success": "Automation duplicated",
     "export_json": "Export JSON",
     "history": {
       "empty": "No execution history found",
       "load_error": "Failed to load execution history",
       "open_all": "All Executions",
       "open_button": "Execution History",
-      "title": "Scheduler Execution History",
+      "title": "Run History",
       "title_profile": "Execution History: {name}",
       "task_results_toggle": "Task details ({count})",
       "status_skipped": "Skipped",
       "http_status": "HTTP {status}"
     },
-    "import_default_name": "Imported Schedule",
-    "import_error": "Failed to import schedule JSON",
+    "import_error": "Failed to import JSON",
     "import_json": "Import JSON",
-    "import_success": "Schedule profile imported",
+    "import_success": "Automation imported",
     "target_server_inherit": "Inherit profile target server",
     "target_server_override": "Override Task Target Server",
     "card": {
       "run_now_btn": "Run Now",
-      "run_now_tip": "Execute immediately after evaluating conditions without waiting for the next scheduled trigger",
+      "run_now_tip": "Run now without waiting for the trigger",
       "test_btn": "Test",
       "test_tip": "Safely simulate condition checks and task execution in a side-effect-free dry run",
       "edit_btn": "Edit",
-      "edit_tip": "Edit profile name, schedule timing, conditions, and task steps",
+      "edit_tip": "Edit the trigger, conditions, actions, and notifications",
       "history_btn": "History",
       "history_tip": "View past execution history including status, duration, and run mode",
       "duplicate_btn": "Duplicate",
@@ -3576,18 +3302,13 @@
       "export_btn": "Export JSON",
       "export_tip": "Download this profile configuration as a portable JSON file",
       "delete_btn": "Delete",
-      "delete_tip": "Permanently delete this scheduler profile",
+      "delete_tip": "Permanently delete this automation",
       "actions_tip": "\"Run Now\" triggers production execution, while \"Test\" runs a safe simulation with zero side effects",
-      "toggle_enable_tip": "Enable this profile so automatic schedules are active",
-      "toggle_disable_tip": "Pause (disable) automatic triggers for this profile",
+      "toggle_enable_tip": "Enable automatic runs",
+      "toggle_disable_tip": "Pause automatic runs",
       "tasks_count": "{count} task(s)",
       "more_tasks": "+{count} more",
-      "conditions_count": "{count} condition(s)",
-      "no_conditions": "Always (no conditions)",
-      "kind_cron": "Cron",
-      "kind_interval": "Interval",
-      "kind_once": "One-time",
-      "kind_manual": "Condition / Manual"
+      "notify_mode": "Notification center: {mode}"
     },
     "summary_op": {
       "eq": "equals",
@@ -3606,11 +3327,10 @@
       "exists": "exists",
       "not_exists": "does not exist",
       "one_of": "is one of",
-      "none_of": "is none of",
-      "occurred": "occurred"
+      "none_of": "is none of"
     },
     "validation": {
-      "name_required": "Please enter a profile name.",
+      "name_required": "Please enter a name.",
       "cron_invalid": "The Cron expression format is invalid.",
       "run_at_required": "Please specify the run-at datetime.",
       "interval_invalid": "Interval must be at least 1 second.",
@@ -3621,7 +3341,13 @@
       "condition_server_required": "Please select a target server for condition row #{index}.",
       "discord_channel_required": "Please enter a Discord channel ID or select a credential set with a default channel ID for task #{index}.",
       "discord_channel_invalid": "Discord channel ID for task #{index} must be a 17-20 digit number.",
-      "discord_payload_empty": "Please enter a message body, Embed content, or raw JSON payload for task #{index}."
+      "discord_payload_empty": "Please enter a message body, Embed content, or raw JSON payload for task #{index}.",
+      "event_required": "Please add at least one event.",
+      "event_server_required": "Please select a target server for the event.",
+      "event_filter_required": "Please fill in the required event filter.",
+      "state_condition_required": "Please add at least one condition for \"State meets a condition\".",
+      "time_range_required": "Please enter both the start and end time.",
+      "condition_value_required": "Please enter a value for condition row #{index}."
     },
     "interval_presets_label": "Quick presets",
     "interval_preset": {
@@ -3634,7 +3360,7 @@
     },
     "run_now_bypass_label": "Ignore trigger conditions and run immediately",
     "run_now_bypass_hint": "Runs the tasks directly without waiting for events (such as player join). Approval and lock safety controls remain active.",
-    "run_now_failed_detail": "Failed to execute schedule: {detail}",
+    "run_now_failed_detail": "Run failed: {detail}",
     "task_error": {
       "discord_bot_unauthorized": "Discord authentication failed (invalid Bot token).",
       "discord_bot_missing_access": "Bot does not have access to the target Discord server or channel (Missing Access).",
@@ -3672,7 +3398,7 @@
       "notify_maint_body": "The server will restart shortly for maintenance.",
       "notify_backup_btn": "Backup Complete",
       "notify_backup_title": "Backup Completed",
-      "notify_backup_body": "Scheduled backup finished successfully.",
+      "notify_backup_body": "The automatic backup finished successfully.",
       "webhook_json_starter": "Insert JSON Starter",
       "clone_tokens_label": "Insert Name Tokens"
     },
@@ -3680,8 +3406,285 @@
       "label": "Quick add:",
       "server_empty": "Server Empty",
       "memory_high": "Memory > 85%",
-      "tps_low": "TPS < 15"
-    }
+      "tps_low": "TPS < 15",
+      "server_running": "Server running",
+      "night_time": "Night only",
+      "recent_event": "Recent event"
+    },
+    "event": {
+      "player": {
+        "join": "Player joins",
+        "leave": "Player leaves",
+        "join_from_empty": "First player joins an empty server",
+        "last_left": "Last player leaves",
+        "first_join": "Player joins for the first time",
+        "kick": "Player is kicked",
+        "ban": "Player is banned",
+        "whitelist_reject": "Player rejected by whitelist",
+        "login_failed": "Player login fails"
+      },
+      "server_state": {
+        "start_begin": "Server begins starting",
+        "start_complete": "Server finishes starting",
+        "stop_begin": "Server begins stopping",
+        "stop_complete": "Server has stopped",
+        "crashed": "Server crashes",
+        "start_failed": "Server fails to start",
+        "force_killed": "Server is force-killed",
+        "unresponsive": "Server cannot keep up",
+        "watchdog_kill": "Stopped by the memory watchdog",
+        "cpu_quota_exceeded": "CPU quota exceeded continuously",
+        "sleep_enter": "Server goes to sleep",
+        "sleep_exit": "Server wakes from sleep"
+      },
+      "backup": {
+        "started": "Backup started",
+        "completed": "Backup completed",
+        "failed": "Backup failed",
+        "aborted": "Backup aborted",
+        "verified_ok": "Backup verified",
+        "restore_started": "Restore started",
+        "restore_completed": "Restore completed",
+        "restore_failed": "Restore failed",
+        "restore_verify_failed": "Restore verify failed"
+      },
+      "world": {
+        "save_start": "Save start",
+        "save_complete": "Save complete",
+        "auto_save": "Auto save",
+        "save_failed": "Save failed",
+        "playerdata_save_failed": "Player data save failed",
+        "world_file_changed": "World file changed",
+        "world_corrupted": "World corrupted"
+      },
+      "log": {
+        "line": "Log contains specific text",
+        "error_log": "Error logged",
+        "warning_log": "Warning logged",
+        "exception": "Exception logged",
+        "fatal": "Fatal error logged",
+        "load_warning": "Load warning logged",
+        "chat": "Chat message sent",
+        "command_executed": "Player runs a command"
+      },
+      "update": {
+        "plugin_update_detected": "Plugin update found",
+        "mod_update_detected": "Mod update found",
+        "apply_done": "Update applied",
+        "apply_failed": "Update failed to apply",
+        "added": "Mod or plugin added",
+        "removed": "Mod or plugin removed",
+        "version_changed": "Version changed"
+      },
+      "automation": {
+        "registered": "Automation is created",
+        "updated": "Automation is updated",
+        "manual_run": "Automation is run manually",
+        "started": "Automation starts",
+        "succeeded": "Automation succeeds",
+        "failed": "Automation fails",
+        "finished": "Automation finishes",
+        "aborted": "Automation is aborted"
+      },
+      "external": {
+        "webhook": "Webhook received",
+        "http_health_changed": "HTTP health changed",
+        "file_created": "File created",
+        "file_modified": "File modified",
+        "file_deleted": "File deleted",
+        "port_open": "Port open",
+        "port_close": "Port close",
+        "process_started": "Process started",
+        "process_stopped": "Process stopped",
+        "api_value": "External API value received",
+        "queue_count": "External queue count received",
+        "rcon_response": "RCON response received"
+      },
+      "system": {
+        "app_started": "SectorTail starts"
+      },
+      "state": {
+        "changed": "State meets a condition"
+      }
+    },
+    "event_desc": {
+      "player": {
+        "join": "Fires when any player joins.",
+        "leave": "Fires when any player leaves.",
+        "join_from_empty": "Fires when the very first player joins on an empty server.",
+        "last_left": "Fires when the last player leaves and the server becomes empty.",
+        "first_join": "Fires when a player who has never joined this server before joins.",
+        "kick": "Fires when a player is kicked.",
+        "ban": "Fires when a player is banned.",
+        "whitelist_reject": "Fires when a non-whitelisted user is rejected.",
+        "login_failed": "Fires on failed login authentication."
+      },
+      "server_state": {
+        "start_begin": "Fires the moment the Minecraft server begins starting.",
+        "start_complete": "Fires the moment the Minecraft server finishes starting.",
+        "stop_begin": "Fires the moment the server begins stopping.",
+        "stop_complete": "Fires the moment the server has stopped.",
+        "crashed": "Fires the moment the server crashes.",
+        "start_failed": "Fires when the server start fails.",
+        "force_killed": "Fires the moment the server is force-killed.",
+        "unresponsive": "Fires when the server becomes unresponsive (e.g. \"Can't keep up!\").",
+        "watchdog_kill": "Fires when the watchdog forcibly stopped the server.",
+        "cpu_quota_exceeded": "Fires when sustained CPU usage exceeds the configured quota for 60s+.",
+        "sleep_enter": "Fires when the Minecraft server enters its sleeping state (Paper).",
+        "sleep_exit": "Fires when the Minecraft server resumes from sleeping state (Paper)."
+      },
+      "backup": {
+        "started": "Fires when a backup starts.",
+        "completed": "Fires when a backup completes successfully.",
+        "failed": "Fires when a backup fails.",
+        "aborted": "Fires when a backup is cancelled / aborted.",
+        "verified_ok": "Fires when backup integrity verification passes.",
+        "restore_started": "Fires when restore starts.",
+        "restore_completed": "Fires when restore completes successfully.",
+        "restore_failed": "Fires when restore fails.",
+        "restore_verify_failed": "Fires when post-restore verification fails."
+      },
+      "world": {
+        "save_start": "Fires when world save starts.",
+        "save_complete": "Fires when world save completes successfully.",
+        "auto_save": "Fires when auto-save runs.",
+        "save_failed": "Fires when world save fails.",
+        "playerdata_save_failed": "Fires when player data save fails.",
+        "world_file_changed": "Fires when the world file is modified externally.",
+        "world_corrupted": "Fires when world corruption (chunk/data) is detected."
+      },
+      "log": {
+        "line": "Fires for each new server log line matching the given text or regex, e.g. OutOfMemoryError.",
+        "error_log": "Fires when an [ERROR] level log line is emitted.",
+        "warning_log": "Fires when a [WARN] level log line is emitted.",
+        "exception": "Fires when a Java exception stack trace appears in the log.",
+        "fatal": "Fires when a [FATAL] level log line is emitted.",
+        "load_warning": "Fires on load warning logs (e.g. \"Can't keep up!\").",
+        "chat": "Fires when a chat line (`<player> message`) is emitted.",
+        "command_executed": "Fires when a /command is executed by a user."
+      },
+      "update": {
+        "plugin_update_detected": "Fires when an update check finds a newer plugin version.",
+        "mod_update_detected": "Fires when an update check finds a newer mod version.",
+        "apply_done": "Fires when a server, mod, or plugin update is applied.",
+        "apply_failed": "Fires when applying a server, mod, or plugin update fails.",
+        "added": "Fires when a mod or plugin is added.",
+        "removed": "Fires when a mod or plugin is removed.",
+        "version_changed": "Fires when a server, mod, or plugin version changes."
+      },
+      "automation": {
+        "registered": "Fires when an automation is created.",
+        "updated": "Fires when an automation is edited.",
+        "manual_run": "Fires when an automation is run on demand.",
+        "started": "Fires when another automation starts. Without a target, any automation matches.",
+        "succeeded": "Fires when another automation succeeds. Use it to chain work.",
+        "failed": "Fires when another automation fails, for example to send an alert.",
+        "finished": "Fires when another automation ends, whether it succeeded or not.",
+        "aborted": "Fires when another automation is cancelled midway."
+      },
+      "external": {
+        "webhook": "A webhook pushed to POST /api/automations/events. Use the value to tell events apart, e.g. ci-passed.",
+        "http_health_changed": "External HTTP health change event (push from external monitor).",
+        "file_created": "File created event (push from external watcher). Value: file name / path.",
+        "file_modified": "File modified event (push from external watcher). Value: file name / path.",
+        "file_deleted": "File deleted event (push from external watcher). Value: file name / path.",
+        "port_open": "Port-open event (push from external monitor). Value: port number.",
+        "port_close": "Port-close event (push from external monitor). Value: port number.",
+        "process_started": "External process started event. Value: process name / PID.",
+        "process_stopped": "External process stopped event. Value: process name / PID.",
+        "api_value": "An API value pushed from outside. Filter it by value.",
+        "queue_count": "A queue depth pushed from outside. Filter it by comparing the value.",
+        "rcon_response": "An RCON response pushed by an integration. Filter it by value."
+      },
+      "system": {
+        "app_started": "Fires when the SectorTail backend starts."
+      },
+      "state": {
+        "changed": "Fires once when conditions such as CPU, TPS, or player count become true. It does not fire if they are already true when saved or at startup."
+      }
+    },
+    "type": {
+      "schedule": "Schedule",
+      "event": "Event"
+    },
+    "type_picker": {
+      "title": "What should start it?",
+      "lead": "Choose what starts the automation. You can change it later.",
+      "schedule_desc": "Runs at set times or at regular intervals.",
+      "schedule_example": "e.g. back up daily at 04:00, save every 30 minutes",
+      "event_desc": "Runs when something happens, such as a join or a crash.",
+      "event_example": "e.g. notify Discord on join, warn when CPU is high"
+    },
+    "filter": {
+      "label": "Filter by type",
+      "all": "All",
+      "empty": "No automations of this type"
+    },
+    "trigger": {
+      "type_label": "Trigger type",
+      "event_kind": "Event",
+      "events_help": "Runs once each time any of these occurs.",
+      "or": "OR",
+      "add_event": "Add event",
+      "remove_event": "Remove this event",
+      "any_server": "Any server",
+      "cooldown": "Cooldown",
+      "cooldown_help": "After firing, ignores the same event for this many seconds. 0 runs every time.",
+      "repeat_interval": "Repeat while true",
+      "repeat_interval_help": "Runs again at this interval while the condition stays true. 0 runs only once when it becomes true.",
+      "seconds_unit": "seconds"
+    },
+    "event_filter": {
+      "optional": "optional",
+      "player": "Player name",
+      "player_placeholder": "e.g. Notch (empty = everyone)",
+      "text": "Log text",
+      "text_placeholder": "e.g. OutOfMemoryError",
+      "value": "Value",
+      "value_placeholder": "e.g. ci-passed (empty = any)",
+      "automation": "Target automation",
+      "any_automation": "Any"
+    },
+    "recent_event": {
+      "within": "Within the last",
+      "within_label": "Look-back window in seconds",
+      "presence_label": "Occurred or not",
+      "occurred": "Occurred",
+      "not_occurred": "Did not occur",
+      "min_count": "At least (times)"
+    },
+    "time_range": {
+      "start": "Start time",
+      "end": "End time"
+    },
+    "condition_category": "Condition category",
+    "condition_kind": "Condition",
+    "condition_operator": "Comparison",
+    "tab_help": {
+      "trigger_title": "When to run",
+      "trigger_desc": "Choose what starts a run: a set time or interval, or an event such as a join or a crash.",
+      "conditions_title": "Extra conditions (optional)",
+      "conditions_desc": "Checked just before running. If not met, the run is skipped. Leave empty to always run.",
+      "tasks_title": "What to do",
+      "tasks_desc": "Runs from top to bottom. If an action fails, the remaining ones are normally not run."
+    },
+    "notify_mode": {
+      "label": "Show in notification center",
+      "always": "Always",
+      "always_desc": "Success, failure, and skipped runs",
+      "on_error": "Failures only",
+      "on_error_desc": "Only when a run fails",
+      "none": "Never",
+      "none_desc": "Keep results out of the center",
+      "scope_note": "Only the notification center display changes. History, logs, and Discord or other deliveries are unaffected. Approval requests and the in-app notification action are always shown.",
+      "backup_cancel_note": "Backup progress is hidden too, so a running backup cannot be cancelled from the notification center."
+    },
+    "placeholder_unfillable": "These variables cannot be filled by this trigger: {tokens}",
+    "tab_execution": "Options",
+    "suppressed_reason_chain_depth_exceeded": "Skipped because the automation chain reached its limit",
+    "notif_cancelled": "The run was cancelled",
+    "toggled_on": "Automation enabled",
+    "toggled_off": "Automation disabled"
   },
   "players": {
     "title": "Player Management",
@@ -4044,7 +4047,6 @@
     "interrupted_by_restart": "Interrupted by application restart or unexpected termination",
     "type_backup": "Backup",
     "type_restore": "Restore",
-    "type_schedule": "Schedule",
     "type_server": "Server",
     "type_file": "File",
     "type_security": "Security",
@@ -4119,8 +4121,6 @@
     "type_import": "Import",
     "type_server_auto_start": "Server Auto-Start",
     "type_server_crash": "Server Crash",
-    "type_schedule_confirmation": "Schedule Confirmation",
-    "type_schedule_suppressed": "Schedule Suppressed",
     "retry_dispatched": "Retry request dispatched",
     "retry_failed": "Failed to dispatch retry",
     "not_found": "Notification not found",
@@ -4140,7 +4140,11 @@
     "clear_finished": "Clear finished",
     "clear_finished_confirm_title": "Clear finished notifications",
     "clear_finished_confirm_desc": "Delete all finished (completed, failed, and cancelled) notifications you have permission to remove? Active tasks will be kept.",
-    "cleared_count_toast": "Deleted {count} notification(s)"
+    "cleared_count_toast": "Deleted {count} notification(s)",
+    "type_automation": "Automation",
+    "type_automation_confirmation": "Automation Approval",
+    "type_automation_skipped": "Automation Skipped",
+    "type_automation_message": "Automation Message"
   },
   "server_detail": {
     "title": "Server Detail",
@@ -4267,7 +4271,7 @@
   },
   "server_tags": {
     "title": "Tag Management",
-    "description": "Manage manual tags assigned to this server. Tags added here are also reflected in the scheduler's 'Target server tags / Excluded server tags' candidate list.",
+    "description": "Manage manual tags assigned to this server. Tags added here can also scope global automations.",
     "auto_group": "Auto-generated tags (server type / status)",
     "user_group": "User-defined tags",
     "empty": "No user-defined tags yet. Add one from the form below.",
@@ -4278,7 +4282,7 @@
     "delete_btn": "Delete",
     "confirm_edit": "Confirm edit",
     "cancel_edit": "Cancel edit",
-    "hint_scheduler_link": "* Tags added here are reflected in the scheduler profile's 'Target / Excluded server tags' candidates. Auto-generated tags (type / status) are read-only.",
+    "hint_automation_link": "* Tags added here are used to include or exclude servers in automations. Auto-generated tags (type / status) are read-only.",
     "toast_created": "Tag added",
     "toast_updated": "Tag updated",
     "toast_deleted": "Tag deleted",
@@ -4458,7 +4462,7 @@
     "application_manage_in_maintenance_btn": "Change / Upgrade in Maintenance",
     "maintenance_config_title": "Server Type & Maintenance Policy",
     "maintenance_mode_title": "Maintenance Mode",
-    "maintenance_mode_desc": "When enabled, schedules configured with \"Only during maintenance\" are permitted to run on this server.",
+    "maintenance_mode_desc": "When enabled, automations with a \"Maintenance mode\" condition see this server as in maintenance.",
     "maintenance_mode_on": "In Maintenance (Enabled)",
     "maintenance_mode_off": "Normal Operation (Disabled)",
     "maintenance_operations_title": "Maintenance Operations & Danger Zone",
@@ -4778,7 +4782,7 @@
   },
   "discord_cred": {
     "panel_title": "Discord credential sets",
-    "panel_tip": "Store Webhook URLs and Bot tokens as named sets and reference them from scheduler Discord-send tasks. Secrets are encrypted and never re-shown.",
+    "panel_tip": "Store Webhook URLs and Bot tokens as named sets and reference them from automation Discord actions. Secrets are encrypted and never re-shown.",
     "kind_webhook": "Webhook",
     "kind_bot": "Bot",
     "kind_locked_on_edit": "Kind (Webhook / Bot) cannot be changed after creation. Use 'Inherit & create' to create a different kind from this one.",
@@ -4951,16 +4955,33 @@
       "global_read_forbidden": "Browsing or reading files in global root requires administrator privileges",
       "launch_script_admin_only": "Modifying, uploading, or deleting server launch scripts and JVM argument files requires administrator privileges"
     },
-    "scheduler": {
-      "profile_not_found": "Scheduler profile not found",
+    "automation": {
       "script_admin_only": "Registering, updating, or executing tasks running host OS scripts is restricted to administrators",
-      "global_admin_only": "Creating, updating, deleting, or executing global schedules is restricted to administrators",
-      "unavailable": "Scheduler service is currently unavailable",
-      "confirmation_not_found": "Scheduler confirmation request not found",
+      "global_admin_only": "Only administrators can create, update, delete, or run global automations",
+      "unavailable": "The automation service is currently unavailable",
+      "confirmation_not_found": "Approval request not found",
       "confirmation_already_decided": "This confirmation request has already been decided",
       "confirmation_expired": "This confirmation request has expired",
-      "global_task_forbidden_in_server_scope": "Global schedule control tasks cannot be registered inside a server-scoped profile",
-      "cross_server_target_forbidden": "A server-scoped profile cannot target a different server ID"
+      "global_task_forbidden_in_server_scope": "Automation control actions cannot be used in a per-server automation",
+      "cross_server_target_forbidden": "A per-server automation cannot target another server",
+      "not_found": "Automation not found",
+      "unknown_event": "Unsupported event",
+      "unknown_condition": "Unsupported condition",
+      "unknown_operator": "Unsupported comparison operator",
+      "duplicate_event_id": "Duplicate event identifiers",
+      "event_server_required": "Select a target server for the event",
+      "event_filter_required": "This event requires a filter",
+      "event_filter_unsupported": "This event does not support filters",
+      "unsafe_regex": "The regular expression is invalid or too expensive to run",
+      "state_condition_required": "A state change needs at least one condition",
+      "state_condition_unsupported": "Only state changes accept conditions",
+      "condition_server_required": "Select a target server for the condition",
+      "edge_only_in_trigger": "Transitions can only be detected by a state change trigger",
+      "time_range_invalid": "Enter the time range as HH:MM",
+      "cron_invalid": "The Cron expression is invalid",
+      "interval_invalid": "The interval must be at least 1 second",
+      "run_at_required": "Specify when to run",
+      "import_version_unsupported": "Unsupported JSON format. Files exported by v0.0.9 or earlier cannot be imported"
     },
     "transfer": {
       "source_not_found": "Source server not found",
@@ -5367,7 +5388,7 @@
       "system": "System",
       "notification": "Notification",
       "discord": "Discord",
-      "scheduler": "Scheduler",
+      "automation": "Automation",
       "backup": "Backup",
       "other": "Other",
       "group": "Groups",
@@ -5383,7 +5404,7 @@
     "preset_moderator_title": "Moderator",
     "preset_moderator_desc": "Viewer rights plus console commands, kick/ban, and whitelist control",
     "preset_operator_title": "Operator",
-    "preset_operator_desc": "Server start/stop/restart, files, mods, backups, settings, and scheduler",
+    "preset_operator_desc": "Server start/stop/restart, files, mods, backups, settings, and automation",
     "preset_backup_title": "Backup Admin",
     "preset_backup_desc": "Focused on creating, restoring, and managing server backups",
     "clone": "Clone this role"
@@ -5428,9 +5449,9 @@
     "server.backup.create": "Run backups / manage profiles / upload archives",
     "server.backup.delete": "Delete backups / profiles",
     "server.backup.restore": "Restore backups",
-    "server.scheduler.read": "View scheduler",
-    "server.scheduler.write": "Create / edit / delete / toggle scheduler profiles",
-    "server.scheduler.execute": "Run scheduler profiles now",
+    "server.automation.read": "View automations",
+    "server.automation.write": "Create / edit / delete / toggle automations",
+    "server.automation.execute": "Run automations now",
     "server.player.read": "View player info",
     "server.player.kick": "Kick players",
     "server.player.ban": "Ban / unban players",
@@ -5445,7 +5466,7 @@
     "menu.files.read": "Show global file manager page",
     "menu.notifications.read": "Show notification center",
     "menu.audit.read": "Show audit log page",
-    "menu.scheduler.read": "Show scheduler management page",
+    "menu.automation.read": "Show the automation page",
     "menu.settings.read": "Show global settings page",
     "menu.settings.write": "Edit global settings",
     "group.read": "View group information",
@@ -7031,7 +7052,7 @@
     "cat_hint_app": "sectortail-backend — FastAPI / Uvicorn HTTP API, authentication, and backend lifecycle logs (logs/app/api_*.log).",
     "cat_hint_server": "sectortail-frontend — Next.js production server, SSR, and startup launcher logs (logs/server/nextjs.log).",
     "cat_hint_client": "Browser UI — Client-side ERROR/FATAL events and React crash reports sent from browsers (logs/client/frontend_*.log).",
-    "cat_hint_tasks": "sectortail-backend — Background scheduler, metrics collection, and backup/restore worker logs (logs/tasks/*.log).",
+    "cat_hint_tasks": "sectortail-backend — Background automation, metrics collection, and backup/restore worker logs (logs/tasks/*.log).",
     "cat_hint_audit": "sectortail-backend — Operation audit trail mirrored synchronously from the audit database (logs/audit/operations_*.log).",
     "cat_hint_instances": "Minecraft Servers — Isolated stdout/stderr per Minecraft server instance (logs/instances/<server_id>.log).",
     "cat_hint_archive": "Monthly Archives — Daily logs from previous days compressed into monthly ZIP archives (logs/archive/YYYY-MM/*.zip).",
@@ -7076,7 +7097,7 @@
     "phase_starting": "Initializing services...",
     "phase_db_init": "Verifying database connection and schema migrations...",
     "phase_seeding": "Initializing roles, permissions, and system configuration...",
-    "phase_services_init": "Starting scheduler, metrics collector, and background workers...",
+    "phase_services_init": "Starting automation, metrics collector, and background workers...",
     "phase_shutting_down": "Restarting system services...",
     "phase_building_frontend": "Building Web UI bundle...",
     "phase_rebuilding_frontend": "Rebuilding Web UI bundle for recovery...",
@@ -7541,9 +7562,9 @@
       "event": "Lifecycle event identifier (start, stop, crash, restart, force_kill, backup).",
       "event_label": "Localized lifecycle event name.",
       "detail": "Additional detail text supplied by the event.",
-      "profile_name": "Scheduler profile name executing the task.",
-      "task_name": "Scheduler task type name.",
-      "trigger_reason": "Reason the scheduler profile triggered.",
+      "profile_name": "Name of the running automation.",
+      "task_name": "Name of the running action.",
+      "trigger_reason": "Why the automation fired.",
       "backup_filename": "Generated backup archive filename.",
       "backup_size": "Human-readable backup archive size.",
       "alert_severity": "Alert severity level (info, warning, critical).",
@@ -7604,7 +7625,7 @@
     "tpl_cat_server_event": "Server Event",
     "tpl_cat_player": "Player",
     "tpl_cat_chat_relay": "Chat Relay",
-    "tpl_cat_scheduler": "Scheduler",
+    "tpl_cat_automation": "Automation",
     "tpl_cat_alert": "Alert",
     "tpl_cat_custom": "Custom",
     "tpl_scope_label": "Visibility Scope",
@@ -7675,7 +7696,9 @@
     "tab_edit": "Edit",
     "tab_preview": "Preview",
     "preview_fullscreen_btn": "Expand preview",
-    "preview_fullscreen_title": "Discord Live Preview"
+    "preview_fullscreen_title": "Discord Live Preview",
+    "ph_sometimes_badge": "Empty for some events",
+    "ph_blocked_badge": "Not available for this trigger"
   },
   "discord_d2m_ph": {
     "label": {

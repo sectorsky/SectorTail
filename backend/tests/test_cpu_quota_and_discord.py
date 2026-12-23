@@ -21,6 +21,10 @@ from core import platform_utils
 from core.crypto import decrypt_str, encrypt_str
 from models import AuditLog, MinecraftServer, Notification
 from services import minecraft as mc_module
+from services.automation_engine import task_handler_discord
+from services.automation_engine.definitions import EVENT_KINDS_BY_ID
+from services.automation_engine.state_tracker import AutomationStateTracker
+from services.automation_engine.task_handlers import TaskExecContext
 from services.discord_service import (
     DiscordService,
     extract_mc_chat_message,
@@ -29,10 +33,6 @@ from services.discord_service import (
     neutralize_discord_mentions,
     parse_allowed_discord_ids,
 )
-from services.scheduler_engine import task_handler_discord
-from services.scheduler_engine.definitions import CONDITION_KINDS
-from services.scheduler_engine.state_tracker import SchedulerStateTracker
-from services.scheduler_engine.task_handlers import TaskExecContext
 from sqlalchemy import select
 
 
@@ -83,8 +83,8 @@ def test_cpu_quota_mode_detection_and_fallbacks(monkeypatch):
 @pytest.mark.asyncio
 async def test_neoforge_start_spawns_watchdog_and_sustained_cpu_alert(tmp_path, db_session, monkeypatch):
     """
-    EN: Verify NeoForge spawns resource watchdog and sustained 60s CPU exceedance triggers console/notification/scheduler/alert signals.
-    JA: NeoForge 起動時のリソース監視タスク生成と、60秒連続 CPU 超過による各種通知・スケジューライベント発火を検証する。
+    EN: Verify NeoForge spawns resource watchdog and sustained 60s CPU exceedance triggers console/notification/automation/alert signals.
+    JA: NeoForge 起動時のリソース監視タスク生成と、60秒連続 CPU 超過による各種通知・オートメーションイベント発火を検証する。
     """
     server_dir = tmp_path / "nf_srv"
     server_dir.mkdir(parents=True, exist_ok=True)
@@ -186,7 +186,7 @@ async def test_neoforge_start_spawns_watchdog_and_sustained_cpu_alert(tmp_path, 
 
     monkeypatch.setattr(alert_events, "emit_event", _cap_emit_event)
 
-    tracker = SchedulerStateTracker.instance()
+    tracker = AutomationStateTracker.instance()
     tracker._events.pop("srv-nf-watch", None)
 
     sleep_calls = 0
@@ -212,10 +212,7 @@ async def test_neoforge_start_spawns_watchdog_and_sustained_cpu_alert(tmp_path, 
     assert emitted_alerts[0][0] == "watchdog.cpu_quota_exceeded"
     assert emitted_alerts[0][1]["server_id"] == "srv-nf-watch"
     assert tracker.last_event_at("srv-nf-watch", "server_state.cpu_quota_exceeded") is not None
-    assert any(
-        c.get("category") == "server_state" and c.get("id") == "cpu_quota_exceeded"
-        for c in CONDITION_KINDS
-    )
+    assert "server_state.cpu_quota_exceeded" in EVENT_KINDS_BY_ID
 
     async with session_factory() as check_session:
         notif_rows = (
@@ -323,10 +320,10 @@ def test_discord_pure_helpers_rbac_mentions_and_chat_parsing():
 
 
 @pytest.mark.asyncio
-async def test_discord_slash_commands_chat_relay_lifecycle_and_scheduler_reuse(db_session, tmp_path, monkeypatch):
+async def test_discord_slash_commands_chat_relay_lifecycle_and_automation_reuse(db_session, tmp_path, monkeypatch):
     """
-    EN: Verify slash command RBAC + audit logs, bidirectional chat relay, server lifecycle auto-start/stop, and scheduler bot reuse.
-    JA: スラッシュコマンド RBAC と監査ログ記録、双方向チャット中継、MC サーバー連動起動停止、およびスケジューラ Bot 再利用を検証する。
+    EN: Verify slash command RBAC + audit logs, bidirectional chat relay, server lifecycle auto-start/stop, and automation bot reuse.
+    JA: スラッシュコマンド RBAC と監査ログ記録、双方向チャット中継、MC サーバー連動起動停止、およびオートメーション Bot 再利用を検証する。
     """
     from services.minecraft import MinecraftManager
     from services.minecraft_control import ServerControlResult
@@ -426,9 +423,9 @@ async def test_discord_slash_commands_chat_relay_lifecycle_and_scheduler_reuse(d
         sent_content = sent_channel.send.call_args.kwargs["content"]
         assert "@everyone" not in sent_content
 
-        # EN: Verify scheduler task_handler_discord sends directly over Discord REST API without managed bot hijacking.
-        # JA: スケジューラの Discord 送信ハンドラが稼働中別 Bot へ相乗りせず Discord REST API 経由で送信することを検証する。
-        from services.scheduler_engine import task_handler_discord as thd
+        # EN: Verify automation task_handler_discord sends directly over Discord REST API without managed bot hijacking.
+        # JA: オートメーションの Discord 送信ハンドラが稼働中別 Bot へ相乗りせず Discord REST API 経由で送信することを検証する。
+        from services.automation_engine import task_handler_discord as thd
 
         captured_rest: dict[str, object] = {}
 

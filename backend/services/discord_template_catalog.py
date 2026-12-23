@@ -222,10 +222,10 @@ BUILTIN_DISCORD_TEMPLATES: list[dict[str, Any]] = [
             "webhook_avatar_url": "{player_avatar_2d_url}",
         },
     ),
-    # Scheduler presets
+    # Automation presets
     _builtin(
         "maintenance_notice",
-        "scheduler",
+        "automation",
         {
             "embed_enabled": True,
             "embed_title": "🛠️ Scheduled Maintenance: {server_name}",
@@ -236,13 +236,13 @@ BUILTIN_DISCORD_TEMPLATES: list[dict[str, Any]] = [
                 {"name": "Trigger", "value": "{trigger_reason}", "inline": True},
                 {"name": "Online", "value": "{online_players}/{max_players}", "inline": True},
             ],
-            "embed_footer": "SectorTail Scheduler",
+            "embed_footer": "SectorTail Automation",
             "embed_timestamp": True,
         },
     ),
     _builtin(
         "periodic_status_card",
-        "scheduler",
+        "automation",
         {
             "embed_enabled": True,
             "embed_title": "📊 {server_name} Status",

@@ -257,11 +257,11 @@ class MinecraftProcess:
         self._crash_detected_by_log = False
         self._cancel_lifecycle_tasks()
         try:
-            from services.scheduler_engine.log_event_bridge import reset_log_index
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.log_event_bridge import reset_log_index
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
             reset_log_index(self.server_id)
-            SchedulerStateTracker.instance().clear_tracked_online_players(self.server_id)
+            AutomationStateTracker.instance().clear_tracked_online_players(self.server_id)
         except Exception:  # noqa: BLE001
             pass
 
@@ -271,9 +271,9 @@ class MinecraftProcess:
         JA: サーバープロセス停止時またはクラッシュ終了時に追跡オンラインプレイヤー集合を安全に初期化する。
         """
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().clear_tracked_online_players(self.server_id)
+            AutomationStateTracker.instance().clear_tracked_online_players(self.server_id)
         except Exception:  # noqa: BLE001
             pass
 
@@ -523,8 +523,8 @@ class MinecraftProcess:
 
     async def _emit_cpu_quota_exceeded_alert(self, total_cpu_pct: float, over_quota_seconds: float) -> None:
         """
-        EN: Emit warning logs, console banner, panel notification, metric timeline event, and scheduler state event on sustained CPU quota excess.
-        JA: CPU 上限の連続超過時に警告ログ、コンソール通知、パネル通知、時系列イベント、およびスケジューライベントを発行する。
+        EN: Emit warning logs, console banner, panel notification, metric timeline event, and automation state event on sustained CPU quota excess.
+        JA: CPU 上限の連続超過時に警告ログ、コンソール通知、パネル通知、時系列イベント、およびオートメーションイベントを発行する。
         """
         cpu_int = int(round(total_cpu_pct))
         sec_int = int(round(over_quota_seconds))
@@ -545,9 +545,9 @@ class MinecraftProcess:
             )
         )
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.cpu_quota_exceeded")
+            AutomationStateTracker.instance().record_event(self.server_id, "server_state.cpu_quota_exceeded")
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -649,9 +649,9 @@ class MinecraftProcess:
                                 f"[SectorTail Watchdog] Memory limit exceeded ({int(rss_mb)} MB > {self.memory_max_mb} MB). Stopping server."
                             )
                             try:
-                                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                                SchedulerStateTracker.instance().record_event(
+                                AutomationStateTracker.instance().record_event(
                                     self.server_id, "server_state.watchdog_kill"
                                 )
                             except Exception:  # noqa: BLE001
@@ -741,9 +741,9 @@ class MinecraftProcess:
         await self._clear_runtime_pid()
         self._clear_tracked_players_safe()
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.exit_code_eq")
+            AutomationStateTracker.instance().record_event(self.server_id, "server_state.exit_code_eq")
         except Exception:  # noqa: BLE001
             pass
 
@@ -1131,9 +1131,9 @@ class MinecraftProcess:
         self._stop_requested = True
         self._cancel_lifecycle_tasks()
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            SchedulerStateTracker.instance().record_event(self.server_id, "server_state.force_killed")
+            AutomationStateTracker.instance().record_event(self.server_id, "server_state.force_killed")
         except Exception:  # noqa: BLE001
             pass
         _kill_process_descendants(self.pid)

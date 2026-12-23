@@ -16,11 +16,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 from models import (
+    AutomationConfirmation,
+    AutomationProfile,
     Base,
     MinecraftServer,
     Notification,
-    SchedulerConfirmation,
-    SchedulerProfile,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -44,17 +44,17 @@ async def test_reconcile_stuck_one_shot_notifications_fixes_legacy_rows(tmp_path
     now = datetime.now(timezone.utc)
     async with session_factory() as s:
         s.add(MinecraftServer(id="srv-rec", name="Paper", port=25570, server_type="paper", directory=str(tmp_path)))
-        s.add(SchedulerProfile(id="prof-rec", server_id="srv-rec", name="Nightly", is_enabled=True))
+        s.add(AutomationProfile(id="prof-rec", server_id="srv-rec", name="Nightly", is_enabled=True))
         s.add_all(
             [
-                SchedulerConfirmation(
+                AutomationConfirmation(
                     id="conf-approved",
                     profile_id="prof-rec",
                     server_id="srv-rec",
                     status="approved",
                     expires_at=now + timedelta(minutes=10),
                 ),
-                SchedulerConfirmation(
+                AutomationConfirmation(
                     id="conf-pending",
                     profile_id="prof-rec",
                     server_id="srv-rec",
@@ -86,10 +86,10 @@ async def test_reconcile_stuck_one_shot_notifications_fixes_legacy_rows(tmp_path
                 Notification(
                     id="stuck-supp",
                     server_id="srv-rec",
-                    type="schedule_suppressed",
+                    type="automation_skipped",
                     status="running",
                     progress=0,
-                    title="i18n:scheduler.notif_suppressed_title?profile=Nightly",
+                    title="i18n:automation.notif_suppressed_title?profile=Nightly",
                     message="",
                 ),
                 Notification(
@@ -113,19 +113,19 @@ async def test_reconcile_stuck_one_shot_notifications_fixes_legacy_rows(tmp_path
                 Notification(
                     id="stuck-conf-done",
                     server_id="srv-rec",
-                    type="schedule_confirmation",
+                    type="automation_confirmation",
                     status="running",
                     progress=0,
-                    title="i18n:scheduler.notif_confirmation_title?profile=Nightly",
+                    title="i18n:automation.notif_confirmation_title?profile=Nightly",
                     detail=json.dumps({"confirmation_id": "conf-approved"}),
                 ),
                 Notification(
                     id="live-conf-pending",
                     server_id="srv-rec",
-                    type="schedule_confirmation",
+                    type="automation_confirmation",
                     status="running",
                     progress=0,
-                    title="i18n:scheduler.notif_confirmation_title?profile=Nightly",
+                    title="i18n:automation.notif_confirmation_title?profile=Nightly",
                     detail=json.dumps({"confirmation_id": "conf-pending"}),
                 ),
             ]
@@ -150,12 +150,12 @@ async def test_reconcile_stuck_one_shot_notifications_fixes_legacy_rows(tmp_path
 
 
 @pytest.mark.anyio
-async def test_scheduler_suppression_and_confirmation_notification_transitions(tmp_path, monkeypatch):
+async def test_automation_suppression_and_confirmation_notification_transitions(tmp_path, monkeypatch):
     """
-    EN: Verify suppressed schedule runs create failed/100% notices and confirmations settle on approve/reject/expire.
-    JA: スケジュール抑止通知の failed/100% 生成と、確認リクエストの承認・拒否・期限切れ時の通知完了遷移を検証する。
+    EN: Verify skipped runs create failed/100% notices and confirmations settle on approve/reject/expire.
+    JA: 見送り通知の failed/100% 生成と、確認リクエストの承認・拒否・期限切れ時の通知完了遷移を検証する。
     """
-    from services.scheduler_service import SchedulerService
+    from services.automation_service import AutomationService
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'sched_notif.db'}")
     async with engine.begin() as conn:
@@ -164,16 +164,17 @@ async def test_scheduler_suppression_and_confirmation_notification_transitions(t
 
     async with session_factory() as s:
         s.add(MinecraftServer(id="srv-sc", name="SchedSrv", port=25590, server_type="paper", directory=str(tmp_path)))
-        prof = SchedulerProfile(id="prof-1", server_id="srv-sc", name="Auto Backup & Clean", is_enabled=True)
+        prof = AutomationProfile(id="prof-1", server_id="srv-sc", name="Auto Backup & Clean", is_enabled=True)
         s.add(prof)
         await s.commit()
 
     monkeypatch.setattr("database.AsyncSessionLocal", session_factory)
 
-    svc = SchedulerService()
-    svc._execute_profile = AsyncMock(return_value={"ok": True})  # type: ignore[method-assign]
+    svc = AutomationService()
+    svc.execute = AsyncMock(return_value={"ok": True})  # type: ignore[method-assign]
 
-    await svc._record_suppression(prof, "exclusive_group_busy", server_id="srv-sc")
+    async with session_factory() as s:
+        await svc._skip(s, prof, "exclusive_group_busy", "normal", {})
 
     async with session_factory() as s:
         cid1 = await svc._create_pending_confirmation(s, prof, run_mode="manual", server_id="srv-sc")
@@ -187,7 +188,7 @@ async def test_scheduler_suppression_and_confirmation_notification_transitions(t
         await s.commit()
 
         cid3 = await svc._create_pending_confirmation(s, prof, run_mode="manual", server_id="srv-sc")
-        conf3 = (await s.execute(select(SchedulerConfirmation).where(SchedulerConfirmation.id == cid3))).scalar_one()
+        conf3 = (await s.execute(select(AutomationConfirmation).where(AutomationConfirmation.id == cid3))).scalar_one()
         conf3.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
         await s.commit()
         expired_count = await svc.expire_confirmations(s)
@@ -195,11 +196,11 @@ async def test_scheduler_suppression_and_confirmation_notification_transitions(t
 
     async with session_factory() as s:
         notifs = (await s.execute(select(Notification))).scalars().all()
-        supp = next(n for n in notifs if n.type == "schedule_suppressed")
+        supp = next(n for n in notifs if n.type == "automation_skipped")
         assert supp.status == "failed" and supp.progress == 100 and supp.completed_at is not None
         assert "Auto%20Backup" in supp.title or "Auto+Backup" in supp.title
 
-        conf_by_cid = {json.loads(n.detail)["confirmation_id"]: n for n in notifs if n.type == "schedule_confirmation"}
+        conf_by_cid = {json.loads(n.detail)["confirmation_id"]: n for n in notifs if n.type == "automation_confirmation"}
         assert conf_by_cid[cid1].status == "success" and conf_by_cid[cid1].progress == 100
         assert conf_by_cid[cid2].status == "cancelled" and conf_by_cid[cid2].progress == 100
         assert conf_by_cid[cid3].status == "failed" and conf_by_cid[cid3].progress == 100
@@ -310,7 +311,7 @@ def test_notification_i18n_keys_and_params_consistency():
     for d in (ja, en):
         assert "{old_port}" in d["backup"]["notif_port_resynced_body"]
         assert "{new_port}" in d["backup"]["notif_port_resynced_body"]
-        assert "confirmation_expired" in d["scheduler"]
+        assert "confirmation_expired" in d["automation"]
 
     # EN: Verify every static i18n:notifications.<key> string in backend resolves in both dictionaries.
     # JA: バックエンド内の静的 i18n:notifications.<key> 指定がすべて日英辞書に存在することを検証する。

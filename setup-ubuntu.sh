@@ -29,10 +29,10 @@ if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) e
   exit 1
 fi
 
-# EN: Ensure Node.js 20.9.0 or later runtime is installed (required by Next.js 16).
-# JA: Node.js 20.9.0 以上のランタイムが導入されていることを検証する (Next.js 16 要件)。
+# EN: Ensure Node.js 20.9.0 or later runtime is installed (required by Next.js 16); install the Docker image major when missing.
+# JA: Node.js 20.9.0 以上のランタイムが導入されていることを検証し (Next.js 16 要件)、なければ Docker イメージと同じメジャー版を導入する。
 if ! command -v node >/dev/null || ! node -e 'const [maj, min] = process.versions.node.split(".").map(Number); process.exit(maj > 20 || (maj === 20 && min >= 9) ? 0 : 1)'; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
   sudo apt-get install -y nodejs
 fi
 

@@ -735,8 +735,8 @@ async def test_discord_secret_decrypt_ssrf_and_idor_guards(async_client, db_sess
     """
     from routers.discord_credentials import _ensure_server_match
     from services import alert_notify, discord_credentials
+    from services.automation_engine import task_handler_discord
     from services.discord_service import DiscordService
-    from services.scheduler_engine import task_handler_discord
 
     secret_plain = "https://discord.com/api/webhooks/123456/abcdef"
     cred_srv_a = DiscordCredentialSet(

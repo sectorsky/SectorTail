@@ -199,13 +199,13 @@ class AuditAction:
     PLAYER_DEOP = "player.deop"
     PLAYER_KICK = "player.kick"
 
-    # スケジューラ
-    SCHEDULER_PROFILE_CREATE = "scheduler.profile.create"
-    SCHEDULER_PROFILE_UPDATE = "scheduler.profile.update"
-    SCHEDULER_PROFILE_DELETE = "scheduler.profile.delete"
-    SCHEDULER_PROFILE_TOGGLE = "scheduler.profile.toggle"
-    SCHEDULER_PROFILE_RUN = "scheduler.profile.run"
-    SCHEDULER_PROFILE_DRY_RUN = "scheduler.profile.dry_run"
+    # オートメーション
+    AUTOMATION_PROFILE_CREATE = "automation.profile.create"
+    AUTOMATION_PROFILE_UPDATE = "automation.profile.update"
+    AUTOMATION_PROFILE_DELETE = "automation.profile.delete"
+    AUTOMATION_PROFILE_TOGGLE = "automation.profile.toggle"
+    AUTOMATION_PROFILE_RUN = "automation.profile.run"
+    AUTOMATION_PROFILE_DRY_RUN = "automation.profile.dry_run"
 
     # バックアップ / Mod
     BACKUP_PROFILE_CREATE = "backup.profile.create"

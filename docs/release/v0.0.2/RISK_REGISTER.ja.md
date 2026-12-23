@@ -14,7 +14,7 @@
 | **R-02-01** | デプロイ / `systemd` | **High** | Medium | [`install-ubuntu-service.sh`](../../../install-ubuntu-service.sh) が `/home`・`/root`・`/run/user`・`.env` パス・親ディレクトリ進入権限を事前拒否し、`start-ubuntu-prod.sh --install-systemd` がホーム配下実行を安全委譲 | 低減済み (`test_ubuntu_systemd_service.py`) |
 | **R-02-02** | 実行ランタイム | **High** | Medium | `readlink -f` 検証により `nvm`/`pyenv` 等のホーム配下ツールチェーンをパッケージ導入前に早期検出・拒否（exit `3`） | 低減済み (`test_ubuntu_systemd_service.py`) |
 | **R-02-03** | 権限 / 実行バイナリ | **Critical** | Medium | `--fix-permissions` で一律 `0640` を使わず相対指定 `u+rwX,g+rX,g-w,o-rwx` を採用し、JVM・Bedrock・venv・トンネルバイナリの `+x` を保護 | 低減済み (`test_ubuntu_systemd_service.py`) |
-| **R-02-04** | DB / ロック競合 | **High** | Low–Med | `database._enforce_sqlite_file_permissions()` が WAL/SHM 回転時の `OSError` レースを無視し `cursor.fetchall()` を使用、`--migrate-from` は停止確認＋`sqlite3.backup()` 実行 | 低減済み (`pytest 735 passed`) |
+| **R-02-04** | DB / ロック競合 | **High** | Low–Med | `database._enforce_sqlite_file_permissions()` が WAL/SHM 回転時の `OSError` レースを無視し `cursor.fetchall()` を使用、`--migrate-from` は停止確認＋`sqlite3.backup()` 実行 | 低減済み (`pytest 736 passed`) |
 | **R-02-05** | 停止制御 / データ保全 | **High** | Low–Med | `deploy/sectortail.service` で `KillMode=mixed`＋`TimeoutStopSec=120` とスーパーバイザー待機 `45s` を組み合わせワールド保存中の強制終了を防止 | 低減済み (`test_ubuntu_systemd_service.py`) |
 | **R-02-06** | 復旧 / 権限降格 | **Medium** | Low | `rollback.sh` がサービス稼働中の誤実行を遮断し、3 重の再帰防止ガード付きでディレクトリ所有者へ権限降格 | 低減済み (`test_ubuntu_systemd_service.py`) |
 | **R-02-07** | CI / 日英差分同期 | **Medium** | Low | `docs/ja/automation-and-monitoring.md` を同期し、`release-guide.{md,ja.md}` へ事前 `--check-git-diff origin/main` を組み込み | 低減済み (`origin/main` 比較検査済み) |

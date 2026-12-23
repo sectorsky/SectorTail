@@ -8,7 +8,7 @@ This guide walks developers through local environment setup, debugging workflows
 
 ## 1. Local Development Environment Setup
 
-SectorTail uses a **single unified Python `.venv`** at the repository root (installed from `backend/requirements.txt`, or `backend/requirements-termux.txt` on Android Termux Experimental) alongside Node.js `20.9+` inside `frontend/`.
+SectorTail uses a **single unified Python `.venv`** at the repository root (installed from `backend/requirements.txt`, or `backend/requirements-termux.txt` on Android Termux Experimental) alongside Node.js `20.9+` inside `frontend/` (`20.9` is the installer floor; develop against the CI-verified `20.18` or `22`).
 
 ```bash
 # Ubuntu / Linux quick dev bootstrap
@@ -74,13 +74,13 @@ python3 scripts/check_i18n.py
 ## 5. UI Design & Component Architecture Rules
 
 - **Authoritative Spec**: Always review [DESIGN.md](../../DESIGN.md), [docs/design-tokens.json](../../docs/design-tokens.json), and [globals.css](../../frontend/src/app/globals.css) before writing UI code.
-- **Rules Summary**: Never write raw HEX colors or `bg-[#...]` classes (verified by `python3 scripts/check_design.py`), always include `dark:` variants, use `.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot`, indicate disabled states via `opacity`, keep component files <= 300 lines by extracting custom hooks in `frontend/src/hooks/`, and sync `DESIGN.{md,ja.md}` + `docs/design-tokens.json` whenever changing `globals.css`.
+- **Rules Summary**: Never write raw HEX colors or `bg-[#...]` classes (verified by `python3 scripts/check_design.py`), always include `dark:` variants, use `.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot`, indicate disabled states via `opacity`, keep component files <= 300 lines by extracting custom hooks in `frontend/src/hooks/` (`check_design.py` enforces this and blocks growth of the files listed in `OVERSIZED_COMPONENT_BASELINE`), and sync `DESIGN.{md,ja.md}` + `docs/design-tokens.json` whenever changing `globals.css`.
 
 ---
 
 ## 6. Cross-Platform & Clean-CI Portability Checklist
 
-Before committing code or documentation, verify these portability invariants so GitHub Actions (clean Ubuntu/Windows runners, Python `3.11`/`3.13`, Node.js `20.18`/`22`, Docker `node:22-bookworm-slim`) behaves identically to your local machine:
+Before committing code or documentation, verify these portability invariants so GitHub Actions (clean Ubuntu/Windows runners, Python `3.11`/`3.12`/`3.13`, Node.js `20.18`/`22`, Docker `node:22-bookworm-slim`) behaves identically to your local machine:
 
 - **Clean-Checkout State Independence**: Never depend on pre-populated `./data/`, `./servers/`, cached Mojang JARs, `.env`, or local databases during tests; initialize SQLite tables lazily (`ensure_server_indexed` / `init_db`), keep Stage 4 item model inference accurate between 2D sprites and 3D blocks without cached vanilla packs, resolve `database.AsyncSessionLocal` dynamically in background services, and keep auxiliary notification progress updates fault-tolerant.
 - **Windows UTF-8, NTFS, Socket & Python 3.11 Parity**: Guard Python 3.12+ stdlib parameters (`shutil.rmtree(..., onexc=...)`) behind `sys.version_info >= (3, 12)` (`onerror=` on 3.11), pass `encoding="utf-8"` explicitly on all text `open()` / `.read_text()` / `.write_text()` calls, reconfigure `sys.stdout` / `sys.stderr` to UTF-8 in CLI scripts, close `sqlite3` handles via `contextlib.closing(...)`, open/close `ZipFile` handles immediately per read on Windows (`os.name == "nt"`) to prevent `[WinError 32]` locks, use `SO_EXCLUSIVEADDRUSE` + loopback probing for port occupancy checks, classify TCP handshake failures separately from post-connect RCON I/O timeouts, normalize CRLF/CR when hashing dependency manifests across updates, sanitize Win32 reserved device names (`CON`, `NUL`, etc.) and `:` during archive extraction, and guard POSIX permission checks (`0o600` / `0o755`) via `if os.name != "nt":` in tests.

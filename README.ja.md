@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.9-85C1FF?style=flat-square" alt="バージョン 0.0.9" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.10-85C1FF?style=flat-square" alt="バージョン 0.0.10" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
   <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -40,7 +40,7 @@
 **SectorTail** は、Minecraft（**Java Edition / Bedrock Edition**）のサーバー構築から日常運用までをブラウザひとつで完結できる、セルフホスト型の統合管理コントロールパネルです。
 
 - **サーバー管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
-- **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、Cron スケジューラ、指標レポート、アラート、Discord / SMTP 通知を備えています。
+- **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、時刻やイベントで動くオートメーション、指標レポート、アラート、Discord / SMTP 通知を備えています。
 - **堅牢なセキュリティとチーム運用**: Passkeys、OIDC SSO、TOTP MFA、サーバー単位の細粒度 RBAC、操作監査ログ、内蔵 SFTP（既定ループバック）で安全に複数人運用できます。
 - **親しみやすいパステル PWA UI**: ゆめかわ調の Daydream ライト／Twilight ダークテーマと日英バイリンガル UI に対応し、PWA としても快適に扱えます。
 
@@ -50,13 +50,13 @@
 
 ## 主な機能
 
-| 領域 | `v0.0.9` 検証済み機能 |
+| 領域 | `v0.0.10` 検証済み機能 |
 |---|---|
 | **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集 |
 | **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
 | **プレイヤー・カタログ・データパック** | オンライン／オフラインプレイヤー一覧、ホワイトリスト／OP／BAN（停止時はサーバー JSON へ原子的に書込）、**Modrinth / CurseForge / Hangar / SpigotMC** 検索・導入・更新確認、専用 **データパック** UI（`world/datapacks/` アップロード・Modrinth 導入・`.disabled` 切替・オンライン `/reload`）、インベントリ 3D アイソメトリック描画 |
 | **バックアップ・インポート** | **10 種類の保存先**（`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`）、`STENC1` AES-256-GCM 暗号化、プレビュー/復元、レジューム可能な **4 種のインポート方式**（`archive`, `folder`, `directory`, `orphan`） |
-| **自動化・テレメトリ・通知** | 複数アクション連鎖 Cron スケジューラ（次回実行評価・確認ゲート付）、共有イベントバス経由リアルタイム指標配信と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
+| **自動化・テレメトリ・通知** | 時刻・イベントをきっかけに複数アクションを実行するオートメーション（条件・テスト・承認付き）、共有イベントバス経由リアルタイム指標配信と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
 | **セキュリティ・Passkeys・SSO・RBAC** | Argon2id（`argon2-cffi`）、JWT（`joserfc`）、`HttpOnly` Cookie ＋ CSRF（`X-CSRF-Token`）、初回管理者ランダムパスワード＋強制変更、**Passkeys / WebAuthn**、**ユーザーログイン用 OIDC/OAuth2 SSO**（バックアップ OAuth と分離）、TOTP MFA＋リカバリーコード、再認証（`X-Reauth-Token`）、サーバースコープ付 RBAC / 権限委任、監査ログ、ループバック既定の内蔵 SFTP |
 | **UI・PWA・運用** | Next.js 16 App Router PWA（`@serwist/next`）、Daydream ライト／Twilight ダークテーマ、日英 UI（`en_US` / `ja_JP`）＋カスタム言語パック保護、ヘルスゲート付起動スーパーバイザー、`.sha256` 検証済アップデート、オフライン CLI ロールバック |
 
@@ -72,7 +72,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **環境別の注意事項 (`v0.0.9`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.10`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 
@@ -87,9 +87,9 @@ SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細ア�
 |---|---|
 | ![SectorTail ダッシュボード（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ダッシュボード（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
 
-| ライブ WebSocket コンソール（ダーク） | 自動化スケジューラ管理（ライト） | パフォーマンス分析・KPI（ダーク） |
+| ライブ WebSocket コンソール（ダーク） | オートメーション管理（ライト） | パフォーマンス分析・KPI（ダーク） |
 |---|---|---|
-| ![SectorTail ライブサーバーコンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail スケジューラ管理画面](docs/assets/screenshots/scheduler-light.png) | ![SectorTail パフォーマンス分析画面](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail ライブサーバーコンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail オートメーション管理画面](docs/assets/screenshots/automation-light.png) | ![SectorTail パフォーマンス分析画面](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 
@@ -126,7 +126,7 @@ flowchart LR
 | 項目 | 要件 | 補足 |
 |---|---|---|
 | **Python** | `3.11+` | ルート統一 `.venv`（`backend/requirements.txt`、Termux は `backend/requirements-termux.txt`） |
-| **Node.js** | `20.9+` | `frontend/` の Next.js 16 本番ビルド・稼働に必須 |
+| **Node.js** | `20.9+` | `frontend/` の Next.js 16 が要求する導入下限。CI では `20.18` と `22` を検証し、Docker は `22` を同梱 |
 | **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Linux/Windows は自動検出・Adoptium 取得対応、Android Termux は `pkg` で導入 |
 | **アーカイブ・DB** | `p7zip-full` / `7zip`、同梱 SQLite | WAL モードおよび外部キー制約を自動有効化（`DATABASE_URL` でパス変更可） |
 | **利用ポート** | `3000/tcp`（UI・プロキシ済 API/WS） | 任意で `11443/tcp`（直結上書き指定時）、`2222/tcp`（`SFTP_ENABLED=true` 時のみ） |
@@ -147,7 +147,7 @@ docker compose up -d --build
 ```
 
 > [!TIP]
-> **コンテナ起動時の `SECRET_KEY` 自動生成**: `.env.example` を `.env` にコピーして使う場合は、必ず `docker compose up -d --build` 実行前に `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` を 32 文字以上の乱数へ書き換えるか、該当行を削除してください。有効な `SECRET_KEY` が上書きされておらず `./data` が書込可能であれば、`deploy/docker-entrypoint.sh` が安全な鍵を `data/.env` へ自動生成します。`docker compose logs sectortail` または `data/initial_admin_password.txt` で初期 `admin` パスワードを確認し、`http://localhost:3000` を開いてください。
+> **コンテナ起動時の `SECRET_KEY` 自動生成**: `.env.example` を `.env` にコピーして使う場合は、必ず `docker compose up -d --build` 実行前に `SECRET_KEY=change-me-to-a-random-secret-key-at-least-32-chars` を 32 文字以上の乱数へ書き換えるか、該当行を削除してください。有効な `SECRET_KEY` が上書きされておらず `./data` が書込可能であれば、`deploy/docker-entrypoint.sh` が安全な鍵を `data/.env` へ自動生成します。`docker compose logs sectortail` または `data/initial_admin_password.txt` で初期 `admin` パスワードを確認し、`http://localhost:3000` を開いてください。
 
 ### 方法 B: 各 OS ネイティブ環境での構築と起動
 
@@ -200,14 +200,14 @@ docker compose up -d --build
 1. **初回ログインとパスワード更新**: `data/initial_admin_password.txt` のパスワードで `admin` ログインし、`/security` の案内に従って新パスワードを設定（任意で TOTP MFA とリカバリーコードを登録）します。
 2. **サーバーの新規作成またはインポート**: **Create Server** ウィザード（16 種別・Java 選択・EULA 同意）から構築するか、`archive` / `folder` / `directory` / `orphan` の 4 モードで既存サーバーを取り込みます。
 3. **コンソール・ファイル・プレイヤー・Mod 管理**: ライブコンソール操作、`server.properties` 編集、安全境界付きファイル操作・アーカイブ圧縮展開、ワールド初期化／ZIP 転送、プレイヤー権限／インベントリ確認、Modrinth / CurseForge 導入を行います。
-4. **バックアップ・自動化・通知の設定**: `BackupProfile` で最大 10 種の保存先と暗号化を設定し、`SchedulerProfile` の Cron タスク、メトリクス異常検知アラート、Discord / SMTP 通知を連携します。
+4. **バックアップ・自動化・通知の設定**: `BackupProfile` で最大 10 種の保存先と暗号化を設定し、`AutomationProfile` による自動実行、メトリクス異常検知アラート、Discord / SMTP 通知を連携します。
 5. **安全更新とオフラインロールバック**: ネイティブ運用では `.sha256` 検証付きオンライン更新（`/admin/update`）や `rollback.sh` / `rollback.bat` による復旧を、Docker 環境ではイメージ再ビルドによる更新を実施します。
 
 ---
 
 ## ドキュメント案内
 
-全正式ドキュメントの一覧とステータスは [`FINAL_DOCUMENTATION_INDEX.ja.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)（[English](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md)）または [`docs/ja/index.md`](docs/ja/index.md)（[English](docs/en/index.md)）をご参照ください:
+全正式ドキュメントの最新一覧とステータスは [`docs/ja/index.md`](docs/ja/index.md)（[English](docs/en/index.md)）をご参照ください:
 
 | 対象読者 / ロール | 推奨閲覧ルート |
 |---|---|
@@ -216,7 +216,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [アンインストール手順](docs/ja/uninstalling.md) -> [管理者緊急回復](docs/ja/admin-recovery.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.ja.md) -> [v0.0.1 最終文書索引](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.10)](docs/release/v0.0.10/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.10)](docs/release/v0.0.10/FINAL_RELEASE_AUDIT.ja.md) -> [ドキュメント総合案内](docs/ja/index.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 
@@ -273,7 +273,7 @@ SectorTail の改善と継続的な開発を支えてくださる皆さまへの
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 > （本ツールは Minecraft の公式製品ではなく、Mojang AB および Microsoft Corporation の承認・関連付けは一切ありません。）
 >
-> **第三者商標について**: Minecraft は Mojang AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。Forge、NeoForge、Fabric、Paper、Purpur、Folia、Velocity、BungeeCord、WaterdogPE、ViaProxy、Geyser、Youer、Modrinth、CurseForge、Discord、Docker、Linux、Ubuntu、Windows、Android はそれぞれの権利者の商標または登録商標です。
+> **第三者商標について**: Minecraft は Mojang Synergies AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。Forge、NeoForge、Fabric、Paper、Purpur、Folia、Velocity、BungeeCord、WaterdogPE、ViaProxy、Geyser、Youer、Modrinth、CurseForge、Discord、Docker、Linux、Ubuntu、Windows、Android はそれぞれの権利者の商標または登録商標です。
 
 ---
 

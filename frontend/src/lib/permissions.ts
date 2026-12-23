@@ -79,15 +79,15 @@ export const PERM = {
   BACKUP_DELETE: 'server.backup.delete',
   /** バックアップのリストア */
   BACKUP_RESTORE: 'server.backup.restore',
-  /** スケジューラの閲覧 */
-  SCHEDULER_READ: 'server.scheduler.read',
+  /** オートメーションの閲覧 */
+  AUTOMATION_READ: 'server.automation.read',
   /**
- * EN: Create, edit, delete, and toggle scheduler profiles.
- * JA: スケジューラの作成 / 編集 / 削除 / 有効切替。
+ * EN: Create, edit, delete, and toggle automation profiles.
+ * JA: オートメーションの作成 / 編集 / 削除 / 有効切替。
  */
-  SCHEDULER_WRITE: 'server.scheduler.write',
-  /** スケジューラの即時実行 */
-  SCHEDULER_EXECUTE: 'server.scheduler.execute',
+  AUTOMATION_WRITE: 'server.automation.write',
+  /** オートメーションの即時実行 */
+  AUTOMATION_EXECUTE: 'server.automation.execute',
   /**
  * EN: View player records (online presence, whitelist, and ban lists).
  * JA: プレイヤー情報 (オンライン / WL / BAN リスト) の閲覧。
@@ -164,7 +164,7 @@ export const PERM = {
   MENU_FILES_READ: 'menu.files.read',
   MENU_NOTIFICATIONS_READ: 'menu.notifications.read',
   MENU_AUDIT_READ: 'menu.audit.read',
-  MENU_SCHEDULER_READ: 'menu.scheduler.read',
+  MENU_AUTOMATION_READ: 'menu.automation.read',
   MENU_SETTINGS_READ: 'menu.settings.read',
   /**
  * EN: Update system-wide configuration settings.
@@ -201,9 +201,9 @@ export const SERVER_SCOPED_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   'server.backup.create',
   'server.backup.delete',
   'server.backup.restore',
-  'server.scheduler.read',
-  'server.scheduler.write',
-  'server.scheduler.execute',
+  'server.automation.read',
+  'server.automation.write',
+  'server.automation.execute',
   'server.player.read',
   'server.player.kick',
   'server.player.ban',

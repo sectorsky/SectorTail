@@ -391,8 +391,8 @@ class MetricsCollector:
             collection_status = STATUS_NOT_RUNNING
             error_code = ERR_PROCESS_NOT_RUNNING
         else:
-            from services.scheduler_engine import log_event_bridge
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine import log_event_bridge
+            from services.automation_engine.state_tracker import AutomationStateTracker
             from services.server_capabilities import get_server_capabilities
             from services.server_properties import read_server_properties_max_players
             from services.server_protocol_ping import probe_server_protocol
@@ -413,7 +413,7 @@ class MetricsCollector:
             rcon_cfg = await resolve_rcon_config(server_dir or "", server=server) if caps.supports_rcon else None
             eff_mode = _normalize_player_probe_mode(player_probe_mode)
             target_port = int(getattr(server, "port", 0) or getattr(proc, "port", 0) or 0)
-            tracker = SchedulerStateTracker.instance()
+            tracker = AutomationStateTracker.instance()
             player_source = "none"
 
             if not caps.supports_player_tracking:
@@ -691,8 +691,8 @@ class MetricsCollector:
         )
 
         # EN: Publish real measured telemetry (leaving unmeasured fields absent rather than fabricating defaults)
-        # EN: so scheduler mc_perf and world condition rules inspect actual server state.
-        # JA: スケジューラの mc_perf / ワールド条件評価が擬似値ではなく実測値のみを参照できるよう最新スナップショットを更新する。
+        # EN: so automation mc_perf and world condition rules inspect actual server state.
+        # JA: オートメーションの mc_perf / ワールド条件評価が擬似値ではなく実測値のみを参照できるよう最新スナップショットを更新する。
         snapshot: dict = {
             "server_state": server_state,
             "tps_status": tps_status,
@@ -728,12 +728,12 @@ class MetricsCollector:
         _LATEST_METRICS[server_id] = snapshot
 
         # EN: Emit player transition events when player count drops to 0 or rises from 0.
-        # JA: プレイヤー在席数が 0 との間で増減した際にスケジューライベントを発火する。
+        # JA: プレイヤー在席数が 0 との間で増減した際にオートメーションイベントを発火する。
         if player_count is not None:
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                tr = SchedulerStateTracker.instance()
+                tr = AutomationStateTracker.instance()
                 prev_cnt = _LATEST_METRICS.get(f"__prev_players_{server_id}")
                 prev_num = prev_cnt.get("count") if isinstance(prev_cnt, dict) else None
                 if prev_num is not None:

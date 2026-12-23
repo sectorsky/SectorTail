@@ -54,6 +54,26 @@ ALLOW_FILE_HINTS = ("motd", "minecraft", "discord", "chart")
 # JA: デザインリンターの検査対象拡張子。
 SCAN_EXTS = {".tsx", ".ts", ".css"}
 
+# EN: Maximum number of lines allowed in one component file.
+# JA: 1 つのコンポーネントファイルに許可する最大行数。
+MAX_COMPONENT_LINES = 300
+
+# EN: Files that exceed the limit, with their maximum allowed line counts. Lower or remove an entry
+#     when a file shrinks; do not add entries or raise values.
+# JA: 上限を超えているファイルと許容行数。ファイルが縮小したら値を下げるか削除し、
+#     項目の追加や値の引き上げは行わない。
+OVERSIZED_COMPONENT_BASELINE: dict[str, int] = {
+    "frontend/src/app/analytics/page.tsx": 740,
+    "frontend/src/app/servers/[id]/backup/page.tsx": 458,
+    "frontend/src/components/TimezonePicker.tsx": 383,
+    "frontend/src/components/about/AboutAppModal.tsx": 841,
+    "frontend/src/components/backup/BackupStorageTargetsEditor.tsx": 924,
+    "frontend/src/components/backup/RestoreModal.tsx": 1139,
+    "frontend/src/components/backup/destination/DestinationBrowserModal.tsx": 587,
+    "frontend/src/components/files/TransferModal.tsx": 436,
+    "frontend/src/components/metrics/PlayerUniqueRepeatPanel.tsx": 314,
+}
+
 
 def is_allowed_line(line: str) -> bool:
     """
@@ -73,6 +93,23 @@ def is_allowed_file(path: Path) -> bool:
     return any(h in name for h in ALLOW_FILE_HINTS)
 
 
+def check_component_size(rel: str, line_count: int) -> str | None:
+    """
+    EN: Return an error when a component exceeds its limit or its baseline entry is outdated.
+    JA: コンポーネントが上限を超過、または登録済みの許容行数が古い場合にエラー文を返す。
+    """
+    baseline = OVERSIZED_COMPONENT_BASELINE.get(rel)
+    if line_count > (baseline or MAX_COMPONENT_LINES):
+        return (
+            f"{rel}: {line_count} lines exceeds the limit of {baseline or MAX_COMPONENT_LINES}. "
+            f"Extract hooks or subcomponents (DESIGN.md §9)"
+        )
+    if baseline is not None and line_count < baseline:
+        action = "remove its entry" if line_count <= MAX_COMPONENT_LINES else f"lower its entry to {line_count}"
+        return f"{rel}: shrank to {line_count} lines; {action} in OVERSIZED_COMPONENT_BASELINE"
+    return None
+
+
 def main() -> int:
     """
     EN: Main entrypoint for scanning frontend source code for design violations.
@@ -82,7 +119,11 @@ def main() -> int:
         if hasattr(_stream, "reconfigure"):
             _stream.reconfigure(encoding="utf-8", errors="replace")
 
-    violations: list[str] = []
+    violations: list[str] = [
+        f"{rel}: listed in OVERSIZED_COMPONENT_BASELINE but not found; remove its entry"
+        for rel in OVERSIZED_COMPONENT_BASELINE
+        if not (ROOT / rel).is_file()
+    ]
 
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in SCAN_EXTS:
@@ -92,13 +133,18 @@ def main() -> int:
         if any(part in EXCLUDE_DIRS for part in path.parts):
             continue
 
-        if is_allowed_file(path):
-            continue
-
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
         except (UnicodeDecodeError, OSError) as exc:
             print(f"[warn] Failed to read {path}: {exc}")
+            continue
+
+        if path.suffix == ".tsx" and "__tests__" not in path.parts:
+            size_error = check_component_size(path.relative_to(ROOT).as_posix(), len(lines))
+            if size_error:
+                violations.append(size_error)
+
+        if is_allowed_file(path):
             continue
 
         for lineno, line in enumerate(lines, start=1):
@@ -114,12 +160,12 @@ def main() -> int:
             for m in ARB_COLOR_RE.finditer(line):
                 violations.append(
                     f"{rel}:{lineno}: Tailwind arbitrary color class '{m.group(0)}...' is prohibited. "
-                    f"Use @theme design tokens instead (DESIGN.md §8)"
+                    f"Use @theme design tokens instead (DESIGN.md §9)"
                 )
             for m in HEX_RE.finditer(line):
                 violations.append(
                     f"{rel}:{lineno}: Raw HEX color '{m.group(0)}' is prohibited. "
-                    f"Use @theme design tokens or specify external color rationale inline (DESIGN.md §8)"
+                    f"Use @theme design tokens or specify external color rationale inline (DESIGN.md §9)"
                 )
 
     if violations:

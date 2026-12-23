@@ -17,8 +17,8 @@ Before stopping services or deleting any files, confirm the following:
 3. **Decide What Data to Preserve or Back Up**:
    - `servers/`: All Minecraft worlds, `server.properties`, mods, plugins, and datapacks.
    - `backups/`: Local backup archives created by SectorTail.
-   - `data/sector_tail.db` (plus `-wal` / `-shm` only while SectorTail is **stopped**): Users, roles, server metadata, schedules, and alert rules.
-   - `.env` (or `data/.env` in Docker): `SECRET_KEY`, `DATA_ENCRYPTION_KEY`, ports, and proxy settings. (Encrypted credentials and backups encrypted with your key cannot be decrypted without preserving `.env` / keys.)
+   - `data/sector_tail.db` (plus `-wal` / `-shm` only while SectorTail is **stopped**): Users, roles, server metadata, automations, and alert rules.
+   - `.env` (or `data/.env` in Docker): `SECRET_KEY`, ports, and proxy settings. (Encrypted credentials stored in the database are protected by a key derived from `SECRET_KEY` and cannot be decrypted without preserving it.)
    - `data/tunnels/`, `data/sftp_host_key`, `java_runtimes/` (or `data/java/`), and custom `data/lang/*.json`: Optional downloaded binaries, host keys, Java runtimes, and custom translations.
 
 > [!CAUTION]

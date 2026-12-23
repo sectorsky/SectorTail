@@ -17,8 +17,9 @@ This glossary standardizes English and Japanese terminology across documentation
 | **Step-Up Re-Authentication** | ステップアップ再認証 (高危険操作再認証) | Temporary password/MFA proof required (`X-Reauth-Token`) before sensitive actions |
 | **Scoped RBAC** | サーバースコープ付 RBAC | Role/group permissions restricted to specific `RoleServerScope` targets |
 | **Delegation Rule** | 権限委任ルール | Upper-bounded administrative delegation governing assignable roles/grants (`DelegationRule`) |
-| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `SchedulerProfile` for schedules) |
-| **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for cron triggers, scheduler flows, or alert rules |
+| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs) |
+| **Automation** | オートメーション | Unit of automatic work made of a trigger, conditions, and actions, started by a schedule or an event (called Scheduler up to v0.0.9) |
+| **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for automations or alert rules |
 | **Clean Sync** | クリーン同期 | Controlled update synchronization updating managed code dirs without touching protected user directories |
 | **HTTP Polling Fallback** | HTTP ポーリングフォールバック | Automatic UI switch to REST polling when console or shared event WebSocket upgrades are unavailable |
 | **Passkey / WebAuthn** | パスキー / WebAuthn | FIDO2 / WebAuthn credential registered in `user_passkeys` for passwordless sign-in, MFA, and step-up reauth |

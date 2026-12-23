@@ -28,7 +28,7 @@ Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `PO
 
 Under `/servers/[id]/backup`, you can configure one or more **Backup Profiles** per server:
 
-- **Profile Scope, Format & Encryption**: Choose target inclusions/exclusions, archive format (`zip`, `tar.gz`, or `7z`), retention caps (`BACKUP_MAX_COUNT=10` default ceiling), optional streaming `AES-256-GCM` + `Argon2id` archive encryption (`.enc` / `STENC1`, with legacy Fernet decryption fallback), and priority-ordered storage destinations (`/destinations/reorder`). *(Automated schedules are defined separately on `SchedulerProfile` via `backup_run_profile`.)*
+- **Profile Scope, Format & Encryption**: Choose target inclusions/exclusions, archive format (`zip`, `tar.gz`, or `7z`), retention caps (`BACKUP_MAX_COUNT=10` default ceiling), optional streaming `AES-256-GCM` + `Argon2id` archive encryption (`.enc` / `STENC1`, with legacy Fernet decryption fallback), and priority-ordered storage destinations (`/destinations/reorder`). *(Automated schedules are defined separately on `AutomationProfile` via `backup_run_profile`.)*
 - **Pre-Backup Checks & Execution**: Verify source readiness (`/check-source`), inspect active backup jobs, cancel in-flight jobs if necessary, and verify destination reachability (`/test-connection`) and remote directory trees (`/browse`, `/select-root`).
 - **Command Hooks Timeout**: Administrator backup command hooks execute with strict timeout ceilings (`BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS=300`, range `1–3600` seconds).
 

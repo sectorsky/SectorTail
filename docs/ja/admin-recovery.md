@@ -105,7 +105,7 @@ sudo /opt/sectortail/recover-admin.sh --username admin --create-admin --generate
 
 - **一時パスワードの有効期限**: `--generate-password` および `RESET_ADMIN_REQUEST` で発行された一時パスワードは、`ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES`（既定 `30` 分）後に `users.recovery_password_expires_at` 判定で失効します。期限切れ後は Web ログイン・SFTP 認証ともに `401`（`i18n:auth.recovery_password_expired`）で拒否され、監査ログ `auth.recovery_password.expired` を記録して `data/admin_recovery_password.txt` を削除します。パスワード変更完了時には有効期限と残存一時ファイルが自動クリアされます。
 - **POSIX 所有権と SQLite WAL 保護**: `sectortail` ユーザー所有の DB に対し `root` のまま直接 SQLite を操作すると `-wal`/`-shm` 所有者が壊れます。`recover-admin.sh` は対象 DB 所有者（`runuser` / `gosu` / `sudo`）へ自動降格し、`scripts/recover_admin.py` は UID 不一致を拒否（終了コード `3`）したうえで `sector_tail.db*` を `0600` に維持します。
-- **ライブセッションおよび WebSocket 遮断**: 復旧により `User.token_invalid_before` 更新と `UserSession` 削除が行われ、接続中の Console（`/api/servers/{id}/ws`）および Events（`/api/events/ws`）WebSocket も `4001` で切断されます。全実行結果は秘密値ゼロのまま `admin.emergency_recovery`（`HIGH_RISK_ACTIONS`）として `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録されます（[セキュリティ設計モデル](security-model.md) / [環境変数と設定リファレンス](configuration.md)）。
+- **ライブセッションおよび WebSocket 遮断**: 復旧により `User.token_invalid_before` 更新と `UserSession` 削除が行われ、接続中の Console（`/api/console/{server_id}/ws`）および Events（`/api/events/ws`）WebSocket も `4001` で切断されます。全実行結果は秘密値ゼロのまま `admin.emergency_recovery`（`HIGH_RISK_ACTIONS`）として `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録されます（[セキュリティ設計モデル](security-model.md) / [環境変数と設定リファレンス](configuration.md)）。
 
 | 終了コード | 意味 |
 |---|---|

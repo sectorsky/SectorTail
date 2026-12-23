@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Regression test suite verifying baseline security hardening, data integrity, notification scoping, analytics aggregation, and scheduler behaviors.
-JA: セキュリティ強化、データ整合性、通知スコープ分離、分析集計、およびスケジューラ動作を検証する回帰テストスイート。
+EN: Regression test suite verifying baseline security hardening, data integrity, notification scoping, analytics aggregation, and automation behaviors.
+JA: セキュリティ強化、データ整合性、通知スコープ分離、分析集計、およびオートメーション動作を検証する回帰テストスイート。
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import httpx
 import pyotp
 import pytest
 from apscheduler.triggers.cron import CronTrigger
+from automation_helpers import make_profile
 from core import config as _config_mod
 from core.security import create_access_token, decode_access_token, get_current_user, hash_password, require_admin
 from database import Base, get_db
@@ -41,7 +42,6 @@ from models import (
     Role,
     RolePermission,
     RoleServerScope,
-    SchedulerProfile,
     ServerMetric,
     User,
     UserRole,
@@ -334,7 +334,7 @@ async def test_admin_revoke_user_session_blocks_current_session(tmp_path: Path, 
 @pytest.mark.asyncio
 async def test_default_user_role_cleanup_is_one_time_idempotent(tmp_path: Path, monkeypatch):
     """
-    EN: Verify DEFAULT_USER_ROLE_PERMISSIONS omits admin/scheduler reads and one-time startup migration preserves later re-grants.
+    EN: Verify DEFAULT_USER_ROLE_PERMISSIONS omits admin/automation reads and one-time startup migration preserves later re-grants.
     JA: DEFAULT_USER_ROLE_PERMISSIONS から管理閲覧権限が除外され、初回マイグレーション後の再付与が保持されることを検証する。
     """
     from services.permission_service import (
@@ -343,7 +343,7 @@ async def test_default_user_role_cleanup_is_one_time_idempotent(tmp_path: Path, 
         seed_initial_permissions,
     )
 
-    for forbidden in ("user.read", "role.read", "menu.scheduler.read"):
+    for forbidden in ("user.read", "role.read", "menu.automation.read"):
         assert forbidden not in DEFAULT_USER_ROLE_PERMISSIONS
 
     async with _isolated_db(tmp_path, monkeypatch) as session_maker:
@@ -353,7 +353,7 @@ async def test_default_user_role_cleanup_is_one_time_idempotent(tmp_path: Path, 
             db.add(user_role)
             await db.flush()
             legacy_perms = (
-                (await db.execute(select(Permission).where(Permission.key.in_(("user.read", "role.read", "menu.scheduler.read")))))
+                (await db.execute(select(Permission).where(Permission.key.in_(("user.read", "role.read", "menu.automation.read")))))
                 .scalars()
                 .all()
             )
@@ -393,10 +393,10 @@ async def test_default_user_role_cleanup_is_one_time_idempotent(tmp_path: Path, 
 
 
 @pytest.mark.asyncio
-async def test_backup_preview_and_scheduler_scoped_access(tmp_path: Path, monkeypatch):
+async def test_backup_preview_and_automation_scoped_access(tmp_path: Path, monkeypatch):
     """
-    EN: Verify backup/preview accepts server.backup.read and scheduler read routes accept server-scoped scheduler roles.
-    JA: backup/preview が server.backup.read を受け入れ、scheduler 定義/プレビュー系 API がサーバー単位権限でアクセス可能なことを検証する。
+    EN: Verify backup/preview accepts server.backup.read and automation read routes accept server-scoped automation roles.
+    JA: backup/preview が server.backup.read を受け入れ、automation 定義/プレビュー系 API がサーバー単位権限でアクセス可能なことを検証する。
     """
     srv_dir = tmp_path / "srv_perm"
     srv_dir.mkdir(parents=True)
@@ -410,7 +410,7 @@ async def test_backup_preview_and_scheduler_scoped_access(tmp_path: Path, monkey
                 db,
                 operator,
                 "scoped-op",
-                ["server.backup.read", "server.scheduler.read"],
+                ["server.backup.read", "server.automation.read"],
                 server_ids=["srv-perm"],
             )
 
@@ -418,13 +418,13 @@ async def test_backup_preview_and_scheduler_scoped_access(tmp_path: Path, monkey
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             r_prev = await client.post("/api/backup/srv-perm/preview", json={"path": "/nonexistent.zip"})
             assert r_prev.status_code != 403
-            r_defs = await client.get("/api/scheduler/definitions")
+            r_defs = await client.get("/api/automations/definitions")
             assert r_defs.status_code == 200
-            r_cron = await client.post("/api/scheduler/cron/preview", json={"cron": "0 3 * * 1-5"})
+            r_cron = await client.post("/api/automations/cron/preview", json={"cron": "0 3 * * 1-5"})
             assert r_cron.status_code == 200
             r_prof = await client.post(
-                "/api/scheduler/preview",
-                json={"trigger_type": "composite", "trigger_config": json.dumps({"schedule": {"kind": "cron", "cron": "0 4 * * *"}})},
+                "/api/automations/preview",
+                json={"trigger": {"type": "schedule", "kind": "cron", "cron": "0 4 * * *"}},
             )
             assert r_prof.status_code == 200
 
@@ -1080,22 +1080,22 @@ async def test_settings_jmx_validation(tmp_path: Path, monkeypatch):
 
 
 # ===========================================================================
-# 5. Scheduler POSIX DOW / L / Timezone & Admin Log ZIP Downloads
+# 5. Automation POSIX DOW / L / Timezone & Admin Log ZIP Downloads
 # ===========================================================================
 
 
 @pytest.mark.asyncio
-async def test_scheduler_posix_dow_last_day_and_app_timezone(tmp_path: Path, monkeypatch):
+async def test_automation_posix_dow_last_day_and_app_timezone(tmp_path: Path, monkeypatch):
     """
     EN: Verify POSIX day-of-week mapping, last-day 'L' normalization, and AppSetting.timezone fallback across trigger, preview, and dry-run.
     JA: POSIX 曜日変換・月末 'L' 正規化・AppSetting.timezone フォールバックがトリガー生成、プレビュー、ドライランで整合することを検証する。
     """
-    from schemas import SchedulerDryRunRequest
-    from services.scheduler_engine.cron_utils import normalize_apscheduler_day, posix_dow_to_apscheduler
-    from services.scheduler_engine.dry_run_simulator import simulate_profile_dry_run
-    from services.scheduler_engine.models import ScheduleSpec
-    from services.scheduler_engine.state_tracker import SchedulerStateTracker
-    from services.scheduler_service import SchedulerService
+    from schemas import AutomationDryRunRequest
+    from services.automation_engine.cron_utils import normalize_apscheduler_day, posix_dow_to_apscheduler
+    from services.automation_engine.dry_run_simulator import simulate_profile_dry_run
+    from services.automation_engine.models import ExecutionControl, ScheduleTrigger
+    from services.automation_engine.state_tracker import AutomationStateTracker
+    from services.automation_service import AutomationService
 
     assert posix_dow_to_apscheduler("0") == "sun"
     assert posix_dow_to_apscheduler("7") == "sun"
@@ -1108,44 +1108,32 @@ async def test_scheduler_posix_dow_last_day_and_app_timezone(tmp_path: Path, mon
     for expr in ("0", "7", "1-5", "0-6", "0-5", "6,0"):
         CronTrigger(day=normalize_apscheduler_day("L"), day_of_week=posix_dow_to_apscheduler(expr))
 
-    sched = SchedulerService()
+    sched = AutomationService()
     trig = sched._build_trigger(
-        ScheduleSpec(kind="cron", cron="30 2 L * 0", timezone=""),
+        ScheduleTrigger(kind="cron", cron="30 2 L * 0", timezone=""),
+        ExecutionControl(),
         default_tz="America/New_York",
     )
     assert getattr(trig.timezone, "zone", str(trig.timezone)) == "America/New_York"
 
     async with _isolated_db(tmp_path, monkeypatch) as session_maker:
         admin = User(id="adm-sc", username="admsc", hashed_password=hash_password("pw"), role="admin", is_active=True)
-        prof = SchedulerProfile(
-            id="prof-tz",
-            name="Nightly",
-            trigger_type="composite",
-            trigger_config=json.dumps(
-                {
-                    "version": 2,
-                    "schedule": {"kind": "cron", "cron": "0 3 * * 0", "timezone": ""},
-                    "conditions": {"id": "root", "type": "group", "op": "and", "children": []},
-                    "targets": {"mode": "global", "server_ids": []},
-                }
-            ),
-            tasks=json.dumps([]),
-            is_enabled=True,
-        )
+        weekly = {"type": "schedule", "kind": "cron", "cron": "0 3 * * 0", "timezone": ""}
+        prof = make_profile("prof-tz", weekly, name="Nightly")
         async with session_maker() as db:
             db.add_all([admin, AppSetting(key="timezone", value="America/New_York"), prof])
             await db.commit()
 
             app.dependency_overrides[get_current_user] = lambda: admin
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-                r_cp = await client.post("/api/scheduler/cron/preview", json={"cron": "0 3 * * 0", "timezone": ""})
+                r_cp = await client.post("/api/automations/cron/preview", json={"cron": "0 3 * * 0", "timezone": ""})
                 assert r_cp.status_code == 200
                 runs_cp = r_cp.json()["next_runs"]
                 assert runs_cp and all(datetime.fromisoformat(ts).hour in (7, 8) for ts in runs_cp)
 
                 r_pp = await client.post(
-                    "/api/scheduler/preview",
-                    json={"trigger_type": "composite", "trigger_config": prof.trigger_config},
+                    "/api/automations/preview",
+                    json={"trigger": weekly},
                 )
                 assert r_pp.status_code == 200
                 runs_pp = r_pp.json()["next_runs"]
@@ -1154,12 +1142,12 @@ async def test_scheduler_posix_dow_last_day_and_app_timezone(tmp_path: Path, mon
             dry_res = await simulate_profile_dry_run(
                 db,
                 prof,
-                SchedulerDryRunRequest(),
-                live_tracker=SchedulerStateTracker(),
+                AutomationDryRunRequest(),
+                live_tracker=AutomationStateTracker(),
                 run_history_status={},
             )
-            assert dry_res["schedule_check"]["timezone"] == "America/New_York"
-            runs_dry = dry_res["schedule_check"]["next_runs"]
+            assert dry_res["trigger_check"]["timezone"] == "America/New_York"
+            runs_dry = dry_res["trigger_check"]["next_runs"]
             assert runs_dry and all(datetime.fromisoformat(ts).hour in (7, 8) for ts in runs_dry)
 
 

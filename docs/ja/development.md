@@ -8,7 +8,7 @@
 
 ## 1. ローカル開発環境の構築
 
-SectorTail はリポジトリルート直下の **統一 `.venv`**（`backend/requirements.txt`、Android Termux 実験環境では `backend/requirements-termux.txt`）と `frontend/` 配下の Node.js `20.9+` を使用します。
+SectorTail はリポジトリルート直下の **統一 `.venv`**（`backend/requirements.txt`、Android Termux 実験環境では `backend/requirements-termux.txt`）と `frontend/` 配下の Node.js `20.9+` を使用します（`20.9` は導入下限です。開発には CI 検証済みの `20.18` または `22` を使用してください）。
 
 ```bash
 # Ubuntu / Linux 向け開発環境セットアップと起動
@@ -74,13 +74,13 @@ python3 scripts/check_i18n.py
 ## 5. UI デザインとコンポーネント分割ルール
 
 - **参照正本**: UI 実装前に必ず [DESIGN.ja.md](../../DESIGN.ja.md)、[docs/design-tokens.json](../../docs/design-tokens.json)、および [globals.css](../../frontend/src/app/globals.css) を確認してください。
-- **設計原則**: HEX 直書きや `bg-[#...]` を禁止し（`python3 scripts/check_design.py`）、`dark:` バリアントを必須とし、`.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot` と `opacity` 減色 Disabled を徹底します。1 コンポーネントが 300 行を超える場合は `frontend/src/hooks/` 配下へフック分割し、`globals.css` 更新時は `DESIGN.{md,ja.md}` と `docs/design-tokens.json` も同時に更新します。
+- **設計原則**: HEX 直書きや `bg-[#...]` を禁止し（`python3 scripts/check_design.py`）、`dark:` バリアントを必須とし、`.card-puffy` / `.btn-puffy*` / `LoadingSpinner` / `.loading-dot` と `opacity` 減色 Disabled を徹底します。1 コンポーネントが 300 行を超える場合は `frontend/src/hooks/` 配下へフック分割し（`check_design.py` が検査し、`OVERSIZED_COMPONENT_BASELINE` に登録済みの既存超過ファイルは行数の増加を禁止）、`globals.css` 更新時は `DESIGN.{md,ja.md}` と `docs/design-tokens.json` も同時に更新します。
 
 ---
 
 ## 6. クロスプラットフォーム・クリーン CI 互換チェックリスト
 
-ローカル環境（既存の `.env` / `./data/` や新しい Node.js 版）だけで通過し GitHub Actions（Ubuntu / Windows クリーンランナー・Python `3.11`/`3.13`・Node.js `20.18`/`22`・Docker `node:22-bookworm-slim`）で失敗する事象を防ぐため、コミット前に以下を徹底します:
+ローカル環境（既存の `.env` / `./data/` や新しい Node.js 版）だけで通過し GitHub Actions（Ubuntu / Windows クリーンランナー・Python `3.11`/`3.12`/`3.13`・Node.js `20.18`/`22`・Docker `node:22-bookworm-slim`）で失敗する事象を防ぐため、コミット前に以下を徹底します:
 
 - **クリーン環境独立性**: 事前に作られた `./data/`・`./servers/`・キャッシュ済み Mojang JAR・`.env` に依存せず、SQLite テーブルを遅延初期化（`ensure_server_indexed` / `init_db`）し、バニラ資産未取得環境でも第4段階アイテムモデル解決が 2D スプライトと 3D ブロックを正確に判別できるよう実装します。バックグラウンド処理では `database.AsyncSessionLocal` を動的解決して補助進捗通知は例外保護します。
 - **Windows UTF-8・NTFS・ソケット・Python 3.11 互換**: Python 3.12+ 専用引数（`shutil.rmtree(..., onexc=...)` 等）は `sys.version_info >= (3, 12)` で分岐して 3.11 用 `onerror=` を維持し、すべてのテキスト `open()` / `.read_text()` / `.write_text()` に `encoding="utf-8"` を指定し CLI `sys.stdout`/`sys.stderr` を UTF-8 再設定します。さらに `contextlib.closing(sqlite3.connect(...))` の徹底、`os.name == "nt"` での `ZipFile` 都度クローズ（`[WinError 32]` ロック回避）、`SO_EXCLUSIVEADDRUSE`＋ループバック検査、TCP 接続確立失敗と通信タイムアウトの分離、更新前後依存マニフェスト比較の CRLF 正規化、展開時 Windows 予約デバイス名（`CON`, `NUL` 等）・`:` サニタイズ、およびテスト内の `if os.name != "nt":` 分岐を守ります。

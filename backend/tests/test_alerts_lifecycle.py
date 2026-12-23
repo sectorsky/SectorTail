@@ -216,7 +216,7 @@ def test_schedule_weekday_filter():
     assert schedule_allows(rule, saturday) is False
 
 
-def test_schedule_disabled_or_invalid_is_open():
+def test_automation_disabled_or_invalid_is_open():
     assert schedule_allows(_rule_with_schedule({"enabled": False}), datetime.now(UTC)) is True
     assert schedule_allows(SimpleNamespace(schedule_config="not-json"), datetime.now(UTC)) is True
     assert schedule_allows(SimpleNamespace(schedule_config=""), datetime.now(UTC)) is True

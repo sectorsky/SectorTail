@@ -516,7 +516,7 @@ async def test_start_endpoint_edition_port_rules(async_client, db_session, tmp_p
 
 
 @pytest.mark.anyio
-async def test_scheduler_control_start_restart_and_conflict(db_session, tmp_path, monkeypatch):
+async def test_automation_control_start_restart_and_conflict(db_session, tmp_path, monkeypatch):
     """
     EN: Verify perform_server_start, perform_server_restart, perform_server_force_restart, and cross-port conflict detection.
     JA: perform_server_start / restart / force_restart および他サーバーとのサブポート競合検出を検証する。

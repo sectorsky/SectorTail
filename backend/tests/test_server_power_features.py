@@ -3,8 +3,8 @@
 
 """
 EN: Comprehensive regression test suite covering power-user APIs, security guards,
-    storage adapters, scheduler workflows, mod filtering, server tags, alerts, and world management.
-JA: 高度なユーザー向けAPI、セキュリティ検証、ストレージアダプタ、スケジューラ運用、
+    storage adapters, automation workflows, mod filtering, server tags, alerts, and world management.
+JA: 高度なユーザー向けAPI、セキュリティ検証、ストレージアダプタ、オートメーション運用、
     Mod検索フィルタ、サーバータグ、アラート、およびワールド管理を網羅する回帰テストスイート。
 """
 
@@ -27,6 +27,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from automation_helpers import make_profile
 from core import config as _config_mod
 from core.security import create_access_token, decode_access_token, hash_password
 from database import Base, get_db
@@ -36,6 +37,7 @@ from models import (
     AlertIncident,
     AlertRule,
     AuditLog,
+    AutomationExecutionLog,
     DelegationRule,
     MetricRollup,
     MinecraftServer,
@@ -43,8 +45,6 @@ from models import (
     Role,
     RolePermission,
     RoleServerScope,
-    SchedulerExecutionLog,
-    SchedulerProfile,
     ServerMetric,
     ServerTag,
     User,
@@ -612,15 +612,15 @@ async def test_area5_file_operations_and_storage_security_guards(tmp_path: Path,
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Area 6: Scheduler Draft Dry-Run / History / Clone / Porting & Delegation Lifecycle
+# Area 6: Automation Draft Dry-Run / History / Clone / Porting & Delegation Lifecycle
 # ─────────────────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.asyncio
-async def test_area6_scheduler_power_endpoints_and_delegation_lifecycle(tmp_path: Path, monkeypatch):
+async def test_area6_automation_power_endpoints_and_delegation_lifecycle(tmp_path: Path, monkeypatch):
     """
-    EN: Verify scheduler draft dry-run, execution history endpoints, duplicate/export/import, and delegation pause/expiry.
-    JA: スケジューラ下書きドライラン・実行履歴取得・複製・エクスポート/インポートおよび委任一時停止/失効を検証する。
+    EN: Verify automation draft dry-run, execution history endpoints, duplicate/export/import, and delegation pause/expiry.
+    JA: オートメーション下書きドライラン・実行履歴取得・複製・エクスポート/インポートおよび委任一時停止/失効を検証する。
     """
     from services import delegation_service
 
@@ -635,23 +635,21 @@ async def test_area6_scheduler_power_endpoints_and_delegation_lifecycle(tmp_path
             db.add(srv)
             await db.flush()
 
-            prof = SchedulerProfile(
-                id="prof-a6",
+            prof = make_profile(
+                "prof-a6",
+                {"type": "schedule", "kind": "cron", "cron": "0 3 * * *"},
+                tasks=[{"task_type": "command", "params": {"command": "save-all"}}],
                 server_id=srv.id,
                 name="Nightly Save",
-                trigger_type="cron",
-                trigger_config=json.dumps({"cron": "0 3 * * *"}),
-                tasks=json.dumps([{"type": "command", "command": "save-all"}]),
-                is_enabled=True,
             )
             db.add(prof)
             await db.flush()
             db.add(
-                SchedulerExecutionLog(
+                AutomationExecutionLog(
                     profile_id=prof.id,
                     server_id=srv.id,
                     profile_name=prof.name,
-                    trigger_type="cron",
+                    trigger_type="schedule",
                     run_mode="normal",
                     status="success",
                     started_at=now - timedelta(minutes=2),
@@ -677,13 +675,12 @@ async def test_area6_scheduler_power_endpoints_and_delegation_lifecycle(tmp_path
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             draft_res = await client.post(
-                "/api/scheduler/dry-run/draft",
+                "/api/automations/dry-run/draft",
                 json={
                     "name": "Unsaved Draft",
                     "server_id": "srv-a6",
-                    "trigger_type": "cron",
-                    "trigger_config": json.dumps({"cron": "*/10 * * * *"}),
-                    "tasks": json.dumps([{"type": "command", "command": "say hello"}]),
+                    "trigger": {"type": "schedule", "kind": "cron", "cron": "*/10 * * * *"},
+                    "tasks": [{"task_type": "command", "params": {"command": "say hello"}}],
                     "dry_run": {"bypass_conditions": True, "mock_server_status": "running"},
                 },
                 headers=admin_headers,
@@ -691,34 +688,27 @@ async def test_area6_scheduler_power_endpoints_and_delegation_lifecycle(tmp_path
             assert draft_res.status_code == 200
             assert draft_res.json().get("side_effects_guaranteed_zero") is True
 
-            execs = await client.get("/api/scheduler/executions", headers=admin_headers)
+            execs = await client.get("/api/automations/executions", headers=admin_headers)
             assert execs.status_code == 200
             assert len(execs.json()) == 1
 
-            p_execs = await client.get("/api/scheduler/profiles/prof-a6/executions", headers=admin_headers)
+            p_execs = await client.get("/api/automations/prof-a6/executions", headers=admin_headers)
             assert p_execs.status_code == 200
             assert len(p_execs.json()) == 1
 
-            dup_res = await client.post("/api/scheduler/profiles/prof-a6/duplicate", headers=admin_headers)
+            dup_res = await client.post("/api/automations/prof-a6/duplicate", headers=admin_headers)
             assert dup_res.status_code == 200
             assert dup_res.json()["is_enabled"] is False
             assert "(Copy)" in dup_res.json()["name"]
 
-            exp_res = await client.get("/api/scheduler/profiles/prof-a6/export", headers=admin_headers)
+            exp_res = await client.get("/api/automations/prof-a6/export", headers=admin_headers)
             assert exp_res.status_code == 200
             exp_data = exp_res.json()
-            assert exp_data["format_version"] == 1
+            assert exp_data["format_version"] == 2
 
             imp_res = await client.post(
-                "/api/scheduler/profiles/import",
-                json={
-                    "name": "Imported Schedule",
-                    "server_id": "srv-a6",
-                    "trigger_type": exp_data["trigger_type"],
-                    "trigger_config": exp_data["trigger_config"],
-                    "tasks": exp_data["tasks"],
-                    "is_enabled": False,
-                },
+                "/api/automations/import?server_id=srv-a6",
+                json={**exp_data, "name": "Imported Schedule", "is_enabled": False},
                 headers=admin_headers,
             )
             assert imp_res.status_code == 200

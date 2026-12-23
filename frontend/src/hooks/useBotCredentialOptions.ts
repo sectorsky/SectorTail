@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { discordCredentialsApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
-import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
+import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
 export function useBotCredentialOptions(
   serverId?: string | null,

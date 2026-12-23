@@ -25,6 +25,9 @@ from core.logging import get_logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# EN: Unified timezone resolver falling back across zoneinfo, pytz (for Android/Termux without tzdata), and UTC.
+# JA: 共通タイムゾーン解決ヘルパー。Termux 等システム tzdata が無い環境でも動作するよう zoneinfo → pytz → UTC で解決する。
+from services.automation_engine.timezone_resolver import resolve_tz
 from services.backup_archiver import (
     calculate_hashes,
     collect_backup_items,
@@ -57,10 +60,6 @@ from services.path_safety import (
     resolve_within,
     validate_local_backup_path,
 )
-
-# EN: Unified timezone resolver falling back across zoneinfo, pytz (for Android/Termux without tzdata), and UTC.
-# JA: 共通タイムゾーン解決ヘルパー。Termux 等システム tzdata が無い環境でも動作するよう zoneinfo → pytz → UTC で解決する。
-from services.scheduler_engine.timezone_resolver import resolve_tz
 from services.storage_service import StorageService
 
 logger = get_logger("tasks.backup.runtime")
@@ -681,12 +680,12 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     register_cancel_event(notif_id)
     mark_job_running(notif_id, server.id)
 
-    # EN: Fire scheduler event hook for backup start into SchedulerStateTracker.
-    # JA: バックアップ開始イベント（backup.started）を SchedulerStateTracker へ記録する。
+    # EN: Fire automation event hook for backup start into AutomationStateTracker.
+    # JA: バックアップ開始イベント（backup.started）を AutomationStateTracker へ記録する。
     try:
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        SchedulerStateTracker.instance().record_event(server.id, "backup.started")
+        AutomationStateTracker.instance().record_event(server.id, "backup.started")
     except Exception:  # noqa: BLE001
         pass
 
@@ -1022,8 +1021,8 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                     ),
                     clear_sub=True,
                 )
-            # EN: Fire scheduler event hooks for backup completion and verification into SchedulerStateTracker.
-            # JA: バックアップ完了および検証成功イベントを SchedulerStateTracker へ記録する。
+            # EN: Fire automation event hooks for backup completion and verification into AutomationStateTracker.
+            # JA: バックアップ完了および検証成功イベントを AutomationStateTracker へ記録する。
             _bk_filename, _bk_size = _archive_filename_and_size(archive_path, record)
             _bk_detail = f"{_bk_filename} ({_bk_size})" if (_bk_filename and _bk_size) else (_bk_filename or _bk_size)
             _bk_meta = {
@@ -1032,9 +1031,9 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 "detail": _bk_detail,
             }
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                tr = SchedulerStateTracker.instance()
+                tr = AutomationStateTracker.instance()
                 tr.record_event(server.id, "backup.completed", meta=_bk_meta)
                 if record and getattr(record, "checksum_verified", False):
                     tr.record_event(server.id, "backup.verified_ok", meta=_bk_meta)
@@ -1077,9 +1076,9 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 clear_sub=True,
             )
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                SchedulerStateTracker.instance().record_event(
+                AutomationStateTracker.instance().record_event(
                     server.id,
                     "backup.aborted",
                     meta={
@@ -1123,9 +1122,9 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 clear_sub=True,
             )
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                SchedulerStateTracker.instance().record_event(
+                AutomationStateTracker.instance().record_event(
                     server.id,
                     "backup.failed",
                     meta={
@@ -1158,9 +1157,9 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 clear_sub=True,
             )
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                SchedulerStateTracker.instance().record_event(
+                AutomationStateTracker.instance().record_event(
                     server.id,
                     "backup.failed",
                     meta={

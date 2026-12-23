@@ -126,9 +126,9 @@ async def _get_online_names(
     EN: Retrieve currently online player names using shared cache and log tracking; only issue `list` when forced.
     JA: 共有キャッシュおよび入退室ログ追跡からオンラインプレイヤー名を取得し、明示的な更新時のみ `list` を実行する。
     """
+    from services.automation_engine.state_tracker import AutomationStateTracker
     from services.metrics_probe import get_probe_for_server
     from services.metrics_service import get_cached_player_snapshot, resolve_rcon_config, update_cached_player_snapshot
-    from services.scheduler_engine.state_tracker import SchedulerStateTracker
     from services.server_capabilities import get_server_capabilities
 
     proc = MinecraftManager.get(server_id)
@@ -150,7 +150,7 @@ async def _get_online_names(
                 names = await proc.get_online_player_names()
             if names is not None:
                 clean_names = list(names)
-                SchedulerStateTracker.instance().sync_tracked_online_players(server_id, clean_names)
+                AutomationStateTracker.instance().sync_tracked_online_players(server_id, clean_names)
                 prev_snap = get_cached_player_snapshot(server_id) or {}
                 update_cached_player_snapshot(
                     server_id,
@@ -167,7 +167,7 @@ async def _get_online_names(
     if snap is not None and (snap.get("names") or snap.get("count") == 0):
         return list(snap.get("names") or [])
 
-    tracked = sorted(SchedulerStateTracker.instance().get_tracked_online_players(server_id))
+    tracked = sorted(AutomationStateTracker.instance().get_tracked_online_players(server_id))
     if tracked:
         return tracked
 

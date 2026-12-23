@@ -26,7 +26,7 @@
 ## 3. Gate 2 — アンインストールガイド・対訳文書整合性
 
 - [x] `[Automated]` 常設ガイド第 20 番（[`docs/en/uninstalling.md`](../../en/uninstalling.md)・[`docs/ja/uninstalling.md`](../../ja/uninstalling.md)）にて Ubuntu `systemd`・Ubuntu 手動・Windows 10/11・Docker・Android Termux のデータ保持／完全削除手順を整備し、`README`・`index.md`・関連ガイドから相互リンク済み。
-- [x] `[Automated]` [`CHANGELOG.md`](../../../CHANGELOG.md)・[`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md)・[`updating-and-rollback.md`](../../en/updating-and-rollback.md)・[`updating-and-rollback.ja.md`](../../ja/updating-and-rollback.ja.md) に `v0.0.4`→`v0.0.5` の Web UI `/admin/update` 対応と `v0.0.1`〜`v0.0.3` からの初回手動更新注意を明記済み。
+- [x] `[Automated]` [`CHANGELOG.md`](../../../CHANGELOG.md)・[`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md)・[`updating-and-rollback.md`](../../en/updating-and-rollback.md)・[`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) に `v0.0.4`→`v0.0.5` の Web UI `/admin/update` 対応と `v0.0.1`〜`v0.0.3` からの初回手動更新注意を明記済み。
 - [x] `[Automated]` 静的ガバナンス一式（`check_config.py`・`check_comments.py --strict`・`check_spdx.py`・`check_i18n.py`・`check_design.py`・`check_docs_sync.py --strict --require-full-tree`・`--check-git-diff origin/main`）が違反 `0` で通過済み。
 
 ---

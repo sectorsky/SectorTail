@@ -3,10 +3,10 @@
 
 """
 EN: Security regression suite covering JVM argument sanitization, server clone authorization,
-    RBAC delegation/role/group boundaries, scheduler/discord/metrics/notification isolation,
+    RBAC delegation/role/group boundaries, automation/discord/metrics/notification isolation,
     embedded SFTP launch-file & SCP protections, and item asset/icon authorization.
 JA: JVM 引数サニタイズ、サーバー複製権限検証、RBAC 委任・ロール・グループ境界、
-    スケジューラ/Discord/メトリクス/通知隔離、組み込み SFTP 起動スクリプト・SCP 遮断、
+    オートメーション/Discord/メトリクス/通知隔離、組み込み SFTP 起動スクリプト・SCP 遮断、
     およびアイテムアセット/アイコン認可を検証するセキュリティ回帰テスト群。
 """
 
@@ -343,13 +343,13 @@ async def test_rbac_role_group_and_delegation_self_and_scope_guards(tmp_path: Pa
 
 
 @pytest.mark.asyncio
-async def test_scheduler_discord_metrics_and_notifications_scope_isolation(tmp_path: Path, monkeypatch):
+async def test_automation_discord_metrics_and_notifications_scope_isolation(tmp_path: Path, monkeypatch):
     """
-    EN: Verify scheduler SSRF/scope checks, discord inherit isolation, metrics retention filtering, and notification scoping.
-    JA: スケジューラの SSRF/スコープ検証、Discord 資格情報継承の境界制御、メトリクス保持ポリシー濾過、および通知スコープ隔離を検証する。
+    EN: Verify automation SSRF/scope checks, discord inherit isolation, metrics retention filtering, and notification scoping.
+    JA: オートメーションの SSRF/スコープ検証、Discord 資格情報継承の境界制御、メトリクス保持ポリシー濾過、および通知スコープ隔離を検証する。
     """
-    prev_sched = getattr(app.state, "scheduler", None)
-    app.state.scheduler = SimpleNamespace(reload_from_db=AsyncMock())
+    prev_sched = getattr(app.state, "automation", None)
+    app.state.automation = SimpleNamespace(reload_from_db=AsyncMock())
     try:
         async with _isolated_db(tmp_path, monkeypatch) as session_maker:
             async with session_maker() as db:
@@ -405,8 +405,8 @@ async def test_scheduler_discord_metrics_and_notifications_scope_isolation(tmp_p
                     db,
                     "scoped_op",
                     [
-                        "server.scheduler.read",
-                        "server.scheduler.write",
+                        "server.automation.read",
+                        "server.automation.write",
                         "menu.settings.write",
                         "menu.metrics.read",
                         "menu.notifications.read",
@@ -417,27 +417,29 @@ async def test_scheduler_discord_metrics_and_notifications_scope_isolation(tmp_p
                 )
 
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-                # Scheduler SSRF webhook target blocked.
+                # Automation SSRF webhook target blocked.
                 r_ssrf = await client.post(
-                    "/api/scheduler/profiles?server_id=srv-1",
+                    "/api/automations?server_id=srv-1",
                     headers=op_headers,
                     json={
                         "name": "SSRF Hook",
-                        "tasks": json.dumps([{"type": "webhook", "url": "http://127.0.0.1:9000/hook"}]),
+                        "trigger": {"type": "schedule", "kind": "manual"},
+                        "tasks": [{"task_type": "webhook", "params": {"url": "http://127.0.0.1:9000/hook"}}],
                     },
                 )
                 assert r_ssrf.status_code == 400
+                assert "invalid_webhook_url" in r_ssrf.json()["detail"]
 
-                # Cross-server scheduler event blocked & global event blocked for non-admin.
+                # Cross-server automation event blocked & global event blocked for non-admin.
                 r_ev_cross = await client.post(
-                    "/api/scheduler/events",
+                    "/api/automations/events",
                     headers=op_headers,
                     json={"kind": "backup.completed", "server_id": "srv-2"},
                 )
                 assert r_ev_cross.status_code == 403
 
                 r_ev_glob = await client.post(
-                    "/api/scheduler/events",
+                    "/api/automations/events",
                     headers=op_headers,
                     json={"kind": "system.idle", "server_id": None},
                 )
@@ -474,7 +476,7 @@ async def test_scheduler_discord_metrics_and_notifications_scope_isolation(tmp_p
                 assert "n-srv2" not in notif_ids
                 assert "n-global" not in notif_ids
     finally:
-        app.state.scheduler = prev_sched
+        app.state.automation = prev_sched
 
 
 @pytest.mark.asyncio

@@ -45,7 +45,7 @@ SectorTail **`v0.0.4`** は、`v0.0.3` ベースライン（[`docs/release/v0.0.
 
 | コンポーネント / 領域 | 区分 | `v0.0.4` における役割 |
 |---|---|---|
-| [`ReauthModal.tsx`](../../../frontend/src/components/ReauthModal.tsx), [`reauth.ts`](../../../frontend/src/lib/reauth.ts), [`layout.tsx`](../../../frontend/src/app/layout.tsx), `21` 個の `withReauth` UI 呼び出し元 | 修正 | `document.body` Portal（`z-[10020]`）、`Toaster`（`10050`）、`Escape`/背景キャンセル、`ReauthCancelledError` 誤トースト抑止 |
+| [`ReauthModal.tsx`](../../../frontend/src/components/ReauthModal.tsx), [`reauth.ts`](../../../frontend/src/lib/reauth.ts), [`layout.tsx`](../../../frontend/src/app/layout.tsx), `21` 個の `withReauth` UI 呼び出し元（`useSystemUpdateExecution.ts` を含めて `22` 箇所） | 修正 | `document.body` Portal（`z-[10020]`）、`Toaster`（`10050`）、`Escape`/背景キャンセル、`ReauthCancelledError` 誤トースト抑止 |
 | [`useSystemUpdateExecution.ts`](../../../frontend/src/hooks/useSystemUpdateExecution.ts), [`UpdateRestartOverlay.tsx`](../../../frontend/src/components/admin/update/UpdateRestartOverlay.tsx), [`update_service.py`](../../../backend/services/update_service.py) | 修正 | 再起動フラグ遅延、`idle`→`restarting` 復帰、`verify_checksum`/`auto_rollback` 表示、同期 `running` 初期化と `_starting_job` 排他 |
 | [`data/lang/{en_US,ja_JP}.json`](../../../data/lang/ja_JP.json), [`i18nFallbacks.ts`](../../../frontend/src/contexts/i18nFallbacks.ts) | 修正 | `update.progress.auto_rolling_back_notice` の日英辞書・フォールバック追加 |
 | [`SystemUpdateAndReauthFlow.test.tsx`](../../../frontend/src/__tests__/SystemUpdateAndReauthFlow.test.tsx), [`test_system_update.py`](../../../backend/tests/test_system_update.py), [`test_admin_emergency_recovery.py`](../../../backend/tests/test_admin_emergency_recovery.py) | 新規・修正 | 更新再認証・キャンセル・高速再起動・段階表示単体テスト、同時開始ガードテスト、Windows CI `bash` 保護 |

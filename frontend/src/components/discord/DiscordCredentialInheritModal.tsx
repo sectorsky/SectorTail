@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react'
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
-import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
+import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
 const INPUT_CLS =
   'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
@@ -158,8 +158,8 @@ export default function DiscordCredentialInheritModal({
                 <option key={s.id} value={s.id}>
                   {s.name} [
                   {s.scope === 'global'
-                    ? t('scheduler.discord_cred.scope_global')
-                    : t('scheduler.discord_cred.scope_server')}
+                    ? t('automation.discord_cred.scope_global')
+                    : t('automation.discord_cred.scope_server')}
                   /{s.kind === 'webhook' ? t('discord_cred.kind_webhook') : t('discord_cred.kind_bot')}
                   ]
                 </option>

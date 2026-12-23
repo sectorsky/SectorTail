@@ -68,11 +68,11 @@
 | License inventory generation & validation | **PASS** | `data/license/{node,python}-licenses.json` & `validation-report.json` validated cleanly (`713` packages, `0` errors, `0` warnings; `validateNodeLockfileSync` & `validatePythonRequirementsSync` pass). |
 | Third-party assets (images/icons/fonts) | **WARN / NOT VERIFIED** | Google Font `Nunito` (`OFL-1.1`) documented in `NOTICE`; `41` SVG/PNG icons in `frontend/public/images/` and `5` screenshots verified present; SVG third-party label trademarks (`XBOX`, `NEO`, `PURPUR`) awaiting human Gate 1 check (`R-LEG-03`). |
 | Minecraft / language files redistribution | **PASS / NOT VERIFIED** | Legacy Mojang JSONs `en_us.json` / `ja_jp.json` absent from working tree and excluded from ZIP; runtime `vanilla_downloader.py` Mojang acquisition/streaming & `vanilla_lang.py` `185` fallback entries pending human legal sign-off (`R-LEG-02`, `R-LEG-03`). |
-| Rights of files inside distribution ZIP | **PASS** | `SectorTail-v0.0.1.zip` (`774` files) contains only GPLv3+ SectorTail sources/docs plus `LICENSE`, `NOTICE`, `data/license/*.json`, excluding Mojang JSONs and dev tests. |
+| Rights of files inside distribution ZIP | **PASS** | `SectorTail-v0.0.1.zip` (`820` files) contains only GPLv3+ SectorTail sources/docs plus `LICENSE`, `NOTICE`, `data/license/*.json`, excluding Mojang JSONs and dev tests. |
 
 ### 3.4 QA & CI/CD
 
-| Check / Area | Verdict | Observed Fresh Execution Output (`2026-11-28`) |
+| Check / Area | Verdict | Observed Fresh Execution Output (`2026-12-06`) |
 |---|---|---|
 | Python tests (`pytest`, API/DB/Security/Update) | **PASS / WARN** | `.venv/bin/python -m pytest -W default backend/tests`: **`717 passed, 3 skipped, 99 warnings`** in `79.69s`. Exact skips: `test_import_execution.py` (host Python 3.15 lacks `_lzma`). Covers API, DB, Passkeys/SSO, Hangar/SpigotMC, Datapacks, UPnP/Tunnels, Console/Events WebSockets, security regressions, update/rollback, mocked OS checks. |
 | Frontend lint (`eslint`) | **PASS** | `(cd frontend && npm run lint)`: Exit `0`. *(Note: `eslint.config.mjs` relaxes select React/TS rules.)* |

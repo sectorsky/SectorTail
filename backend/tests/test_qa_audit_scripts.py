@@ -11,6 +11,7 @@ JA: コメント規約検査、i18n 対称性検査、バイリンガル文書�
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,9 +21,13 @@ SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import check_app_info_sync  # noqa: E402
+import check_design  # noqa: E402
 import check_docs_sync  # noqa: E402
 import check_i18n  # noqa: E402
 import check_spdx  # noqa: E402
+import doc_facts  # noqa: E402
+import pytest  # noqa: E402
 
 
 def test_check_comments_strict_fails_on_monolingual_docstring(tmp_path: Path):
@@ -269,3 +274,126 @@ def test_check_spdx_collects_nested_servers_and_logs_dirs_in_non_git_tree(tmp_pa
     for rel in expected_excluded:
         assert rel not in collected
 
+
+@pytest.fixture
+def docs_tree(tmp_path: Path) -> Path:
+    """
+    EN: Copy the documentation and the source files that documentation facts are derived from.
+    JA: ドキュメントと、その記載値の導出元となるソースファイルを一時ツリーへ複製する。
+    """
+    for rel in ("docs/en", "docs/ja", "backend/routers", "frontend/src/app", "frontend/src/hooks", "frontend/public/images"):
+        shutil.copytree(ROOT / rel, tmp_path / rel, ignore=shutil.ignore_patterns("__pycache__"))
+    for rel in (
+        "README.md",
+        "README.ja.md",
+        "AGENTS.md",
+        "AGENTS.ja.md",
+        "DESIGN.md",
+        "DESIGN.ja.md",
+        "backend/AGENTS.md",
+        "backend/AGENTS.ja.md",
+        "backend/main.py",
+        "backend/models.py",
+        "backend/services/update_archive.py",
+        "data/license/node-licenses.json",
+        "data/license/python-licenses.json",
+        ".github/workflows/ci.yml",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+        "Dockerfile",
+        "pyproject.toml",
+        "setup-ubuntu.sh",
+        "install-ubuntu-service.sh",
+    ):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, tmp_path / rel)
+    return tmp_path
+
+
+def _replace(path: Path, old: str, new: str) -> None:
+    """
+    EN: Replace text in a copied file and fail when the text is absent.
+    JA: 複製したファイル内の文字列を置換し、対象がなければ失敗させる。
+    """
+    text = path.read_text(encoding="utf-8")
+    assert old in text, f"{old!r} not found in {path.name}"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def test_doc_facts_pass_on_repository_and_detect_source_changes(docs_tree: Path):
+    """
+    EN: Verify doc facts pass as committed and fail when code, CI, Docker, or audit exemptions change alone.
+    JA: 現状の記載が合格し、コード・CI・Docker・監査除外指定だけが変わった場合に失敗することを検証する。
+    """
+    assert doc_facts.check_doc_facts(docs_tree) == []
+
+    (docs_tree / "frontend/src/app/new-page").mkdir()
+    (docs_tree / "frontend/src/app/new-page/page.tsx").write_text("", encoding="utf-8")
+    (docs_tree / "frontend/src/hooks/useNew.ts").write_text("", encoding="utf-8")
+    with (docs_tree / "backend/models.py").open("a", encoding="utf-8") as handle:
+        handle.write('\nclass Added(Base):\n    __tablename__ = "added"\n')
+    _replace(docs_tree / "Dockerfile", "FROM node:22-", "FROM node:24-")
+    ci = docs_tree / ".github/workflows/ci.yml"
+    _replace(ci, "['3.11', '3.13']", "['3.11', '3.14']")
+    _replace(ci, "--ignore-vuln CVE-2026-137940 ", "")
+
+    joined = "\n".join(doc_facts.check_doc_facts(docs_tree))
+    for expected in (
+        "docs/ja/architecture.md: App Router pages",
+        "docs/en/architecture.md: hook modules",
+        "README.md: ORM models",
+        "docs/en/getting-started.md: Docker Node.js version",
+        "setup-ubuntu.sh: Docker Node.js version",
+        "install-ubuntu-service.sh: Docker Node.js version",
+        "AGENTS.ja.md: CI Python versions",
+        "pyproject.toml: Python classifiers",
+        "backend/AGENTS.md: pip-audit exemptions differ",
+    ):
+        assert expected in joined
+
+
+def test_doc_facts_report_reworded_statement_and_index_mismatch(docs_tree: Path):
+    """
+    EN: Verify a reworded statement and missing or unequal index rows are reported instead of skipped.
+    JA: 記載文の書き換えや、対応表の行の欠落・日付不一致が見逃されず報告されることを検証する。
+    """
+    _replace(docs_tree / "docs/en/architecture.md", "51 hook/helper modules", "hook/helper modules")
+    assert any("no statement found for hook modules" in e for e in doc_facts.check_doc_facts(docs_tree))
+
+    index = docs_tree / "docs/ja/index.md"
+    lines = index.read_text(encoding="utf-8").splitlines()
+    lines = [line for line in lines if not line.startswith("| [`SECURITY.md`]")]
+    lines = [line[:-12] + "2000-01-01 |" if line.startswith("| [`README.md`]") else line for line in lines]
+    index.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    joined = "\n".join(
+        doc_facts.check_index_rows(docs_tree, [("README.md", "README.ja.md"), ("SECURITY.md", "SECURITY.ja.md")])
+    )
+    assert "README.md: dates differ" in joined
+    assert "docs/ja/index.md: missing correspondence row for SECURITY.md" in joined
+
+
+def test_check_app_info_sync_detects_stale_documented_versions(docs_tree: Path):
+    """
+    EN: Verify a version bump without documentation updates is reported for every governed document.
+    JA: 文書を更新せずにバージョンだけを上げた場合、全対象文書が報告されることを検証する。
+    """
+    version = json.loads((ROOT / "data" / "app-info.json").read_text(encoding="utf-8-sig"))["version"]
+    assert check_app_info_sync.check_doc_versions(docs_tree, version) == []
+
+    joined = "\n".join(check_app_info_sync.check_doc_versions(docs_tree, "99.0.0"))
+    for files, _patterns in check_app_info_sync.DOC_VERSION_RULES:
+        for rel in files:
+            assert f"[{rel}:" in joined
+
+
+def test_check_design_component_size_ratchet(monkeypatch: pytest.MonkeyPatch):
+    """
+    EN: Verify the component size limit blocks new oversized files, baseline growth, and outdated entries.
+    JA: 行数上限が新規超過・登録済みファイルの増加・古い登録値を検出することを検証する。
+    """
+    monkeypatch.setattr(check_design, "OVERSIZED_COMPONENT_BASELINE", {"big.tsx": 500})
+    assert check_design.check_component_size("new.tsx", 300) is None
+    assert "exceeds the limit of 300" in (check_design.check_component_size("new.tsx", 301) or "")
+    assert check_design.check_component_size("big.tsx", 500) is None
+    assert "exceeds the limit of 500" in (check_design.check_component_size("big.tsx", 501) or "")
+    assert "lower its entry to 400" in (check_design.check_component_size("big.tsx", 400) or "")
+    assert "remove its entry" in (check_design.check_component_size("big.tsx", 300) or "")

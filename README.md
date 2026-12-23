@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.9-85C1FF?style=flat-square" alt="Version 0.0.9" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.10-85C1FF?style=flat-square" alt="Version 0.0.10" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
   <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -40,7 +40,7 @@
 **SectorTail** is a self-hosted web control panel for managing Minecraft **Java Edition** and **Bedrock Edition** servers from your browser.
 
 - **All-in-One Server Operations**: Create, start, stop, and monitor **16 server types** (`Vanilla`, `Paper`, `Fabric`, `Forge`, `Bedrock`, proxies, and more) with a live WebSocket console, path-confined file & datapack manager, and Modrinth / CurseForge / Hangar / SpigotMC catalogs.
-- **Built-In Sharing, Backups & Automation**: Expose servers via UPnP / NAT-PMP or managed tunnels (`playit.gg`, `cloudflared`, `frpc`), run encrypted backups to **10 storage destinations**, and automate cron schedules, telemetry reports, alerts, and Discord / SMTP notifications.
+- **Built-In Sharing, Backups & Automation**: Expose servers via UPnP / NAT-PMP or managed tunnels (`playit.gg`, `cloudflared`, `frpc`), run encrypted backups to **10 storage destinations**, and automate work by time or event, telemetry reports, alerts, and Discord / SMTP notifications.
 - **Modern Security & Team Access**: Protect your panel with Passkeys, OIDC SSO, TOTP MFA, server-scoped RBAC, audit logs, and optional loopback-bound SFTP.
 - **Friendly Pastel PWA UI**: Operate daily workflows in yumekawa-inspired Daydream Light & Twilight Dark themes with English / Japanese support and installable PWA ergonomics.
 
@@ -50,13 +50,13 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 
 ## Core Capabilities
 
-| Domain | Verified `v0.0.9` Capabilities |
+| Domain | Verified `v0.0.10` Capabilities |
 |---|---|
 | **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, and `server.properties` editing |
 | **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
 | **Players, Catalogs, Datapacks & 3D Assets** | Online/offline player inspection, whitelist/allowlist/ops/bans (atomic JSON writes when stopped), **Modrinth / CurseForge / Hangar / SpigotMC** search/install/updates, dedicated **Datapacks** UI (`world/datapacks/` upload, Modrinth install, `.disabled` toggle, live `/reload`), and isometric 3D item/inventory visual previews |
 | **Backups & Server Import** | **10 storage destinations** (`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`), `STENC1` AES-256-GCM encryption, preview/restore, and **4 import flows** (`archive`, `folder`, `directory`, `orphan`) with resumable chunks |
-| **Automation, Telemetry & Alerts** | Multi-action cron scheduler (with next-run evaluation & confirmation gates), CPU/RAM/disk/player metrics pushed via shared event bus (`5m`/`1h`/`1d` rollups), alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
+| **Automation, Telemetry & Alerts** | Multi-action automation started by time or events (with conditions, testing & approval), CPU/RAM/disk/player metrics pushed via shared event bus (`5m`/`1h`/`1d` rollups), alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
 | **Security, Passkeys, SSO, RBAC & SFTP** | Argon2id (`argon2-cffi`), JWT (`joserfc`), `HttpOnly` cookie + CSRF (`X-CSRF-Token`), forced random first-boot admin password change, **Passkeys / WebAuthn**, **User Login OIDC/OAuth2 SSO** (isolated from backup OAuth), TOTP MFA + recovery codes, step-up re-auth (`X-Reauth-Token`), scoped RBAC/delegation, audit logs, and optional loopback-default embedded SFTP |
 | **UI, PWA & Operations** | Next.js 16 App Router PWA (`@serwist/next`), Daydream Light & Twilight Dark themes, bilingual UI (`en_US` / `ja_JP`) + custom language pack preservation, health-gated startup supervisor, `.sha256`-verified updates, and offline CLI rollback |
 
@@ -72,7 +72,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Platform & Environment Notes (`v0.0.9`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
+> **Platform & Environment Notes (`v0.0.10`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 
@@ -87,9 +87,9 @@ SectorTail adopts a yumekawa-inspired pastel design across paired Light ("Daydre
 |---|---|
 | ![SectorTail Dashboard (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Dashboard (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
 
-| Live WebSocket Console (Dark) | Automation Scheduler Profiles (Light) | Performance Analytics & KPIs (Dark) |
+| Live WebSocket Console (Dark) | Automation (Light) | Performance Analytics & KPIs (Dark) |
 |---|---|---|
-| ![SectorTail Live Server Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Scheduler Administration](docs/assets/screenshots/scheduler-light.png) | ![SectorTail Analytics and Telemetry](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail Live Server Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Automation Administration](docs/assets/screenshots/automation-light.png) | ![SectorTail Analytics and Telemetry](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 
@@ -126,7 +126,7 @@ flowchart LR
 | Component | Requirement | Notes |
 |---|---|---|
 | **Python** | `3.11+` | Unified root `.venv` (`backend/requirements.txt`, or `backend/requirements-termux.txt` on Termux) |
-| **Node.js** | `20.9+` | Required for Next.js 16 production build and frontend service inside `frontend/` |
+| **Node.js** | `20.9+` | Installer floor required by Next.js 16 inside `frontend/`; CI verifies `20.18` and `22`, and Docker bundles `22` |
 | **Java / OpenJDK** | `8` / `11` / `17` / `21` / `25` | Auto-discovered or Adoptium-managed on Linux/Windows; installed via Termux `pkg` on Android |
 | **Archives & Database** | `p7zip-full` / `7zip`, bundled SQLite | WAL mode + foreign keys enabled automatically (`DATABASE_URL` configurable) |
 | **Network Ports** | `3000/tcp` (UI + proxied API/WS) | Optional `11443/tcp` (direct backend/WS override) and `2222/tcp` (when `SFTP_ENABLED=true`) |
@@ -147,7 +147,7 @@ docker compose up -d --build
 ```
 
 > [!TIP]
-> **Container Secret Auto-Generation**: If you copy `.env.example` to `.env`, replace `SECRET_KEY=CHANGE_ME_GENERATE_WITH_PYTHON_SECRETS` with a random 32+ character key (or delete the placeholder `SECRET_KEY=` line) before running `docker compose up -d --build`. When `./data` is writable with no overriding `SECRET_KEY`, `deploy/docker-entrypoint.sh` automatically generates and persists a random `SECRET_KEY` in `data/.env`. Inspect `docker compose logs sectortail` or `data/initial_admin_password.txt` for the bootstrap `admin` password, then open `http://localhost:3000`.
+> **Container Secret Auto-Generation**: If you copy `.env.example` to `.env`, replace `SECRET_KEY=change-me-to-a-random-secret-key-at-least-32-chars` with a random 32+ character key (or delete the placeholder `SECRET_KEY=` line) before running `docker compose up -d --build`. When `./data` is writable with no overriding `SECRET_KEY`, `deploy/docker-entrypoint.sh` automatically generates and persists a random `SECRET_KEY` in `data/.env`. Inspect `docker compose logs sectortail` or `data/initial_admin_password.txt` for the bootstrap `admin` password, then open `http://localhost:3000`.
 
 ### Option B: Native OS Setup & Production Launch
 
@@ -200,14 +200,14 @@ Full commands for scheduled maintenance, service unregistering, OS-specific unin
 1. **First Login & Security Hardening**: Sign in as `admin` using `data/initial_admin_password.txt`, complete the mandatory password rotation at `/security`, and optionally enroll TOTP MFA + download recovery codes.
 2. **Create or Import a Server**: Use the **Create Server** wizard (16 Java/Bedrock/Proxy/Crossplay/Hybrid types, Java runtime picker, EULA acceptance) or import existing instances via `archive`, `folder`, `directory`, or `orphan` adoption.
 3. **Operate Console, Files, Players & Mods**: Stream live console output, edit `server.properties`, browse/edit/compress/extract files safely, reset or transfer worlds, inspect player inventories, and install mods/plugins from Modrinth or CurseForge.
-4. **Automate Backups, Monitoring & Alerts**: Configure `BackupProfile` targets across up to 10 storage backends, chain Cron `SchedulerProfile` tasks, define metric/threshold alert rules, and route notifications to Discord or SMTP email.
+4. **Automate Backups, Monitoring & Alerts**: Configure `BackupProfile` targets across up to 10 storage backends, automate tasks with `AutomationProfile`, define metric/threshold alert rules, and route notifications to Discord or SMTP email.
 5. **Update & Rollback Safely**: Apply `.sha256`-verified updates via Admin Update (`/admin/update`, native installs) or rebuild containers cleanly in Docker, and recover natives offline anytime via `rollback.sh` / `rollback.bat`.
 
 ---
 
 ## Documentation Hub
 
-Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.md`](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) ([日本語](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.ja.md)) or [`docs/en/index.md`](docs/en/index.md) ([日本語](docs/ja/index.md)):
+Browse the complete, up-to-date catalog with status tracking in [`docs/en/index.md`](docs/en/index.md) ([日本語](docs/ja/index.md)):
 
 | Role / Persona | Recommended Reading Sequence |
 |---|---|
@@ -216,7 +216,7 @@ Browse the complete catalog with status tracking in [`FINAL_DOCUMENTATION_INDEX.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Uninstalling](docs/en/uninstalling.md) -> [Admin Recovery](docs/en/admin-recovery.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.9)](docs/release/v0.0.9/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.9)](docs/release/v0.0.9/FINAL_RELEASE_AUDIT.md) -> [v0.0.1 Doc Index](docs/release/v0.0.1/FINAL_DOCUMENTATION_INDEX.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.10)](docs/release/v0.0.10/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.10)](docs/release/v0.0.10/FINAL_RELEASE_AUDIT.md) -> [Documentation Index](docs/en/index.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 
@@ -272,7 +272,7 @@ Report security findings privately via GitHub **Security -> Advisories -> Report
 > **Unofficial Minecraft Tool Disclaimer**
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
 >
-> **Third-Party Trademarks**: Minecraft is a trademark of Mojang AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. Forge, NeoForge, Fabric, Paper, Purpur, Folia, Velocity, BungeeCord, WaterdogPE, ViaProxy, Geyser, Youer, Modrinth, CurseForge, Discord, Docker, Linux, Ubuntu, Windows, and Android remain the trademarks and property of their respective owners.
+> **Third-Party Trademarks**: Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. Forge, NeoForge, Fabric, Paper, Purpur, Folia, Velocity, BungeeCord, WaterdogPE, ViaProxy, Geyser, Youer, Modrinth, CurseForge, Discord, Docker, Linux, Ubuntu, Windows, and Android remain the trademarks and property of their respective owners.
 
 ---
 

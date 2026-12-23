@@ -263,9 +263,9 @@ async def delete_server_mod(
     os.remove(target_path)
 
     try:
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        SchedulerStateTracker.instance().record_event(server_id, "update.removed")
+        AutomationStateTracker.instance().record_event(server_id, "update.removed")
     except Exception:  # noqa: BLE001
         pass
 
@@ -353,9 +353,9 @@ async def upload_server_mod(
         shutil.move(staged_path, target_path)
 
     try:
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        SchedulerStateTracker.instance().record_event(server_id, "update.added")
+        AutomationStateTracker.instance().record_event(server_id, "update.added")
     except Exception:  # noqa: BLE001
         pass
 

@@ -41,6 +41,7 @@ from routers import (  # noqa: E402
     alerts,
     audit,
     auth,
+    automations,
     backup,
     console,
     dashboard,
@@ -64,7 +65,6 @@ from routers import (  # noqa: E402
     players,
     reports,
     roles,
-    scheduler,
     security,
     servers,
     transfer,
@@ -110,10 +110,10 @@ from routers.sso import (  # noqa: E402
 from routers.system import router as system_router  # noqa: E402
 from routers.tasks import router as tasks_router  # noqa: E402
 from routers.users_me import me_router as users_me_router  # noqa: E402
+from services.automation_service import AutomationService  # noqa: E402
 from services.discord_service import DiscordService  # noqa: E402
 from services.metrics_retention import retention_cleanup_loop  # noqa: E402
 from services.metrics_service import MetricsCollector  # noqa: E402
-from services.scheduler_service import SchedulerService  # noqa: E402
 from services.sftp_service import sftp_router  # noqa: E402
 from slowapi import _rate_limit_exceeded_handler  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
@@ -216,10 +216,10 @@ async def lifespan(app: FastAPI):
     metrics_rollup_task = asyncio.create_task(rollup_loop())
     app.state.metrics_rollup_task = metrics_rollup_task
 
-    scheduler_service = SchedulerService()
-    app.state.scheduler = scheduler_service
-    scheduler_service.start()
-    await scheduler_service.reload_from_db()
+    automation_service = AutomationService()
+    app.state.automation = automation_service
+    automation_service.start()
+    await automation_service.reload_from_db()
 
     # EN: Background watcher for temporary permission grant expiry and notifications.
     # JA: 期限付き権限の自動失効 / 失効前通知ウォッチャー。
@@ -458,7 +458,7 @@ async def lifespan(app: FastAPI):
 
     await stop_alert_engine()
     metrics_collector.stop()
-    scheduler_service.stop()
+    automation_service.stop()
     grant_expiry_task.cancel()
     download_ticket_task.cancel()
     ws_ticket_task.cancel()
@@ -624,7 +624,7 @@ app.include_router(discord_credentials.router, prefix="/api/discord", tags=["dis
 app.include_router(discord_credentials.server_router, prefix="/api/servers", tags=["discord-credentials"])
 app.include_router(discord_templates.router, prefix="/api/discord", tags=["discord-templates"])
 app.include_router(discord_templates.server_router, prefix="/api/servers", tags=["discord-templates"])
-app.include_router(scheduler.router, prefix="/api/scheduler", tags=["scheduler"])
+app.include_router(automations.router, prefix="/api/automations", tags=["automations"])
 # EN: Register saved metrics views route before parameterized /api/metrics/{server_id}.
 # JA: 保存済みビューは /api/metrics/{server_id} より先に登録する。
 app.include_router(metrics_views.router, prefix="/api/metrics/views", tags=["metrics-views"])

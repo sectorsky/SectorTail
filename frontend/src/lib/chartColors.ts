@@ -17,7 +17,7 @@ export const EVENT_COLORS: Record<string, string> = {
   'restore.start': '#C58FFF',
   'restore.success': '#C58FFF',
   'restore.failed': '#E5484D',
-  'scheduler.execute': '#FFB020',
+  'automation.execute': '#FFB020',
   audit: '#B0BEC5',
   anomaly_zscore: '#FF85A1',
   anomaly_spike: '#FFE085',

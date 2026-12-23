@@ -1697,3 +1697,47 @@ def test_v008_to_v009_upgrade_migration_legacy_token_and_rollback(tmp_path: Path
     assert restored_info["version"] == "0.0.8"
     for rel, raw in protected.items():
         assert (proj / rel).read_bytes() == raw
+
+
+def test_v009_to_v010_update_is_detected_and_replaces_scheduler_sources(tmp_path: Path):
+    """
+    EN: Verify the two-digit patch version counts as newer, and that syncing the real archive over v0.0.9 removes
+        scheduler sources that would break the build, while the snapshot restores them.
+    JA: 2 桁のパッチ版が新しいと判定されること、および実際の配布物を v0.0.9 へ同期するとビルドを妨げる旧スケジューラーの
+        ソースが除去され、スナップショットからは復元できることを検証する。
+    """
+    assert update_service.compare_versions("v0.0.10", "0.0.9") == 1
+    assert update_service.compare_versions("0.0.9", "0.0.10") == -1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.10.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.10")
+    proj = tmp_path / "proj"
+    former = (
+        "backend/routers/scheduler.py",
+        "backend/services/scheduler_service.py",
+        "backend/services/scheduler_engine/normalize.py",
+        "frontend/src/app/admin/scheduler/page.tsx",
+        "frontend/src/app/servers/[id]/scheduler/test/page.tsx",
+        "frontend/src/components/scheduler/SchedulerProfileCard.tsx",
+    )
+    for rel, content in {**_base_archive_files("0.0.9"), **{rel: f"// v0.0.9 {rel}\n" for rel in former}}.items():
+        target = proj / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    extracted = tmp_path / "extracted_v010"
+    update_archive.safe_extract_archive(out_zip, extracted)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.9", keep_generations=2)
+    update_archive.apply_clean_sync(extracted, proj)
+    assert [rel for rel in former if (proj / rel).exists()] == []
+    for rel in (
+        "backend/services/automation_migration.py",
+        "frontend/src/app/admin/automation/page.tsx",
+        "frontend/src/app/servers/[id]/automation/test/page.tsx",
+    ):
+        assert (proj / rel).is_file()
+
+    update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
+    assert [rel for rel in former if not (proj / rel).is_file()] == []
+    assert not (proj / "backend/services/automation_migration.py").exists()

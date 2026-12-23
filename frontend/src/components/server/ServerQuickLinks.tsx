@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server quick navigation cards routing to console, logs, files, backups, scheduler, players, and map.
- * JA: コンソール、ログ、ファイル、バックアップ、スケジューラ、プレイヤー、およびマップへ誘導するクイックリンクカード群。
+ * EN: Server quick navigation cards routing to console, logs, files, backups, automation, players, and map.
+ * JA: コンソール、ログ、ファイル、バックアップ、オートメーション、プレイヤー、およびマップへ誘導するクイックリンクカード群。
  */
 
 import Link from 'next/link'
@@ -33,15 +33,15 @@ const LINKS = [
   { key: 'files',     icon: FolderOpen, color: 'from-yellow-400 to-orange-400', perm: PERM.FILE_READ },
   { key: 'mods',      icon: Package,    color: 'from-pink-400 to-rose-400',     perm: PERM.FILE_READ },
   { key: 'backup',    icon: Archive,    color: 'from-purple-400 to-pink-400',   perm: PERM.BACKUP_READ },
-  { key: 'scheduler', icon: Calendar,   color: 'from-yellow-400 to-amber-400',  perm: PERM.SCHEDULER_READ },
+  { key: 'automation', icon: Calendar,   color: 'from-yellow-400 to-amber-400',  perm: PERM.AUTOMATION_READ },
   { key: 'players',   icon: Users,      color: 'from-green-400 to-teal-400',    perm: PERM.PLAYER_READ },
   { key: 'settings',  icon: Settings,   color: 'from-gray-400 to-slate-400',    perm: PERM.SERVER_SETTINGS_READ },
 ] as const
 
 export default function ServerQuickLinks({ serverId, t, dynmapUrl, serverType }: Props) {
   const { hasPermission, hasServerPermission } = useAuth()
-  const href = (key: string) => `/servers/${serverId}/${key === 'scheduler' ? 'scheduler' : key}`
-  const label = (key: string) => (key === 'scheduler' ? t('nav.scheduler') : t(`server_detail.link_${key}`))
+  const href = (key: string) => `/servers/${serverId}/${key === 'automation' ? 'automation' : key}`
+  const label = (key: string) => (key === 'automation' ? t('nav.automation') : t(`server_detail.link_${key}`))
   const isProxy = isProxyServerType(serverType)
   const allowProxyPlugins = isPluginCapableProxy(serverType)
   // EN: Filter navigation links by permission and edition applicability while allowing plugins on Velocity/BungeeCord/WaterdogPE.

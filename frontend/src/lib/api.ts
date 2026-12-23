@@ -18,6 +18,14 @@ import { BUILTIN_FALLBACK_JA, BUILTIN_FALLBACK_EN, type LangData } from '@/conte
 import { logger } from '@/lib/logger'
 import { getReauthToken, withReauth } from '@/lib/reauth'
 import type {
+  Automation,
+  AutomationDefinition,
+  AutomationDefinitions,
+  AutomationPayload,
+  AutomationPreview,
+} from '@/lib/automation/types'
+import type { AutomationTaskItem } from '@/lib/automation/taskTypes'
+import type {
   DashboardLayoutItem,
   DashboardLayoutResponse,
   DashboardOverview,
@@ -1165,10 +1173,10 @@ export const securityApi = {
 }
 
 /**
- * EN: Payload configuring isolated dry-run scheduler simulation and optional virtual overrides.
+ * EN: Payload configuring isolated dry-run automation simulation and optional virtual overrides.
  * JA: 完全隔離ドライランのシミュレーション条件および任意の仮想上書きパラメータ。
  */
-export interface SchedulerDryRunPayload {
+export interface AutomationDryRunPayload {
   bypass_conditions?: boolean
   simulated_now?: string | null
   mock_server_status?: 'running' | 'stopped' | 'starting' | 'stopping' | 'error' | 'crashed' | null
@@ -1176,13 +1184,14 @@ export interface SchedulerDryRunPayload {
   mock_tps?: number | null
   mock_maintenance_mode?: boolean | null
   mock_events?: string[]
+  mock_event_value?: string
 }
 
 /**
  * EN: Per-condition leaf evaluation record emitted by dry-run diagnostics.
  * JA: ドライラン診断で出力される条件リーフ単位の個別評価結果レコード。
  */
-export interface SchedulerDryRunLeafTrace {
+export interface AutomationDryRunLeafTrace {
   index: number
   category: string
   kind: string
@@ -1199,7 +1208,7 @@ export interface SchedulerDryRunLeafTrace {
  * EN: Simulated task execution step showing virtual status transition and masked preview details.
  * JA: 仮想状態遷移およびマスキング済みプレビュー詳細を含むタスクステップ仮想実行結果。
  */
-export interface SchedulerDryRunTaskStep {
+export interface AutomationDryRunTaskStep {
   task_type: string
   label: string
   server_id: string | null
@@ -1217,79 +1226,42 @@ export interface SchedulerDryRunTaskStep {
 }
 
 /**
- * EN: Per-server diagnostic trace returned by the dry-run scheduler simulator.
- * JA: ドライランシミュレーターが返却するサーバー別の詳細診断トレース。
+ * EN: Whether one registered event would have fired in the simulation.
+ * JA: 登録イベント 1 件がシミュレーション上で発火するかの判定結果。
  */
-export interface SchedulerDryRunServerTrace {
-  server_id: string | null
-  server_name: string | null
-  initial_server_status: string
-  final_virtual_server_status: string
-  os_power_state: string
-  os_reboot_count: number
-  runtime_snapshot: {
-    server_status: string
-    player_count: number | null
-    mc_tps: number | null
-    host_cpu_percent: number | null
-    host_ram_percent: number | null
-    maintenance_mode: boolean
-  }
-  condition_check: {
-    passed: boolean
-    reasons: string[]
-    leaf_traces: SchedulerDryRunLeafTrace[]
-  }
-  guard_check: {
-    passed: boolean
-    reasons: string[]
-  }
-  would_execute: boolean
-  pipeline_aborted: boolean
-  task_steps: SchedulerDryRunTaskStep[]
+export interface AutomationDryRunEventTrace {
+  id: string
+  kind: string
+  target_server_id: string
+  matched: boolean
+  observed_at: string | null
+  reasons: string[]
 }
 
 /**
- * EN: Complete diagnostic trace payload returned by POST /scheduler/profiles/{id}/dry-run.
- * JA: POST /scheduler/profiles/{id}/dry-run が返却する完全診断トレースペイロード。
+ * EN: Diagnostic trace of a simulated automation, split into When, If, and execution controls.
+ * JA: When・If・実行制御に分けた、オートメーションのシミュレーション診断結果。
  */
-export interface SchedulerDryRunResponse {
+export interface AutomationDryRunResponse {
   ok: boolean
   dry_run: boolean
   side_effects_guaranteed_zero: boolean
   profile_id: string
   profile_name: string
   server_id: string | null
+  server_name: string | null
   is_enabled: boolean
   bypass_conditions: boolean
   effective_now: string
-  applied_overrides: {
-    mock_server_status: string | null
-    mock_player_count: number | null
-    mock_tps: number | null
-    mock_maintenance_mode: boolean | null
-    simulated_now: string | null
-    mock_events: string[]
-  }
-  target_resolution: {
-    mode: string
-    matched_count: number
-    matched_server_ids: string[]
-    target_empty: boolean
-  }
-  schedule_check: {
-    kind: string
-    cron_expr: string
-    timezone: string
-    within_window: boolean
-    reason: string
-    would_proceed: boolean
-    next_runs: string[]
-  }
-  global_control_check: {
+  applied_overrides: Record<string, any>
+  referenced_server_ids: string[]
+  trigger_check:
+    | { type: 'event'; passed: boolean; events: AutomationDryRunEventTrace[] }
+    | { type: 'schedule'; passed: boolean; kind: string; cron_expr: string; timezone: string; next_runs: string[] }
+  condition_check: { passed: boolean; reasons: string[]; leaf_traces: AutomationDryRunLeafTrace[] }
+  control_check: {
     passed: boolean
-    reason: string
-    would_proceed: boolean
+    reasons: string[]
     require_confirmation: boolean
     exclusive_group: string
     exclusive_owner: string | null
@@ -1297,16 +1269,45 @@ export interface SchedulerDryRunResponse {
     max_runs_per_period: number
     period_seconds: number
   }
-  server_traces: SchedulerDryRunServerTrace[]
+  would_execute: boolean
+  pipeline_aborted: boolean
+  initial_server_status: string
+  final_virtual_server_status: string
+  os_power_state: string
+  os_reboot_count: number
+  runtime_snapshot: Record<string, any>
+  task_steps: AutomationDryRunTaskStep[]
 }
 
-export const schedulerApi = {
-  listProfiles: (serverId?: string) => api.get('/scheduler/profiles', { params: serverId ? { server_id: serverId } : {} }),
-  createProfile: (data: any, serverId?: string) => api.post('/scheduler/profiles', data, { params: serverId ? { server_id: serverId } : {} }),
-  updateProfile: (profileId: string, data: any) => api.patch(`/scheduler/profiles/${profileId}`, data),
-  deleteProfile: (profileId: string) => api.delete(`/scheduler/profiles/${profileId}`),
-  toggleProfile: (profileId: string) => api.patch(`/scheduler/profiles/${profileId}/toggle`),
-  definitions: () => api.get('/scheduler/definitions'),
+const serverScope = (serverId?: string) => ({ params: serverId ? { server_id: serverId } : {} })
+
+export const automationApi = {
+  list: (serverId?: string) => api.get<Automation[]>('/automations', serverScope(serverId)),
+  create: (data: AutomationPayload, serverId?: string) => api.post<Automation>('/automations', data, serverScope(serverId)),
+  update: (id: string, data: AutomationPayload) => api.patch<Automation>(`/automations/${id}`, data),
+  remove: (id: string) => api.delete(`/automations/${id}`),
+  toggle: (id: string) => api.patch(`/automations/${id}/toggle`),
+  duplicate: (id: string) => api.post<Automation>(`/automations/${id}/duplicate`),
+  exportJson: (id: string) => api.get(`/automations/${id}/export`),
+  importJson: (data: Record<string, unknown>, serverId?: string) =>
+    api.post<Automation>('/automations/import', data, serverScope(serverId)),
+  runNow: (
+    id: string,
+    options: { run_mode?: 'normal' | 'manual' | 'test_safe'; bypass_conditions?: boolean } = {},
+  ) =>
+    api.post(`/automations/${id}/run-now`, {
+      run_mode: options.run_mode ?? 'manual',
+      bypass_conditions: options.bypass_conditions ?? false,
+    }),
+  dryRun: (id: string, payload: AutomationDryRunPayload = {}) =>
+    api.post<AutomationDryRunResponse>(`/automations/${id}/dry-run`, payload),
+  dryRunDraft: (
+    payload: Omit<AutomationPayload, 'notification_center_mode'> & {
+      server_id: string | null
+      dry_run: AutomationDryRunPayload
+    },
+  ) => api.post<AutomationDryRunResponse>('/automations/dry-run/draft', payload),
+  definitions: () => api.get<AutomationDefinitions>('/automations/definitions'),
   cronPreview: (payload: {
     cron?: string
     seconds?: string
@@ -1314,56 +1315,20 @@ export const schedulerApi = {
     timezone?: string
     fields?: any
     count?: number
-  }) => api.post('/scheduler/cron/preview', payload),
-  preview: (payload: {
-    trigger_type?: string
-    trigger_config: string
-    server_id?: string | null
-    count?: number
-  }) => api.post('/scheduler/preview', payload),
-  runNow: (
-    profileId: string,
-    options: { run_mode?: 'normal' | 'manual' | 'test_safe'; bypass_conditions?: boolean } = {},
-  ) =>
-    api.post(`/scheduler/profiles/${profileId}/run-now`, {
-      run_mode: options.run_mode ?? 'manual',
-      bypass_conditions: options.bypass_conditions ?? false,
-    }),
-  dryRun: (profileId: string, payload: SchedulerDryRunPayload = {}) =>
-    api.post<SchedulerDryRunResponse>(`/scheduler/profiles/${profileId}/dry-run`, payload),
-  dryRunDraft: (payload: {
-    name: string
-    server_id?: string | null
-    trigger_type: string
-    trigger_config: string
-    tasks: string
-    is_enabled: boolean
-    dry_run: SchedulerDryRunPayload
-  }) => api.post<SchedulerDryRunResponse>('/scheduler/dry-run/draft', payload),
+  }) => api.post('/automations/cron/preview', payload),
+  preview: (
+    payload: AutomationDefinition & { tasks?: Partial<AutomationTaskItem>[]; server_id?: string | null; count?: number },
+  ) => api.post<AutomationPreview>('/automations/preview', payload),
   executions: (params?: { server_id?: string; limit?: number }) =>
-    api.get('/scheduler/executions', { params }),
-  profileExecutions: (profileId: string, limit = 50) =>
-    api.get(`/scheduler/profiles/${profileId}/executions`, { params: { limit } }),
-  duplicateProfile: (profileId: string) =>
-    api.post(`/scheduler/profiles/${profileId}/duplicate`),
-  exportProfile: (profileId: string) =>
-    api.get(`/scheduler/profiles/${profileId}/export`),
-  importProfile: (payload: {
-    name: string
-    trigger_type: string
-    trigger_config: string
-    tasks: string
-    is_enabled?: boolean
-    server_id?: string | null
-  }) => api.post('/scheduler/profiles/import', payload),
+    api.get('/automations/executions', { params }),
+  automationExecutions: (id: string, limit = 50) =>
+    api.get(`/automations/${id}/executions`, { params: { limit } }),
   listConfirmations: (params?: { server_id?: string; status?: string }) =>
-    api.get('/scheduler/confirmations', { params }),
+    api.get('/automations/confirmations', { params }),
   approveConfirmation: (confirmationId: string) =>
-    api.post(`/scheduler/confirmations/${encodeURIComponent(confirmationId)}/approve`),
+    api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/approve`),
   rejectConfirmation: (confirmationId: string) =>
-    api.post(`/scheduler/confirmations/${encodeURIComponent(confirmationId)}/reject`),
-  pushEvent: (payload: { kind: string; value?: any; server_id?: string; metadata?: any }) =>
-    api.post('/scheduler/events', payload),
+    api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/reject`),
 }
 
 /**

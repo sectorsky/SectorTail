@@ -357,8 +357,8 @@ async def ensure_minecraft_process(
 
 
 # ---------------------------------------------------------------------------
-# EN: High-level lifecycle workflows shared by scheduler tasks and maintenance operations.
-# JA: スケジューラおよび保守処理から利用する高水準ライフサイクル制御 API。
+# EN: High-level lifecycle workflows shared by automation tasks and maintenance operations.
+# JA: オートメーションおよび保守処理から利用する高水準ライフサイクル制御 API。
 # ---------------------------------------------------------------------------
 async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     """
@@ -397,8 +397,8 @@ async def perform_server_start(db: Any, server_id: str) -> ServerControlResult:
     if ok and server is not None:
         try:
             server.status = "running"
-            # EN: Persist last started timestamp when started via scheduler or control service.
-            # JA: スケジューラや制御サービス経由の起動でも最終起動日時を記録する。
+            # EN: Persist last started timestamp when started via automation or control service.
+            # JA: オートメーションや制御サービス経由の起動でも最終起動日時を記録する。
             server.last_started_at = datetime.now(timezone.utc)
             await db.commit()
         except Exception as exc:  # noqa: BLE001

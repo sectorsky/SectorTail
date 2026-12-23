@@ -12,9 +12,10 @@
 |---|---|---|---|---|---|
 | **Ubuntu 22.04 / 24.04** | 完全対応 | `3.11+` | `20.9+` | 管理対象 OpenJDK (またはシステム JDK) + `p7zip-full` | `install-ubuntu-service.sh` による専用 `sectortail` ユーザー＋ハードニング済み `systemd` 常駐対応 |
 | **Windows 10 / 11** | 完全対応 | `3.11+` | `20.9+` | 管理対象 OpenJDK (またはシステム JDK) | ネイティブ `.ps1` / `.bat` 対応。Win32 Job によるプロセス制御 |
-| **Docker / Compose** | 完全対応 | 同梱 (`3.12`) | 同梱 (`20`) | Eclipse Temurin 21 + `p7zip-full` | 非 root コンテナ（既定 UID/GID `1000`、`PUID`/`PGID` 変更時は `user: "0:0"` で起動） |
+| **Docker / Compose** | 完全対応 | 同梱 (`3.12`) | 同梱 (`22`) | Eclipse Temurin 21 + `p7zip-full` | 非 root コンテナ（既定 UID/GID `1000`、`PUID`/`PGID` 変更時は `user: "0:0"` で起動） |
 | **Android Termux** | 実験的対応 | Termux `python` | `nodejs-lts` | `pkg` OpenJDK (`21`, `23`, `24`, `25`) + `7zip` | Bedrock Dedicated Server および Adoptium 自動取得は非対応 |
 
+- **Node.js の対応基準**: `20.9+` は導入スクリプトが要求する下限（Next.js 16 の `engines`）です。CI で検証しているのは `20.18` と `22`、Docker 同梱版は `22` のため、Node.js `22` を推奨します。Ubuntu 用スクリプトは、Node.js がないか `20.9` 未満の場合に `22` を導入し、既存の `20.9+` は置き換えません。Node.js 20 の上流サポートは `2026-04-30` に終了しているため、使用中の環境は更新してください。
 - **クライアントブラウザ**: Chromium、Firefox、Safari などの最新モダンブラウザ（localhost または HTTPS 環境では PWA インストール対応）。
 - **Minecraft ランタイム**: Java Edition 系はバージョンに応じた Java（8 / 17 / 21+）を使用します（UI からの取得またはホスト環境を利用）。Bedrock Dedicated Server は x86_64 等対応の Ubuntu / Windows 環境で動作します。
 

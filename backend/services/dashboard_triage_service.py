@@ -17,20 +17,20 @@ from models import (
     AlertIncident,
     AlertIncidentEntry,
     AlertRule,
+    AutomationConfirmation,
+    AutomationProfile,
     MinecraftServer,
     Notification,
     NotificationRead,
-    SchedulerConfirmation,
-    SchedulerProfile,
     User,
 )
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
+from services.automation_engine.task_normalize import parse_tasks_field
 from services.dashboard_widget_builders import as_utc, is_notification_visible, to_utc_iso
 from services.minecraft import MinecraftManager
-from services.scheduler_engine import parse_tasks_field
 from services.update_service import get_cached_update_summary
 
 
@@ -120,19 +120,19 @@ async def _collect_pending_confirmations(
 ) -> list[dict[str, Any]]:
     conf_rows = (
         await db.execute(
-            select(SchedulerConfirmation)
-            .where(SchedulerConfirmation.status == "pending")
-            .order_by(SchedulerConfirmation.requested_at.desc())
+            select(AutomationConfirmation)
+            .where(AutomationConfirmation.status == "pending")
+            .order_by(AutomationConfirmation.requested_at.desc())
             .limit(20)
         )
     ).scalars().all()
     if not conf_rows:
         return []
 
-    can_sched_menu = is_admin or await perms.user_has_permission(db, current_user, "menu.scheduler.read")
+    can_sched_menu = is_admin or await perms.user_has_permission(db, current_user, "menu.automation.read")
     prof_ids = {c.profile_id for c in conf_rows}
     prof_rows = (
-        await db.execute(select(SchedulerProfile).where(SchedulerProfile.id.in_(prof_ids)))
+        await db.execute(select(AutomationProfile).where(AutomationProfile.id.in_(prof_ids)))
     ).scalars().all()
     prof_map = {p.id: p for p in prof_rows}
 
@@ -151,10 +151,10 @@ async def _collect_pending_confirmations(
             if not perms.server_scope_allows(allowed_ids, scope_srv):
                 continue
             can_read = is_admin or await perms.user_has_server_permission(
-                db, current_user, "server.scheduler.read", scope_srv
+                db, current_user, "server.automation.read", scope_srv
             )
             has_exec = is_admin or await perms.user_has_server_permission(
-                db, current_user, "server.scheduler.execute", scope_srv
+                db, current_user, "server.automation.execute", scope_srv
             )
             tasks_list = parse_tasks_field(prof.tasks if prof is not None else "[]", scope_srv)
             has_script = any(task.get("task_type") == "script" for task in tasks_list)

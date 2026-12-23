@@ -30,7 +30,7 @@ Defined in [backend/models.py](../../backend/models.py):
 | **Network Exposure & Tunneling** | `ServerPortMapping` (`server_port_mappings`), `TunnelEndpoint` (`tunnel_endpoints`) | 2 |
 | **External Credentials & Discord Templates** | `DiscordCredentialSet` (`discord_credential_sets`), `DiscordMessageTemplate` (`discord_message_templates`), `OAuthClientSecret` (`oauth_client_secrets`) | 3 |
 | **Backups** | `BackupProfile` (`backup_profiles`), `Backup` (`backups`) | 2 |
-| **Scheduler & Automation** | `SchedulerProfile` (`scheduler_profiles`), `SchedulerConfirmation` (`scheduler_confirmations`), `SchedulerExecutionLog` (`scheduler_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
+| **Automation** | `AutomationProfile` (`automation_profiles`), `AutomationConfirmation` (`automation_confirmations`), `AutomationExecutionLog` (`automation_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
 | **Metrics & Analytics Views** | `ServerMetric` (`server_metrics`), `ServerMetricEvent` (`server_metric_events`), `MetricRollup` (`metric_rollups`), `SavedView` (`saved_views`) | 4 |
 | **Players & Alerts / Incidents** | `PlayerSessionHash` (`player_session_hashes`), `AlertRule` (`alert_rules`), `AlertIncident` (`alert_incidents`), `AlertIncidentEntry` (`alert_incident_entries`) | 4 |
 | **Server Import Pipeline** | `ImportSession` (`import_sessions`), `ImportTask` (`import_tasks`) | 2 |

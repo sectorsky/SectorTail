@@ -48,11 +48,13 @@ flowchart LR
 |---|---|---|
 | [`data/app-info.json`](../../data/app-info.json) と同期対象群 | 毎回必須 | `"version"`（および必要に応じて著作権年）を更新後、`node frontend/scripts/sync-app-info.js` を実行して `frontend/src/lib/appInfo.generated.json`, `frontend/package.json`, `frontend/package-lock.json`, `frontend/public/manifest.json`, `pyproject.toml` を自動同期し、`python3 scripts/check_app_info_sync.py` で検証します。派生ファイルを手編集してはなりません。 |
 | [`CHANGELOG.md`](../../CHANGELOG.md) ・ [`CHANGELOG.ja.md`](../../CHANGELOG.ja.md) | 毎回必須 | `## [Unreleased]` 内の変更内容を `## [X.Y.Z] - YYYY-MM-DD` へ昇格させ、日英双方で追加・変更・修正・セキュリティ項目を記述します。 |
-| [`README.md`](../../README.md) ・ [`README.ja.md`](../../README.ja.md) | 毎回必須 | バージョンバッジ表記（`Version-<ver>`）や主要機能・既知の制約・サポート環境一覧を日英双方で最新化します。 |
+| [`README.md`](../../README.md) ・ [`README.ja.md`](../../README.ja.md) | 毎回必須 | バージョンバッジ表記（`Version-<ver>`）・本文中の現行バージョン（`v<ver>`）・最新リリースへのリンク・主要機能・既知の制約・サポート環境一覧を日英双方で最新化します。 |
 | [`docs/en/index.md`](../en/index.md) ・ [`docs/ja/index.md`](index.md) | 毎回必須 | 冒頭のバージョン表記（`SectorTail vX.Y.Z`）、ガイド一覧、日英対訳対応表の最終確認日等を同期します。 |
+| [`AGENTS.md`](../../AGENTS.md) ・ [`AGENTS.ja.md`](../../AGENTS.ja.md)、`docs/{en,ja}/{configuration,user-guide,updating-and-rollback}.md`、[`bug_report.yml`](../../.github/ISSUE_TEMPLATE/bug_report.yml) | 毎回必須 | 現行バージョン表記と最新リリースへのリンクを更新します。`updating-and-rollback.md` では更新元バージョン別の案内も書き換え、`user-guide.md` の制約一覧も見直します。古い表記やリンクが残っていると `python3 scripts/check_app_info_sync.py` が失敗します。 |
+| [`ci.yml`](../../.github/workflows/ci.yml) と文書内コマンドの `pip-audit` 除外指定 | 毎回確認 | `--ignore-vuln` を外して `pip-audit` を実行します。修正版が公開されていれば依存を更新し、`ci.yml` と全文書から除外指定を削除します。対応 Node.js／Python が上流でサポート中かどうかも確認します。 |
 | 変更に関係する `docs/{en,ja}/*.md`、`.env.example`、`DESIGN.{md,ja.md}` | 機能・API・設定・UI トークン変更時 | 該当する常設ガイド（`configuration.md`, `api-and-websocket.md`, `database.md`, `updating-and-rollback.md`, `glossary.md` 等）を必ず日英対称で更新し、`check_docs_sync.py --strict --require-full-tree` で確認します。 |
 | `data/license/*.json`、[`NOTICE`](../../NOTICE)、[`testing-and-licensing.md`](testing-and-licensing.md) | Python / npm 依存追加・更新時 | `.venv` に `backend/requirements-dev.txt` を導入した上で `(cd frontend && npm run licenses)` を実行して `node-licenses.json` / `python-licenses.json` / `validation-report.json`（エラー・警告 0 件）を更新し、件数変化や新規帰属があれば `NOTICE` と `testing-and-licensing.md` も更新します。 |
-| `docs/release/vX.Y.Z/*` | 全リリース標準（コア 6 ペア構成） | リリースごとに標準の 6 ペア構成（`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT` の各 `.md` + `.ja.md`）を作成し、[`docs/{en,ja}/index.md`](index.md)・`README.{md,ja.md}`・`AGENTS.{md,ja.md}` から最新リンクを張ります（過去バージョンフォルダは変更せず保持）。なお `docs/release/` 配下は配布 ZIP から自動除外されます。 |
+| `docs/release/vX.Y.Z/*` | 全リリース標準（コア 6 ペア構成） | リリースごとに標準の 6 ペア構成（`IMPLEMENTATION_PLAN`, `TEST_PLAN`, `RELEASE_CHECKLIST`, `RISK_REGISTER`, `AUDIT_EVIDENCE`, `FINAL_RELEASE_AUDIT` の各 `.md` + `.ja.md`）を作成し、[`docs/{en,ja}/index.md`](index.md)・`README.{md,ja.md}`・`AGENTS.{md,ja.md}` から最新リンクを張ります（過去バージョンフォルダは保持し、リンク切れと明らかな誤記の訂正だけを認めます。当時の実測値は書き換えません）。なお `docs/release/` 配下は配布 ZIP から自動除外されます。 |
 
 ```bash
 # data/app-info.json 更新後の SSOT 同期・検証
@@ -83,8 +85,8 @@ git diff --exit-code \
 # 2. バックエンド静的解析・全件テスト・Python 脆弱性スキャン
 ruff check backend scripts
 .venv/bin/python -m pytest -W default backend/tests
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements.txt --progress-spinner=off
-.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache -r backend/requirements-termux.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+.venv/bin/pip-audit --cache-dir /tmp/pip-audit-cache --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
 
 # 3. リポジトリ全体の静的監査 7 種 ＋ Docker Compose / コンテナビルド検証
 python3 scripts/check_app_info_sync.py

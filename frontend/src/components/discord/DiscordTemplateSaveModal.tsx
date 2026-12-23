@@ -26,7 +26,7 @@ const CATEGORIES: readonly DiscordTemplateCategory[] = [
   'server_event',
   'player',
   'chat_relay',
-  'scheduler',
+  'automation',
   'alert',
   'custom',
 ]

@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_validator
+from services.automation_engine.definitions import MOCKABLE_EVENT_KINDS
+from services.automation_engine.models import AutomationDefinition, NotificationCenterMode
 
 
 def _ensure_utc_iso(dt: datetime | None) -> str | None:
@@ -819,41 +821,39 @@ class BackupProfileOut(BackupProfileCreate):
         return _ensure_utc_iso(value)
 
 
-class SchedulerProfileCreate(BaseModel):
+class AutomationCreate(AutomationDefinition):
     """
-    EN: Request payload for creating a recurring scheduled task profile.
-    JA: 定期実行スケジュールプロファイルを作成するためのリクエストペイロード。
+    EN: Request payload creating or replacing an automation. An omitted notification mode uses the trigger default.
+    JA: オートメーションを作成・更新するリクエスト。通知表示モードの省略時はトリガー種別の初期値を使う。
     """
 
-    name: str
-    trigger_type: str = "cron"
-    trigger_config: str = "{}"
-    tasks: str = "[]"
+    name: str = Field(..., min_length=1, max_length=128)
+    tasks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
     is_enabled: bool = True
+    notification_center_mode: Optional[NotificationCenterMode] = None
 
 
-class SchedulerProfileOut(SchedulerProfileCreate):
+class AutomationOut(AutomationDefinition):
     """
-    EN: Response payload representing a scheduled task profile and execution status.
-    JA: スケジュールタスクプロファイルおよび最終実行状態を表すレスポンスペイロード。
+    EN: Response payload representing an automation and its last execution time.
+    JA: オートメーションおよび最終実行時刻を表すレスポンスペイロード。
     """
 
-    model_config = ConfigDict(from_attributes=True)
     id: str
     server_id: Optional[str]
+    name: str
+    tasks: List[Dict[str, Any]]
+    is_enabled: bool
+    notification_center_mode: NotificationCenterMode
     last_run: Optional[datetime]
     created_at: datetime
 
-    @field_serializer("last_run")
-    def _ser_last_run(self, value: Optional[datetime]) -> Optional[str]:
-        return _ensure_utc_iso(value)
-
-    @field_serializer("created_at")
-    def _ser_scheduler_created_at(self, value: datetime) -> str:
+    @field_serializer("last_run", "created_at")
+    def _ser_automation_dt(self, value: Optional[datetime]) -> Optional[str]:
         return _ensure_utc_iso(value)
 
 
-class SchedulerCronPreviewRequest(BaseModel):
+class AutomationCronPreviewRequest(BaseModel):
     """
     EN: Request payload for previewing upcoming run times from a cron expression.
     JA: Cron式から次回以降の実行予定時刻をプレビューするためのリクエストペイロード。
@@ -867,62 +867,40 @@ class SchedulerCronPreviewRequest(BaseModel):
     count: Optional[int] = 5
 
 
-class SchedulerProfilePreviewRequest(BaseModel):
+class AutomationPreviewRequest(AutomationDefinition):
     """
-    EN: Request payload for previewing trigger execution timings for a scheduler profile.
-    JA: スケジューラプロファイルのトリガー実行タイミングをプレビューするためのリクエストペイロード。
+    EN: Request payload describing an unsaved definition to summarize it and its available run context.
+    JA: 未保存の定義について、要約と実行時に得られる情報を確認するリクエストペイロード。
     """
 
-    trigger_type: Optional[str] = "composite"
-    trigger_config: str = "{}"
     server_id: Optional[str] = None
-    count: Optional[int] = 5
+    tasks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
+    count: int = Field(default=5, ge=1, le=20)
 
 
-class SchedulerExternalEvent(BaseModel):
+class AutomationExternalEvent(BaseModel):
     """
-    EN: Payload representing an external trigger event dispatched to the scheduler.
-    JA: スケジューラに対してディスパッチされる外部トリガーイベントのペイロード。
+    EN: Payload recording an external event such as a webhook or file change for automations.
+    JA: Webhook やファイル変更などの外部イベントをオートメーションへ記録するペイロード。
     """
 
     kind: str
     value: Optional[Any] = None
+    detail: str = Field(default="", max_length=300)
     server_id: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
 
 
-class SchedulerRunNowRequest(BaseModel):
+class AutomationRunNowRequest(BaseModel):
     """
     EN: Optional request payload specifying execution run_mode and condition bypass for immediate triggers.
-    JA: スケジューラの即時実行時に実行モードおよび実行条件スキップ可否を指定するためのリクエストペイロード。
+    JA: オートメーションの即時実行時に実行モードおよび実行条件スキップ可否を指定するためのリクエストペイロード。
     """
 
     run_mode: str = Field(default="manual", pattern=r"^(normal|manual|test_safe)$")
     bypass_conditions: bool = False
 
 
-SCHEDULER_DRY_RUN_MOCK_EVENTS: tuple[str, ...] = (
-    "host.host_started",
-    "host.net_anomaly",
-    "manual.system_started",
-    "manual.manual_run",
-    "server_state.start_begin",
-    "server_state.start_complete",
-    "server_state.stop_begin",
-    "server_state.stop_complete",
-    "server_state.crashed",
-    "server_state.start_failed",
-    "backup.completed",
-    "backup.failed",
-    "world.save_complete",
-    "player.join_from_empty",
-    "player.last_left",
-    "update.server_update_detected",
-)
-_ALLOWED_DRY_RUN_MOCK_EVENTS = frozenset(SCHEDULER_DRY_RUN_MOCK_EVENTS)
-
-
-class SchedulerDryRunRequest(BaseModel):
+class AutomationDryRunRequest(BaseModel):
     """
     EN: Request payload configuring isolated dry-run simulation and optional virtual runtime overrides.
     JA: 完全隔離ドライランのシミュレーション条件および任意の仮想ランタイム上書きパラメータ。
@@ -935,55 +913,37 @@ class SchedulerDryRunRequest(BaseModel):
     mock_tps: Optional[float] = Field(default=None, ge=0.0, le=20.0)
     mock_maintenance_mode: Optional[bool] = None
     mock_events: list[str] = Field(default_factory=list, max_length=20)
+    # EN: Player name or external value attached to mock events so event filters can be tested.
+    # JA: イベントフィルターを検証できるよう、仮想イベントに付与するプレイヤー名または外部値。
+    mock_event_value: str = Field(default="", max_length=256)
 
     @field_validator("mock_events")
     @classmethod
     def _validate_mock_events(cls, value: list[str]) -> list[str]:
-        cleaned: list[str] = []
-        for raw in value:
-            name = str(raw or "").strip()
-            if not name:
-                continue
-            if name not in _ALLOWED_DRY_RUN_MOCK_EVENTS:
+        cleaned = list(dict.fromkeys(name for name in (str(raw or "").strip() for raw in value) if name))
+        for name in cleaned:
+            if name not in MOCKABLE_EVENT_KINDS:
                 raise ValueError(f"Unsupported mock event: {name}")
-            if name not in cleaned:
-                cleaned.append(name)
         return cleaned
 
 
-class SchedulerDraftDryRunRequest(BaseModel):
+class AutomationDraftDryRunRequest(AutomationDefinition):
     """
-    EN: Request payload for executing a dry-run simulation on an unsaved scheduler profile draft.
-    JA: 未保存のスケジュールプロファイル下書きに対してドライランシミュレーションを実行するためのリクエストペイロード。
+    EN: Request payload for executing a dry-run simulation on an unsaved automation draft.
+    JA: 未保存のオートメーション下書きに対してドライランシミュレーションを実行するためのリクエストペイロード。
     """
 
     name: str = "Draft"
     server_id: Optional[str] = None
-    trigger_type: str = "cron"
-    trigger_config: str = "{}"
-    tasks: str = "[]"
+    tasks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
     is_enabled: bool = True
-    dry_run: SchedulerDryRunRequest = Field(default_factory=SchedulerDryRunRequest)
+    dry_run: AutomationDryRunRequest = Field(default_factory=AutomationDryRunRequest)
 
 
-class SchedulerProfileImportRequest(BaseModel):
+class AutomationExecutionLogOut(BaseModel):
     """
-    EN: Request payload for importing a portable scheduler profile JSON definition.
-    JA: エクスポートされたスケジュールプロファイル JSON 定義を取り込むためのリクエストペイロード。
-    """
-
-    name: str = Field(..., min_length=1, max_length=128)
-    trigger_type: str = "cron"
-    trigger_config: str = "{}"
-    tasks: str = "[]"
-    is_enabled: bool = False
-    server_id: Optional[str] = None
-
-
-class SchedulerExecutionLogOut(BaseModel):
-    """
-    EN: Response payload representing a persisted scheduler execution log record.
-    JA: 永続化されたスケジューラ実行履歴レコードを表すレスポンスペイロード。
+    EN: Response payload representing a persisted automation execution log record.
+    JA: 永続化されたオートメーション実行履歴レコードを表すレスポンスペイロード。
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -991,7 +951,7 @@ class SchedulerExecutionLogOut(BaseModel):
     profile_id: Optional[str] = None
     server_id: Optional[str] = None
     profile_name: str = ""
-    trigger_type: str = "cron"
+    trigger_type: str = "schedule"
     run_mode: str = "normal"
     status: str = "success"
     started_at: datetime
@@ -1624,7 +1584,7 @@ class DiscordCustomTemplateCreate(BaseModel):
     """
 
     name: str = Field(..., min_length=1, max_length=128)
-    category: str = Field(default="custom", pattern=r"^(server_event|player|chat_relay|scheduler|alert|custom)$")
+    category: str = Field(default="custom", pattern=r"^(server_event|player|chat_relay|automation|alert|custom)$")
     scope: str = Field(default="global", pattern=r"^(global|server)$")
     server_id: Optional[str] = None
     description: str = Field(default="", max_length=256)
@@ -1638,7 +1598,7 @@ class DiscordCustomTemplateUpdate(BaseModel):
     """
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=128)
-    category: Optional[str] = Field(default=None, pattern=r"^(server_event|player|chat_relay|scheduler|alert|custom)$")
+    category: Optional[str] = Field(default=None, pattern=r"^(server_event|player|chat_relay|automation|alert|custom)$")
     description: Optional[str] = Field(default=None, max_length=256)
     template: Optional[DiscordMessageTemplatePayload] = None
 
@@ -1677,6 +1637,7 @@ class DiscordPlaceholderDefOut(BaseModel):
     is_url: bool
     available_in: List[str]
     sample_value: str
+    requires: str = ""
 
 
 # ────────────────────────────────────────────────────────────
@@ -2944,10 +2905,10 @@ class MfaRecoveryCodesRegenerateRequest(BaseModel):
     totp_code: Optional[str] = Field(default=None, max_length=32)
 
 
-class SchedulerConfirmationOut(BaseModel):
+class AutomationConfirmationOut(BaseModel):
     """
-    EN: Response payload representing a pending or resolved scheduled task confirmation record.
-    JA: スケジュールタスクの承認待ち・承認済み状態を表すレスポンスペイロード。
+    EN: Response payload representing a pending or resolved automation approval request.
+    JA: オートメーションの承認待ち・承認済み状態を表すレスポンスペイロード。
     """
 
     model_config = ConfigDict(from_attributes=True)
