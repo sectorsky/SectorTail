@@ -72,7 +72,6 @@ OVERSIZED_COMPONENT_BASELINE: dict[str, int] = {
     "frontend/src/components/backup/destination/DestinationBrowserModal.tsx": 587,
     "frontend/src/components/files/TransferModal.tsx": 436,
     "frontend/src/components/metrics/PlayerUniqueRepeatPanel.tsx": 314,
-    "frontend/src/components/scheduler/SchedulerDryRunTracePanel.tsx": 302,
 }
 
 

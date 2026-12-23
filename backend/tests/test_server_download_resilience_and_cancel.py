@@ -873,6 +873,9 @@ async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
         AlertIncident,
         AlertIncidentEntry,
         AlertRule,
+        AutomationConfirmation,
+        AutomationExecutionLog,
+        AutomationProfile,
         Backup,
         BackupProfile,
         DiscordCredentialSet,
@@ -880,9 +883,6 @@ async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
         NotificationRead,
         Permission,
         ScheduledTask,
-        SchedulerConfirmation,
-        SchedulerExecutionLog,
-        SchedulerProfile,
         ServerMetric,
         ServerMetricEvent,
         ServerTag,
@@ -909,7 +909,7 @@ async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
     )
     perm = Permission(key="server.view_del_test", description="test")
     bk_prof = BackupProfile(id="bp-del-1", server_id="srv-idle-del", name="Daily")
-    sched_prof = SchedulerProfile(id="sp-del-1", server_id="srv-idle-del", name="Restart")
+    sched_prof = AutomationProfile(id="sp-del-1", server_id="srv-idle-del", name="Restart")
     alert_rule = AlertRule(id="ar-del-1", server_id="srv-idle-del", name="High CPU", metric="cpu")
     notif = Notification(
         id="notif-del-1",
@@ -935,14 +935,14 @@ async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
             alert_inc,
             AlertIncidentEntry(incident_id="ai-del-1", entry_type="comment", body="test"),
             Backup(id="bk-del-1", server_id="srv-idle-del", profile_id=bk_prof.id, name="b1", path="/tmp/b1.zip"),
-            SchedulerConfirmation(
+            AutomationConfirmation(
                 id="sc-del-1",
                 profile_id=sched_prof.id,
                 server_id="srv-idle-del",
                 status="pending",
                 expires_at=sd_jobs.datetime.now(sd_jobs.timezone.utc),
             ),
-            SchedulerExecutionLog(profile_id=sched_prof.id, server_id="srv-idle-del", profile_name="Restart"),
+            AutomationExecutionLog(profile_id=sched_prof.id, server_id="srv-idle-del", profile_name="Restart"),
             ScheduledTask(id="st-del-1", server_id="srv-idle-del", name="Stop", task_type="stop", cron_expression="0 * * * *"),
             NotificationRead(notification_id=notif.id, user_id=admin_user.id),
             ServerTag(server_id="srv-idle-del", name="broken"),

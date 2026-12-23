@@ -138,8 +138,8 @@ export function resolveApiErrorDetail(
 export const EVENT_NOTIFICATION_TYPES = new Set([
   'alert',
   'server_crash',
-  'schedule_confirmation',
-  'schedule_suppressed',
+  'automation_confirmation',
+  'automation_skipped',
 ])
 
 /**
@@ -175,7 +175,7 @@ export function getNotificationStatusTone(
   if (notif.type === 'server_crash' || notif.status === 'failed') {
     return 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10'
   }
-  if (notif.type === 'schedule_suppressed' || notif.status === 'cancelling') {
+  if (notif.type === 'automation_skipped' || notif.status === 'cancelling') {
     return 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10'
   }
   if (notif.status === 'success') {

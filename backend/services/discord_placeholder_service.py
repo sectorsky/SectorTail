@@ -31,7 +31,7 @@ SERVER_ICON_SENTINEL = "__SECTORTAIL_SERVER_ICON__"
 SERVER_ICON_ATTACHMENT_NAME = "server-icon.png"
 
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
-_ALL_CONTEXTS = ["chat_relay", "server_event", "scheduler", "alert"]
+_ALL_CONTEXTS = ["chat_relay", "server_event", "automation", "alert"]
 
 
 def _ph(
@@ -41,7 +41,12 @@ def _ph(
     is_url: bool = False,
     available_in: list[str] | None = None,
     sample_value: str = "",
+    requires: str = "",
 ) -> dict[str, Any]:
+    """
+    EN: Build a placeholder entry. `requires` names the automation run context it needs, if any.
+    JA: プレースホルダー定義を生成する。`requires` は値の取得に必要なオートメーションの実行情報を表す。
+    """
     return {
         "key": key,
         "token": f"{{{key}}}",
@@ -51,34 +56,38 @@ def _ph(
         "is_url": is_url,
         "available_in": list(available_in if available_in is not None else _ALL_CONTEXTS),
         "sample_value": sample_value,
+        "requires": requires,
     }
 
 
 DISCORD_PLACEHOLDER_CATALOG: list[dict[str, Any]] = [
     # Player
-    _ph("player", "player", available_in=["chat_relay", "scheduler"], sample_value="Steve"),
+    _ph("player", "player", available_in=["chat_relay", "automation"], sample_value="Steve", requires="player"),
     _ph(
         "player_uuid",
         "player",
-        available_in=["chat_relay", "scheduler"],
+        available_in=["chat_relay", "automation"],
         sample_value="8667ba71-b85a-4004-af54-457a9734eed7",
+        requires="player",
     ),
-    _ph("player_xuid", "player", available_in=["chat_relay", "scheduler"], sample_value="2535432196048835"),
+    _ph("player_xuid", "player", available_in=["chat_relay", "automation"], sample_value="2535432196048835", requires="player"),
     _ph(
         "player_avatar_2d_url",
         "player",
         is_url=True,
-        available_in=["chat_relay", "scheduler"],
+        available_in=["chat_relay", "automation"],
         sample_value="https://mc-heads.net/avatar/MHF_Steve/128",
+        requires="player",
     ),
     _ph(
         "player_avatar_3d_url",
         "player",
         is_url=True,
-        available_in=["chat_relay", "scheduler"],
+        available_in=["chat_relay", "automation"],
         sample_value="https://mc-heads.net/head/MHF_Steve/128",
+        requires="player",
     ),
-    _ph("player_edition", "player", available_in=["chat_relay", "scheduler"], sample_value="Java"),
+    _ph("player_edition", "player", available_in=["chat_relay", "automation"], sample_value="Java", requires="player"),
     # Server
     _ph("server_name", "server", sample_value="Main Survival"),
     _ph("server_slug", "server", sample_value="survival-main"),
@@ -99,19 +108,20 @@ DISCORD_PLACEHOLDER_CATALOG: list[dict[str, Any]] = [
     _ph("uptime", "metrics", sample_value="3h 42m"),
     # Context-specific
     _ph("message", "context", available_in=["chat_relay"], sample_value="Hello everyone!"),
-    _ph("event", "context", available_in=["server_event", "scheduler"], sample_value="start"),
-    _ph("event_label", "context", available_in=["server_event", "scheduler"], sample_value="Started"),
-    _ph("detail", "context", available_in=["server_event", "scheduler", "alert"], sample_value="Startup completed normally."),
-    _ph("profile_name", "context", available_in=["scheduler"], sample_value="Nightly Maintenance"),
-    _ph("task_name", "context", available_in=["scheduler"], sample_value="discord_send"),
-    _ph("trigger_reason", "context", available_in=["scheduler"], sample_value="cron"),
+    _ph("event", "context", available_in=["server_event", "automation"], sample_value="start", requires="event"),
+    _ph("event_label", "context", available_in=["server_event", "automation"], sample_value="Started", requires="event"),
+    _ph("detail", "context", available_in=["server_event", "automation", "alert"], sample_value="Startup completed normally.", requires="detail"),
+    _ph("profile_name", "context", available_in=["automation"], sample_value="Nightly Maintenance"),
+    _ph("task_name", "context", available_in=["automation"], sample_value="discord_send"),
+    _ph("trigger_reason", "context", available_in=["automation"], sample_value="cron"),
     _ph(
         "backup_filename",
         "context",
-        available_in=["server_event", "scheduler"],
+        available_in=["server_event", "automation"],
         sample_value="world-20261221-0400.zip",
+        requires="backup",
     ),
-    _ph("backup_size", "context", available_in=["server_event", "scheduler"], sample_value="512.4 MB"),
+    _ph("backup_size", "context", available_in=["server_event", "automation"], sample_value="512.4 MB", requires="backup"),
     _ph("alert_severity", "context", available_in=["alert"], sample_value="warning"),
     _ph("alert_metric", "context", available_in=["alert"], sample_value="mc_cpu_percent"),
     _ph("alert_value", "context", available_in=["alert"], sample_value="92.3%"),
@@ -286,10 +296,10 @@ async def build_discord_placeholder_context(
     eff_lang = (lang or configured_lang or "en_US").strip()
     is_ja = eff_lang.lower().startswith("ja")
 
-    # EN: Lazy-import scheduler_engine modules to avoid circular imports via discord_delivery_service.
-    # JA: discord_delivery_service 経由の循環 import を回避するため scheduler_engine を遅延 import する。
-    from services.scheduler_engine.state_tracker import SchedulerStateTracker
-    from services.scheduler_engine.timezone_resolver import resolve_tz
+    # EN: Lazy-import automation_engine modules to avoid circular imports via discord_delivery_service.
+    # JA: discord_delivery_service 経由の循環 import を回避するため automation_engine を遅延 import する。
+    from services.automation_engine.state_tracker import AutomationStateTracker
+    from services.automation_engine.timezone_resolver import resolve_tz
 
     # EN: Use zoneinfo -> pytz -> UTC fallback so Termux/minimal Linux honor configured app timezones.
     # JA: Termux 等 tzdata 非搭載環境でも設定タイムゾーンを適用するため resolve_tz を経由する。
@@ -324,7 +334,7 @@ async def build_discord_placeholder_context(
     raw_port = getattr(server, "port", None)
     server_status = str(getattr(server, "status", "") or "").strip()
     caps = get_server_capabilities(server_type) if server_type else None
-    tracker = SchedulerStateTracker.instance()
+    tracker = AutomationStateTracker.instance()
 
     if server_type and caps is not None and not caps.is_listening:
         server_port = "-"

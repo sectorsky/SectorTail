@@ -31,7 +31,7 @@
     "files": "ファイル管理",
     "users": "ユーザー管理",
     "audit": "監査ログ",
-    "scheduler": "スケジューラ",
+    "automation": "オートメーション",
     "settings": "全体設定",
     "admin_section": "管理者",
     "light_mode": "ライトモード",
@@ -269,8 +269,8 @@
     "triage_open_link": "確認する",
     "triage_acknowledge": "確認済み",
     "triage_notif_acknowledged": "通知を確認済みにしました",
-    "triage_confirm_approved": "スケジュールを承認し実行しました",
-    "triage_confirm_rejected": "スケジュール確認を却下しました",
+    "triage_confirm_approved": "オートメーションを承認し実行しました",
+    "triage_confirm_rejected": "オートメーションの実行を却下しました",
     "triage_global_scope": "グローバル",
     "total_online_players": "オンライン総数",
     "recent_samples": "直近推移 ({count}点)",
@@ -330,7 +330,7 @@
     "qa_alerts": "アラート管理",
     "qa_files": "ファイル管理",
     "qa_notifications": "通知センター",
-    "qa_scheduler": "スケジューラ",
+    "qa_automation": "オートメーション",
     "qa_users": "ユーザー管理",
     "qa_logs": "システムログ",
     "qa_update": "システム更新",
@@ -1091,7 +1091,7 @@
     "ev_restore_start": "リストア開始",
     "ev_restore_success": "リストア完了",
     "ev_restore_failed": "リストア失敗",
-    "ev_scheduler_execute": "スケジューラー実行",
+    "ev_automation_execute": "オートメーション実行",
     "ev_audit": "監査ログ",
     "ev_anomaly_zscore": "Zスコア異常",
     "ev_anomaly_spike": "急変スパイク",
@@ -1968,13 +1968,13 @@
     "error_language_not_found": "指定された言語が見つかりません",
     "inspect_permissions": "有効権限を確認"
   },
-  "scheduler": {
-    "title": "スケジューラ",
-    "add_task": "タスクを追加",
+  "automation": {
+    "title": "オートメーション",
+    "add_task": "アクションを追加",
     "tasks_expand_all": "すべて展開",
     "tasks_collapse_all": "すべて折りたたむ",
     "task_unselected": "タスク種別を選択",
-    "no_tasks": "スケジュールタスクがありません",
+    "no_tasks": "実行する内容がありません",
     "enabled": "有効",
     "disabled": "無効",
     "last_run": "最終実行",
@@ -1984,20 +1984,9 @@
     "cron": "Cron式",
     "server": "サーバー",
     "all_servers": "全サーバー",
-    "task_types": {
-      "backup": "バックアップ",
-      "restart": "再起動",
-      "command": "コマンド実行",
-      "broadcast": "アナウンス",
-      "start": "サーバー起動",
-      "stop": "サーバー停止",
-      "wait": "待機"
-    },
     "create_success": "タスクを作成しました",
     "delete_success": "削除しました",
-    "page_title": "スケジュールタスク ({count})",
     "add_btn": "タスク追加",
-    "modal_title": "スケジュールタスクを追加",
     "task_name_label": "タスク名 *",
     "task_name_placeholder": "例: 毎日バックアップ",
     "task_type_label": "タスク種別 *",
@@ -2032,13 +2021,13 @@
     "last_run_label": "最終実行: {date}",
     "target_label": "対象: {server}",
     "create_error": "タスクの作成に失敗しました",
-    "create_profile": "プロファイル作成",
-    "edit_profile": "プロファイル編集",
-    "no_profiles": "プロファイルがありません",
+    "create_profile": "新規作成",
+    "edit_profile": "オートメーションを編集",
+    "no_profiles": "オートメーションがありません",
     "tab_basic": "基本",
     "tab_trigger": "トリガー",
-    "tab_tasks": "タスク",
-    "profile_name": "プロファイル名",
+    "tab_tasks": "アクション",
+    "profile_name": "名前",
     "trigger_type": "トリガータイプ",
     "scope_global": "（グローバル）",
     "profile_name_placeholder": "例: 毎日のメンテナンス",
@@ -2046,36 +2035,28 @@
     "trigger_type_resource": "リソース（CPU / RAM）",
     "resource_metric": "監視メトリクス",
     "resource_threshold": "しきい値",
-    "resource_metric_cpu": "CPU使用率 (%)",
-    "resource_metric_ram": "RAM使用量 (MB)",
-    "trigger_summary_cron": "CRON: {cron}",
-    "trigger_summary_resource": "リソース: {metric} >= {threshold}",
     "task_count": "設定済みタスク {count} 件",
     "select_backup_profile": "バックアッププロファイルを選択",
     "command_placeholder": "例: say Hello",
     "wait_seconds_placeholder": "待機秒数",
     "broadcast_placeholder": "メッセージ",
-    "trigger_summary_unknown": "トリガー設定なし",
-    "definitions_load_error": "スケジューラ定義データの読み込みに失敗しました",
-    "tab_schedule": "時刻",
+    "definitions_load_error": "設定項目の読み込みに失敗しました",
     "tab_conditions": "条件",
-    "tab_execution": "実行制御",
     "tab_targets": "対象サーバー",
-    "schedule_kind": "スケジュール種別",
-    "schedule_kind_help": "いつ実行するかの方式を選びます。Cron は毎日/毎週などの繰り返し、間隔は一定秒ごと、1回のみは指定日時に1度だけ、条件/手動実行のみは時刻トリガーを使わず条件成立または手動実行でのみ動作します。",
+    "schedule_kind": "実行の方式",
+    "schedule_kind_help": "Cron は毎日・毎週などの繰り返し、間隔は一定秒ごと、1 回のみは指定日時に 1 度だけ実行します。手動実行のみは自動では動きません。",
     "interval_seconds": "間隔 (秒)",
     "interval_seconds_help": "指定した秒数ごとに繰り返し実行します。",
     "run_at": "実行日時",
     "run_at_help": "指定した日時に1回だけ実行します。入力した日時は、下記のタイムゾーンにおける「壁時計」として保存されます。",
     "run_at_tz_hint": "この日時は {tz} の壁時計として保存・評価されます。",
     "delay_seconds": "遅延実行 (秒)",
-    "delay_seconds_help": "スケジュール時刻 (Cron / 間隔 / 単発) に到達してから、実際にタスクを開始するまでの固定の待機秒数です。例: 03:00 の Cron で遅延 30 を指定すると、03:00:30 に実行を開始します。条件成立による起動にも同様に適用されます。",
-    "delay_seconds_help_short": "スケジュール時刻から実行開始までの固定遅延 (秒)",
+    "delay_seconds_help": "発火してから実行を始めるまでの待機秒数です。例: 30 を指定すると、3:00 の予定は 3:00:30 に始まります。",
     "jitter_seconds": "ランダム分散 (秒)",
-    "jitter_seconds_help": "実行予定時刻に対して 0〜N 秒の範囲でランダムに後ろ倒しを加える「ゆらぎ」です。複数サーバーで一斉に走るのを避け、負荷を分散したいときに使います。遅延実行 (delay) と併用するとその後にさらに加算されます。間隔実行ではスケジューラ側で吸収します。",
-    "jitter_seconds_help_short": "実行予定時刻を 0〜N 秒の範囲でランダムにずらす",
+    "jitter_seconds_help": "予定時刻を 0〜N 秒の範囲でランダムに遅らせます。複数サーバーの処理が同時に走るのを避けたいときに使います。",
+    "jitter_seconds_help_short": "予定時刻を 0〜N 秒の範囲でランダムに遅らせる",
     "timezone_label": "タイムゾーン",
-    "timezone_help": "このスケジュールの時刻評価に用いるタイムゾーンです。空欄のままにすると、全体設定のタイムゾーンを使用します。",
+    "timezone_help": "時刻の判定に使うタイムゾーンです。空欄なら全体設定に従います。",
     "timezone_inherit": "全体設定のタイムゾーンに従う",
     "timezone_inherit_hint": "未指定のため全体設定 ({tz}) を使用します。",
     "timezone_use_global": "全体設定に戻す",
@@ -2093,28 +2074,27 @@
     "task_type_unknown": "{index} 番目のタスクのタスク種別が認識できません。",
     "task_field_required": "{index} 番目のタスクの「{field}」が未入力です。",
     "run_now": "今すぐ実行",
-    "run_now_title": "スケジュール待機や時間帯制限を待たずに、このプロファイルを今すぐ実行します",
     "run_now_queued": "プロファイルを今すぐ実行しました",
     "run_now_failed": "プロファイルの即時実行に失敗しました",
     "run_now_running": "実行中...",
     "test_console": {
       "open_button": "テスト・シミュレーター",
-      "open_tooltip": "本番スケジューラーと切り離された完全無副作用のドライラン専用画面を開きます。サーバー起動状態・OS再起動コマンド・条件成立やタスク遷移を実環境へ一切影響を与えずに事前検証できます。",
+      "open_tooltip": "実際のサーバーには一切影響を与えずに、発火するか・何が行われるかを確認できます。",
       "test_this_profile": "テスト・シミュレーターで検証",
-      "page_title": "スケジューラー・テスト＆シミュレーター",
+      "page_title": "オートメーションのテスト",
       "page_title_tip": "トリガー条件の評価やタスクの連続動作（サーバー起動/停止、OS再起動、待機時刻など）をメモリ上の仮想環境のみでシミュレーション検証します。",
-      "back_to_scheduler": "本番スケジューラーに戻る",
+      "back_to_automation": "オートメーションに戻る",
       "run_failed": "ドライラン・シミュレーションの実行に失敗しました",
       "tip_banner_title": "ドライランモード（完全隔離サンドボックス・副作用ゼロ）",
       "tip_banner_body": "ここでの検証はすべて仮想環境上で実行されます。実際のサーバー起動・停止、RCONコマンド、OS再起動/電源操作スクリプト、バックアップ、通知センター書き込み、外部Webhook送信、最終実行日時 (last_run) や実行回数制限カウントには一切影響を与えません。",
       "profile_select_label": "検証対象プロファイル",
-      "profile_select_tip": "ドライランを実行したいスケジュールプロファイルを選択します。有効・無効どちらの状態のプロファイルでも検証できます。",
+      "profile_select_tip": "確認するオートメーションを選びます。無効なものも確認できます。",
       "profile_enabled": "有効",
       "profile_disabled": "無効",
       "eval_mode_label": "評価方式",
-      "eval_mode_tip": "実運用と同じ条件判定を通すか、条件や時間帯をバイパスしてタスクリスト単体の動作手順を強制シミュレーションするかを選択します。",
+      "eval_mode_tip": "実際と同じ判定を行うか、判定を省略してアクションだけを確認するかを選びます。",
       "eval_mode_standard": "トリガー条件・時間帯を評価",
-      "eval_mode_standard_desc": "時間帯、実行回数制限、条件ツリー、ガードを評価した上でタスクを模擬実行",
+      "eval_mode_standard_desc": "きっかけ・条件・制限を確認したうえで模擬実行",
       "eval_mode_bypass": "条件・ガードをバイパス（強制シミュレーション）",
       "eval_mode_bypass_desc": "条件不成立でも全タスクステップの状態遷移・OS再起動検出・プレビューを強制検証",
       "overrides_title": "簡易シミュレーター（トリガー＆仮想状態の仮値注入）",
@@ -2139,20 +2119,9 @@
       "maintenance_on": "メンテナンス中 (ON)",
       "maintenance_off": "通常稼働 (OFF)",
       "mock_now_label": "仮想現在日時（時間帯・待機計算用）",
-      "mock_now_tip": "指定すると実行許可時間帯やイベント経過時間・waitタスクの到着予定時刻をその時刻基準で評価します。",
+      "mock_now_tip": "指定した日時を現在時刻とみなして、時間帯・有効期間・待機を判定します。",
       "mock_events_label": "仮想トリガーイベントの発生注入",
       "mock_events_tip": "OS起動/再起動完了 (host.host_started) やクラッシュ・バックアップ完了などのイベントが直前に発生した状態を模擬します（本番トラッカーには記録されません）。",
-      "event_host_host_started": "OS 起動/再起動完了 (host.host_started)",
-      "event_server_state_start_complete": "サーバー起動完了",
-      "event_server_state_stop_complete": "サーバー停止完了",
-      "event_server_state_crashed": "サーバー異常終了 (crash)",
-      "event_server_state_start_failed": "サーバー起動失敗",
-      "event_backup_completed": "バックアップ成功",
-      "event_backup_failed": "バックアップ失敗",
-      "event_player_join_from_empty": "プレイヤー初入室",
-      "event_player_last_left": "全員退出 (無人化)",
-      "event_update_server_update_detected": "サーバー更新検出",
-      "event_manual_system_started": "システム起動完了",
       "run_btn": "ドライランを実行（無副作用）",
       "running_btn": "シミュレーション中...",
       "empty_trace_title": "シミュレーション結果がここに表示されます",
@@ -2160,13 +2129,10 @@
       "zero_side_effects_badge": "本番副作用なし",
       "zero_side_effects_tip": "このシミュレーションは DB・プロセス・OS電源・通知・キャッシュ・外部Webhook を一切変更せずに完了しました。",
       "effective_now_label": "評価基準時刻",
-      "schedule_check_title": "スケジュール時間帯チェック",
       "status_pass": "許可 / 成立",
       "status_fail": "不成立 / 抑止",
       "status_bypassed": "バイパス済",
-      "global_check_title": "全体実行制御（排他・回数・承認）",
       "confirm_simulated_note": "実行前承認あり（確認レコードは作成しません）",
-      "exclusive_group": "排他グループ",
       "runs_counter": "期間内実行回数",
       "would_execute_yes": "タスク実行対象",
       "would_execute_no": "条件不成立（タスク実行見送り）",
@@ -2177,8 +2143,6 @@
       "conditions_title": "条件評価トレース",
       "no_conditions": "追加条件なし（常に成立）",
       "observed_value": "観測/仮値",
-      "guards_title": "実行ガード判定",
-      "guards_clear": "すべてのガードを通過",
       "task_steps_title": "タスクチェーン仮想実行トレース",
       "virtual_clock": "仮想時計の進行",
       "preset_idle_night": "深夜無人 (03:00 / 0人)",
@@ -2186,41 +2150,18 @@
       "preset_maintenance_mode": "メンテナンス停止中",
       "scenario_presets_label": "シナリオ一括セット（仮想条件）",
       "toggle_raw_preview": "生プレビュー JSON を表示",
-      "reason_schedule": {
-        "ok": "許可時間帯内・有効期間内のため実行可能です",
-        "before_start_at": "開始日時 (start_at) より前のため対象外です",
-        "after_end_at": "終了日時 (end_at) を過ぎているため対象外です",
-        "outside_time_window": "許可時間帯ウィンドウ外のためスキップされます"
-      },
-      "reason_global": {
-        "ok": "排他制御・実行回数上限に問題ありません",
-        "max_runs_reached": "期間内の最大実行回数上限に達しています",
-        "exclusive_group_busy": "同一排他グループがすでに実行中のためスキップされます"
-      },
-      "reason_guard": {
-        "skip_not_running": "稼働中サーバー限定ガード（停止中のためスキップ）",
-        "skip_not_stopped": "停止中サーバー限定ガード（稼働中のためスキップ）",
-        "skip_not_empty": "無人時限定ガード（プレイヤー在室中のためスキップ）",
-        "skip_not_healthy": "正常稼働時限定ガードによりスキップ",
-        "skip_not_unhealthy": "異常発生時限定ガード（正常なためスキップ）",
-        "skip_not_maintenance": "メンテナンスモード時限定ガードによりスキップ",
-        "cooldown_active": "実行クールダウン期間中のためスキップ",
-        "no_matching_target_servers": "対象条件に一致するサーバーが存在しません",
-        "skip_no_include_tag": "必須タグが付与されていないため対象外",
-        "skip_excluded_tag": "除外タグが付与されているため対象外"
-      },
       "reason_cond": {
-        "no_recent_logs": "直近の対象ログが出力されていません",
-        "leaf_cooldown": "条件クールダウン待機中 ({target})",
         "edge_not_triggered": "エッジ条件（立ち上がり/立ち下がり）未発火 ({target})",
         "debouncing": "デバウンス安定待ち中 ({target})",
         "unsupported_dep": "未対応の依存条件 ({target})",
-        "obsolete_condition": "廃止された条件項目 ({target})",
         "server_not_running": "サーバー未稼働のため評価見送り ({target})",
         "missing_metric": "メトリクス未計測 ({target})",
         "unsupported_condition": "未対応の条件種別 ({target})",
-        "bad_regex": "正規表現パターン不正: {detail}",
-        "leaf_error": "条件評価エラー: {detail}"
+        "leaf_error": "条件評価エラー: {detail}",
+        "event_not_occurred": "直近に発生していません",
+        "event_occurred": "直近に発生しています",
+        "event_filter_mismatch": "発生しましたが絞り込みに一致しません",
+        "missing_server": "対象サーバーが指定されていません"
       },
       "os_state": {
         "online": "通常稼働",
@@ -2258,8 +2199,8 @@
         "simulated_backup_no_io": "バックアップ作成をシミュレーションしました（ディスク書込なし）",
         "source_server_not_found": "複製元サーバーが見つかりません",
         "simulated_clone_no_io": "サーバー複製をシミュレーションしました（ファイル操作なし）",
-        "target_profile_id_required": "対象プロファイル ID が未指定です",
-        "target_profile_not_found": "対象スケジュールプロファイルが見つかりません",
+        "target_profile_id_required": "対象のオートメーションが未指定です",
+        "target_profile_not_found": "対象のオートメーションが見つかりません",
         "simulated_enable_profile_no_db_write": "対象プロファイル有効化をシミュレーションしました（DB変更なし）",
         "simulated_disable_profile_no_db_write": "対象プロファイル無効化をシミュレーションしました（DB変更なし）",
         "simulated_trigger_profile_no_db_write": "別プロファイル呼び出しをシミュレーションしました（DB変更なし）",
@@ -2275,31 +2216,32 @@
         "backup_profile_server_mismatch": "選択されたバックアッププロファイルは対象サーバーに属していません"
       },
       "bypass_conditions": "条件判定をバイパスして検証",
-      "run_error": "テスト実行に失敗しました"
+      "run_error": "テスト実行に失敗しました",
+      "control_check_title": "実行の制限",
+      "controls_clear": "制限による見送りはありません",
+      "schedule_assumed": "予定時刻になったものとして確認します",
+      "no_mock_events": "このオートメーションはイベントを使用していません",
+      "mock_event_value": "イベントのプレイヤー名・値（任意）"
     },
     "start_at": "有効開始日時",
-    "start_at_help": "この日時より前は定期実行しません (空欄で制限なし)",
+    "start_at_help": "この日時より前は実行しません（空欄で制限なし）",
     "end_at": "有効終了日時",
-    "end_at_help": "この日時を過ぎると定期実行しません (空欄で制限なし)",
-    "time_window_start": "実行許可時間帯 (開始)",
-    "time_window_end": "実行許可時間帯 (終了)",
-    "time_window_help": "1日のうち実行を許可する HH:MM 範囲 (22:00〜06:00 等の日跨ぎ可)",
+    "end_at_help": "この日時を過ぎると実行しません（空欄で制限なし）",
     "debounce_seconds": "デバウンス(秒)",
     "debounce_seconds_help": "状態変化後、この秒数以上安定して維持されてから成立させます",
-    "confirmations_pending_title": "承認待ちのスケジュール実行",
+    "confirmations_pending_title": "承認待ちのオートメーション",
     "confirmation_expires": "有効期限",
     "confirmation_approve": "承認して実行",
     "confirmation_reject": "拒否",
     "confirmation_requested": "実行前承認リクエストを送信しました。",
-    "confirmation_approved": "スケジュール実行を承認し、タスクを開始しました。",
-    "confirmation_rejected": "スケジュール実行リクエストを拒否しました。",
-    "confirmation_expired": "スケジュール実行の承認リクエストは期限切れになりました。",
+    "confirmation_approved": "実行を承認し、処理を開始しました。",
+    "confirmation_rejected": "実行を拒否しました。",
+    "confirmation_expired": "承認の期限が切れました。",
     "confirmation_action_failed": "承認操作に失敗しました。",
     "next_runs": "次回実行予定",
     "next_runs_empty": "次回実行予定はありません",
     "value_placeholder": "値",
     "value2_placeholder": "値2",
-    "value_event_hint": "イベント発生で成立 (値は不要)",
     "task_ref_placeholder": "対象タスクの ID",
     "task_ref_list_placeholder": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
     "cond_unimplemented_hint": "このトリガーは現在バックエンドで未対応のため、選択しても実行されない可能性があります。",
@@ -2309,20 +2251,12 @@
     "tooltip_aria_value": "値の説明",
     "tooltip_aria_negate": "反転の説明",
     "duration_seconds_help": "条件を満たす状態がこの秒数以上続いたら成立 (例: TPS ≤ 18 が 60 秒継続)",
-    "within_seconds_help": "イベントが直近この秒数以内に発生していたら成立",
-    "cooldown_seconds_help": "前回成立してからこの秒数は再成立させない",
-    "occurrences_help": "集計窓の中で N 回以上発生したら成立",
-    "occurrences_window_help": "発生回数を数える時間窓 (秒)",
     "edge_help": "値の変化方向で絞り込み (上昇 / 下降 / 異常からの復帰 など)",
     "negate": "反転",
     "negate_help": "この条件の判定結果を反転させます (例: 「CPU が 80% 以上」 → 「CPU が 80% 未満」)。",
     "negate_group": "このグループを反転",
     "modifier_toggle": "修飾子",
     "duration_seconds": "継続(秒)",
-    "within_seconds": "以内(秒)",
-    "cooldown_seconds": "クールダウン(秒)",
-    "occurrences": "回数",
-    "occurrences_window": "集計窓(秒)",
     "edge_label": "状態変化",
     "group_label": "条件グループ",
     "op_and": "すべて満たす (AND)",
@@ -2334,13 +2268,13 @@
       "cron": "Cron で繰り返し",
       "interval": "一定間隔",
       "once": "1回のみ",
-      "manual": "条件 / 手動実行のみ"
+      "manual": "手動実行のみ"
     },
     "kind_desc": {
       "cron": "分・時・日・月・曜日の Cron 式で繰り返し実行します。",
       "interval": "指定した秒数ごとに繰り返し実行します。",
       "once": "指定した日時に 1 回だけ実行します。",
-      "manual": "時刻トリガーは使わず、条件成立または手動実行ボタンでのみ動作します。"
+      "manual": "自動では実行せず、「今すぐ実行」でのみ動作します。"
     },
     "cron_tab": {
       "easy": "簡単指定",
@@ -2417,7 +2351,7 @@
       "monthly_last": "毎月 月末 03:00"
     },
     "cat": {
-      "time": "時刻",
+      "time": "時間帯",
       "host": "ホスト",
       "mc_perf": "Minecraft 性能",
       "server_state": "サーバー状態",
@@ -2426,9 +2360,12 @@
       "backup": "バックアップ・復元",
       "update": "更新",
       "log": "ログ",
-      "dependency": "依存",
+      "dependency": "他のオートメーションの結果",
       "external": "外部",
-      "manual": "手動・システム"
+      "event": "直近のイベント",
+      "state": "状態の変化",
+      "automation": "オートメーション",
+      "system": "システム"
     },
     "cat_desc": {
       "host": "SectorTail を動かしているホスト OS のリソース・電源・起動状態に関する条件です。",
@@ -2437,11 +2374,15 @@
       "player": "プレイヤー数や入退出に関する条件です。",
       "world": "ワールド保存やワールドファイルに関する条件です。",
       "backup": "バックアップ / リストア の進行状況に関する条件です。",
-      "update": "サーバー本体・プラグイン・Mod の更新検知に関する条件です。外部イベントとして受信して評価します。",
+      "update": "サーバー本体・プラグイン・Mod の更新に関するイベントです。",
       "log": "サーバーコンソールログに関する条件です (文字列・正規表現・特定種別のログ)。",
-      "dependency": "他スケジュールタスクの完了状況などに依存する条件です。",
-      "external": "Webhook や外部プロセス・ポート監視など、外部から流し込むイベント条件です。POST /scheduler/events で送信できます。",
-      "manual": "手動実行・登録時など、SectorTail 自身のシステムイベントです。"
+      "dependency": "他のオートメーションの直近の実行結果を確認します。",
+      "external": "Webhook や外部監視など、外部から送り込むイベントです。POST /api/automations/events で送信できます。",
+      "event": "「直近 N 秒以内にイベントが発生した／していない」を確認します。複数のイベントがそろったときだけ実行したい場合に使います。",
+      "time": "実行してよい時間帯を指定します。",
+      "state": "CPU や人数などの条件が成立へ変わったことをきっかけにします。",
+      "automation": "他のオートメーションの開始・成功・失敗などです。",
+      "system": "SectorTail 自身の起動などです。"
     },
     "op": {
       "eq": "等しい",
@@ -2460,8 +2401,7 @@
       "exists": "存在する",
       "not_exists": "存在しない",
       "one_of": "いずれかに一致",
-      "none_of": "いずれにも一致しない",
-      "occurred": "発生した"
+      "none_of": "いずれにも一致しない"
     },
     "op_desc": {
       "eq": "値が完全に等しいときに成立。",
@@ -2480,8 +2420,7 @@
       "exists": "対象の値が存在するときに成立。",
       "not_exists": "対象の値が存在しないときに成立。",
       "one_of": "値が指定リストのいずれかに一致したときに成立。",
-      "none_of": "値が指定リストのいずれにも一致しないときに成立。",
-      "occurred": "対象イベントが発生したときに成立 (値は不要)。"
+      "none_of": "値が指定リストのいずれにも一致しないときに成立。"
     },
     "value": {
       "bool_true": "はい (TRUE)",
@@ -2498,6 +2437,15 @@
           "low_power": "低電力 (残量少)",
           "unknown": "不明"
         }
+      },
+      "server_state": {
+        "status": {
+          "running": "起動中",
+          "stopped": "停止中",
+          "starting": "起動処理中",
+          "stopping": "停止処理中",
+          "crashed": "クラッシュ"
+        }
       }
     },
     "edge": {
@@ -2510,12 +2458,6 @@
       "recovered": "異常から復帰した"
     },
     "exec": {
-      "only_when_empty": "無人時のみ",
-      "only_when_running": "実行中のみ",
-      "only_when_stopped": "停止中のみ",
-      "only_when_healthy": "正常時のみ",
-      "only_when_unhealthy": "異常時のみ",
-      "only_when_maintenance": "メンテナンス中のみ",
       "if_already_running": "重複実行時の挙動",
       "if_skip": "スキップ",
       "if_wait": "待機",
@@ -2528,13 +2470,7 @@
       "require_confirmation": "手動確認を必要とする",
       "include_tags": "対象サーバータグ",
       "exclude_tags": "除外サーバータグ",
-      "only_when_empty_help": "プレイヤーが 0 人 (誰も接続していない) の状態のときだけ実行します。重い処理 (再起動・バックアップ等) をプレイヤーに影響なく走らせたい場面で使います。",
-      "only_when_running_help": "対象サーバーのプロセスが起動中 (running) のときだけ実行します。停止中のサーバーをスキップします。",
-      "only_when_stopped_help": "対象サーバーのプロセスが停止中 (stopped) のときだけ実行します。起動中のサーバーをスキップします (例: 停止中にだけ走らせるバックアップ)。",
-      "only_when_healthy_help": "サーバーが正常に稼働中 (running) のときだけ実行します。クラッシュや応答不能の場合はスキップします。",
-      "only_when_unhealthy_help": "サーバーが異常状態 (クラッシュ / 応答不能 / 起動失敗) のときだけ実行します。自動復旧用のタスクで使います。",
-      "only_when_maintenance_help": "対象サーバーがメンテナンスモード中のときだけ実行します。通常運用中はスキップします。",
-      "require_confirmation_help": "スケジュール条件が成立しても自動では走らず、通知センターに「承認待ち」として積まれます。管理者が UI で承認操作をしたときだけ実行されます。",
+      "require_confirmation_help": "発火しても自動では実行せず、通知センターで承認を待ちます。30 分以内に承認しないと期限切れになります。",
       "if_already_running_help": "前回の実行がまだ終わっていないタイミングで再度実行条件が成立したときの挙動です。「スキップ」は今回の実行を捨て、「待機」は前回の終了を待ってから走り、「前回をキャンセル」は前回を打ち切って今回を走らせます。",
       "exclusive_group_help": "同じ排他グループ名を指定した別プロファイルが実行中のときは、当プロファイルをスキップします。バックアップとリストアなど、同時に走らせると壊れる組み合わせをまとめます。プロファイル間で意味のある名前 (例: backup-group / world-write) を共有してください。",
       "exclusive_group_none": "未指定 (排他しない)",
@@ -2542,9 +2478,7 @@
       "exclusive_group_summary": "排他グループ: {name}",
       "max_runs_per_period_help": "集計期間 (秒) の中で許容する最大実行回数。0 を指定すると上限なしです。短期間に実行されすぎるのを防ぎたいときに設定します。",
       "period_seconds_help": "最大実行回数を数えるための時間窓 (秒)。「集計期間 = 600 / 最大実行回数 = 5」なら、600 秒以内で 5 回まで実行できます。",
-      "include_tags_help": "指定したタグを持つサーバーだけを実行対象にします。タグはサーバー種別 (paper / forge 等)、状態 (running / stopped 等)、サーバー設定画面で追加したユーザー定義タグから選べます。空欄ならすべてのサーバーが対象。複数指定するとそのいずれかを持つサーバーが対象になります。管理者用グローバルスケジューラーでのみ意味を持ちます。",
       "include_tags_summary": "対象サーバータグ: {tags}",
-      "exclude_tags_help": "指定したタグを持つサーバーは実行対象から除外します。例: 「crashed」を選ぶと、クラッシュ中のサーバーには走りません。管理者用グローバルスケジューラーでのみ意味を持ちます。",
       "exclude_tags_summary": "除外サーバータグ: {tags}",
       "tags_placeholder": "実在のタグから選んでください (空欄で「全サーバー対象」)",
       "tags_empty_hint": "まだサーバーが登録されていません。サーバーを追加すると、その種別 / 状態が候補として表示されます。",
@@ -2552,8 +2486,6 @@
       "tags_group_status": "状態タグ",
       "tags_group_custom": "ユーザー定義タグ",
       "tags_group_saved": "保存済みタグ",
-      "tags_hidden_in_server_scope": "サーバー単位スケジューラーでは対象が当該サーバーに固定されるため、対象/除外サーバータグの設定は表示されません (管理者用グローバルスケジューラーでのみ有効です)。",
-      "basic_title": "基本の実行ガード・重複制御",
       "advanced_toggle": "上級者向け詳細制御（排他ロック・回数制限・健全性判定）"
     },
     "targets": {
@@ -2569,13 +2501,11 @@
       "status_crashed": "クラッシュ"
     },
     "preview": {
-      "schedule": "時刻スケジュール",
-      "conditions": "条件",
       "execution": "実行制御",
       "error": "プレビューに失敗しました"
     },
     "desc": {
-      "schedule_manual": "条件 / 手動実行のみ (時刻トリガーなし)",
+      "schedule_manual": "手動実行のみ",
       "schedule_once": "{at} に1回だけ実行",
       "schedule_interval": "{seconds} 秒ごとに実行",
       "schedule_cron": "Cron: {cron} (秒={seconds}, 年={year})",
@@ -2588,23 +2518,23 @@
       "join_and": "かつ",
       "join_or": "または",
       "not_wrap": "以下を満たさない: {body}",
-      "leaf_op": "{head} が {op}",
+      "leaf_op": "{head}{op}",
       "leaf_op_value": "{head} が {value} {op}",
       "leaf_op_range": "{head} が {value}〜{value2} の {op}",
-      "leaf_event": "{head} が発生",
       "leaf_duration": "{body} の状態が {seconds} 秒継続",
-      "leaf_occurrences": "{body} が {window} 秒以内に {count} 回",
       "leaf_edge": "{body} ({edge})",
       "task_clone_server": "サーバー「{name}」を複製 (ポート: {port_mode})",
-      "group": "条件グループ ({count})",
-      "unknown": "未定義の条件",
-      "leaf": "条件リーフ",
-      "leaf_server_prefix": "[{server}] {body}"
+      "leaf_server_prefix": "[{server}] {body}",
+      "events": "{count} 件のイベント",
+      "state_becomes": "「{body}」になったとき",
+      "event_filter": "{body}（{value} {op}）",
+      "event_occurred": "直近 {seconds} 秒以内に「{event}」が発生",
+      "event_not_occurred": "直近 {seconds} 秒以内に「{event}」が発生していない",
+      "event_min_count": "{body}（{count} 回以上）"
     },
     "cond": {
       "host": {
         "cpu_percent": "CPU 使用率",
-        "cpu_temp": "CPU 温度",
         "ram_percent": "RAM 使用率",
         "ram_free_mb": "空き RAM",
         "swap_percent": "スワップ使用率",
@@ -2613,11 +2543,9 @@
         "disk_io_mbps": "ディスク I/O 速度",
         "load_average": "ロードアベレージ (1分)",
         "net_bandwidth_mbps": "ネット帯域消費",
-        "net_anomaly": "ネット異常検知",
         "process_count": "プロセス数",
         "host_uptime_minutes": "稼働時間",
-        "power_state": "電源状態",
-        "host_started": "起動イベント"
+        "power_state": "電源状態"
       },
       "mc_perf": {
         "tps": "TPS",
@@ -2627,126 +2555,45 @@
         "tile_entity_count": "タイルエンティティ数",
         "chunk_loads_per_sec": "チャンク読込速度",
         "world_size_gb": "ワールド容量",
-        "world_growth_mb": "ワールド増加量"
+        "world_growth_mb": "ワールド増加量",
+        "process_cpu_percent": "サーバープロセスの CPU 使用率",
+        "process_memory_mb": "サーバープロセスのメモリ使用量"
       },
       "server_state": {
-        "start_begin": "起動開始",
-        "start_complete": "起動完了",
-        "stop_begin": "停止開始",
-        "stop_complete": "停止完了",
-        "crashed": "クラッシュ",
-        "force_killed": "強制終了",
-        "unresponsive": "応答不能",
-        "start_failed": "起動失敗",
         "consecutive_start_failed": "連続起動失敗回数",
-        "watchdog_kill": "Watchdog 強制停止",
-        "cpu_quota_exceeded": "CPU 上限連続超過",
-        "sleep_enter": "スリープ移行",
-        "sleep_exit": "スリープ解除",
-        "exit_code_eq": "終了コード"
+        "exit_code_eq": "終了コード",
+        "status": "サーバーの稼働状態",
+        "maintenance_mode": "メンテナンスモード"
       },
       "player": {
         "count": "プレイヤー数",
         "count_change": "プレイヤー数変化",
-        "join_from_empty": "無人からの参加",
-        "last_left": "最後の退出",
-        "join": "参加",
-        "leave": "退出",
-        "first_join": "初回参加",
-        "specific_player": "特定プレイヤー",
-        "login_failed": "ログイン失敗",
-        "kick": "キック",
-        "ban": "BAN",
-        "whitelist_reject": "ホワイトリスト拒否"
+        "specific_player": "特定プレイヤー"
       },
       "world": {
-        "save_start": "保存開始",
-        "save_complete": "保存完了",
-        "save_failed": "保存失敗",
-        "auto_save": "自動保存",
-        "no_save_for_minutes": "一定時間 保存なし",
-        "world_file_changed": "ワールドファイル変更",
-        "world_corrupted": "ワールド破損検知",
-        "playerdata_save_failed": "プレイヤーデータ保存失敗",
-        "dimension_size_growth_mb": "ディメンション容量増加"
-      },
-      "backup": {
-        "started": "バックアップ開始",
-        "completed": "バックアップ完了",
-        "failed": "バックアップ失敗",
-        "aborted": "バックアップ中止",
-        "verified_ok": "バックアップ検証成功",
-        "verified_failed": "バックアップ検証失敗",
-        "rotation_done": "世代整理完了",
-        "size_changed_mb": "容量変化",
-        "restore_started": "復元開始",
-        "restore_completed": "復元完了",
-        "restore_failed": "復元失敗",
-        "restore_verify_failed": "復元検証失敗"
-      },
-      "update": {
-        "server_update_detected": "サーバー本体 更新検知",
-        "plugin_update_detected": "プラグイン 更新検知",
-        "mod_update_detected": "Mod 更新検知",
-        "download_done": "ダウンロード完了",
-        "apply_done": "適用完了",
-        "apply_failed": "適用失敗",
-        "added": "追加",
-        "removed": "削除",
-        "version_changed": "バージョン変更",
-        "incompatible": "互換性エラー"
+        "no_save_for_minutes": "一定時間 保存なし"
       },
       "log": {
-        "match_string": "文字列一致",
-        "match_regex": "正規表現一致",
-        "no_log_for_minutes": "一定時間ログなし",
-        "error_log": "エラーログ",
-        "warning_log": "警告ログ",
-        "exception": "例外",
-        "fatal": "致命的エラー",
-        "load_warning": "負荷警告",
-        "chat": "チャット",
-        "command_executed": "コマンド実行",
-        "rcon_response": "RCON 応答一致"
+        "no_log_for_minutes": "一定時間ログなし"
       },
       "dependency": {
-        "task_started": "他タスク開始",
-        "task_succeeded": "他タスク成功",
-        "task_finished": "他タスク終了",
-        "task_failed": "他タスク失敗",
-        "task_aborted": "他タスク中止",
-        "task_timeout": "他タスク タイムアウト",
-        "task_exit_code": "他タスク 終了コード",
-        "all_succeeded": "複数タスク 全成功",
-        "any_failed": "複数タスク いずれか失敗",
-        "chain_completed": "一連処理完了"
-      },
-      "external": {
-        "webhook": "Webhook 受信",
-        "http_health_changed": "HTTP 死活変化",
-        "file_created": "ファイル作成",
-        "file_modified": "ファイル変更",
-        "file_deleted": "ファイル削除",
-        "port_open": "ポート開",
-        "port_close": "ポート閉",
-        "process_started": "外部プロセス開始",
-        "process_stopped": "外部プロセス停止",
-        "api_value_eq": "API 値一致",
-        "queue_count": "外部キュー件数"
-      },
-      "manual": {
-        "manual_run": "手動実行",
-        "registered": "登録時",
-        "updated": "更新時",
-        "system_started": "システム起動時"
+        "task_succeeded": "直近の結果が成功",
+        "task_finished": "直近の実行が終了済み",
+        "task_failed": "直近の結果が失敗",
+        "task_aborted": "直近の実行が中断",
+        "all_succeeded": "すべての直近の結果が成功",
+        "any_failed": "いずれかの直近の結果が失敗",
+        "chain_completed": "すべての直近の実行が終了済み"
       },
       "target_server_label": "対象サーバー",
-      "target_server_select": "対象サーバーを選択..."
+      "target_server_select": "対象サーバーを選択...",
+      "time": {
+        "between": "時間帯"
+      }
     },
     "cond_desc": {
       "host": {
         "cpu_percent": "ホスト全体の CPU 使用率 (%)。負荷高騰時の保留などに利用します。例: 60% 以上で警告。",
-        "cpu_temp": "ホスト CPU 温度 (℃)。センサーが取れる環境のみ利用できます。例: 80℃ 以上で再起動。",
         "ram_percent": "ホスト RAM 使用率 (%)。例: 90% 以上で重い処理を保留。",
         "ram_free_mb": "ホスト 空き RAM 容量 (MB)。閾値以下になったら成立。例: 512MB 以下で警告。",
         "swap_percent": "ホスト スワップ使用率 (%)。スワップが増えていると性能低下のサインです。",
@@ -2755,11 +2602,9 @@
         "disk_io_mbps": "ホスト ディスク I/O スループット (MB/s)。サンプル間差分から算出します。",
         "load_average": "ホストの 1 分間平均負荷 (Linux ロードアベレージ)。数値で閾値比較します。",
         "net_bandwidth_mbps": "ホスト ネット帯域消費量 (Mbps)。サンプル間差分から算出します。",
-        "net_anomaly": "ホストのネットワーク異常検知。errin/errout/dropin/dropout の増分があれば条件成立とみなされます。",
         "process_count": "ホストで動作中のプロセス数。数値で閾値比較します。",
         "host_uptime_minutes": "ホストの起動からの経過時間 (分)。",
-        "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。",
-        "host_started": "ホスト OS が起動した瞬間 (SectorTail の起動時) のイベント。"
+        "power_state": "ホストの電源状態。AC 給電 / バッテリー / 充電中 / 低電力 / 不明 から選択します。"
       },
       "mc_perf": {
         "tps": "Minecraft サーバーの TPS (1秒あたりのティック数)。20 が理想で、低いほど重いです。例: 18 以下で警告。",
@@ -2769,124 +2614,43 @@
         "tile_entity_count": "タイルエンティティ (チェスト・ホッパー等) 総数。",
         "chunk_loads_per_sec": "1 秒あたりのチャンク読込数。サーバーログ末尾から推定します。",
         "world_size_gb": "ワールドフォルダの合計容量 (GB)。",
-        "world_growth_mb": "前回サンプリング時点からの増加量 (MB)。"
+        "world_growth_mb": "前回サンプリング時点からの増加量 (MB)。",
+        "process_cpu_percent": "対象サーバーのプロセスだけの CPU 使用率です。",
+        "process_memory_mb": "対象サーバーのプロセスだけのメモリ使用量です。"
       },
       "server_state": {
-        "start_begin": "Minecraft サーバーの起動処理が始まった瞬間。",
-        "start_complete": "Minecraft サーバーの起動が完了した瞬間。",
-        "stop_begin": "Minecraft サーバーの停止処理が始まった瞬間。",
-        "stop_complete": "Minecraft サーバーの停止が完了した瞬間。",
-        "crashed": "Minecraft サーバーがクラッシュした瞬間。",
-        "force_killed": "強制終了 (kill) された瞬間。",
-        "unresponsive": "Minecraft サーバーが応答不能 (Can't keep up! 等) になった瞬間。",
-        "start_failed": "Minecraft サーバーの起動に失敗した瞬間。",
         "consecutive_start_failed": "連続して起動失敗した回数。例: 3 回以上で通知。",
-        "watchdog_kill": "Watchdog によって強制停止された瞬間。",
-        "cpu_quota_exceeded": "CPU 使用率上限を 60 秒以上連続で超過した瞬間。",
-        "sleep_enter": "Minecraft サーバーがスリーピング状態に入った瞬間 (Paper 等)。",
-        "sleep_exit": "Minecraft サーバーがスリーピング状態から復帰した瞬間 (Paper 等)。",
-        "exit_code_eq": "Minecraft サーバープロセスの終了コード。例: 0 (正常終了) と一致したとき。"
+        "exit_code_eq": "Minecraft サーバープロセスの終了コード。例: 0 (正常終了) と一致したとき。",
+        "status": "実行の時点で、サーバーが起動中か停止中かなどを確認します。",
+        "maintenance_mode": "サーバー設定のメンテナンスモードが有効かどうかを確認します。"
       },
       "player": {
         "count": "現在のオンラインプレイヤー数。例: 1 以上でブロードキャスト。",
         "count_change": "前回サンプリングからのプレイヤー数の差分。例: +1 以上で「人が来た」。",
-        "join_from_empty": "無人状態から最初の 1 人が参加した瞬間。",
-        "last_left": "最後のプレイヤーが退出して無人になった瞬間。",
-        "join": "誰かが参加した瞬間。",
-        "leave": "誰かが退出した瞬間。",
-        "first_join": "初めてそのサーバーに参加したプレイヤーがいた瞬間。",
-        "specific_player": "値に入力したプレイヤー名と一致した参加/操作で成立。例: \"Notch\"。",
-        "login_failed": "ログイン認証に失敗した瞬間。",
-        "kick": "プレイヤーがキックされた瞬間。",
-        "ban": "プレイヤーが BAN された瞬間。",
-        "whitelist_reject": "ホワイトリスト未登録で拒否された瞬間。"
+        "specific_player": "指定した名前のプレイヤーが在席しているかを確認します。例: Notch"
       },
       "world": {
-        "save_start": "ワールド保存処理が始まった瞬間。",
-        "save_complete": "ワールド保存処理が正常に完了した瞬間。",
-        "save_failed": "ワールド保存処理が失敗した瞬間。",
-        "auto_save": "自動保存が走った瞬間。",
-        "no_save_for_minutes": "値で指定した分数以上、保存完了イベントが起きていなければ成立。",
-        "world_file_changed": "ワールドファイルが外部から変更された瞬間。",
-        "world_corrupted": "ワールド破損が検知された瞬間 (チャンク不整合・データ破損等)。",
-        "playerdata_save_failed": "プレイヤーデータ保存が失敗した瞬間。",
-        "dimension_size_growth_mb": "ディメンション (オーバーワールド / ネザー等) ごとの容量増加量。"
-      },
-      "backup": {
-        "started": "バックアップが始まった瞬間。",
-        "completed": "バックアップが正常に完了した瞬間。",
-        "failed": "バックアップが失敗した瞬間。",
-        "aborted": "バックアップがキャンセル / 中断された瞬間。",
-        "verified_ok": "バックアップ検証 (整合性チェック) が成功した瞬間。",
-        "verified_failed": "バックアップ検証 (整合性チェック) が失敗した瞬間。",
-        "rotation_done": "保持件数を超えた古いバックアップが整理された瞬間。",
-        "size_changed_mb": "前回バックアップからの容量変化量 (MB)。",
-        "restore_started": "リストアが始まった瞬間。",
-        "restore_completed": "リストアが正常に完了した瞬間。",
-        "restore_failed": "リストアが失敗した瞬間。",
-        "restore_verify_failed": "リストア後の検証 (整合性チェック) が失敗した瞬間。"
-      },
-      "update": {
-        "server_update_detected": "サーバー本体の新バージョン検知 (外部イベントで通知)。",
-        "plugin_update_detected": "プラグインの新バージョン検知 (外部イベントで通知)。",
-        "mod_update_detected": "Mod の新バージョン検知 (外部イベントで通知)。",
-        "download_done": "更新ファイルのダウンロード完了 (外部イベント)。",
-        "apply_done": "更新の適用が完了 (外部イベント)。",
-        "apply_failed": "更新の適用が失敗 (外部イベント)。",
-        "added": "プラグイン / Mod が追加された (外部イベント)。",
-        "removed": "プラグイン / Mod が削除された (外部イベント)。",
-        "version_changed": "プラグイン / Mod のバージョンが変わった (外部イベント)。",
-        "incompatible": "プラグイン / Mod の互換性エラー検知 (外部イベント)。"
+        "no_save_for_minutes": "値で指定した分数以上、保存完了イベントが起きていなければ成立。"
       },
       "log": {
-        "match_string": "サーバーログに値の文字列が含まれていれば成立。例: \"OutOfMemoryError\"。",
-        "match_regex": "サーバーログが値の正規表現にマッチすれば成立。例: \"^\\\\[ERROR\\\\].*Failed\"。",
-        "no_log_for_minutes": "値で指定した分数以上、ログ行が一切出ていなければ成立。例: 5 分以上ログ無し。",
-        "error_log": "[ERROR] レベルのログ行が出力された瞬間。",
-        "warning_log": "[WARN] レベルのログ行が出力された瞬間。",
-        "exception": "Java 例外スタックトレースが出力された瞬間。",
-        "fatal": "[FATAL] レベルのログ行が出力された瞬間。",
-        "load_warning": "「Can't keep up! 」など負荷警告ログが出た瞬間。",
-        "chat": "チャット行 (`<player> message`) が出た瞬間。",
-        "command_executed": "ユーザーが /コマンドを実行した瞬間。",
-        "rcon_response": "RCON 応答に値の文字列が含まれていれば成立。RCON 連携が必要。"
+        "no_log_for_minutes": "値で指定した分数以上、ログ行が一切出ていなければ成立。例: 5 分以上ログ無し。"
       },
       "dependency": {
-        "task_started": "値で指定したタスクが起動した瞬間。",
         "task_succeeded": "値で指定したタスクが成功で終わった瞬間。",
         "task_finished": "値で指定したタスクが終了 (成功/失敗/中止) した瞬間。",
         "task_failed": "値で指定したタスクが失敗で終わった瞬間。",
         "task_aborted": "値で指定したタスクが中止された瞬間。",
-        "task_timeout": "値で指定したタスクがタイムアウトした瞬間。",
-        "task_exit_code": "値で指定したタスクの終了コード。例: 0 で成立。",
         "all_succeeded": "値にカンマ区切りで複数のタスク ID を指定し、すべて成功なら成立。",
         "any_failed": "値にカンマ区切りで複数のタスク ID を指定し、いずれか 1 つでも失敗なら成立。",
         "chain_completed": "値にカンマ区切りで複数のタスク ID を指定し、すべて (成功/失敗/中止) 終端なら成立。"
       },
-      "external": {
-        "webhook": "POST /scheduler/events で受信した webhook イベント。値に「イベント名」を入れて識別します。例: \"ci-passed\"。",
-        "http_health_changed": "外部 HTTP エンドポイントの死活が変化したイベント (外部から push)。",
-        "file_created": "ファイル作成イベント (外部監視ツールから push)。値にファイル名 / パス。",
-        "file_modified": "ファイル変更イベント (外部監視ツールから push)。値にファイル名 / パス。",
-        "file_deleted": "ファイル削除イベント (外部監視ツールから push)。値にファイル名 / パス。",
-        "port_open": "指定ポートが開いたイベント (外部監視ツールから push)。値にポート番号。",
-        "port_close": "指定ポートが閉じたイベント (外部監視ツールから push)。値にポート番号。",
-        "process_started": "外部プロセスが起動したイベント。値にプロセス名 / PID。",
-        "process_stopped": "外部プロセスが停止したイベント。値にプロセス名 / PID。",
-        "api_value_eq": "外部 API の値が一致したときのイベント。値に期待値。",
-        "queue_count": "外部キューの滞留件数。値に閾値の数値。"
-      },
-      "manual": {
-        "manual_run": "UI から手動実行ボタンを押した瞬間。",
-        "registered": "このスケジュールプロファイルが新規登録された瞬間。",
-        "updated": "このスケジュールプロファイルが更新された瞬間。",
-        "system_started": "SectorTail 自身が起動した瞬間。"
+      "time": {
+        "between": "開始が終了より遅い場合は日をまたぐ時間帯として扱います。例: 22:00〜06:00"
       }
     },
     "cond_placeholder": {
       "host": {
         "cpu_percent": "例: 60",
-        "cpu_temp": "例: 80",
         "ram_percent": "例: 90",
         "ram_free_mb": "例: 512",
         "swap_percent": "例: 50",
@@ -2918,48 +2682,24 @@
         "specific_player": "例: Notch"
       },
       "world": {
-        "no_save_for_minutes": "例: 30",
-        "dimension_size_growth_mb": "例: 100"
-      },
-      "backup": {
-        "size_changed_mb": "例: 100"
+        "no_save_for_minutes": "例: 30"
       },
       "log": {
-        "match_string": "例: OutOfMemoryError",
-        "match_regex": "例: ^\\[ERROR\\].*Failed",
-        "no_log_for_minutes": "例: 5",
-        "rcon_response": "例: Saved the game"
+        "no_log_for_minutes": "例: 5"
       },
       "dependency": {
-        "task_started": "対象タスクの ID",
         "task_succeeded": "対象タスクの ID",
         "task_finished": "対象タスクの ID",
         "task_failed": "対象タスクの ID",
         "task_aborted": "対象タスクの ID",
-        "task_timeout": "対象タスクの ID",
-        "task_exit_code": "例: 0",
         "all_succeeded": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
         "any_failed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
         "chain_completed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)"
-      },
-      "external": {
-        "webhook": "例: ci-passed",
-        "http_health_changed": "例: api.example.com",
-        "file_created": "例: /data/incoming/*.zip",
-        "file_modified": "例: /etc/server.properties",
-        "file_deleted": "例: /tmp/lock",
-        "port_open": "例: 25565",
-        "port_close": "例: 25565",
-        "process_started": "例: nginx",
-        "process_stopped": "例: nginx",
-        "api_value_eq": "例: status=ok",
-        "queue_count": "例: 100"
       }
     },
     "cond_example": {
       "host": {
         "cpu_percent": "例: CPU 使用率 が 60% 以上 → 重い処理を保留",
-        "cpu_temp": "例: CPU 温度 が 80℃ 以上 → 安全停止",
         "ram_percent": "例: RAM 使用率 が 90% 以上 → ガベージコレクト",
         "ram_free_mb": "例: 空き RAM が 512MB 以下 → 警告",
         "disk_percent": "例: ディスク使用率 が 90% 以上 → 古いバックアップを削除",
@@ -2978,13 +2718,7 @@
         "specific_player": "例: 特定プレイヤー \"Notch\" → 追加処理"
       },
       "log": {
-        "match_string": "例: ログに \"OutOfMemoryError\" を含む → 再起動",
-        "match_regex": "例: 正規表現 \"^\\\\[ERROR\\\\].*Failed\" 一致 → 通知",
         "no_log_for_minutes": "例: 5 分以上ログ無し → 応答不能と判定して再起動"
-      },
-      "external": {
-        "webhook": "例: webhook イベント名 \"ci-passed\" 受信 → デプロイ",
-        "port_open": "例: ポート 25565 が開いた → 受付開始通知"
       }
     },
     "task_cat": {
@@ -2993,7 +2727,7 @@
       "execution_control": "実行制御",
       "notification": "通知・外部連携",
       "custom": "任意処理",
-      "schedule_control": "スケジュール制御"
+      "schedule_control": "オートメーション制御"
     },
     "task_cat_desc": {
       "server_control": "サーバープロセスの起動・停止・再起動・強制終了などを行うタスク。",
@@ -3001,7 +2735,7 @@
       "execution_control": "待機などフロー内部の実行制御タスク。",
       "notification": "通知 / Webhook / Discord / HTTP リクエストなど外部連携タスク。",
       "custom": "コマンド送信やスクリプト実行など任意の操作。",
-      "schedule_control": "他のスケジュールを有効化 / 無効化するタスク。"
+      "schedule_control": "他のオートメーションを有効化・無効化するアクションです。"
     },
     "task_label": {
       "server_start": "サーバー起動",
@@ -3017,8 +2751,8 @@
       "webhook": "Webhook 送信",
       "discord_send": "Discord 送信",
       "http_request": "HTTP リクエスト",
-      "schedule_enable": "スケジュール有効化",
-      "schedule_disable": "スケジュール無効化",
+      "automation_enable": "オートメーションを有効化",
+      "automation_disable": "オートメーションを無効化",
       "clone_server": "サーバー複製"
     },
     "task_desc": {
@@ -3035,8 +2769,8 @@
       "webhook": "汎用 Webhook URL に HTTP リクエストを送信します (Discord 専用機能は含みません)。",
       "discord_send": "Webhook 方式 / Bot 方式の両対応で、Discord チャンネルへメッセージを送信します。Embed・テンプレート・raw JSON にも対応します。",
       "http_request": "任意の HTTP リクエストを送信します。レスポンスのステータスコードで成否を判定します。",
-      "schedule_enable": "別のスケジューラープロファイルを有効化します。次回以降の発火が再開されます。",
-      "schedule_disable": "別のスケジューラープロファイルを無効化します。現在実行中のステップ列には影響せず、次回以降の発火を抑止します。",
+      "automation_enable": "別のオートメーションを有効化します。以後、再び発火するようになります。",
+      "automation_disable": "別のオートメーションを無効化します。実行中のものは最後まで続き、以後は発火しません。",
       "clone_server": "サーバーのデータと設定を複製して新しいサーバーインスタンスまたは同期クローンを作成します。"
     },
     "task_tip": {
@@ -3053,8 +2787,8 @@
       "webhook": "汎用 Webhook 送信。Authorization 等は自動マスキングされます。",
       "discord_send": "Webhook / Bot を切替できます。資格情報セットを指定すると安全に送信できます。",
       "http_request": "任意の HTTP リクエスト。レスポンスはステータスコードで判定します。",
-      "schedule_enable": "指定したスケジュールを有効化します。自分自身に対しては no-op の成功扱いになります。",
-      "schedule_disable": "指定したスケジュールを無効化します。自分自身も対象にできます (現在ステップ列は完走)。",
+      "automation_enable": "指定したオートメーションを有効化します。自分自身を指定した場合は何もせず成功になります。",
+      "automation_disable": "指定したオートメーションを無効化します。自分自身も指定できます（実行中の処理は最後まで続きます）。",
       "clone_server": "元サーバーのワールドや設定を別名サーバーへ複製します。稼働中の場合は一時的に書き込みが安全にフラッシュされます。"
     },
     "task_result_msg": {
@@ -3095,7 +2829,7 @@
       "channel_id": "チャンネル ID",
       "credential_set_id": "資格情報セット",
       "token": "トークン",
-      "target_profile_id": "対象スケジュール ID",
+      "target_profile_id": "対象のオートメーション",
       "wait_mode": "待機方式",
       "relative_days": "日",
       "relative_hours": "時",
@@ -3167,7 +2901,7 @@
       "channel_id": "Discord チャンネル ID。",
       "credential_set_id": "通知や連携に使用する登録済み Discord 資格情報セットを選択します。",
       "token": "Discord Bot トークン。マスキングされます。",
-      "target_profile_id": "有効化 / 無効化する対象スケジュールの ID。",
+      "target_profile_id": "有効化・無効化する対象です。",
       "wait_mode": "相対時間・指定日時・指定曜日と時刻の 3 方式から選びます。",
       "relative_days": "経過させる日数 (0〜365)。",
       "relative_hours": "経過させる時間 (0〜8760)。",
@@ -3216,7 +2950,7 @@
       "category": "通知センターに表示されるカテゴリアイコン・種別を指定します。",
       "content_type": "HTTP リクエスト送信時の Content-Type ヘッダーを指定します。",
       "headers": "追加で送信するカスタム HTTP ヘッダー（JSON 形式）を指定します。",
-      "profile_id": "対象とするスケジュールプロファイルを選択します。",
+      "profile_id": "有効化または無効化するオートメーションを選択します。",
       "timeout_seconds": "処理のタイムアウト秒数を指定します。",
       "title": "送信する通知メッセージの見出し（タイトル）を入力します。",
       "discord_author_name": "Embed 上部の著者欄テキスト（{player} 等のプレースホルダーに対応）。",
@@ -3245,7 +2979,7 @@
       "channel_id": "1234567890",
       "credential_set_id": "資格情報セットを選択",
       "token": "(マスキング)",
-      "target_profile_id": "対象スケジュール ID",
+      "target_profile_id": "対象のオートメーション",
       "wait_mode": "relative",
       "relative_days": "0",
       "relative_hours": "0",
@@ -3446,37 +3180,24 @@
     "embed_fields_add": "フィールドを追加",
     "embed_fields_remove": "削除",
     "disabled_suffix": "無効",
-    "notif_title": "スケジュール: {profile}",
+    "notif_title": "オートメーション: {profile}",
     "notif_starting": "タスクを開始しています...",
     "notif_running": "{task} を実行中 ({current}/{total})",
     "notif_completed": "すべてのタスクが完了しました",
     "notif_aborted": "{completed}/{total} 件実行後に中断されました",
-    "notif_suppressed_title": "スケジュール実行がスキップされました: {profile}",
+    "notif_suppressed_title": "オートメーションを見送りました: {profile}",
     "suppressed_reason_exclusive_group_busy": "排他グループの他プロファイルが実行中のためスキップしました",
     "suppressed_reason_max_runs_reached": "指定期間内の最大実行回数に達したためスキップしました",
-    "suppressed_reason_awaiting_confirmation": "実行確認待ちのためスキップしました",
     "suppressed_reason_conditions_not_met": "実行条件を満たさなかったためスキップしました",
-    "suppressed_reason_skip_not_running": "サーバーが起動していないためスキップしました",
-    "suppressed_reason_skip_not_stopped": "サーバーが停止していないためスキップしました",
-    "suppressed_reason_skip_not_empty": "プレイヤーがオンラインのためスキップしました",
-    "suppressed_reason_skip_not_healthy": "サーバーが正常状態ではないためスキップしました",
-    "suppressed_reason_skip_not_unhealthy": "サーバーが異常状態ではないためスキップしました",
     "suppressed_reason_skip_no_include_tag": "対象タグに一致しないためスキップしました",
     "suppressed_reason_skip_excluded_tag": "除外タグに一致したためスキップしました",
-    "suppressed_reason_skip_not_maintenance": "メンテナンスモードではないためスキップしました",
     "suppressed_reason_before_start_at": "有効開始日時前のためスキップしました",
     "suppressed_reason_after_end_at": "有効終了日時を超過したためスキップしました",
-    "suppressed_reason_outside_time_window": "許可時間帯外のためスキップしました",
     "suppressed_reason_already_running": "同一プロファイルが実行中のためスキップしました",
-    "notif_confirmation_title": "スケジュール実行の確認: {profile}",
+    "notif_confirmation_title": "オートメーションの実行確認: {profile}",
     "notif_confirmation_message": "プロファイル「{profile}」の実行前承認が求められています",
     "advanced_task_meta_toggle": "詳細オプション（ラベル・再試行・タイムアウト・失敗時挙動）",
-    "advanced_timing_toggle": "詳細タイミング設定（遅延・ジッター・有効期間・実行時間帯）",
-    "show_advanced_options": "詳細設定を表示（実行制御・高度な条件ツリー）",
-    "hide_advanced_options": "詳細設定を閉じる",
-    "run_now_confirm": "スケジュールプロファイル「{name}」を今すぐ手動実行しますか？",
-    "resource_metric_memory": "メモリ使用量 (MB)",
-    "resource_metric_disk": "ディスク使用率 (%)",
+    "run_now_confirm": "「{name}」を今すぐ実行しますか？",
     "task_field_enum": {
       "category": {
         "info": "情報 (info)",
@@ -3512,11 +3233,11 @@
     },
     "templates": {
       "gallery_title": "おすすめテンプレートから作成",
-      "gallery_subtitle": "よくある自動化シナリオを選んで、すぐにスケジュールを作成できます。",
+      "gallery_subtitle": "よくある使い方を選ぶと、設定が入力された状態から始められます。",
       "back_to_gallery": "テンプレート一覧へ戻る",
       "condition_attached_badge": "条件自動設定あり",
-      "blank_custom_title": "空白からカスタマイズ作成",
-      "blank_custom_desc": "すべての項目を最初から自由に設定します。",
+      "blank_custom_title": "空白から作成",
+      "blank_custom_desc": "すべての項目を自分で設定します。",
       "nightly_backup_title": "毎日深夜バックアップ (04:00)",
       "nightly_backup_desc": "毎日午前 4:00 にサーバーの自動バックアップを作成します。",
       "nightly_backup_name": "毎日深夜バックアップ",
@@ -3536,39 +3257,44 @@
       "discord_daily_report_name": "Discord 日次ステータスレポート (09:00)",
       "player_join_discord_welcome_title": "プレイヤー参加 Discord ウェルカム通知",
       "player_join_discord_welcome_desc": "プレイヤー参加時に 3D アバター付きウェルカムカードを Discord へ送信します。",
-      "player_join_discord_welcome_name": "プレイヤー参加 Discord ウェルカム通知"
+      "player_join_discord_welcome_name": "プレイヤー参加 Discord ウェルカム通知",
+      "crash_discord_alert_title": "クラッシュを Discord に通知",
+      "crash_discord_alert_desc": "サーバーがクラッシュしたら、すぐに Discord へ知らせます。",
+      "crash_discord_alert_name": "クラッシュ通知",
+      "empty_server_backup_title": "無人になったらバックアップ",
+      "empty_server_backup_desc": "最後のプレイヤーが退出したらバックアップを作成します。",
+      "empty_server_backup_name": "無人時バックアップ"
     },
     "draft_dry_run_btn": "下書きをドライラン検証",
     "draft_dry_run_default_name": "下書きプロファイル",
     "draft_dry_run_rerun": "ドライランを再実行",
-    "draft_dry_run_title": "スケジュール下書きのドライラン検証",
+    "draft_dry_run_title": "保存前のテスト",
     "duplicate_profile": "複製",
-    "duplicate_success": "スケジュールプロファイルを複製しました",
+    "duplicate_success": "オートメーションを複製しました",
     "export_json": "JSON 出力",
     "history": {
       "empty": "実行履歴はまだありません",
       "load_error": "実行履歴の読み込みに失敗しました",
       "open_all": "全体の実行履歴",
       "open_button": "実行履歴",
-      "title": "スケジュール実行履歴",
+      "title": "実行履歴",
       "title_profile": "実行履歴: {name}",
       "task_results_toggle": "タスク実行詳細 ({count}件)",
       "status_skipped": "スキップ",
       "http_status": "HTTP {status}"
     },
-    "import_default_name": "インポート済みスケジュール",
-    "import_error": "スケジュール JSON のインポートに失敗しました",
+    "import_error": "JSON のインポートに失敗しました",
     "import_json": "JSON インポート",
-    "import_success": "スケジュールプロファイルをインポートしました",
+    "import_success": "オートメーションをインポートしました",
     "target_server_inherit": "プロファイルの既定サーバーに従う",
     "target_server_override": "タスク個別の対象サーバー",
     "card": {
       "run_now_btn": "今すぐ実行",
-      "run_now_tip": "次のスケジュール時刻を待たず、実行条件を確認したうえで今すぐ実行します",
+      "run_now_tip": "次の発火を待たずに今すぐ実行します",
       "test_btn": "テスト",
       "test_tip": "本番環境を変更せず、条件評価とタスク動作を安全にドライラン検証します",
       "edit_btn": "編集",
-      "edit_tip": "プロファイル名、スケジュール、実行条件、およびタスク内容を編集します",
+      "edit_tip": "トリガー・条件・アクション・通知を編集します",
       "history_btn": "履歴",
       "history_tip": "過去の実行履歴（成否、所要時間、実行モード）を確認します",
       "duplicate_btn": "複製",
@@ -3576,18 +3302,13 @@
       "export_btn": "JSON出力",
       "export_tip": "このプロファイルの設定を JSON ファイルとしてダウンロードします",
       "delete_btn": "削除",
-      "delete_tip": "このスケジューラプロファイルを完全に削除します",
+      "delete_tip": "このオートメーションを完全に削除します",
       "actions_tip": "「今すぐ実行」は本番処理を実行し、「テスト」は無副作用で動作確認のみ行います",
-      "toggle_enable_tip": "このスケジュールを有効化して自動実行を開始します",
-      "toggle_disable_tip": "このスケジュールを一時停止（無効化）します",
+      "toggle_enable_tip": "有効にして自動実行を始めます",
+      "toggle_disable_tip": "一時停止（無効化）します",
       "tasks_count": "{count} タスク",
       "more_tasks": "+他{count}件",
-      "conditions_count": "条件 {count}件",
-      "no_conditions": "常時（条件なし）",
-      "kind_cron": "Cron",
-      "kind_interval": "間隔",
-      "kind_once": "1回のみ",
-      "kind_manual": "条件 / 手動"
+      "notify_mode": "通知センター: {mode}"
     },
     "summary_op": {
       "eq": "と等しい",
@@ -3606,11 +3327,10 @@
       "exists": "が存在する",
       "not_exists": "が存在しない",
       "one_of": "のいずれかに一致",
-      "none_of": "のいずれにも一致しない",
-      "occurred": "が発生した"
+      "none_of": "のいずれにも一致しない"
     },
     "validation": {
-      "name_required": "プロファイル名を入力してください。",
+      "name_required": "名前を入力してください。",
       "cron_invalid": "Cron 式の形式が正しくありません。",
       "run_at_required": "実行日時を指定してください。",
       "interval_invalid": "実行間隔は 1 秒以上の数値を入力してください。",
@@ -3621,7 +3341,13 @@
       "condition_server_required": "条件 {index} 行目の対象サーバーを選択してください。",
       "discord_channel_required": "{index} 番目のタスクの Discord チャンネル ID を入力するか、既定チャンネル ID 設定済みの資格情報セットを選択してください。",
       "discord_channel_invalid": "{index} 番目のタスクの Discord チャンネル ID は 17〜20 桁の半角数字で入力してください。",
-      "discord_payload_empty": "{index} 番目のタスクのメッセージ本文・Embed 内容・raw JSON のいずれかを入力してください。"
+      "discord_payload_empty": "{index} 番目のタスクのメッセージ本文・Embed 内容・raw JSON のいずれかを入力してください。",
+      "event_required": "イベントを 1 件以上追加してください。",
+      "event_server_required": "イベントの対象サーバーを選択してください。",
+      "event_filter_required": "イベントの絞り込み条件を入力してください。",
+      "state_condition_required": "「状態が条件を満たした」には、条件を 1 件以上追加してください。",
+      "time_range_required": "時間帯の開始と終了を入力してください。",
+      "condition_value_required": "条件 {index} 行目の値を入力してください。"
     },
     "interval_presets_label": "クイック選択",
     "interval_preset": {
@@ -3634,7 +3360,7 @@
     },
     "run_now_bypass_label": "実行条件を無視して即時実行する",
     "run_now_bypass_hint": "プレイヤー参加などの条件成立を待たずタスクを直接実行します（承認ゲート・排他ロック等の安全制御は維持されます）。",
-    "run_now_failed_detail": "スケジュールの実行に失敗しました: {detail}",
+    "run_now_failed_detail": "実行に失敗しました: {detail}",
     "task_error": {
       "discord_bot_unauthorized": "Discord 認証に失敗しました（Bot トークンが無効です）。",
       "discord_bot_missing_access": "Bot が対象サーバーまたはチャンネルにアクセスできません（Missing Access）。",
@@ -3672,7 +3398,7 @@
       "notify_maint_body": "まもなくメンテナンスのためサーバーを再起動します。",
       "notify_backup_btn": "バックアップ完了",
       "notify_backup_title": "バックアップ完了",
-      "notify_backup_body": "スケジュールバックアップが正常に完了しました。",
+      "notify_backup_body": "自動バックアップが正常に完了しました。",
       "webhook_json_starter": "JSON ひな形を挿入",
       "clone_tokens_label": "名前トークン挿入"
     },
@@ -3680,8 +3406,285 @@
       "label": "クイック追加:",
       "server_empty": "無人 (0人)",
       "memory_high": "メモリ > 85%",
-      "tps_low": "TPS < 15"
-    }
+      "tps_low": "TPS < 15",
+      "server_running": "サーバー稼働中",
+      "night_time": "夜間のみ",
+      "recent_event": "直近にイベント発生"
+    },
+    "event": {
+      "player": {
+        "join": "プレイヤーが参加",
+        "leave": "プレイヤーが退出",
+        "join_from_empty": "無人サーバーに最初の1人が参加",
+        "last_left": "最後の1人が退出して無人に",
+        "first_join": "初めてのプレイヤーが参加",
+        "kick": "プレイヤーがキックされた",
+        "ban": "プレイヤーが BAN された",
+        "whitelist_reject": "ホワイトリストで拒否された",
+        "login_failed": "ログインに失敗した"
+      },
+      "server_state": {
+        "start_begin": "サーバーの起動が始まった",
+        "start_complete": "サーバーの起動が完了した",
+        "stop_begin": "サーバーの停止が始まった",
+        "stop_complete": "サーバーが停止した",
+        "crashed": "サーバーがクラッシュした",
+        "start_failed": "サーバーの起動に失敗した",
+        "force_killed": "サーバーが強制終了された",
+        "unresponsive": "サーバーの処理が追いつかなくなった",
+        "watchdog_kill": "メモリ上限の監視で停止された",
+        "cpu_quota_exceeded": "CPU 上限を超え続けた",
+        "sleep_enter": "サーバーがスリープした",
+        "sleep_exit": "サーバーがスリープから復帰した"
+      },
+      "backup": {
+        "started": "バックアップ開始",
+        "completed": "バックアップ完了",
+        "failed": "バックアップ失敗",
+        "aborted": "バックアップ中止",
+        "verified_ok": "バックアップ検証成功",
+        "restore_started": "復元開始",
+        "restore_completed": "復元完了",
+        "restore_failed": "復元失敗",
+        "restore_verify_failed": "復元検証失敗"
+      },
+      "world": {
+        "save_start": "保存開始",
+        "save_complete": "保存完了",
+        "auto_save": "自動保存",
+        "save_failed": "保存失敗",
+        "playerdata_save_failed": "プレイヤーデータ保存失敗",
+        "world_file_changed": "ワールドファイル変更",
+        "world_corrupted": "ワールド破損検知"
+      },
+      "log": {
+        "line": "ログに指定の文字列が出た",
+        "error_log": "エラーログが出た",
+        "warning_log": "警告ログが出た",
+        "exception": "例外ログが出た",
+        "fatal": "致命的エラーのログが出た",
+        "load_warning": "負荷の警告ログが出た",
+        "chat": "チャットが発言された",
+        "command_executed": "プレイヤーがコマンドを実行した"
+      },
+      "update": {
+        "plugin_update_detected": "プラグインの更新が見つかった",
+        "mod_update_detected": "Mod の更新が見つかった",
+        "apply_done": "更新の適用が完了した",
+        "apply_failed": "更新の適用に失敗した",
+        "added": "Mod / プラグインが追加された",
+        "removed": "Mod / プラグインが削除された",
+        "version_changed": "バージョンが変わった"
+      },
+      "automation": {
+        "registered": "オートメーションが作成された",
+        "updated": "オートメーションが更新された",
+        "manual_run": "オートメーションが手動実行された",
+        "started": "オートメーションが実行を開始した",
+        "succeeded": "オートメーションが成功した",
+        "failed": "オートメーションが失敗した",
+        "finished": "オートメーションが終了した",
+        "aborted": "オートメーションが中断された"
+      },
+      "external": {
+        "webhook": "Webhook を受信した",
+        "http_health_changed": "HTTP 死活変化",
+        "file_created": "ファイル作成",
+        "file_modified": "ファイル変更",
+        "file_deleted": "ファイル削除",
+        "port_open": "ポート開",
+        "port_close": "ポート閉",
+        "process_started": "外部プロセス開始",
+        "process_stopped": "外部プロセス停止",
+        "api_value": "外部 API の値を受信した",
+        "queue_count": "外部キューの件数を受信した",
+        "rcon_response": "RCON の応答を受信した"
+      },
+      "system": {
+        "app_started": "SectorTail が起動した"
+      },
+      "state": {
+        "changed": "状態が条件を満たした"
+      }
+    },
+    "event_desc": {
+      "player": {
+        "join": "誰かが参加した瞬間。",
+        "leave": "誰かが退出した瞬間。",
+        "join_from_empty": "無人状態から最初の 1 人が参加した瞬間。",
+        "last_left": "最後のプレイヤーが退出して無人になった瞬間。",
+        "first_join": "初めてそのサーバーに参加したプレイヤーがいた瞬間。",
+        "kick": "プレイヤーがキックされた瞬間。",
+        "ban": "プレイヤーが BAN された瞬間。",
+        "whitelist_reject": "ホワイトリスト未登録で拒否された瞬間。",
+        "login_failed": "ログイン認証に失敗した瞬間。"
+      },
+      "server_state": {
+        "start_begin": "Minecraft サーバーの起動処理が始まった瞬間。",
+        "start_complete": "Minecraft サーバーの起動が完了した瞬間。",
+        "stop_begin": "Minecraft サーバーの停止処理が始まった瞬間。",
+        "stop_complete": "Minecraft サーバーの停止が完了した瞬間。",
+        "crashed": "Minecraft サーバーがクラッシュした瞬間。",
+        "start_failed": "Minecraft サーバーの起動に失敗した瞬間。",
+        "force_killed": "強制終了 (kill) された瞬間。",
+        "unresponsive": "Minecraft サーバーが応答不能 (Can't keep up! 等) になった瞬間。",
+        "watchdog_kill": "Watchdog によって強制停止された瞬間。",
+        "cpu_quota_exceeded": "CPU 使用率上限を 60 秒以上連続で超過した瞬間。",
+        "sleep_enter": "Minecraft サーバーがスリーピング状態に入った瞬間 (Paper 等)。",
+        "sleep_exit": "Minecraft サーバーがスリーピング状態から復帰した瞬間 (Paper 等)。"
+      },
+      "backup": {
+        "started": "バックアップが始まった瞬間。",
+        "completed": "バックアップが正常に完了した瞬間。",
+        "failed": "バックアップが失敗した瞬間。",
+        "aborted": "バックアップがキャンセル / 中断された瞬間。",
+        "verified_ok": "バックアップ検証 (整合性チェック) が成功した瞬間。",
+        "restore_started": "リストアが始まった瞬間。",
+        "restore_completed": "リストアが正常に完了した瞬間。",
+        "restore_failed": "リストアが失敗した瞬間。",
+        "restore_verify_failed": "リストア後の検証 (整合性チェック) が失敗した瞬間。"
+      },
+      "world": {
+        "save_start": "ワールド保存処理が始まった瞬間。",
+        "save_complete": "ワールド保存処理が正常に完了した瞬間。",
+        "auto_save": "自動保存が走った瞬間。",
+        "save_failed": "ワールド保存処理が失敗した瞬間。",
+        "playerdata_save_failed": "プレイヤーデータ保存が失敗した瞬間。",
+        "world_file_changed": "ワールドファイルが外部から変更された瞬間。",
+        "world_corrupted": "ワールド破損が検知された瞬間 (チャンク不整合・データ破損等)。"
+      },
+      "log": {
+        "line": "サーバーログの新しい行が、指定した文字列または正規表現に一致するたびに発火します。例: OutOfMemoryError",
+        "error_log": "[ERROR] レベルのログ行が出力された瞬間。",
+        "warning_log": "[WARN] レベルのログ行が出力された瞬間。",
+        "exception": "Java 例外スタックトレースが出力された瞬間。",
+        "fatal": "[FATAL] レベルのログ行が出力された瞬間。",
+        "load_warning": "「Can't keep up! 」など負荷警告ログが出た瞬間。",
+        "chat": "チャット行 (`<player> message`) が出た瞬間。",
+        "command_executed": "ユーザーが /コマンドを実行した瞬間。"
+      },
+      "update": {
+        "plugin_update_detected": "更新確認で、プラグインの新しいバージョンが見つかった瞬間。",
+        "mod_update_detected": "更新確認で、Mod の新しいバージョンが見つかった瞬間。",
+        "apply_done": "サーバー本体・Mod・プラグインの更新が適用された瞬間。",
+        "apply_failed": "サーバー本体・Mod・プラグインの更新適用に失敗した瞬間。",
+        "added": "Mod またはプラグインが追加された瞬間。",
+        "removed": "Mod またはプラグインが削除された瞬間。",
+        "version_changed": "サーバー本体・Mod・プラグインのバージョンが変わった瞬間。"
+      },
+      "automation": {
+        "registered": "オートメーションが新しく作成された瞬間。",
+        "updated": "オートメーションの設定が更新された瞬間。",
+        "manual_run": "オートメーションが「今すぐ実行」された瞬間。",
+        "started": "他のオートメーションが実行を始めた瞬間。対象を指定しない場合は、すべてが対象です。",
+        "succeeded": "他のオートメーションが成功した瞬間。処理を順番につなげるときに使います。",
+        "failed": "他のオートメーションが失敗した瞬間。失敗時の連絡などに使います。",
+        "finished": "他のオートメーションが成否にかかわらず終わった瞬間。",
+        "aborted": "他のオートメーションが途中で中断された瞬間。"
+      },
+      "external": {
+        "webhook": "POST /api/automations/events で受信した Webhook。値でイベント名を区別できます。例: ci-passed",
+        "http_health_changed": "外部 HTTP エンドポイントの死活が変化したイベント (外部から push)。",
+        "file_created": "ファイル作成イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "file_modified": "ファイル変更イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "file_deleted": "ファイル削除イベント (外部監視ツールから push)。値にファイル名 / パス。",
+        "port_open": "指定ポートが開いたイベント (外部監視ツールから push)。値にポート番号。",
+        "port_close": "指定ポートが閉じたイベント (外部監視ツールから push)。値にポート番号。",
+        "process_started": "外部プロセスが起動したイベント。値にプロセス名 / PID。",
+        "process_stopped": "外部プロセスが停止したイベント。値にプロセス名 / PID。",
+        "api_value": "外部から送られた API の値。値で絞り込めます。",
+        "queue_count": "外部から送られたキューの滞留件数。値の大小で絞り込めます。",
+        "rcon_response": "外部連携から送られた RCON の応答。値で絞り込めます。"
+      },
+      "system": {
+        "app_started": "SectorTail のバックエンドが起動した瞬間。"
+      },
+      "state": {
+        "changed": "CPU・TPS・人数などの条件が成立へ変わったときに 1 回だけ発火します。保存や起動の時点ですでに成立している場合は発火しません。"
+      }
+    },
+    "type": {
+      "schedule": "スケジュール",
+      "event": "イベント"
+    },
+    "type_picker": {
+      "title": "何をきっかけに実行しますか？",
+      "lead": "最初に、実行のきっかけを選びます。あとから変更もできます。",
+      "schedule_desc": "決まった時刻や一定の間隔で実行します。",
+      "schedule_example": "例: 毎日 4:00 にバックアップ、30 分ごとに保存",
+      "event_desc": "参加やクラッシュなど、何かが起きたときに実行します。",
+      "event_example": "例: 参加したら Discord に通知、CPU が高くなったら警告"
+    },
+    "filter": {
+      "label": "種別で絞り込み",
+      "all": "すべて",
+      "empty": "この種別のオートメーションはありません"
+    },
+    "trigger": {
+      "type_label": "きっかけの種別",
+      "event_kind": "イベントの種類",
+      "events_help": "次のいずれかが発生するたびに 1 回実行します。",
+      "or": "または",
+      "add_event": "イベントを追加",
+      "remove_event": "このイベントを外す",
+      "any_server": "指定なし（すべて）",
+      "cooldown": "再発火までの待機",
+      "cooldown_help": "一度発火したあと、この秒数が過ぎるまで同じイベントでは実行しません。0 で毎回実行します。",
+      "repeat_interval": "成立中の再発火間隔",
+      "repeat_interval_help": "条件が成立している間、この秒数ごとに繰り返し実行します。0 なら成立したときに 1 回だけ実行します。",
+      "seconds_unit": "秒"
+    },
+    "event_filter": {
+      "optional": "任意",
+      "player": "プレイヤー名",
+      "player_placeholder": "例: Notch（空欄で全員）",
+      "text": "ログの文字列",
+      "text_placeholder": "例: OutOfMemoryError",
+      "value": "値",
+      "value_placeholder": "例: ci-passed（空欄ですべて）",
+      "automation": "対象のオートメーション",
+      "any_automation": "すべて"
+    },
+    "recent_event": {
+      "within": "直近",
+      "within_label": "確認する秒数",
+      "presence_label": "発生の有無",
+      "occurred": "発生した",
+      "not_occurred": "発生していない",
+      "min_count": "最低回数"
+    },
+    "time_range": {
+      "start": "開始時刻",
+      "end": "終了時刻"
+    },
+    "condition_category": "条件の分類",
+    "condition_kind": "条件の種類",
+    "condition_operator": "比較方法",
+    "tab_help": {
+      "trigger_title": "いつ実行するか",
+      "trigger_desc": "実行のきっかけを選びます。決まった時刻や間隔で動かすか、参加やクラッシュなどの出来事に反応させます。",
+      "conditions_title": "追加の実行条件（任意）",
+      "conditions_desc": "実行の直前に確認する条件です。満たさない場合は実行しません。空のままなら常に実行します。",
+      "tasks_title": "実行する処理",
+      "tasks_desc": "上から順に実行します。途中で失敗すると、通常は残りのアクションを実行しません。"
+    },
+    "notify_mode": {
+      "label": "通知センターへの表示",
+      "always": "常に表示",
+      "always_desc": "成功・失敗・見送りをすべて表示",
+      "on_error": "失敗時のみ",
+      "on_error_desc": "実行に失敗したときだけ表示",
+      "none": "表示しない",
+      "none_desc": "結果を通知センターに出さない",
+      "scope_note": "変わるのは通知センターの表示だけです。実行履歴・ログ・Discord などの送信には影響しません。承認の依頼と「アプリ内通知」アクションは常に表示されます。",
+      "backup_cancel_note": "バックアップの進捗も表示されないため、実行中に通知センターからキャンセルできません。"
+    },
+    "placeholder_unfillable": "このきっかけでは値が入らない変数が使われています: {tokens}",
+    "tab_execution": "詳細",
+    "suppressed_reason_chain_depth_exceeded": "オートメーション同士の連鎖が上限に達したためスキップしました",
+    "notif_cancelled": "実行が中断されました",
+    "toggled_on": "オートメーションを有効にしました",
+    "toggled_off": "オートメーションを無効にしました"
   },
   "players": {
     "title": "プレイヤー管理",
@@ -4044,7 +4047,6 @@
     "interrupted_by_restart": "アプリの再起動または予期しない終了により処理が中断されました",
     "type_backup": "バックアップ",
     "type_restore": "リストア",
-    "type_schedule": "スケジュール",
     "type_server": "サーバー",
     "type_file": "ファイル",
     "type_security": "セキュリティ",
@@ -4119,8 +4121,6 @@
     "type_import": "インポート",
     "type_server_auto_start": "サーバー自動起動",
     "type_server_crash": "サーバークラッシュ",
-    "type_schedule_confirmation": "スケジュール承認",
-    "type_schedule_suppressed": "スケジュール抑止",
     "retry_dispatched": "再試行を実行しました",
     "retry_failed": "再試行の実行に失敗しました",
     "not_found": "指定された通知が見つかりません",
@@ -4140,7 +4140,11 @@
     "clear_finished": "終了済みを削除",
     "clear_finished_confirm_title": "終了済み通知を一括削除",
     "clear_finished_confirm_desc": "削除可能な終了済み通知（完了・失敗・キャンセル）をすべて削除しますか？実行中のタスク通知は保護されます。",
-    "cleared_count_toast": "{count} 件の通知を削除しました"
+    "cleared_count_toast": "{count} 件の通知を削除しました",
+    "type_automation": "オートメーション",
+    "type_automation_confirmation": "オートメーション承認",
+    "type_automation_skipped": "オートメーション見送り",
+    "type_automation_message": "オートメーションからの通知"
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -4267,7 +4271,7 @@
   },
   "server_tags": {
     "title": "タグ管理",
-    "description": "このサーバーに付与する手動タグを管理します。追加したタグは、スケジューラーの「対象サーバータグ / 除外サーバータグ」候補にも反映されます。",
+    "description": "このサーバーに付与する手動タグを管理します。追加したタグは、全体オートメーションの対象の絞り込みにも利用できます。",
     "auto_group": "自動生成タグ (サーバー種別 / 状態)",
     "user_group": "ユーザー定義タグ",
     "empty": "まだユーザー定義タグはありません。下のフォームから追加できます。",
@@ -4278,7 +4282,7 @@
     "delete_btn": "削除",
     "confirm_edit": "変更を確定",
     "cancel_edit": "編集をキャンセル",
-    "hint_scheduler_link": "※ ここで追加したタグは、スケジューラープロファイルの「対象サーバータグ / 除外サーバータグ」候補にも反映されます。自動生成タグ (種別・状態) は読み取り専用です。",
+    "hint_automation_link": "※ ここで追加したタグは、オートメーションの対象／除外サーバーの絞り込みに使われます。自動生成タグ (種別・状態) は読み取り専用です。",
     "toast_created": "タグを追加しました",
     "toast_updated": "タグを変更しました",
     "toast_deleted": "タグを削除しました",
@@ -4458,7 +4462,7 @@
     "application_manage_in_maintenance_btn": "保守・管理で変更・アップグレード",
     "maintenance_config_title": "サーバー種別・構成ポリシー",
     "maintenance_mode_title": "メンテナンスモード",
-    "maintenance_mode_desc": "有効にすると、スケジューラの「メンテナンス中のみ実行」が設定されたタスクのみ許可されます。",
+    "maintenance_mode_desc": "有効にすると、オートメーションの「メンテナンスモード」条件に反映されます。",
     "maintenance_mode_on": "メンテナンス中 (有効)",
     "maintenance_mode_off": "通常運用 (無効)",
     "maintenance_operations_title": "保守作業・アップグレード・危険操作",
@@ -4778,7 +4782,7 @@
   },
   "discord_cred": {
     "panel_title": "Discord 資格情報セット",
-    "panel_tip": "Webhook URL や Bot Token を名前付きで保存し、スケジューラの Discord 送信タスクから参照できます。機密値は暗号化保存され、画面に再表示されません。",
+    "panel_tip": "Webhook URL や Bot Token を名前付きで保存し、オートメーションの Discord 送信から参照できます。機密値は暗号化保存され、画面に再表示されません。",
     "kind_webhook": "Webhook",
     "kind_bot": "Bot",
     "kind_locked_on_edit": "種別 (Webhook / Bot) は編集時に変更できません。継承して別種別のセットを作る場合は「継承して新規作成」を使ってください。",
@@ -4951,16 +4955,33 @@
       "global_read_forbidden": "グローバル階層配下のファイル閲覧・読み取りは管理者のみ実行できます",
       "launch_script_admin_only": "サーバー起動スクリプトや JVM 引数ファイルの変更・アップロード・削除は管理者のみ実行できます"
     },
-    "scheduler": {
-      "profile_not_found": "スケジューラプロファイルが見つかりません",
+    "automation": {
       "script_admin_only": "ホストスクリプトを実行するタスクの登録・編集・実行は管理者のみ許可されています",
-      "global_admin_only": "グローバルスケジュールの作成・更新・削除・実行は管理者のみ許可されています",
-      "unavailable": "スケジューラサービスが利用できません",
-      "confirmation_not_found": "指定された実行承認リクエストが見つかりません",
+      "global_admin_only": "全体オートメーションの作成・更新・削除・実行は管理者のみ許可されています",
+      "unavailable": "オートメーションサービスが利用できません",
+      "confirmation_not_found": "指定された承認リクエストが見つかりません",
       "confirmation_already_decided": "この承認リクエストは既に処理されています",
       "confirmation_expired": "この承認リクエストは有効期限切れのため無効になりました",
-      "global_task_forbidden_in_server_scope": "サーバー単位のスケジュールでは全体スケジュール制御タスクを登録できません",
-      "cross_server_target_forbidden": "サーバー単位のスケジュールから別サーバーを対象に指定することはできません"
+      "global_task_forbidden_in_server_scope": "サーバー単位のオートメーションでは、オートメーション制御アクションを使用できません",
+      "cross_server_target_forbidden": "サーバー単位のオートメーションから別サーバーを対象に指定することはできません",
+      "not_found": "オートメーションが見つかりません",
+      "unknown_event": "対応していないイベントが指定されています",
+      "unknown_condition": "対応していない条件が指定されています",
+      "unknown_operator": "対応していない比較方法が指定されています",
+      "duplicate_event_id": "イベントの識別子が重複しています",
+      "event_server_required": "イベントの対象サーバーを指定してください",
+      "event_filter_required": "イベントの絞り込み条件を指定してください",
+      "event_filter_unsupported": "このイベントは絞り込みに対応していません",
+      "unsafe_regex": "正規表現が不正か、処理に時間がかかりすぎる形です",
+      "state_condition_required": "状態の変化には条件を 1 件以上指定してください",
+      "state_condition_unsupported": "条件を指定できるのは状態の変化だけです",
+      "condition_server_required": "条件の対象サーバーを指定してください",
+      "edge_only_in_trigger": "変化の検出は「状態の変化」トリガーでのみ使用できます",
+      "time_range_invalid": "時間帯は HH:MM 形式で指定してください",
+      "cron_invalid": "Cron 式の形式が正しくありません",
+      "interval_invalid": "実行間隔は 1 秒以上で指定してください",
+      "run_at_required": "実行日時を指定してください",
+      "import_version_unsupported": "この JSON は対応していない形式です。v0.0.9 以前でエクスポートしたファイルは取り込めません"
     },
     "transfer": {
       "source_not_found": "転送元サーバーが見つかりません",
@@ -5367,7 +5388,7 @@
       "system": "システム",
       "notification": "通知",
       "discord": "Discord",
-      "scheduler": "スケジューラ",
+      "automation": "オートメーション",
       "backup": "バックアップ",
       "other": "その他",
       "group": "グループ",
@@ -5383,7 +5404,7 @@
     "preset_moderator_title": "モデレーター",
     "preset_moderator_desc": "観戦者権限 + コンソール送信・Kick/Ban・ホワイトリスト管理",
     "preset_operator_title": "サーバー運用担当",
-    "preset_operator_desc": "起動/停止/再起動・設定変更・バックアップ・スケジューラ運用",
+    "preset_operator_desc": "起動/停止/再起動・設定変更・バックアップ・オートメーション運用",
     "preset_backup_title": "バックアップ担当",
     "preset_backup_desc": "サーバー閲覧とバックアップの作成・復元・削除に特化",
     "clone": "このロールを複製"
@@ -5428,9 +5449,9 @@
     "server.backup.create": "バックアップの実行 / プロファイル管理 / アップロード",
     "server.backup.delete": "バックアップ / プロファイルの削除",
     "server.backup.restore": "バックアップのリストア",
-    "server.scheduler.read": "スケジューラの閲覧",
-    "server.scheduler.write": "スケジューラの作成 / 編集 / 削除 / 有効切替",
-    "server.scheduler.execute": "スケジューラの即時実行",
+    "server.automation.read": "オートメーションの閲覧",
+    "server.automation.write": "オートメーションの作成 / 編集 / 削除 / 有効切替",
+    "server.automation.execute": "オートメーションの即時実行",
     "server.player.read": "プレイヤー情報の閲覧",
     "server.player.kick": "プレイヤーのキック",
     "server.player.ban": "プレイヤーの BAN / BAN 解除",
@@ -5445,7 +5466,7 @@
     "menu.files.read": "ファイル管理画面 (全サーバー共通) の表示",
     "menu.notifications.read": "通知センター画面の表示",
     "menu.audit.read": "監査ログ画面の表示",
-    "menu.scheduler.read": "スケジューラ管理画面の表示",
+    "menu.automation.read": "オートメーション管理画面の表示",
     "menu.settings.read": "全体設定画面の表示",
     "menu.settings.write": "全体設定の変更",
     "group.read": "グループ情報の閲覧",
@@ -7031,7 +7052,7 @@
     "cat_hint_app": "sectortail-backend — FastAPI / Uvicorn の Web API、認証、バックエンド起動・停止ログ（logs/app/api_*.log）。",
     "cat_hint_server": "sectortail-frontend — Next.js 本番サーバー、SSR、および起動スクリプト出力（logs/server/nextjs.log）。",
     "cat_hint_client": "ブラウザ UI — ブラウザ側から送信された ERROR/FATAL および React クラッシュ情報（logs/client/frontend_*.log）。",
-    "cat_hint_tasks": "sectortail-backend — スケジューラ、メトリクス収集、バックアップ／リストア処理のバックグラウンドログ（logs/tasks/*.log）。",
+    "cat_hint_tasks": "sectortail-backend — オートメーション、メトリクス収集、バックアップ／リストア処理のバックグラウンドログ（logs/tasks/*.log）。",
     "cat_hint_audit": "sectortail-backend — 監査ログ DB と同期出力される操作証跡（logs/audit/operations_*.log）。",
     "cat_hint_instances": "Minecraft サーバー — 各 Minecraft サーバー子プロセスの標準出力／標準エラー（logs/instances/<server_id>.log）。",
     "cat_hint_archive": "月別アーカイブ — 前日以前のログを月ごとに ZIP 圧縮保管したアーカイブ（logs/archive/YYYY-MM/*.zip）。",
@@ -7076,7 +7097,7 @@
     "phase_starting": "サービス起動処理を開始しています...",
     "phase_db_init": "データベース接続とマイグレーションを確認しています...",
     "phase_seeding": "権限・システム定義を初期化しています...",
-    "phase_services_init": "スケジューラ・メトリクス収集を起動しています...",
+    "phase_services_init": "オートメーション・メトリクス収集を起動しています...",
     "phase_shutting_down": "システムを再起動しています...",
     "phase_building_frontend": "Web UI をビルドしています...",
     "phase_rebuilding_frontend": "Web UI を再ビルドして復旧しています...",
@@ -7541,9 +7562,9 @@
       "event": "イベント識別子（start / stop / crash / restart / force_kill / backup）。",
       "event_label": "ローカライズされたイベント表示名。",
       "detail": "イベントに伴う補足メッセージ。",
-      "profile_name": "実行中スケジューラプロファイル名。",
-      "task_name": "実行中のスケジューラタスク種別名。",
-      "trigger_reason": "タスクが起動されたトリガー理由。",
+      "profile_name": "実行中のオートメーション名。",
+      "task_name": "実行中のアクションの種別名。",
+      "trigger_reason": "オートメーションが発火した理由。",
       "backup_filename": "生成されたバックアップアーカイブ名。",
       "backup_size": "バックアップアーカイブの容量表記。",
       "alert_severity": "アラート重要度（info / warning / critical）。",
@@ -7604,7 +7625,7 @@
     "tpl_cat_server_event": "サーバーイベント",
     "tpl_cat_player": "プレイヤー",
     "tpl_cat_chat_relay": "チャット中継",
-    "tpl_cat_scheduler": "スケジューラー",
+    "tpl_cat_automation": "オートメーション",
     "tpl_cat_alert": "アラート",
     "tpl_cat_custom": "カスタム",
     "tpl_scope_label": "公開スコープ",
@@ -7675,7 +7696,9 @@
     "tab_edit": "編集",
     "tab_preview": "プレビュー",
     "preview_fullscreen_btn": "全画面プレビュー",
-    "preview_fullscreen_title": "Discord ライブプレビュー"
+    "preview_fullscreen_title": "Discord ライブプレビュー",
+    "ph_sometimes_badge": "イベントによっては空",
+    "ph_blocked_badge": "このきっかけでは使用不可"
   },
   "discord_d2m_ph": {
     "label": {

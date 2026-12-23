@@ -319,6 +319,21 @@ if (subcommand === 'dev') {
 }
 
 // ---------------------------------------------------------------
+// 5.8 Discard route types left behind by the development server
+// ---------------------------------------------------------------
+// EN: tsconfig.json also includes .next/dev/types, which `next build` neither refreshes nor removes. Types that still
+//     reference deleted pages would fail the type check, and with it an in-app update. `next dev` regenerates them.
+// JA: tsconfig.json は .next/dev/types も対象に含むが、`next build` はこれを更新も削除もしない。削除済みページを参照する
+//     型が残ると型検査が失敗し、アプリ内更新も失敗するため、ビルド前に取り除く。`next dev` の起動時に再生成される。
+if (subcommand === 'build') {
+  try {
+    fs.rmSync(path.resolve(__dirname, '..', '.next', 'dev', 'types'), { recursive: true, force: true })
+  } catch (err) {
+    console.warn(`[run-next] Failed to remove stale development types: ${err.message}`)
+  }
+}
+
+// ---------------------------------------------------------------
 // 6. Child process execution and signal forwarding
 // ---------------------------------------------------------------
 const startBanner =

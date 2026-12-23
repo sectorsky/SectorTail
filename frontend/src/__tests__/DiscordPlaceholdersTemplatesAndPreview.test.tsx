@@ -123,7 +123,7 @@ const SAMPLE_PLACEHOLDERS: DiscordPlaceholderDef[] = [
     label_key: 'discord_ph.label.player',
     description_key: 'discord_ph.desc.player',
     is_url: false,
-    available_in: ['chat_relay', 'scheduler'],
+    available_in: ['chat_relay', 'automation'],
     sample_value: 'Steve',
   },
   {
@@ -133,7 +133,7 @@ const SAMPLE_PLACEHOLDERS: DiscordPlaceholderDef[] = [
     label_key: 'discord_ph.label.server_name',
     description_key: 'discord_ph.desc.server_name',
     is_url: false,
-    available_in: ['chat_relay', 'server_event', 'scheduler', 'alert'],
+    available_in: ['chat_relay', 'server_event', 'automation', 'alert'],
     sample_value: 'Main Survival',
   },
   {
@@ -143,7 +143,7 @@ const SAMPLE_PLACEHOLDERS: DiscordPlaceholderDef[] = [
     label_key: 'discord_ph.label.server_icon_url',
     description_key: 'discord_ph.desc.server_icon_url',
     is_url: true,
-    available_in: ['chat_relay', 'server_event', 'scheduler', 'alert'],
+    available_in: ['chat_relay', 'server_event', 'automation', 'alert'],
     sample_value: 'attachment://server-icon.png',
   },
 ]
@@ -303,7 +303,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
     await act(async () => {
       root.render(
         <DiscordPlaceholderInsertButton
-          context="scheduler"
+          context="automation"
           placeholders={SAMPLE_PLACEHOLDERS}
           isUrlField={true}
           fieldLabel="Thumbnail URL"
@@ -338,7 +338,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
       root.render(
         <DiscordMessageEditorFields
           value={tpl}
-          placeholderContext="scheduler"
+          placeholderContext="automation"
           onChange={onChange}
         />,
       )
@@ -425,7 +425,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
         <DiscordResponsiveWorkspace
           editor={<div data-testid="editor-slot">Editor Content</div>}
           previewProps={{
-            context: 'scheduler',
+            context: 'automation',
             serverName: 'Survival',
             template: createDefaultDiscordTemplate({ content: 'Hello preview' }),
           }}
@@ -456,7 +456,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
     await act(async () => {
       root.render(
         <DiscordMessagePreview
-          context="scheduler"
+          context="automation"
           serverName="{player}"
           template={createDefaultDiscordTemplate({
             content: 'Server={server_name} Player={player}',
@@ -475,7 +475,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
     await act(async () => {
       root.render(
         <DiscordMessagePreview
-          context="scheduler"
+          context="automation"
           serverName="Survival"
           template={createDefaultDiscordTemplate({ content: 'Ping!', allow_mentions: true })}
         />,

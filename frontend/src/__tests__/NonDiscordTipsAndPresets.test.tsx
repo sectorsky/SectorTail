@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Unit tests verifying scheduler template alias hygiene, alert presets, non-Discord task/condition presets,
+ * EN: Unit tests verifying automation template alias hygiene, alert presets, non-Discord task/condition presets,
  *     MOTD starter overwrite confirmation, runtime presets, and Java LTS quick-reference controls.
- * JA: スケジューラテンプレートの旧エイリアス排除、アラートプリセット、非 Discord タスク／条件プリセット、
+ * JA: オートメーションテンプレートの旧エイリアス排除、アラートプリセット、非 Discord タスク／条件プリセット、
  *     MOTD スターター上書き確認、ランタイムプリセット、および Java LTS 早見表の単体テスト。
  */
 
@@ -44,15 +44,15 @@ vi.mock('@/contexts/I18nContext', () => ({
 
 import JavaVersionQuickRefCard from '@/components/admin/JavaVersionQuickRefCard'
 import { ALERT_RULE_PRESETS } from '@/components/alerts/alertRulePresets'
-import ConditionGroupEditor from '@/components/scheduler/conditions/ConditionGroupEditor'
+import ConditionGroupEditor from '@/components/automation/conditions/ConditionGroupEditor'
 import {
   buildFormStateFromTemplate,
-  SCHEDULER_TEMPLATES,
-} from '@/components/scheduler/schedulerTemplates'
-import NonDiscordTaskPresetsBar from '@/components/scheduler/tasks/NonDiscordTaskPresetsBar'
+  AUTOMATION_TEMPLATES,
+} from '@/components/automation/automationTemplates'
+import NonDiscordTaskPresetsBar from '@/components/automation/tasks/NonDiscordTaskPresetsBar'
 import MotdStarterTemplatesBar from '@/components/server/MotdStarterTemplatesBar'
 import { JVM_GC_PRESETS } from '@/components/server/runtimePresets'
-import { defaultConditions, type SchedulerDefinitions, type SchedulerTaskItem } from '@/lib/scheduler'
+import { defaultConditions, type AutomationDefinitions, type AutomationTaskItem } from '@/lib/automation'
 
 function findButtonByText(root: ParentNode, text: string): HTMLButtonElement {
   const btn = Array.from(root.querySelectorAll('button')).find((b) =>
@@ -64,11 +64,12 @@ function findButtonByText(root: ParentNode, text: string): HTMLButtonElement {
   return btn
 }
 
-const MINIMAL_DEFS: SchedulerDefinitions = {
-  conditions: [],
-  tasks: [],
-  categories: [],
-} as unknown as SchedulerDefinitions
+const MINIMAL_DEFS: AutomationDefinitions = {
+  condition_categories: [],
+  condition_kinds: [],
+  events: [],
+  operators: [],
+} as unknown as AutomationDefinitions
 
 describe('Non-Discord tips, presets, and starter templates', () => {
   let container: HTMLDivElement
@@ -88,31 +89,37 @@ describe('Non-Discord tips, presets, and starter templates', () => {
     container.remove()
   })
 
-  it('keeps scheduler templates free of send_command and configures Discord/cron templates accurately', () => {
-    for (const meta of SCHEDULER_TEMPLATES) {
-      const form = buildFormStateFromTemplate(meta.id, {
-        t: mockTranslate,
-        serverId: 'srv-1',
-        servers: [{ id: 'srv-1' }],
-        backupProfiles: [{ id: 'bp-1', server_id: 'srv-1' }],
-      })
-      for (const task of form.tasks) {
-        expect(task.task_type).not.toBe('send_command')
+  it('keeps automation templates free of send_command and configures Discord/cron templates accurately', () => {
+    for (const meta of AUTOMATION_TEMPLATES) {
+      for (const type of meta.types) {
+        const form = buildFormStateFromTemplate(meta.id, {
+          t: mockTranslate,
+          type,
+          serverId: 'srv-1',
+          servers: [{ id: 'srv-1' }],
+          backupProfiles: [{ id: 'bp-1', server_id: 'srv-1' }],
+        })
+        expect(form.definition.trigger.type).toBe(type)
+        expect(form.notification_center_mode).toBe(type === 'event' ? 'on_error' : 'always')
+        for (const task of form.tasks) {
+          expect(task.task_type).not.toBe('send_command')
+        }
       }
-      expect(['cron', 'interval', 'once', 'manual']).toContain(form.config.schedule.kind)
     }
 
     const countdown = buildFormStateFromTemplate('countdown_restart', {
       t: mockTranslate,
+      type: 'schedule',
       serverId: 'srv-1',
       servers: [{ id: 'srv-1' }],
       backupProfiles: [],
     })
-    expect(countdown.config.schedule.cron).toBe('0 5 * * *')
+    expect(countdown.definition.trigger).toMatchObject({ kind: 'cron', cron: '0 5 * * *' })
     expect(countdown.tasks.filter((t) => t.task_type === 'command')).toHaveLength(2)
 
     const periodicSave = buildFormStateFromTemplate('periodic_save', {
       t: mockTranslate,
+      type: 'schedule',
       serverId: 'srv-1',
       servers: [{ id: 'srv-1' }],
       backupProfiles: [],
@@ -121,21 +128,25 @@ describe('Non-Discord tips, presets, and starter templates', () => {
 
     const dailyReport = buildFormStateFromTemplate('discord_daily_report', {
       t: mockTranslate,
+      type: 'schedule',
       serverId: 'srv-1',
       servers: [{ id: 'srv-1' }],
       backupProfiles: [],
     })
-    expect(dailyReport.config.schedule.kind).toBe('cron')
+    expect(dailyReport.definition.trigger).toMatchObject({ kind: 'cron' })
     expect(dailyReport.tasks[0].task_type).toBe('discord_send')
     expect(dailyReport.tasks[0].params.embed_description).toContain('{online_players}')
 
     const welcome = buildFormStateFromTemplate('player_join_discord_welcome', {
       t: mockTranslate,
+      type: 'event',
       serverId: 'srv-1',
       servers: [{ id: 'srv-1' }],
       backupProfiles: [],
     })
-    expect(welcome.config.schedule.kind).toBe('interval')
+    // EN: The join announcement must be event-driven; polling on an interval sent duplicates.
+    // JA: 参加通知はイベント駆動であること。間隔実行による監視では重複送信が発生する。
+    expect(welcome.definition.trigger).toMatchObject({ type: 'event', events: [{ kind: 'player.join' }] })
     expect(welcome.tasks[0].task_type).toBe('discord_send')
     expect(welcome.tasks[0].params.embed_thumbnail_url).toBe('{player_avatar_3d_url}')
   })
@@ -166,7 +177,7 @@ describe('Non-Discord tips, presets, and starter templates', () => {
   it('applies command and notify quick-fill presets in NonDiscordTaskPresetsBar', async () => {
     const onParamChange = vi.fn()
     const onParamsReplace = vi.fn()
-    const cmdTask: SchedulerTaskItem = {
+    const cmdTask: AutomationTaskItem = {
       task_type: 'command',
       enabled: true,
       continue_on_failure: false,
@@ -188,11 +199,11 @@ describe('Non-Discord tips, presets, and starter templates', () => {
       )
     })
     await act(async () => {
-      findButtonByText(container, 'scheduler.non_discord_presets.cmd_save_flush').click()
+      findButtonByText(container, 'automation.non_discord_presets.cmd_save_flush').click()
     })
     expect(onParamChange).toHaveBeenCalledWith('command', 'save-all flush')
 
-    const notifyTask: SchedulerTaskItem = { ...cmdTask, task_type: 'notify', params: { server_id: 'srv-1' } }
+    const notifyTask: AutomationTaskItem = { ...cmdTask, task_type: 'notify', params: { server_id: 'srv-1' } }
     await act(async () => {
       root.render(
         <NonDiscordTaskPresetsBar
@@ -203,12 +214,12 @@ describe('Non-Discord tips, presets, and starter templates', () => {
       )
     })
     await act(async () => {
-      findButtonByText(container, 'scheduler.non_discord_presets.notify_maint_btn').click()
+      findButtonByText(container, 'automation.non_discord_presets.notify_maint_btn').click()
     })
     expect(onParamsReplace).toHaveBeenCalledWith({
       server_id: 'srv-1',
-      title: 'scheduler.non_discord_presets.notify_maint_title',
-      body: 'scheduler.non_discord_presets.notify_maint_body',
+      title: 'automation.non_discord_presets.notify_maint_title',
+      body: 'automation.non_discord_presets.notify_maint_body',
       category: 'warning',
     })
   })
@@ -227,7 +238,7 @@ describe('Non-Discord tips, presets, and starter templates', () => {
     })
 
     await act(async () => {
-      findButtonByText(container, 'scheduler.condition_presets.server_empty').click()
+      findButtonByText(container, 'automation.condition_presets.server_empty').click()
     })
     expect(onChange.mock.calls[0][0].children[0]).toMatchObject({
       category: 'player',
@@ -237,7 +248,7 @@ describe('Non-Discord tips, presets, and starter templates', () => {
     })
 
     await act(async () => {
-      findButtonByText(container, 'scheduler.condition_presets.memory_high').click()
+      findButtonByText(container, 'automation.condition_presets.memory_high').click()
     })
     expect(onChange.mock.calls[1][0].children[0]).toMatchObject({
       category: 'host',
@@ -247,7 +258,7 @@ describe('Non-Discord tips, presets, and starter templates', () => {
     })
 
     await act(async () => {
-      findButtonByText(container, 'scheduler.condition_presets.tps_low').click()
+      findButtonByText(container, 'automation.condition_presets.tps_low').click()
     })
     expect(onChange.mock.calls[2][0].children[0]).toMatchObject({
       category: 'mc_perf',

@@ -376,9 +376,9 @@ async def resolve_player_identity_and_avatars(
 
     if server_id:
         try:
-            from services.scheduler_engine.state_tracker import SchedulerStateTracker
+            from services.automation_engine.state_tracker import AutomationStateTracker
 
-            ident = SchedulerStateTracker.instance().get_player_identity(server_id, clean_name)
+            ident = AutomationStateTracker.instance().get_player_identity(server_id, clean_name)
             if not eff_xuid and ident.get("xuid"):
                 eff_xuid = ident["xuid"]
             if not eff_uuid_hint and ident.get("uuid"):

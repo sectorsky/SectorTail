@@ -196,7 +196,7 @@ def test_responsibility_based_namespace_routing_and_audit_sync(_isolated_logging
     get_logger("app.lifecycle").info("APP_LIFECYCLE_EVENT")
     get_logger("routers.servers").debug("ROUTER_DEBUG_EVENT")
     get_logger("client.frontend").error("CLIENT_CRASH_EVENT")
-    get_logger("tasks.scheduler").info("SCHEDULER_TICK_EVENT")
+    get_logger("tasks.automation").info("AUTOMATION_TICK_EVENT")
     get_logger("tasks.metrics").debug("METRICS_SAMPLE_EVENT")
     get_logger("tasks.backup").info("BACKUP_RUN_EVENT")
 
@@ -217,19 +217,19 @@ def test_responsibility_based_namespace_routing_and_audit_sync(_isolated_logging
 
     app_text = get_category_log_path("app", log_dir=log_dir).read_text(encoding="utf-8")
     client_text = get_category_log_path("client", log_dir=log_dir).read_text(encoding="utf-8")
-    sched_text = get_category_log_path("tasks_scheduler", log_dir=log_dir).read_text(encoding="utf-8")
+    sched_text = get_category_log_path("tasks_automation", log_dir=log_dir).read_text(encoding="utf-8")
     backup_text = get_category_log_path("tasks_backup", log_dir=log_dir).read_text(encoding="utf-8")
     audit_text = get_category_log_path("audit", log_dir=log_dir).read_text(encoding="utf-8")
 
     assert "APP_LIFECYCLE_EVENT" in app_text
     assert "ROUTER_DEBUG_EVENT" in app_text
     assert "CLIENT_CRASH_EVENT" not in app_text
-    assert "SCHEDULER_TICK_EVENT" not in app_text
+    assert "AUTOMATION_TICK_EVENT" not in app_text
     assert "BACKUP_RUN_EVENT" not in app_text
     assert "action=server_start" not in app_text
 
     assert "CLIENT_CRASH_EVENT" in client_text
-    assert "SCHEDULER_TICK_EVENT" in sched_text
+    assert "AUTOMATION_TICK_EVENT" in sched_text
     assert "METRICS_SAMPLE_EVENT" in sched_text
     assert "BACKUP_RUN_EVENT" in backup_text
 
@@ -283,10 +283,10 @@ def test_archive_past_logs_retention_cleanup_and_active_exclusion(tmp_path: Path
     today_str = "2026-10-27"
     # 前日以前のログ (zip 化されて archive/2026-10/ へ移動される対象)
     past_app = arch_logs / "app" / "api_2026-10-25.log"
-    past_sched = arch_logs / "tasks" / "scheduler_2026-10-25.log"
+    past_sched = arch_logs / "tasks" / "automation_2026-10-25.log"
     past_backup = arch_logs / "tasks" / "backup_2026-10-25.log"
     past_app.write_text("old api log 2026-10-25\n", encoding="utf-8")
-    past_sched.write_text("old scheduler log 2026-10-25\n", encoding="utf-8")
+    past_sched.write_text("old automation log 2026-10-25\n", encoding="utf-8")
     past_backup.write_text("old backup log 2026-10-25\n", encoding="utf-8")
 
     # 3日以上経過した日付なし旧ログ (2日以上経過の未圧縮ファイルとして回収される対象)
@@ -336,7 +336,7 @@ def test_archive_past_logs_retention_cleanup_and_active_exclusion(tmp_path: Path
     assert legacy_zip.is_file()
 
     with zipfile.ZipFile(tasks_zip, "r") as zf:
-        assert set(zf.namelist()) == {"scheduler_2026-10-25.log", "backup_2026-10-25.log"}
+        assert set(zf.namelist()) == {"automation_2026-10-25.log", "backup_2026-10-25.log"}
 
     # 当日ログ・稼働中 nextjs.log・インスタンスログは圧縮されず残っていること
     assert today_app.is_file()

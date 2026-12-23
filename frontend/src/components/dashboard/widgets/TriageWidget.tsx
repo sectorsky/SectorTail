@@ -96,7 +96,7 @@ export default function TriageWidget({
 
         {confirmations.map((conf) => {
           const busy = Boolean(busyConfirmIds[conf.id])
-          const schedHref = conf.server_id ? `/servers/${conf.server_id}/scheduler` : '/admin/scheduler'
+          const schedHref = conf.server_id ? `/servers/${conf.server_id}/automation` : '/admin/automation'
           return (
             <div
               key={conf.id}

@@ -46,14 +46,14 @@ REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソー�
 |---|---|---|---|
 | `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, 統合済 `uvicorn.*` / `fastapi` | Web API リクエスト、起動・停止ライフサイクル、認証認可処理 |
 | `logs/client/frontend_YYYY-MM-DD.log` | ブラウザ（クライアント）→ `sectortail-backend` | `client.*` (`POST /api/system/client-logs`) | ブラウザ側 `@/lib/logger` の `ERROR` / `FATAL` および React クラッシュ情報 |
-| `logs/tasks/scheduler_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.scheduler`, `tasks.metrics` | Cron スケジューラ実行、リソース指標収集、日次ロールアップ・整理 |
+| `logs/tasks/automation_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.automation`, `tasks.metrics` | オートメーションの実行、リソース指標収集、日次ロールアップ・整理 |
 | `logs/tasks/backup_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.backup` | バックアップ実行、クラウド／リモート転送、リストア、世代削除 |
 | `logs/audit/operations_YYYY-MM-DD.log` | `sectortail-backend` | `audit.operations` (`audit_service.record`) | SQLite `audit_logs` 保存と同期して出力される 1 行操作証跡 (`[AUDIT] action=...`) |
 | `logs/instances/<server_id>.log` | Minecraft サーバー | `MinecraftProcess._read_output` (`backend/services/minecraft.py`) | Minecraft サーバー子プロセスの標準出力／標準エラー出力（システムロガーへ混入させない） |
 | `logs/server/nextjs.log` | `sectortail-frontend` | 起動スクリプト群 (`start-*`, `run-next.js`) | Next.js のビルド・SSR・サーバープロセス出力 |
 | `logs/archive/YYYY-MM/<subdir>_YYYY-MM-DD.zip` | `sectortail-backend`（アーカイブ） | `archive_and_cleanup_logs` | 前日以前のログを自動圧縮した月次保管庫（`LOG_RETENTION_DAYS` 超過分を自動削除） |
 
-- **`sectortail-backend` と `sectortail-frontend` の対応整理**: `/admin/logs` および `logs/` 配下において、**`sectortail-backend`** が出力する Web API・スケジューラ・監査ログは `app/`、`tasks/`、`audit/` に記録され、**`sectortail-frontend`**（Next.js 本番サーバー）の出力は `server/nextjs.log`、ブラウザ側のエラーは `client/` に分離されています。単一ユニットの `systemd` 運用時（`sectortail.service`）は、スーパーバイザー・バックエンド・フロントエンド双方の標準出力／標準エラーをまとめて `sudo journalctl -u sectortail.service -f` で確認できます。
+- **`sectortail-backend` と `sectortail-frontend` の対応整理**: `/admin/logs` および `logs/` 配下において、**`sectortail-backend`** が出力する Web API・オートメーション・監査ログは `app/`、`tasks/`、`audit/` に記録され、**`sectortail-frontend`**（Next.js 本番サーバー）の出力は `server/nextjs.log`、ブラウザ側のエラーは `client/` に分離されています。単一ユニットの `systemd` 運用時（`sectortail.service`）は、スーパーバイザー・バックエンド・フロントエンド双方の標準出力／標準エラーをまとめて `sudo journalctl -u sectortail.service -f` で確認できます。
 
 ### ログレベル制御・動的更新・機密マスク
 - **5 段階の大文字ログレベル**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (既定値), `DEBUG`。

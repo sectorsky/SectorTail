@@ -10,7 +10,7 @@
 import { useCallback, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import api, { alertApi, backupApi, schedulerApi, serverApi } from '@/lib/api'
+import api, { alertApi, backupApi, automationApi, serverApi } from '@/lib/api'
 import { deleteNotificationItem, refreshNotificationsNow } from '@/lib/notificationStore'
 import { isReauthCancelled } from '@/lib/reauth'
 import { resolveApiErrorDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
@@ -63,17 +63,17 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
     setDecidingBusyIds((prev) => new Set(prev).add(confirmationId))
     try {
       if (approve) {
-        await schedulerApi.approveConfirmation(confirmationId)
-        toast.success(t('scheduler.confirmation_approved'))
+        await automationApi.approveConfirmation(confirmationId)
+        toast.success(t('automation.confirmation_approved'))
         setDecidingConfirmationIds((prev) => ({ ...prev, [confirmationId]: 'approved' }))
       } else {
-        await schedulerApi.rejectConfirmation(confirmationId)
-        toast.success(t('scheduler.confirmation_rejected'))
+        await automationApi.rejectConfirmation(confirmationId)
+        toast.success(t('automation.confirmation_rejected'))
         setDecidingConfirmationIds((prev) => ({ ...prev, [confirmationId]: 'rejected' }))
       }
       refreshNotificationsNow()
     } catch (exc: any) {
-      toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'scheduler.confirmation_action_failed', t))
+      toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'automation.confirmation_action_failed', t))
     } finally {
       setDecidingBusyIds((prev) => { const n = new Set(prev); n.delete(confirmationId); return n })
     }

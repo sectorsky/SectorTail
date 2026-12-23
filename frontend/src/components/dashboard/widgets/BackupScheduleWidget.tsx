@@ -85,8 +85,8 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
           <div className="space-y-2">
             {schedules.map((item) => {
               const targetHref = item.server_id
-                ? `/servers/${item.server_id}/scheduler`
-                : '/admin/scheduler'
+                ? `/servers/${item.server_id}/automation`
+                : '/admin/automation'
               const tsMs = Date.parse(item.next_run_at)
               const timeLabel = Number.isFinite(tsMs)
                 ? formatEpochInTz(tsMs, timezone, locale, true)

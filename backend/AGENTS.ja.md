@@ -19,7 +19,7 @@
 
 ## 2. ロギング・監査・プロセス分離
 
-- **ロガー名前空間**: 必ず [backend/core/logging.py](../backend/core/logging.py) の `get_logger(...)`（`app.*`, `tasks.scheduler`, `tasks.metrics`, `tasks.backup`）を使用します。本番コード内の生 `print()` は禁止です。
+- **ロガー名前空間**: 必ず [backend/core/logging.py](../backend/core/logging.py) の `get_logger(...)`（`app.*`, `tasks.automation`, `tasks.metrics`, `tasks.backup`）を使用します。本番コード内の生 `print()` は禁止です。
 - **監査ログ**: 破壊的操作や権限・設定変更は必ず `audit_service.record(...)` 経由で同期記録します（`audit.operations` ロガー -> `logs/audit/operations_YYYY-MM-DD.log` および `audit_logs` DB テーブル）。
 - **Minecraft プロセス分離**: Minecraft サーバープロセスの標準出力・標準エラー出力はシステムロガーに混ぜず、`logs/instances/<server_id>.log` および WebSocket へ分離出力します。
 - **機密情報の非出力**: パスワード、JWT、OAuth シークレット、リカバリーコード、`Authorization` / `Cookie` ヘッダー等をログ引数に含めないでください。`exc_info=True` を使わずに捕捉済み例外を `logger.*` へ渡す際は、生の `exc` ではなく `str(exc)` を渡し、`LogRecord.args` が `exc.__traceback__` 経由で呼び出しフレームの ORM インスタンスを保持し続けないようにしてください。

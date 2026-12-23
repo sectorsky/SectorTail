@@ -12,7 +12,7 @@ import { AlertTriangle, ExternalLink, Info, KeyRound, ShieldCheck } from 'lucide
 import LoadingSpinner from '@/components/LoadingSpinner'
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
-import type { DiscordCredentialSetSafe } from '@/lib/scheduler/taskTypes'
+import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
 interface Props {
   mode: 'credential' | 'direct'
@@ -163,8 +163,8 @@ export default function DiscordBotTokenSourceField({
                 {options.map((cred) => {
                   const scopeLabel =
                     cred.scope === 'global'
-                      ? t('scheduler.discord_cred.scope_global')
-                      : t('scheduler.discord_cred.scope_server')
+                      ? t('automation.discord_cred.scope_global')
+                      : t('automation.discord_cred.scope_server')
                   const disabledSuffix = cred.is_enabled ? '' : ` (${t('discord_cred.disable')})`
                   return (
                     <option key={cred.id} value={cred.id}>

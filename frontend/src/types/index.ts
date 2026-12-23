@@ -348,7 +348,7 @@ export type DiscordTemplateCategory =
   | 'server_event'
   | 'player'
   | 'chat_relay'
-  | 'scheduler'
+  | 'automation'
   | 'alert'
   | 'custom'
 
@@ -370,7 +370,7 @@ export interface DiscordTemplateItem {
 export type DiscordPlaceholderContext =
   | 'chat_relay'
   | 'server_event'
-  | 'scheduler'
+  | 'automation'
   | 'alert'
 
 export interface DiscordPlaceholderDef {
@@ -382,6 +382,11 @@ export interface DiscordPlaceholderDef {
   is_url: boolean
   available_in: DiscordPlaceholderContext[]
   sample_value: string
+  /**
+   * EN: Automation run context needed to fill this value, such as "player"; empty when always available.
+   * JA: 値の取得に必要なオートメーションの実行情報（"player" など）。常に取得できる場合は空。
+   */
+  requires?: string
 }
 
 /**
@@ -399,10 +404,10 @@ export interface DiscordBotStatus {
 }
 
 /**
- * EN: Pending or decided scheduler execution confirmation request item.
+ * EN: Pending or decided automation execution confirmation request item.
  * JA: 承認待ちまたは決定済みのスケジュール実行承認リクエスト項目。
  */
-export interface SchedulerConfirmationItem {
+export interface AutomationConfirmationItem {
   id: string
   profile_id: string
   profile_name: string
@@ -416,10 +421,10 @@ export interface SchedulerConfirmationItem {
 }
 
 /**
- * EN: Persisted scheduler execution history log entry.
- * JA: 永続化されたスケジューラ実行履歴ログエントリ。
+ * EN: Persisted automation execution history log entry.
+ * JA: 永続化されたオートメーション実行履歴ログエントリ。
  */
-export interface SchedulerExecutionLog {
+export interface AutomationExecutionLog {
   id: number
   profile_id?: string | null
   server_id?: string | null

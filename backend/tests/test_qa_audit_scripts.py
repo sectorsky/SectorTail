@@ -356,7 +356,7 @@ def test_doc_facts_report_reworded_statement_and_index_mismatch(docs_tree: Path)
     EN: Verify a reworded statement and missing or unequal index rows are reported instead of skipped.
     JA: 記載文の書き換えや、対応表の行の欠落・日付不一致が見逃されず報告されることを検証する。
     """
-    _replace(docs_tree / "docs/en/architecture.md", "50 hook/helper modules", "hook/helper modules")
+    _replace(docs_tree / "docs/en/architecture.md", "51 hook/helper modules", "hook/helper modules")
     assert any("no statement found for hook modules" in e for e in doc_facts.check_doc_facts(docs_tree))
 
     index = docs_tree / "docs/ja/index.md"

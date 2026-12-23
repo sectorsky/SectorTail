@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useRealtime } from '@/contexts/RealtimeContext'
-import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, schedulerApi, serverApi } from '@/lib/api'
+import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, automationApi, serverApi } from '@/lib/api'
 import { buildPresetDraftLayout, moveEnabledWidget, reorderEnabledWidgets } from '@/lib/dashboardLayoutUtils'
 import { markNotificationRead } from '@/lib/notificationStore'
 import { extractErrorMessage } from '@/lib/utils'
@@ -255,13 +255,13 @@ export function useDashboard({ t }: UseDashboardOptions) {
     [busyServerIds, loadOverview, t],
   )
 
-  const decideSchedulerConfirmation = useCallback(
+  const decideAutomationConfirmation = useCallback(
     async (confirmationId: string, decision: 'approve' | 'reject') => {
       if (busyConfirmIds[confirmationId]) return
       setBusyConfirmIds((prev) => ({ ...prev, [confirmationId]: true }))
       try {
-        if (decision === 'approve') { await schedulerApi.approveConfirmation(confirmationId); toast.success(t('dashboard.triage_confirm_approved')) }
-        else { await schedulerApi.rejectConfirmation(confirmationId); toast.success(t('dashboard.triage_confirm_rejected')) }
+        if (decision === 'approve') { await automationApi.approveConfirmation(confirmationId); toast.success(t('dashboard.triage_confirm_approved')) }
+        else { await automationApi.rejectConfirmation(confirmationId); toast.success(t('dashboard.triage_confirm_rejected')) }
         await loadOverview(enabledIdsRef.current, false)
       } catch (e: any) {
         toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
@@ -298,6 +298,6 @@ export function useDashboard({ t }: UseDashboardOptions) {
     movePrev: (id: DashboardWidgetId) => moveWidget(id, -1),
     moveNext: (id: DashboardWidgetId) => moveWidget(id, 1),
     handleDragStart, handleDragOver, handleDrop, handleDragEnd, applyPresetDraft,
-    runServerPowerAction, decideSchedulerConfirmation, acknowledgeFailedNotification,
+    runServerPowerAction, decideAutomationConfirmation, acknowledgeFailedNotification,
   }
 }

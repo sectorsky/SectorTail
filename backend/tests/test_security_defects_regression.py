@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import HTTPException
+from routers.automations import _check_script_task_permission
 from routers.files import _check_file_perm
 from routers.players import _validate_player_name, _validate_reason
-from routers.scheduler import _check_script_task_permission
 from routers.servers import _validate_safe_jvm_args
 from services.launch_command import _split_jvm_args
 from services.minecraft import MinecraftProcess
@@ -57,7 +57,7 @@ async def test_global_file_permissions():
     assert "global_write_forbidden" in str(exc_info.value.detail)
 
 
-def test_scheduler_script_task_admin_restriction():
+def test_automation_script_task_admin_restriction():
     """
     EN: Verify host OS script execution tasks require administrator privileges.
     JA: ホスト OS スクリプト実行タスクの登録・編集・実行に管理者ロールを必須とすることを検証する。

@@ -17,10 +17,10 @@ from fastapi import HTTPException
 from models import MinecraftServer, ServerTag
 from routers.servers import _process_and_validate_icon, _server_to_dict
 from schemas import ServerOut
+from services.automation_engine.describe import describe_task
+from services.automation_engine.task_handlers import TaskExecContext, _h_clone_server
+from services.automation_engine.task_normalize import normalize_task
 from services.minecraft import MinecraftProcess
-from services.scheduler_engine.describe import describe_task
-from services.scheduler_engine.task_handlers import TaskExecContext, _h_clone_server
-from services.scheduler_engine.task_normalize import normalize_task
 from services.server_clone_service import clone_server
 from services.server_lifecycle_service import auto_start_servers_on_boot
 
@@ -270,10 +270,10 @@ async def test_server_clone_service_full_workflow(db_session, tmp_path, monkeypa
     assert cloned_inherited.port == 25565
 
 
-def test_scheduler_clone_task_normalization_and_describe():
+def test_automation_clone_task_normalization_and_describe():
     """
-    EN: Verify scheduler task normalization defaults, alias resolution, and localized description generation for clone_server.
-    JA: clone_server におけるスケジューラタスクの正規化既定値、エイリアス解決、および説明文生成を検証する。
+    EN: Verify automation task normalization defaults, alias resolution, and localized description generation for clone_server.
+    JA: clone_server におけるオートメーションタスクの正規化既定値、エイリアス解決、および説明文生成を検証する。
     """
     # EN: Resolve legacy alias "clone" and apply defaults.
     # JA: エイリアス "clone" の解決と既定パラメータ付与。
@@ -286,15 +286,15 @@ def test_scheduler_clone_task_normalization_and_describe():
 
     # EN: Generate localized natural language description. / JA: 自然言語説明の生成。
     desc = describe_task(norm)
-    assert desc["key"] == "scheduler.desc.task_clone_server"
+    assert desc["key"] == "automation.desc.task_clone_server"
     assert desc["params"]["port_mode"] == "inherit"
 
 
 @pytest.mark.anyio
-async def test_scheduler_clone_handler_execution(db_session, tmp_path, monkeypatch):
+async def test_automation_clone_handler_execution(db_session, tmp_path, monkeypatch):
     """
-    EN: Verify scheduler handler execution resolves name template placeholders and invokes clone service safely.
-    JA: スケジューラハンドラ実行において名前テンプレートの変数が展開されクローンが正常実行されることを検証する。
+    EN: Verify automation handler execution resolves name template placeholders and invokes clone service safely.
+    JA: オートメーションハンドラ実行において名前テンプレートの変数が展開されクローンが正常実行されることを検証する。
     """
     monkeypatch.setattr("core.config.settings.SERVERS_DIR", str(tmp_path / "servers"))
     src_dir = tmp_path / "sched_src"

@@ -45,7 +45,7 @@ SectorTail/
 │   │   ├── app/       # 39 画面の App Router ページ + @serwist/next Service Worker ソース
 │   │   ├── components/# UI コンポーネント群
 │   │   ├── contexts/  # AuthContext、I18nContext、SettingsContext、RealtimeContext
-│   │   ├── hooks/     # 状態管理・API 連携用の 50 フック／ヘルパーモジュール
+│   │   ├── hooks/     # 状態管理・API 連携用の 51 フック／ヘルパーモジュール
 │   │   └── lib/       # CSRF/再認証対応 Axios クライアント、WebAuthn 補助、logger、デザイン定義
 │   ├── e2e/           # Playwright E2E スモークテスト
 │   └── next.config.js # セキュリティヘッダー/CSP、/api リライト、Serwist PWA、Termux キャッシュ切替
@@ -68,7 +68,7 @@ SectorTail/
 
 `lifespan` 起動時には DB 初期化・権限／初期管理者シード投入・孤立プロセス状態整合・自動起動対象サーバー起動（`auto_start_servers_on_boot`）を行い、以下のバックグラウンドタスクを起動して終了時に安全停止します:
 - リソース指標収集コレクター、`metrics_downsample.rollup_loop`、および日次 `metrics_retention.retention_cleanup_loop`
-- `APScheduler` ジョブスケジューラ（`SchedulerService`）
+- オートメーション（`AutomationService`: 時間トリガーは `APScheduler`、イベントトリガーは `EventDispatcher`）
 - 異常検知アラート評価ループ（`alert_service`）
 - 期限付き権限の自動失効ウォッチャー（`grant_expiry_loop`）
 - ダウンロード／WebSocket ワンタイムチケットのクリーンアップループ（`download_ticket_service`, `ws_ticket_service`）
@@ -81,7 +81,7 @@ SectorTail/
 
 ## 4. フロントエンド実行基盤と状態管理
 
-- **ルーティング**: `frontend/src/app/` 配下に全 `39` 画面の App Router ページを配置（サーバー個別コンソール／ファイル／プレイヤー／Mod・データパック／バックアップ／スケジューラ、SSO コールバック `/auth/sso/callback`、管理者 `/admin/*`（`/admin/network` 含む）、アラート・分析、`/security`、`~offline` 画面を含む）。
+- **ルーティング**: `frontend/src/app/` 配下に全 `39` 画面の App Router ページを配置（サーバー個別コンソール／ファイル／プレイヤー／Mod・データパック／バックアップ／オートメーション、SSO コールバック `/auth/sso/callback`、管理者 `/admin/*`（`/admin/network` 含む）、アラート・分析、`/security`、`~offline` 画面を含む）。
 - **コンテキストと外観テーマ管理**: `AuthContext` はログインセッション（`user.must_change_password` 状態）を保持し、`/security` 強制リダイレクトは `AppLayout.tsx`・`useLoginAuth.ts`・`api.ts` が連携実施します。`RealtimeContext` は単一の `WS /api/events/ws` 共有イベント接続と自動 HTTP ポーリングフォールバックを制御します。`I18nContext` は辞書ロードと `i18nFallbacks.ts` フォールバック、`SettingsContext` は全体設定とタイムゾーン書式（`formatDateTZ`）を管理し、ライト／ダーク外観テーマ状態は `layout.tsx`・`ThemeToggle.tsx`・`Header.tsx` 内の `localStorage('theme')` と `theme-change` イベントで制御します。
 - **HTTP クライアント ([frontend/src/lib/api.ts](../../frontend/src/lib/api.ts))**: `withCredentials: true` を既定とし、状態変更メソッドへの `X-CSRF-Token` 自動付与、再認証モーダル連携用 `X-Reauth-Token` リトライ（`withReauth()`）、および `@/lib/logger` 経由の `POST /api/system/client-logs` 集約を担います。
 - **キャッシュと PWA**: HTML／API レスポンスに `no-store, must-revalidate` を徹底し、本番ビルド時は `@serwist/next` が Service Worker を自動生成します。

@@ -64,7 +64,7 @@ export default function DashboardPage() {
     handleDragEnd,
     applyPresetDraft,
     runServerPowerAction,
-    decideSchedulerConfirmation,
+    decideAutomationConfirmation,
     acknowledgeFailedNotification,
   } = useDashboard({ t })
 
@@ -76,7 +76,7 @@ export default function DashboardPage() {
             data={overview?.triage}
             busyConfirmIds={busyConfirmIds}
             busyNotifIds={busyNotifIds}
-            onDecideConfirmation={(cid, dec) => void decideSchedulerConfirmation(cid, dec)}
+            onDecideConfirmation={(cid, dec) => void decideAutomationConfirmation(cid, dec)}
             onAcknowledgeNotification={(nid) => void acknowledgeFailedNotification(nid)}
           />
         )

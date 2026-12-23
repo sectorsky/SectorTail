@@ -26,7 +26,7 @@ import { clearFinishedNotifications, markAllNotificationsRead, markNotificationR
 import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
 
 const NOTIFICATION_TYPES = [
-  'backup', 'restore', 'schedule', 'schedule_confirmation', 'schedule_suppressed',
+  'backup', 'restore', 'automation', 'automation_confirmation', 'automation_skipped',
   'server', 'server_auto_start', 'server_crash', 'file', 'alert', 'import',
 ] as const
 const NOTIFICATION_STATUSES = ['running', 'cancelling', 'success', 'failed', 'cancelled'] as const

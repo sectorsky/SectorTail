@@ -13,13 +13,16 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
 from core.logging import get_logger
-from models import Backup, Notification, SchedulerProfile, User
+from models import AutomationProfile, Backup, Notification, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
+from services.automation_engine.cron_utils import next_runs_for_schedule
+from services.automation_engine.loader import load_definition
+from services.automation_engine.models import ScheduleTrigger
+from services.automation_engine.tz_utils import get_app_timezone
 from services.minecraft import MinecraftManager
-from services.scheduler_engine import next_runs_for_schedule, normalize_profile_config
 
 logger = get_logger(__name__)
 
@@ -114,8 +117,8 @@ async def build_online_players_widget(
     rows: list[dict[str, Any]] = []
     total_players = 0
 
+    from services.automation_engine.state_tracker import AutomationStateTracker
     from services.metrics_service import get_cached_player_snapshot
-    from services.scheduler_engine.state_tracker import SchedulerStateTracker
     from services.server_capabilities import get_server_capabilities
 
     for srv in servers:
@@ -132,7 +135,7 @@ async def build_online_players_widget(
             players = list(snap.get("names") or [])
             source = str(snap.get("source") or "cache")
         else:
-            tracked = sorted(SchedulerStateTracker.instance().get_tracked_online_players(srv.id))
+            tracked = sorted(AutomationStateTracker.instance().get_tracked_online_players(srv.id))
             if tracked:
                 players = tracked
                 source = "log_tracker"
@@ -207,10 +210,11 @@ async def build_backup_schedule_widget(
             }
         )
 
-    can_global_sched = is_admin or await perms.user_has_permission(db, current_user, "menu.scheduler.read")
+    can_global_sched = is_admin or await perms.user_has_permission(db, current_user, "menu.automation.read")
     srv_name_map = {s.id: (s.display_name or s.name) for s in servers}
-    profiles = (await db.execute(select(SchedulerProfile).where(SchedulerProfile.is_enabled.is_(True)))).scalars().all()
+    profiles = (await db.execute(select(AutomationProfile).where(AutomationProfile.is_enabled.is_(True)))).scalars().all()
 
+    app_tz = await get_app_timezone(db)
     upcoming_schedules: list[dict[str, Any]] = []
     for prof in profiles:
         if prof.server_id is None:
@@ -220,12 +224,23 @@ async def build_backup_schedule_widget(
             if not perms.server_scope_allows(allowed_ids, prof.server_id):
                 continue
             if not is_admin and not await perms.user_has_server_permission(
-                db, current_user, "server.scheduler.read", prof.server_id
+                db, current_user, "server.automation.read", prof.server_id
             ):
                 continue
 
-        normalized = normalize_profile_config(prof.trigger_type or "composite", prof.trigger_config or "{}", prof.server_id)
-        runs = next_runs_for_schedule(normalized.schedule.to_dict(), count=1)
+        try:
+            definition = load_definition(prof)
+        except ValueError:
+            continue
+        if not isinstance(definition.trigger, ScheduleTrigger):
+            continue
+        schedule = {
+            **definition.trigger.to_dict(),
+            "timezone": definition.trigger.timezone.strip() or app_tz,
+            "start_at": definition.execution.start_at,
+            "end_at": definition.execution.end_at,
+        }
+        runs = next_runs_for_schedule(schedule, count=1)
         if not runs:
             continue
         upcoming_schedules.append(

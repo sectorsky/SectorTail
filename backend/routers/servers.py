@@ -2945,6 +2945,9 @@ async def delete_server(
         AlertIncidentEntry,
         AlertRule,
         AuditLog,
+        AutomationConfirmation,
+        AutomationExecutionLog,
+        AutomationProfile,
         Backup,
         BackupProfile,
         DiscordCredentialSet,
@@ -2957,9 +2960,6 @@ async def delete_server(
         PlayerSessionHash,
         RoleServerScope,
         ScheduledTask,
-        SchedulerConfirmation,
-        SchedulerExecutionLog,
-        SchedulerProfile,
         ServerMetric,
         ServerMetricEvent,
         ServerPortMapping,
@@ -2989,21 +2989,21 @@ async def delete_server(
     await db.execute(_sql_delete(AlertIncident).where(AlertIncident.id.in_(inc_ids_subq)))
     await db.execute(_sql_delete(AlertRule).where(AlertRule.server_id == server_id))
 
-    prof_ids_subq = select(SchedulerProfile.id).where(SchedulerProfile.server_id == server_id)
+    prof_ids_subq = select(AutomationProfile.id).where(AutomationProfile.server_id == server_id)
     await db.execute(
-        _sql_delete(SchedulerConfirmation).where(
-            _sql_or(SchedulerConfirmation.server_id == server_id, SchedulerConfirmation.profile_id.in_(prof_ids_subq))
+        _sql_delete(AutomationConfirmation).where(
+            _sql_or(AutomationConfirmation.server_id == server_id, AutomationConfirmation.profile_id.in_(prof_ids_subq))
         )
     )
     await db.execute(
-        _sql_update(SchedulerExecutionLog).where(SchedulerExecutionLog.server_id == server_id).values(server_id=None)
+        _sql_update(AutomationExecutionLog).where(AutomationExecutionLog.server_id == server_id).values(server_id=None)
     )
     await db.execute(
-        _sql_update(SchedulerExecutionLog)
-        .where(SchedulerExecutionLog.profile_id.in_(prof_ids_subq))
+        _sql_update(AutomationExecutionLog)
+        .where(AutomationExecutionLog.profile_id.in_(prof_ids_subq))
         .values(profile_id=None)
     )
-    await db.execute(_sql_delete(SchedulerProfile).where(SchedulerProfile.server_id == server_id))
+    await db.execute(_sql_delete(AutomationProfile).where(AutomationProfile.server_id == server_id))
     await db.execute(_sql_delete(ScheduledTask).where(ScheduledTask.server_id == server_id))
 
     bk_prof_ids_subq = select(BackupProfile.id).where(BackupProfile.server_id == server_id)
@@ -3798,8 +3798,8 @@ async def server_status(
     # JA: コンソール肥大化を避けるため、共有キャッシュまたは軽量 SLP/RakNet Ping・ログ追跡から人数を取得する。
     online_players = None
     if proc.status == "running":
+        from services.automation_engine.state_tracker import AutomationStateTracker
         from services.metrics_service import get_cached_player_snapshot, get_latest_metrics
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
         from services.server_capabilities import get_server_capabilities
         from services.server_protocol_ping import probe_server_protocol
 
@@ -3825,7 +3825,7 @@ async def server_status(
                         if max_players is None and ping_res.max_players is not None:
                             max_players = ping_res.max_players
                     elif caps.supports_console_list:
-                        online_players = len(SchedulerStateTracker.instance().get_tracked_online_players(server_id))
+                        online_players = len(AutomationStateTracker.instance().get_tracked_online_players(server_id))
     return {
         "status": proc.status,
         "uptime_seconds": uptime,

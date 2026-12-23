@@ -17,7 +17,7 @@ SectorTail のバックエンドは、FastAPI 製の **49 ルーターモジュ�
 | **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント。CRUD ＋ `POST .../credentials/{credential_id}/test`）, `discord_templates`（2 マウント。`/placeholders` ＋ グローバル／サーバー別 `/templates` CRUD） |
-| **スケジューラ・指標・レポート・アラート** | `/api/scheduler`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `scheduler`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
+| **オートメーション・指標・レポート・アラート** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
 | **システム・ログ・監査・メタ情報** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
 
 ---

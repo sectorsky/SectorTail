@@ -12,6 +12,7 @@ import {
   assertNoRawI18nKeys,
   assertRenderedWithoutNext404,
   mockE2eDemoServerApis,
+  signInAndSkipMfa,
   trackBrowserErrors,
 } from './e2eHelpers'
 
@@ -296,7 +297,8 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       '/admin/delegation',
       '/admin/java',
       '/admin/network',
-      '/admin/scheduler',
+      '/admin/automation',
+      '/admin/automation/test',
       '/admin/security',
       '/admin/settings',
       '/admin/update',
@@ -307,7 +309,8 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       '/servers/e2e-demo/files',
       '/servers/e2e-demo/backup',
       '/servers/e2e-demo/players',
-      '/servers/e2e-demo/scheduler',
+      '/servers/e2e-demo/automation',
+      '/servers/e2e-demo/automation/test',
       '/servers/e2e-demo/settings',
     ]
     for (const routePath of directRoutes) {
@@ -334,6 +337,116 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       )
     }
 
+    tracker.assertNoErrors()
+  })
+})
+
+test.describe('SectorTail automation smoke flow', () => {
+  test('redirects the former scheduler URLs temporarily and keeps the query', async ({ page }) => {
+    const redirects = [
+      ['/admin/scheduler', '/admin/automation'],
+      ['/admin/scheduler/test', '/admin/automation/test'],
+      ['/servers/e2e-demo/scheduler', '/servers/e2e-demo/automation'],
+      ['/servers/e2e-demo/scheduler/test', '/servers/e2e-demo/automation/test'],
+    ]
+    for (const [source, destination] of redirects) {
+      const response = await page.request.get(`${source}?type=event&profileId=a%26b`, { maxRedirects: 0 })
+      expect(response.status(), `GET ${source}`).toBe(307)
+      const location = new URL(response.headers().location, 'http://localhost')
+      expect(location.pathname).toBe(destination)
+      expect(location.searchParams.get('type')).toBe('event')
+      expect(location.searchParams.get('profileId')).toBe('a&b')
+    }
+    // EN: These paths never existed, so they must stay unavailable instead of redirecting.
+    // JA: 元から存在しないパスのため、転送せず 404 のままであることを確認する。
+    for (const path of ['/scheduler', '/automation']) {
+      expect((await page.request.get(path, { maxRedirects: 0 })).status(), `GET ${path}`).toBe(404)
+    }
+  })
+
+  test('creates an event automation that runs once per event and fills history and notifications', async ({ page }) => {
+    test.setTimeout(120_000)
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+
+    // EN: Follow the redirect with the real service worker in control of the page.
+    // JA: 実際の Service Worker がページを制御している状態で転送を確認する。
+    await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, { timeout: 20_000 })
+    await page.goto('/admin/scheduler?type=event', { waitUntil: 'networkidle' })
+    await assertRenderedWithoutNext404(page, /\/admin\/automation\?type=event$/, 'redirect /admin/scheduler')
+
+    const name = `E2E-webhook-${Date.now()}`
+    await page.getByRole('button', { name: /^(Create|新規作成)$/ }).click()
+    const editor = page.getByRole('dialog')
+    await editor.getByRole('button', { name: /^(Event|イベント)/ }).click()
+    await editor.getByRole('button', { name: /Start from Scratch|空白から作成/ }).click()
+    await editor.getByLabel(/^(Name|名前)/).fill(name)
+    await expect(editor.getByRole('radio', { name: /Failures only|失敗時のみ/ })).toBeChecked()
+    await editor.getByRole('radio', { name: /^(Always|常に表示)/ }).check({ force: true })
+
+    await editor.getByRole('tab', { name: /^(Trigger|トリガー)/ }).click()
+    await editor.getByRole('combobox', { name: /Event|イベント/ }).first().selectOption('external.webhook')
+    await editor.getByRole('tab', { name: /^(Actions|アクション)/ }).click()
+    await editor.getByRole('button', { name: /Add action|アクションを追加/ }).click()
+    await editor.locator('select:has(option[value="execution_control"])').selectOption('execution_control')
+    await editor.locator('select:has(option[value="wait"])').selectOption('wait')
+
+    for (const tab of [/^(Basic|基本)/, /^(Trigger|トリガー)/, /^(Conditions|条件)/, /^(Actions|アクション)/, /^(Options|詳細)/]) {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await editor.getByRole('tab', { name: tab }).click()
+      const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
+      expect(width[0], `horizontal overflow on ${tab}`).toBeLessThanOrEqual(width[1])
+    }
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 })
+      const tabs = await editor.getByRole('tab').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          const label = node.querySelector('span') as HTMLElement
+          return { top: Math.round(box.top), right: box.right, clipped: label.scrollWidth > label.clientWidth }
+        }),
+      )
+      expect(new Set(tabs.map((item) => item.top)).size, `tabs share one row at ${width}px`).toBe(1)
+      expect(tabs.every((item) => item.right <= width && !item.clipped), `tabs fully visible at ${width}px`).toBe(true)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await editor.getByRole('button', { name: /^(Save|保存)$/ }).click()
+    await expect(editor).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.getByText(name)).toBeVisible()
+
+    const created = (await (await page.request.get('/api/automations')).json()).find(
+      (item: { name: string }) => item.name === name,
+    )
+    expect(created.trigger.type).toBe('event')
+    expect(created.notification_center_mode).toBe('always')
+    const statuses = async () =>
+      (await (await page.request.get(`/api/automations/${created.id}/executions`)).json()).map(
+        (item: { status: string }) => item.status,
+      )
+    const notified = async () =>
+      (await (await page.request.get(`/api/notifications?keyword=${encodeURIComponent(name)}`)).json()).length
+    const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'st_csrf_token')?.value || ''
+    for (const expectedRuns of [1, 2]) {
+      const pushed = await page.request.post('/api/automations/events', {
+        headers: { 'X-CSRF-Token': csrf },
+        data: { kind: 'webhook', value: `build-${expectedRuns}` },
+      })
+      expect(pushed.status()).toBe(200)
+      await expect.poll(statuses, { timeout: 20_000 }).toEqual(Array(expectedRuns).fill('success'))
+      // EN: Wait past two polling cycles to prove a consumed event does not start another run.
+      // JA: 監視周期 2 回分を超えて待ち、処理済みのイベントが再び実行を始めないことを確かめる。
+      await page.waitForTimeout(6_000)
+      expect(await statuses()).toHaveLength(expectedRuns)
+      expect(await notified()).toBe(expectedRuns)
+    }
+
+    await page.getByRole('tab', { name: /^(Schedule|スケジュール)/ }).click()
+    await expect(page).toHaveURL(/type=schedule$/)
+    await expect(page.getByText(name)).toHaveCount(0)
+    await page.getByRole('tab', { name: /^(Event|イベント)/ }).click()
+    await expect(page.getByText(name)).toBeVisible()
+    await assertNoRawI18nKeys(page)
     tracker.assertNoErrors()
   })
 })

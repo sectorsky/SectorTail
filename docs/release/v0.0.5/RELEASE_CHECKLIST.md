@@ -26,7 +26,7 @@
 ## 3. Gate 2 — Uninstallation Guide & Documentation Parity
 
 - [x] `[Automated]` Permanent guide #20 ([`docs/en/uninstalling.md`](../../en/uninstalling.md) & [`docs/ja/uninstalling.md`](../../ja/uninstalling.md)) covers data-preserving and complete removal across Ubuntu `systemd`, Ubuntu manual, Windows 10/11, Docker, and Android Termux, cross-linked across `README`, `index.md`, and lifecycle docs.
-- [x] `[Automated]` [`CHANGELOG.md`](../../../CHANGELOG.md), [`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md), [`updating-and-rollback.md`](../../en/updating-and-rollback.md), and [`updating-and-rollback.ja.md`](../../ja/updating-and-rollback.md) document direct `v0.0.4` -> `v0.0.5` Web UI `/admin/update` support alongside the existing one-time CLI/installer/Docker notice for `v0.0.1`–`v0.0.3`.
+- [x] `[Automated]` [`CHANGELOG.md`](../../../CHANGELOG.md), [`CHANGELOG.ja.md`](../../../CHANGELOG.ja.md), [`updating-and-rollback.md`](../../en/updating-and-rollback.md), and [`docs/ja/updating-and-rollback.md`](../../ja/updating-and-rollback.md) document direct `v0.0.4` -> `v0.0.5` Web UI `/admin/update` support alongside the existing one-time CLI/installer/Docker notice for `v0.0.1`–`v0.0.3`.
 - [x] `[Automated]` Static governance checks (`check_config.py`, `check_comments.py --strict`, `check_spdx.py`, `check_i18n.py`, `check_design.py`, `check_docs_sync.py --strict --require-full-tree`, and `--check-git-diff origin/main`) pass with zero issues.
 
 ---

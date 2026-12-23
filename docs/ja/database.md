@@ -30,7 +30,7 @@ SectorTail は **SQLite** を非同期 SQLAlchemy 2.x と `aiosqlite` 経由で�
 | **ネットワーク公開・トンネリング** | `ServerPortMapping` (`server_port_mappings`), `TunnelEndpoint` (`tunnel_endpoints`) | 2 |
 | **外部サービス暗号化資格情報・Discord テンプレート** | `DiscordCredentialSet` (`discord_credential_sets`), `DiscordMessageTemplate` (`discord_message_templates`), `OAuthClientSecret` (`oauth_client_secrets`) | 3 |
 | **バックアップ** | `BackupProfile` (`backup_profiles`), `Backup` (`backups`) | 2 |
-| **スケジューラ・自動化** | `SchedulerProfile` (`scheduler_profiles`), `SchedulerConfirmation` (`scheduler_confirmations`), `SchedulerExecutionLog` (`scheduler_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
+| **オートメーション** | `AutomationProfile` (`automation_profiles`), `AutomationConfirmation` (`automation_confirmations`), `AutomationExecutionLog` (`automation_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
 | **メトリクス・分析ビュー** | `ServerMetric` (`server_metrics`), `ServerMetricEvent` (`server_metric_events`), `MetricRollup` (`metric_rollups`), `SavedView` (`saved_views`) | 4 |
 | **プレイヤー・アラート・インシデント** | `PlayerSessionHash` (`player_session_hashes`), `AlertRule` (`alert_rules`), `AlertIncident` (`alert_incidents`), `AlertIncidentEntry` (`alert_incident_entries`) | 4 |
 | **サーバーインポート基盤** | `ImportSession` (`import_sessions`), `ImportTask` (`import_tasks`) | 2 |

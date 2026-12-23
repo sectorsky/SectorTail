@@ -6,7 +6,7 @@ EN: User-defined server tags CRUD router.
 JA: サーバー単位のユーザー定義タグCRUDルーター。
 
 Provides endpoints for manually adding, editing, listing, and deleting tags per server.
-User-defined tags are persisted in the ServerTag table and used by scheduler targeting.
+User-defined tags are persisted in the ServerTag table and used by automation targeting.
 """
 
 from __future__ import annotations

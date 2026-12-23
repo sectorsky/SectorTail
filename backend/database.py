@@ -454,12 +454,12 @@ async def _reconcile_stuck_one_shot_notifications(conn) -> None:
     now = datetime.now(timezone.utc)
     try:
         # EN: Instant skip/crash/suppression events never report incremental progress and settle as failed.
-        # JA: 自動起動スキップ・クラッシュ上限・スケジュール抑止は即時終了イベントのため failed / 100% へ修復する。
+        # JA: 自動起動スキップ・クラッシュ上限・オートメーションの見送りは即時終了イベントのため failed / 100% へ修復する。
         await conn.execute(
             text(
                 "UPDATE notifications "
                 "SET status = 'failed', progress = 100, completed_at = COALESCE(completed_at, :now) "
-                "WHERE status = 'running' AND type IN ('server_auto_start', 'server_crash', 'schedule_suppressed')"
+                "WHERE status = 'running' AND type IN ('server_auto_start', 'server_crash', 'automation_skipped')"
             ),
             {"now": now},
         )
@@ -474,12 +474,12 @@ async def _reconcile_stuck_one_shot_notifications(conn) -> None:
             {"now": now},
         )
         res = await conn.execute(
-            text("SELECT id, detail FROM notifications WHERE status = 'running' AND type = 'schedule_confirmation'")
+            text("SELECT id, detail FROM notifications WHERE status = 'running' AND type = 'automation_confirmation'")
         )
         pending_notifs = res.fetchall()
         if not pending_notifs:
             return
-        conf_res = await conn.execute(text("SELECT id, status FROM scheduler_confirmations"))
+        conf_res = await conn.execute(text("SELECT id, status FROM automation_confirmations"))
         conf_statuses = {row[0]: row[1] for row in conf_res.fetchall()}
         for notif_id, raw_detail in pending_notifs:
             try:
@@ -594,9 +594,13 @@ async def init_db():
     JA: データベーススキーマを初期化し、マイグレーションを適用した上でインポートテーブル規約を検証する。
     """
     import models  # noqa: F401
+    from services.automation_migration import migrate_scheduler_tables
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # EN: Runs before permission seeding so renamed keys keep their existing grants.
+        # JA: 権限キーの改名で既存の付与を引き継げるよう、権限シードより前に実行する。
+        await migrate_scheduler_tables(conn)
         await _run_migrations(conn)
         await _migrate_java_version_nullability(conn)
         await _verify_import_tables(conn)

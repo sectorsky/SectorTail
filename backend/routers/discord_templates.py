@@ -71,8 +71,8 @@ async def _require_server_template_read(db: AsyncSession, current_user: Any, ser
         "server.read",
         "server.settings.read",
         "server.discord.manage",
-        "server.scheduler.read",
-        "server.scheduler.write",
+        "server.automation.read",
+        "server.automation.write",
     ):
         if await perms.user_has_server_permission(db, current_user, key, server_id):
             return
@@ -98,12 +98,12 @@ async def _require_global_template_read(db: AsyncSession, current_user: Any) -> 
         "menu.settings.read",
         "menu.settings.write",
         "admin.settings",
-        "scheduler.read",
+        "automation.read",
         "server.read",
         "server.settings.read",
         "server.discord.manage",
-        "server.scheduler.read",
-        "server.scheduler.write",
+        "server.automation.read",
+        "server.automation.write",
     ):
         if await perms.user_has_permission(db, current_user, key):
             return

@@ -269,8 +269,8 @@ class MinecraftServer(Base):
     backup_profiles = relationship(
         "BackupProfile", back_populates="server", lazy="select", cascade="all, delete-orphan"
     )
-    scheduler_profiles = relationship(
-        "SchedulerProfile", back_populates="server", lazy="select", cascade="all, delete-orphan"
+    automation_profiles = relationship(
+        "AutomationProfile", back_populates="server", lazy="select", cascade="all, delete-orphan"
     )
     tags = relationship("ServerTag", back_populates="server", lazy="select", cascade="all, delete-orphan")
     discord_credentials = relationship(
@@ -422,36 +422,41 @@ class Backup(Base):
     server = relationship("MinecraftServer", back_populates="backups")
 
 
-class SchedulerProfile(Base):
+class AutomationProfile(Base):
     """
-    EN: Automation schedule profile defining cron rules, condition guards, and execution actions.
-    JA: Cron 規則、実行条件ガード、および実行アクションを定義する自動化スケジュールプロファイル。
+    EN: Automation made of a trigger (When), optional conditions (If), and ordered tasks (Then).
+    JA: トリガー（When）・任意の条件（If）・順序付きタスク（Then）で構成するオートメーション。
     """
 
-    __tablename__ = "scheduler_profiles"
+    __tablename__ = "automation_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(128))
-    trigger_type: Mapped[str] = mapped_column(String(32), default="cron")
+    trigger_type: Mapped[str] = mapped_column(String(16), default="schedule")
     trigger_config: Mapped[str] = mapped_column(Text, default="{}")
+    conditions: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    execution: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
     tasks: Mapped[str] = mapped_column(Text, default="[]")
+    # EN: Controls only what the in-app notification center shows; history, logs, and outbound actions ignore it.
+    # JA: アプリ内通知センターの表示だけを制御する。履歴・ログ・外部送信には影響しない。
+    notification_center_mode: Mapped[str] = mapped_column(String(16), default="always", server_default="always")
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    server = relationship("MinecraftServer", back_populates="scheduler_profiles")
+    server = relationship("MinecraftServer", back_populates="automation_profiles")
 
 
-class SchedulerConfirmation(Base):
+class AutomationConfirmation(Base):
     """
     EN: Pending manual confirmation record for scheduled tasks configured with require_confirmation.
     JA: 実行前承認 (require_confirmation) が設定されたスケジュールタスクの承認待ちレコード。
     """
 
-    __tablename__ = "scheduler_confirmations"
+    __tablename__ = "automation_confirmations"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     profile_id: Mapped[str] = mapped_column(
         String,
-        ForeignKey("scheduler_profiles.id", ondelete="CASCADE"),
+        ForeignKey("automation_profiles.id", ondelete="CASCADE"),
         index=True,
     )
     server_id: Mapped[str | None] = mapped_column(
@@ -467,21 +472,21 @@ class SchedulerConfirmation(Base):
     decided_by: Mapped[str] = mapped_column(String(64), default="", server_default="")
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    profile = relationship("SchedulerProfile")
+    profile = relationship("AutomationProfile")
     server = relationship("MinecraftServer")
 
 
-class SchedulerExecutionLog(Base):
+class AutomationExecutionLog(Base):
     """
-    EN: Persistent execution history log recording outcomes, timings, and task results for scheduler runs.
-    JA: スケジューラの実行結果、所要時間、およびタスク詳細を永続保存する実行履歴ログ。
+    EN: Persistent execution history log recording outcomes, timings, and task results for automation runs.
+    JA: オートメーションの実行結果、所要時間、およびタスク詳細を永続保存する実行履歴ログ。
     """
 
-    __tablename__ = "scheduler_execution_logs"
+    __tablename__ = "automation_execution_logs"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     profile_id: Mapped[str | None] = mapped_column(
         String,
-        ForeignKey("scheduler_profiles.id", ondelete="SET NULL"),
+        ForeignKey("automation_profiles.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -492,7 +497,7 @@ class SchedulerExecutionLog(Base):
         index=True,
     )
     profile_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
-    trigger_type: Mapped[str] = mapped_column(String(32), default="cron", server_default="cron")
+    trigger_type: Mapped[str] = mapped_column(String(32), default="schedule", server_default="schedule")
     run_mode: Mapped[str] = mapped_column(String(32), default="normal", server_default="normal")
     status: Mapped[str] = mapped_column(String(32), default="success", server_default="success", index=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

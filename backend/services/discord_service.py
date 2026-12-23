@@ -806,9 +806,9 @@ class DiscordService:
         state["discord_config"] = discord_cfg
         mc_cfg = discord_cfg.mc_to_discord
         avatar_token = "{player_avatar_3d_url}" if mc_cfg.avatar_style == "3d" else "{player_avatar_2d_url}"
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        p_ident = SchedulerStateTracker.instance().get_player_identity(server_id, player_name)
+        p_ident = AutomationStateTracker.instance().get_player_identity(server_id, player_name)
         values, server_icon_path = await build_discord_placeholder_context(
             server=cfg.get("server"),
             server_id=server_id,

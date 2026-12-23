@@ -10,12 +10,24 @@ JA: バックエンドテストスイート共通のpytest設定、インポー�
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
+from pathlib import Path
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
+
+# EN: Point the app at a throwaway database before it is imported. Tests that call init_db() would otherwise
+#     run schema migrations against the developer's real database configured in .env.
+# JA: アプリの import 前に接続先を使い捨ての DB へ切り替える。init_db() を呼ぶテストが、.env で指定された
+#     開発者の実データベースに対してマイグレーションを実行してしまうことを防ぐ。
+_TEST_DB_DIR = tempfile.mkdtemp(prefix="sectortail-tests-")
+os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TEST_DB_DIR).as_posix()}/app.db"
+atexit.register(shutil.rmtree, _TEST_DB_DIR, ignore_errors=True)
 
 import pytest
 import pytest_asyncio

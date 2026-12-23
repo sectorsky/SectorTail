@@ -21,6 +21,7 @@ import {
 
 import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
+import { usePlaceholderStatus } from '@/contexts/PlaceholderAvailabilityContext'
 import { discordTemplatesApi } from '@/lib/api'
 import { FALLBACK_DISCORD_PLACEHOLDERS } from '@/lib/discordHelpers'
 import type { DiscordPlaceholderContext, DiscordPlaceholderDef } from '@/types'
@@ -60,6 +61,7 @@ export default function DiscordPlaceholderPicker({
   disabled = false,
 }: Props) {
   const { t } = useI18n()
+  const statusOf = usePlaceholderStatus(context)
   const [catalog, setCatalog] = useState<DiscordPlaceholderDef[]>(
     () => placeholders ?? cachedCatalog ?? FALLBACK_DISCORD_PLACEHOLDERS,
   )
@@ -209,14 +211,15 @@ export default function DiscordPlaceholderPicker({
           </p>
         ) : (
           filtered.map((item) => {
-            const available = item.available_in.includes(context)
+            const status = statusOf(item)
+            const available = status === 'available' || status === 'sometimes'
             const label = t(item.label_key)
             const desc = t(item.description_key)
             return (
               <button
                 key={item.key}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || status === 'blocked'}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onInsert(item.token)}
                 className={`flex w-full min-w-0 flex-col gap-0.5 rounded-xl border p-2 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
@@ -241,12 +244,16 @@ export default function DiscordPlaceholderPicker({
                     {available ? (
                       <>
                         <CheckCircle2 size={10} className="text-emerald-500 dark:text-dream-neon-green" />
-                        <span className="sr-only sm:not-sr-only">{t('discord_ui.ph_available_badge')}</span>
+                        <span className="sr-only sm:not-sr-only">
+                          {t(status === 'sometimes' ? 'discord_ui.ph_sometimes_badge' : 'discord_ui.ph_available_badge')}
+                        </span>
                       </>
                     ) : (
                       <>
                         <MinusCircle size={10} className="text-gray-400" />
-                        <span className="sr-only sm:not-sr-only">{t('discord_ui.ph_empty_in_context')}</span>
+                        <span className="sr-only sm:not-sr-only">
+                          {t(status === 'blocked' ? 'discord_ui.ph_blocked_badge' : 'discord_ui.ph_empty_in_context')}
+                        </span>
                       </>
                     )}
                   </span>

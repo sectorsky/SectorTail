@@ -53,8 +53,8 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
           <Tooltip text={t('discord_cred.panel_tip')} />
           <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-[10.5px] font-bold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
             {scope === 'global'
-              ? t('scheduler.discord_cred.scope_global')
-              : t('scheduler.discord_cred.scope_server')}
+              ? t('automation.discord_cred.scope_global')
+              : t('automation.discord_cred.scope_server')}
           </span>
         </div>
         {state.canWrite && (

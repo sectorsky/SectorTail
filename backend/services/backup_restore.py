@@ -574,15 +574,15 @@ async def check_server_running(server_id: str) -> dict[str, Any]:
     return {"running": proc.status == "running", "status": proc.status}
 
 
-def _emit_restore_scheduler_event(server_id: str, kind: str) -> None:
+def _emit_restore_automation_event(server_id: str, kind: str) -> None:
     """
-    EN: Best-effort helper emitting backup restore lifecycle events into the scheduler state tracker.
-    JA: バックアップ復元のライフサイクルイベントをスケジューラステートトラッカーへ記録する補助関数。
+    EN: Best-effort helper emitting backup restore lifecycle events into the automation state tracker.
+    JA: バックアップ復元のライフサイクルイベントをオートメーションステートトラッカーへ記録する補助関数。
     """
     try:
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        SchedulerStateTracker.instance().record_event(server_id, f"backup.{kind}")
+        AutomationStateTracker.instance().record_event(server_id, f"backup.{kind}")
     except Exception:  # noqa: BLE001
         pass
 
@@ -680,7 +680,7 @@ async def restore_backup(
     EN: Execute backup restoration workflow with archive extraction, port resync, and safe rollbacks.
     JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
     """
-    _emit_restore_scheduler_event(server_id, "restore_started")
+    _emit_restore_automation_event(server_id, "restore_started")
     lock = get_lock(server_id)
     async with lock:
         source = options.get("source") or {"kind": "local"}
@@ -801,8 +801,8 @@ async def restore_backup(
                 )
             except ValueError as dec_exc:
                 msg = str(dec_exc)
-                _emit_restore_scheduler_event(server_id, "restore_verify_failed")
-                _emit_restore_scheduler_event(server_id, "restore_failed")
+                _emit_restore_automation_event(server_id, "restore_verify_failed")
+                _emit_restore_automation_event(server_id, "restore_failed")
                 await NotificationService.update(None, notif_id, status="failed", message=msg)
                 return _result_response(False, msg)
 
@@ -919,12 +919,12 @@ async def restore_backup(
                                     logger.warning("port resync notification failed: %s", notif_exc)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Restored server.properties port sync skipped: %s", exc)
-                _emit_restore_scheduler_event(server_id, "restore_completed")
+                _emit_restore_automation_event(server_id, "restore_completed")
                 extra_out = {"safety_backup_name": safety_info["name"]} if safety_info else None
                 return _result_response(True, extra=extra_out)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Restore failed: %s", exc)
-                _emit_restore_scheduler_event(server_id, "restore_failed")
+                _emit_restore_automation_event(server_id, "restore_failed")
                 if full_restore and not overwrite and os.path.exists(temp_dir):
                     # 失敗時はロールバック
                     shutil.rmtree(server_dir, ignore_errors=True)

@@ -13,7 +13,6 @@ JA: v0.0.9 の統合版・Java 版・プロキシ全種別の動的プレース�
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,6 +20,7 @@ from types import SimpleNamespace
 import database as db_mod
 import httpx
 import pytest
+from automation_helpers import make_profile, on_events
 from core.crypto import encrypt_str
 from core.security import create_access_token, decode_access_token, hash_password
 from database import Base, _ensure_column, get_db
@@ -35,7 +35,6 @@ from models import (
     Permission,
     Role,
     RolePermission,
-    SchedulerProfile,
     User,
     UserRole,
 )
@@ -45,13 +44,12 @@ from services import discord_credentials as cred_svc
 from services import discord_delivery_service as deliv_svc
 from services import discord_placeholder_service as ph_svc
 from services import discord_service as disc_svc
+from services.automation_engine.log_event_bridge import reset_log_index, scan_logs_and_record
+from services.automation_engine.state_tracker import AutomationStateTracker
+from services.automation_engine.task_executor import TaskExecContext
+from services.automation_engine.task_handlers import _h_backup_run_profile
+from services.automation_service import AutomationService
 from services.backup_runtime import format_backup_size_bytes
-from services.scheduler_engine.legacy_resource_monitor import _check_manual_condition_profile
-from services.scheduler_engine.log_event_bridge import reset_log_index, scan_logs_and_record
-from services.scheduler_engine.state_tracker import SchedulerStateTracker
-from services.scheduler_engine.task_executor import TaskExecContext
-from services.scheduler_engine.task_handlers import _h_backup_run_profile
-from services.scheduler_service import SchedulerService
 from services.server_properties import read_server_max_players_for_type
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -115,10 +113,10 @@ async def _seed_admin(session_maker) -> tuple[str, dict[str, str]]:
 async def test_bedrock_end_to_end_placeholder_propagation_and_fifo_joins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """
     EN: Trace Bedrock logs with NO LOG FILE prefix, dot ms, pfid, spaced gamertag, and Version banner
-        end-to-end through scan_logs_and_record -> condition evaluation -> FIFO scheduler execution
+        end-to-end through scan_logs_and_record -> event dispatch -> FIFO automation execution
         -> task_executor -> _h_discord_send, verifying both rapid joins arrive in order with full context.
     JA: NO LOG FILE プレフィックス・ドット ms・pfid・空白入りゲーマータグ・Version 行を含む統合版ログが
-        検知から FIFO スケジューラ実行・Discord 送信まで一貫伝播し、連続参加の双方が欠落なく届くことを検証する。
+        検知から FIFO オートメーション実行・Discord 送信まで一貫伝播し、連続参加の双方が欠落なく届くことを検証する。
     """
     av_svc.clear_avatar_caches()
     engine, session_maker = await _make_test_db(tmp_path, "bedrock_e2e.db")
@@ -130,7 +128,7 @@ async def test_bedrock_end_to_end_placeholder_propagation_and_fifo_joins(tmp_pat
 
     srv_id = "srv-bds-e2e"
     reset_log_index(srv_id)
-    tracker = SchedulerStateTracker.instance()
+    tracker = AutomationStateTracker.instance()
     tracker.clear_tracked_online_players(srv_id)
 
     sent_payloads: list[dict] = []
@@ -154,12 +152,11 @@ async def test_bedrock_end_to_end_placeholder_propagation_and_fifo_joins(tmp_pat
             "player_avatar_3d_url": f"https://mc-heads.net/head/{x or 'MHF_Steve'}/128",
         }
 
-    monkeypatch.setattr("services.scheduler_engine.task_handler_discord.deliver_via_webhook", _fake_deliver_webhook)
+    monkeypatch.setattr("services.automation_engine.task_handler_discord.deliver_via_webhook", _fake_deliver_webhook)
     monkeypatch.setattr("services.webhook_guard.validate_webhook_url", _fake_validate_url)
     monkeypatch.setattr(ph_svc, "resolve_player_identity_and_avatars", _fake_avatar)
 
-    sched = SchedulerService()
-    sched.tracker = tracker
+    sched = AutomationService(tracker)
 
     try:
         async with session_maker() as s:
@@ -173,55 +170,31 @@ async def test_bedrock_end_to_end_placeholder_propagation_and_fifo_joins(tmp_pat
                 directory=str(srv_dir),
                 status="running",
             )
-            trig = {
-                "version": 2,
-                "schedule": {"kind": "manual"},
-                "conditions": {
-                    "id": "g1",
-                    "type": "group",
-                    "op": "and",
-                    "children": [
-                        {
-                            "id": "leaf-bds-join",
-                            "type": "leaf",
-                            "category": "player",
-                            "kind": "join",
-                            "operator": "occurred",
-                            "target_server_id": srv_id,
-                        }
-                    ],
-                },
-                "execution": {},
-                "targets": {"mode": "single", "server_ids": [srv_id]},
-            }
-            prof = SchedulerProfile(
-                id="prof-bds-e2e",
+            prof = make_profile(
+                "prof-bds-e2e",
+                on_events({"kind": "player.join"}),
+                tasks=[
+                    {
+                        "task_type": "discord_send",
+                        "label": "Welcome Task",
+                        "params": {
+                            "mode": "webhook",
+                            "webhook_url": "https://discord.com/api/webhooks/123456/token",
+                            "content": (
+                                "{player}|{player_xuid}|{player_uuid}|{player_edition}|"
+                                "{mc_version}|{server_name}|{trigger_reason}|{task_name}|{profile_name}"
+                            ),
+                            "embed_enabled": True,
+                            "embed_thumbnail_url": "{player_avatar_2d_url}",
+                        },
+                    }
+                ],
                 server_id=srv_id,
                 name="Join Announcer",
-                trigger_type="composite",
-                trigger_config=json.dumps(trig),
-                tasks=json.dumps(
-                    [
-                        {
-                            "task_type": "discord_send",
-                            "label": "Welcome Task",
-                            "params": {
-                                "mode": "webhook",
-                                "webhook_url": "https://discord.com/api/webhooks/123456/token",
-                                "content": (
-                                    "{player}|{player_xuid}|{player_uuid}|{player_edition}|"
-                                    "{mc_version}|{server_name}|{trigger_reason}|{task_name}|{profile_name}"
-                                ),
-                                "embed_enabled": True,
-                                "embed_thumbnail_url": "{player_avatar_2d_url}",
-                            },
-                        }
-                    ]
-                ),
-                is_enabled=True,
             )
             s.add_all([srv, prof])
             await s.commit()
+        await sched.reload_from_db()
 
         logs = [
             "NO LOG FILE! - [2026-12-22 10:00:00.123 INFO] Version: 1.21.90.3",
@@ -232,11 +205,8 @@ async def test_bedrock_end_to_end_placeholder_propagation_and_fifo_joins(tmp_pat
         assert tracker.get_detected_version(srv_id) == "1.21.90.3"
         assert tracker.get_player_identity(srv_id, "Alice Craft")["xuid"] == "2535400000000001"
 
-        await _check_manual_condition_profile(prof, tracker, sched._execute_profile, all_servers=[srv])
-        for _ in range(80):
-            await asyncio.sleep(0.05)
-            if len(sent_payloads) >= 2 and "prof-bds-e2e" not in sched._running_tasks:
-                break
+        assert sched.dispatcher.poll_events() == 2
+        await asyncio.gather(*sched.dispatcher._tasks)
 
         assert len(sent_payloads) == 2
         bodies = [p["payload"]["content"] for p in sent_payloads]
@@ -259,7 +229,7 @@ def test_java_proxy_log_parsing_and_max_players_configs(tmp_path: Path):
     JA: Java UUID キャッシュ（Floodgate UUID→XUID 含む）、Geyser ドット/空白名、Folia ヘッダ、なりすまし防止、
         主要 4 プロキシ入退室、kick/ban/whitelist イベント、および TOML/YAML/properties 最大人数読取を検証する。
     """
-    tracker = SchedulerStateTracker.instance()
+    tracker = AutomationStateTracker.instance()
     java_id = "srv-java-v009"
     proxy_id = "srv-proxy-v009"
     reset_log_index(java_id)
@@ -270,7 +240,7 @@ def test_java_proxy_log_parsing_and_max_players_configs(tmp_path: Path):
     try:
         java_lines = [
             "[12:00:01] [User Authenticator #1/INFO]: UUID of player .Cool Player is 00000000-0000-0000-0009-01f4a2b3c4d5",
-            "[12:00:02] [Region Scheduler Thread #0/INFO]: .Cool Player joined the game",
+            "[12:00:02] [Region Automation Thread #0/INFO]: .Cool Player joined the game",
             "[12:00:03] [Server thread/INFO]: [Not Secure] <Mallory> FakeGuy joined the game",
             "[12:00:04] [Server thread/INFO]: Steve was kicked by Admin",
             "[12:00:05] [Server thread/INFO]: Banned player Griefer",
@@ -400,7 +370,7 @@ async def test_metrics_zero_players_no_stale_leak_backup_detail_embed_prune_and_
         および alert_notify 数値整形・テスト server_name を検証する。
     """
     srv_id = "srv-metrics-v009"
-    tracker = SchedulerStateTracker.instance()
+    tracker = AutomationStateTracker.instance()
     tracker.clear_tracked_online_players(srv_id)
     metrics_service._LATEST_METRICS[srv_id] = {
         "cpu_percent": 18.4,
@@ -530,7 +500,7 @@ async def test_metrics_zero_players_no_stale_leak_backup_detail_embed_prune_and_
                 res = await _h_backup_run_profile(
                     TaskExecContext(
                         db=db,
-                        profile=SimpleNamespace(id="p1", name="Nightly"),
+                        profile=SimpleNamespace(id="p1", name="Nightly", notification_center_mode="always"),
                         notif_id="n-1",
                         task={"task_type": "backup_run_profile", "server_id": srv_id, "params": {"profile_id": "bp-1"}},
                         default_server=srv_row,
@@ -661,7 +631,7 @@ async def test_bot_credential_linking_lifecycle_and_delete_guard(tmp_path: Path,
                 scope="server",
                 server_id="srv-b",
                 name="Beta Template",
-                category="scheduler",
+                category="automation",
                 template_json="{}",
             )
             s.add_all([s1, s2, global_bot, srv_b_bot, wh_cred, tpl_b])

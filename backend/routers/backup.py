@@ -391,7 +391,7 @@ def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> bo
             if task.get("type") == "command":
                 has_command = True
                 if getattr(current_user, "role", "user") != "admin":
-                    raise HTTPException(403, detail="i18n:api.scheduler.script_admin_only")
+                    raise HTTPException(403, detail="i18n:api.automation.script_admin_only")
     return has_command
 
 

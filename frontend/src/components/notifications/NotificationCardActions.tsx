@@ -93,15 +93,15 @@ export default function NotificationCardActions({
         </div>
       )}
 
-      {notif.type === 'schedule_confirmation' && typeof rest.confirmation_id === 'string' && rest.confirmation_id && (
+      {notif.type === 'automation_confirmation' && typeof rest.confirmation_id === 'string' && rest.confirmation_id && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {confirmationState ? (
             <span className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
               {confirmationState === 'approved'
-                ? t('scheduler.confirmation_approved')
+                ? t('automation.confirmation_approved')
                 : confirmationState === 'rejected'
-                  ? t('scheduler.confirmation_rejected')
-                  : t('scheduler.confirmation_expired')}
+                  ? t('automation.confirmation_rejected')
+                  : t('automation.confirmation_expired')}
             </span>
           ) : (
             <>
@@ -111,7 +111,7 @@ export default function NotificationCardActions({
                 onClick={(ev) => { ev.stopPropagation(); onConfirmationDecision(String(rest.confirmation_id), true) }}
                 className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-emerald-300"
               >
-                <CheckCircle2 size={12} /> {t('scheduler.confirmation_approve')}
+                <CheckCircle2 size={12} /> {t('automation.confirmation_approve')}
               </button>
               <button
                 type="button"
@@ -119,7 +119,7 @@ export default function NotificationCardActions({
                 onClick={(ev) => { ev.stopPropagation(); onConfirmationDecision(String(rest.confirmation_id), false) }}
                 className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-rose-600 shadow-sm hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-rose-300"
               >
-                <X size={12} /> {t('scheduler.confirmation_reject')}
+                <X size={12} /> {t('automation.confirmation_reject')}
               </button>
             </>
           )}

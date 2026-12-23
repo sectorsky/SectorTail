@@ -9,18 +9,51 @@
 
 ## [Unreleased]
 
+将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+
+---
+
+## [0.0.10] - 2026-12-23
+
 ### 追加 (Added)
+- **イベントで動くオートメーション (`event_dispatcher.py`, `AutomationTypePicker.tsx`)**: 作成時に「スケジュール」か「イベント」を選びます。イベントは複数登録でき、いずれかが発生するたびに 1 回実行します。「条件」には状態の AND / OR と「直近 N 秒以内にイベントが発生した／していない」を指定できます。
+- **状態の変化トリガー (`state.changed`)**: 「CPU が 90% 以上」などの条件が成立へ変わったときに 1 回実行します。成立中に繰り返す間隔も指定できます。
+- **通知センターの表示設定 (`notification_center_mode`)**: オートメーションごとに「常に表示」「失敗時のみ」「表示しない」を選べます。初期値はスケジュールが「常に表示」、イベントが「失敗時のみ」です。実行履歴、ログ、Discord 送信、承認依頼、アプリ内通知アクションには影響しません。
+- **種別タブと要約 (`AutomationListView.tsx`)**: 一覧を「すべて／スケジュール／イベント」で切り替え、各カードでトリガー・条件・アクションを確認できます。
+- **Discord 変数の選択制御 (`discord_placeholder_service.py`)**: `{player}` などは、選んだきっかけから値を得られる場合だけ選択できます。
 - **古くなった文書記載の自動検出 (`doc_facts.py`, `check_docs_sync.py`, `check_app_info_sync.py`, `check_design.py`)**: `check_docs_sync.py --require-full-tree` が、文書に記載された件数、CI・Docker のランタイム版、`pip-audit` の除外指定をソースと照合します。`check_app_info_sync.py` は文書内の全バージョン表記と最新リリースへのリンクを検査します。`check_design.py` はコンポーネント 300 行の上限を検査し、既存の超過 10 ファイルの行数増加を防ぎます。
 - **変更時の連動更新マップ (`AGENTS.{md,ja.md}`, `release-guide.md`, `CLAUDE.md`)**: バージョン更新などで同時に直すべき箇所を一覧化し、`AGENTS.md` を取り込む `CLAUDE.md` を新設しました。
 
 ### 変更 (Changed)
+- **スケジューラーを「オートメーション」へ改称・再設計**: 画面、DB テーブル、権限キー、翻訳キーを統一しました。
+  - 画面の URL は `/admin/automation` と `/servers/[id]/automation`（各 `/test`）です。旧 URL の `/admin/scheduler`、`/servers/[id]/scheduler`（各 `/test`）は 307 で転送します。この転送は v0.1.0 で削除する予定です。
+  - API は `/api/automations`、権限キーは `server.automation.{read,write,execute}` と `menu.automation.read` です。
+  - ログの出力先は `logs/tasks/automation_YYYY-MM-DD.log`、ロガー名は `tasks.automation` です。
+- **既存設定の自動移行 (`automation_migration.py`)**: 初回起動時に、スケジュール、実行履歴、承認、権限、委任ルールを変換します。通知センターの表示は「常に表示」になります。新形式で表現できない設定は、名前とアクションを残して無効化し、元のきっかけをログに記録します。
+- **見送りの記録と承認の順序**: 条件を満たさず見送った実行は必ず履歴に残ります。承認は「条件」を満たした場合だけ依頼します。
 - **Ubuntu の新規導入を Node.js 22 へ変更 (`setup-ubuntu.sh`, `install-ubuntu-service.sh`)**: 上流サポートが 2026-04-30 に終了した Node.js 20 に代えて、22 を導入します。既存の Node.js `20.9+` は置き換えません。
 
+### 削除 (Removed)
+- **`/api/scheduler`**: 外部から利用している場合は `/api/automations` へ変更してください。
+- **旧形式の JSON 取り込み**: v0.0.9 以前に書き出したスケジュールの JSON（形式バージョン 1）は取り込めません。
+- **動作しない選択肢**: 発生元のないイベント 6 種（`host.net_anomaly`、`backup.verified_failed`、`backup.rotation_done`、`update.server_update_detected`、`update.download_done`、`update.incompatible`）と、測定値のない条件 3 種（`host.cpu_temp`、`backup.size_changed_mb`、`world.dimension_size_growth_mb`）を外しました。
+
 ### 修正 (Fixed)
+- **参加通知の重複と見送り通知の大量発生**: 1 件のイベントで 1 回だけ実行します。参加通知テンプレートもイベント方式へ変更しました。
+- **外部イベントなどによる連続実行**: 一度届いたイベントやログの一致で実行が続く問題を修正しました。
+- **キャンセルした実行の表示**: 通知が実行中のまま残らず、履歴に中断として記録されます。
+- **条件の要約文 (`data/lang/{en_US,ja_JP}.json`)**: 英語の「CPU usage is 80 is less than」のような語順の誤りと、日本語の助詞の重複を修正しました。
+- **開発モード利用後の更新失敗 (`frontend/scripts/run-next.js`)**: 開発サーバーが残した型情報が削除済みの画面を参照し、本番ビルドとアプリ内更新が失敗することを防ぎます。
+- **テスト用 DB の分離 (`backend/tests/conftest.py`)**: pytest が作業中の `data/sector_tail.db` に触れないよう、一時 DB を使います。
 - **Termux のデータ保存場所 (`start-termux.sh`)**: バックエンドをリポジトリルートで起動し、`data/`・`servers/`・`backups/` の場所を `start-termux-dev.sh`・`start-termux-prod.sh` と統一しました。`backend/data/sector_tail.db` が既にある環境では、警告を表示して `backend/` を使い続けます。
 - **文書の訂正**: コンソール WebSocket のパス、実在しない環境変数 `DATA_ENCRYPTION_KEY`、`SECRET_KEY` の仮値、`pip-audit` コマンド、古い件数とランタイム版、索引へのリンク、過去のリリース記録の不整合とリンク切れを修正しました。
 
-将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
+### アップグレード時のご注意 (Upgrade Notice)
+- **`v0.0.8`・`v0.0.9` から `v0.0.10` への更新について**: Web UI **`/admin/update`**（オンライン更新または手動 ZIP 更新）からそのまま更新できます。`v0.0.9` からは Python・Node.js の依存に変更がなく、オフライン環境でも追加の準備は不要です。`v0.0.8` からは `npm ci --include=dev` が自動実行されるため、オフライン環境では事前に npm キャッシュを準備してください。
+- **初回起動時の自動変換**: スケジューラーの設定・実行履歴・承認・権限をオートメーションへ変換します。更新後に `/admin/automation` で設定を確認してください。
+- **`v0.0.9` 以前へ戻す場合**: 「コード＋DB」を選んでください。「コードのみ」ではスケジュールが空に見え、管理者以外は権限の再設定が必要です。
+- **通知センターの設定とバックアップ**: 「失敗時のみ」「表示しない」のオートメーションが実行中のバックアップは、通知センターからキャンセルできません。
+- **`v0.0.1`〜`v0.0.7` から `v0.0.10` への更新について**: `v0.0.7` 以前の旧 `apply_clean_sync()` 除外不具合を回避するため、一度だけ CLI／インストーラ／Docker（`sudo bash install-ubuntu-service.sh`、`git pull --ff-only && bash setup-ubuntu.sh`、`setup-windows.ps1`、`setup-termux.sh`、または `docker compose up -d --build`）で更新してください。
 
 ---
 

@@ -30,7 +30,7 @@ EVT_BACKUP_FAILED = "backup.failed"
 EVT_RESTORE_START = "restore.start"
 EVT_RESTORE_SUCCESS = "restore.success"
 EVT_RESTORE_FAILED = "restore.failed"
-EVT_SCHEDULER_EXECUTE = "scheduler.execute"
+EVT_AUTOMATION_EXECUTE = "automation.execute"
 EVT_AUDIT = "audit"
 # EN: Configuration change and operational maintenance event types for graph markers.
 # JA: グラフマーカー表示用の設定変更および保守運用イベント種別。
@@ -52,7 +52,7 @@ ALL_EVENT_TYPES = (
     EVT_RESTORE_START,
     EVT_RESTORE_SUCCESS,
     EVT_RESTORE_FAILED,
-    EVT_SCHEDULER_EXECUTE,
+    EVT_AUTOMATION_EXECUTE,
     EVT_AUDIT,
     EVT_CONFIG_MC_VERSION,
     EVT_CONFIG_MOD,

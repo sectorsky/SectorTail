@@ -61,8 +61,8 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("server.lifecycle.stop", "サーバーの停止"),
     ("server.lifecycle.restart", "サーバーの再起動"),
     ("server.lifecycle.force_stop", "サーバーの強制停止"),
-    # EN: Fine-grained per-feature server permissions (console, file, backup, scheduler, player, settings) in `resource.action` format.
-    # JA: サーバー機能単位の詳細権限 (console / file / backup / scheduler / player / settings)。resource.action 形式を維持する。
+    # EN: Fine-grained per-feature server permissions (console, file, backup, automation, player, settings) in `resource.action` format.
+    # JA: サーバー機能単位の詳細権限 (console / file / backup / automation / player / settings)。resource.action 形式を維持する。
     ("server.console.read", "コンソール (ログ) の閲覧"),
     ("server.console.write", "コンソールへのコマンド送信 / ログクリア"),
     ("server.file.read", "ファイルの閲覧 / ダウンロード"),
@@ -72,9 +72,9 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("server.backup.create", "バックアップの実行 / プロファイル管理 / アップロード"),
     ("server.backup.delete", "バックアップ / プロファイルの削除"),
     ("server.backup.restore", "バックアップのリストア"),
-    ("server.scheduler.read", "スケジューラの閲覧"),
-    ("server.scheduler.write", "スケジューラの作成 / 編集 / 削除 / 有効切替"),
-    ("server.scheduler.execute", "スケジューラの即時実行"),
+    ("server.automation.read", "オートメーションの閲覧"),
+    ("server.automation.write", "オートメーションの作成 / 編集 / 削除 / 有効切替"),
+    ("server.automation.execute", "オートメーションの即時実行"),
     ("server.player.read", "プレイヤー情報 (オンライン / ホワイトリスト / BAN リスト) の閲覧"),
     ("server.player.kick", "プレイヤーのキック"),
     ("server.player.ban", "プレイヤーの BAN / BAN 解除"),
@@ -114,7 +114,7 @@ INITIAL_PERMISSIONS: List[Tuple[str, str]] = [
     ("menu.files.read", "ファイル管理画面 (全サーバー共通) の表示"),
     ("menu.notifications.read", "通知センター画面の表示"),
     ("menu.audit.read", "監査ログ画面の表示"),
-    ("menu.scheduler.read", "スケジューラ管理画面の表示"),
+    ("menu.automation.read", "オートメーション管理画面の表示"),
     ("menu.settings.read", "全体設定画面の表示"),
     ("menu.settings.write", "全体設定の変更"),
     # EN: Group management permissions; derived permission composition is handled in services/permission_service.py.
@@ -139,7 +139,7 @@ FEATURE_PERMISSION_PREFIXES: Tuple[str, ...] = (
     "server.console.",
     "server.file.",
     "server.backup.",
-    "server.scheduler.",
+    "server.automation.",
     "server.player.",
     "server.settings.",
     "menu.",
@@ -179,9 +179,9 @@ SERVER_SCOPED_PERMISSION_KEYS: frozenset = frozenset(
         "server.backup.create",
         "server.backup.delete",
         "server.backup.restore",
-        "server.scheduler.read",
-        "server.scheduler.write",
-        "server.scheduler.execute",
+        "server.automation.read",
+        "server.automation.write",
+        "server.automation.execute",
         "server.player.read",
         "server.player.kick",
         "server.player.ban",
@@ -219,11 +219,11 @@ SYSTEM_ROLE_USER = "user"
 # 「自分の情報を見られる程度」の閲覧権限のみを想定。
 DEFAULT_USER_ROLE_PERMISSIONS: List[str] = [
     # EN: Grant baseline read-only server list/status permissions to standard roles while keeping admin-management and mutating actions explicit.
-    # JA: 一般ロールの既定としてサーバー一覧・状態の閲覧権限のみを付与し、ユーザー管理・変更操作・全体スケジューラ等は明示付与とする (fail-safe)。
+    # JA: 一般ロールの既定としてサーバー一覧・状態の閲覧権限のみを付与し、ユーザー管理・変更操作・全体オートメーション等は明示付与とする (fail-safe)。
     "server.read",
     "server.lifecycle.read",
-    # EN: Grant read-only menu visibility keys by default (excluding menu.scheduler.read); write/execute actions require explicit assignment.
-    # JA: 一般ロールの既定として基本メニュー閲覧権限のみを付与し（menu.scheduler.read を除く）、変更・実行権限は個別設定に委ねる (fail-safe)。
+    # EN: Grant read-only menu visibility keys by default (excluding menu.automation.read); write/execute actions require explicit assignment.
+    # JA: 一般ロールの既定として基本メニュー閲覧権限のみを付与し（menu.automation.read を除く）、変更・実行権限は個別設定に委ねる (fail-safe)。
     "menu.dashboard.read",
     "menu.servers.read",
     "menu.metrics.read",
@@ -316,7 +316,7 @@ async def seed_system_roles(db: AsyncSession) -> None:
 _LEGACY_USER_ROLE_ADMIN_READ_KEYS: Tuple[str, ...] = (
     "user.read",
     "role.read",
-    "menu.scheduler.read",
+    "menu.automation.read",
 )
 _USER_ROLE_ADMIN_CLEANUP_SETTING_KEY = "migration_user_role_admin_reads_cleaned"
 

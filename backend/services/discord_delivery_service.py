@@ -144,7 +144,7 @@ def render_discord_payload(
     values: dict[str, str],
     *,
     server_icon_path: Optional[str] = None,
-    context_kind: str = "scheduler",
+    context_kind: str = "automation",
     allow_mentions: Optional[bool] = None,
     raw_payload_json: str = "",
 ) -> tuple[dict[str, Any], list[tuple[str, bytes, str]]]:

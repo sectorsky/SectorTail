@@ -313,9 +313,9 @@ async def upgrade_server_version(
                 except OSError:
                     pass
             try:
-                from services.scheduler_engine.state_tracker import SchedulerStateTracker
+                from services.automation_engine.state_tracker import AutomationStateTracker
 
-                SchedulerStateTracker.instance().record_event(server.id, "update.apply_failed")
+                AutomationStateTracker.instance().record_event(server.id, "update.apply_failed")
             except Exception:  # noqa: BLE001
                 pass
             raise RuntimeError(_format_upgrade_error(target_version, exc)) from exc
@@ -337,9 +337,9 @@ async def upgrade_server_version(
         server.launch_file = jar_filename
 
     try:
-        from services.scheduler_engine.state_tracker import SchedulerStateTracker
+        from services.automation_engine.state_tracker import AutomationStateTracker
 
-        tr = SchedulerStateTracker.instance()
+        tr = AutomationStateTracker.instance()
         tr.record_event(server.id, "update.apply_done")
         tr.record_event(server.id, "update.version_changed")
     except Exception:  # noqa: BLE001

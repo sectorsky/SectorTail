@@ -28,7 +28,7 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 
 `/servers/[id]/backup` 画面で、サーバー単位に複数の **バックアッププロファイル** を定義できます:
 
-- **プロファイルと保持世代・形式・暗号化**: 対象ファイル構成、保存形式（`zip`, `tar.gz`, `7z`）、世代上限（既定 `BACKUP_MAX_COUNT=10`）、ストリーミング `AES-256-GCM` ＋ `Argon2id` による任意暗号化（`.enc` / `STENC1`、旧 Fernet 復号互換付き）、および保存先の優先順序（`/destinations/reorder`）を管理します。（※定例実行スケジュール自体はスケジューラ側の `SchedulerProfile` / `backup_run_profile` で設定します。）
+- **プロファイルと保持世代・形式・暗号化**: 対象ファイル構成、保存形式（`zip`, `tar.gz`, `7z`）、世代上限（既定 `BACKUP_MAX_COUNT=10`）、ストリーミング `AES-256-GCM` ＋ `Argon2id` による任意暗号化（`.enc` / `STENC1`、旧 Fernet 復号互換付き）、および保存先の優先順序（`/destinations/reorder`）を管理します。（※自動実行はオートメーションの `AutomationProfile` / `backup_run_profile` で設定します。）
 - **事前検証と接続テスト**: ソース検証（`/check-source`）、実行中ジョブの中止、保存先ごとの接続テスト（`/test-connection`）およびリモート階層ブラウズ（`/browse`, `/select-root`）に対応します。
 - **コマンドフック上限時間**: 管理者によるバックアップフックのタイムアウトは `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS=300`（`1〜3600` 秒）で保護されます。
 

@@ -17,8 +17,9 @@
 | **Step-Up Re-Authentication** | ステップアップ再認証（高危険操作再認証） | 重要操作時に `X-Reauth-Token` で要求される一時的な追加パスワード／MFA 確認 |
 | **Scoped RBAC** | サーバースコープ付 RBAC | `RoleServerScope` により特定サーバーのみへ権限範囲を限定したアクセス制御 |
 | **Delegation Rule** | 権限委任ルール | 委任可能な権限と有効期限上限を制約する管理ルール（`DelegationRule`） |
-| **Backup Profile** | バックアッププロファイル | 世代数・暗号化・保存先順序・優先度を定義したバックアップ設定単位（定期実行は `SchedulerProfile` と連携） |
-| **Dry-Run Simulator** | Dry-run シミュレータ | 副作用を起こさずに Cron 予定やスケジューラ／アラート挙動を事前予測する機構 |
+| **Backup Profile** | バックアッププロファイル | 世代数・暗号化・保存先順序・優先度を定義したバックアップ設定単位（定期実行は `AutomationProfile` と連携） |
+| **Automation** | オートメーション | トリガー・条件・アクションで構成する自動化の単位。スケジュールまたはイベントをきっかけに実行する（v0.0.9 以前の名称はスケジューラー） |
+| **Dry-Run Simulator** | Dry-run シミュレータ | 副作用を起こさずに オートメーション／アラートの挙動を事前予測する機構 |
 | **Clean Sync** | クリーン同期 | 保護対象ユーザーデータを除外したまま管理コード群のみを安全に同期更新する方式 |
 | **HTTP Polling Fallback** | HTTP ポーリングフォールバック | コンソールや共有イベント WebSocket の Upgrade 不可環境で自動的に REST ポーリングへ切り替わる継続動作 |
 | **Passkey / WebAuthn** | パスキー / WebAuthn | パスワードレスログイン・MFA・ステップアップ再認証用に `user_passkeys` へ登録する FIDO2 資格情報 |

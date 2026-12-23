@@ -86,6 +86,20 @@ export async function assertRenderedWithoutNext404(
 }
 
 /**
+ * EN: Sign in with a rotated password, skip the optional MFA prompt, and wait for the dashboard.
+ * JA: 変更済みパスワードでログインし、任意の MFA 登録を見送ってダッシュボードの表示を待つ。
+ */
+export async function signInAndSkipMfa(page: Page, username: string, password: string): Promise<void> {
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 20_000 })
+  await page.locator('input[autocomplete="username"]').fill(username)
+  await page.locator('input[autocomplete="current-password"]').fill(password)
+  await page.locator('form button[type="submit"]').click()
+  await page.getByRole('button', { name: /Skip for now|今は設定しない/i }).click({ timeout: 20_000 })
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
+}
+
+/**
  * EN: Register browser-context route mocks for the synthetic `e2e-demo` server so dynamic
  *     `/servers/e2e-demo/*` pages render cleanly without missing-server HTTP 404 API errors.
  * JA: 動的 `/servers/e2e-demo/*` ルート検証時に API 404 を起こさないよう、

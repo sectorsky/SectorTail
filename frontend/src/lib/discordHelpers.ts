@@ -17,7 +17,7 @@ import type {
   ServerDiscordToMcColor,
 } from '@/types'
 
-const ALL_CONTEXTS: DiscordPlaceholderContext[] = ['chat_relay', 'server_event', 'scheduler', 'alert']
+const ALL_CONTEXTS: DiscordPlaceholderContext[] = ['chat_relay', 'server_event', 'automation', 'alert']
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_]+)\}/g
 
 export const SERVER_DISCORD_EVENT_KEYS: readonly ServerDiscordEventKey[] = [
@@ -119,7 +119,7 @@ function ph(
   key: string,
   category: DiscordPlaceholderDef['category'],
   sample_value: string,
-  opts?: { is_url?: boolean; available_in?: DiscordPlaceholderContext[] },
+  opts?: { is_url?: boolean; available_in?: DiscordPlaceholderContext[]; requires?: string },
 ): DiscordPlaceholderDef {
   return {
     key,
@@ -130,25 +130,26 @@ function ph(
     is_url: Boolean(opts?.is_url),
     available_in: opts?.available_in ?? ALL_CONTEXTS,
     sample_value,
+    requires: opts?.requires ?? '',
   }
 }
 
 export const FALLBACK_DISCORD_PLACEHOLDERS: DiscordPlaceholderDef[] = [
   // Player
-  ph('player', 'player', 'Steve', { available_in: ['chat_relay', 'scheduler'] }),
+  ph('player', 'player', 'Steve', { available_in: ['chat_relay', 'automation'], requires: 'player' }),
   ph('player_uuid', 'player', '8667ba71-b85a-4004-af54-457a9734eed7', {
-    available_in: ['chat_relay', 'scheduler'],
+    available_in: ['chat_relay', 'automation'], requires: 'player',
   }),
-  ph('player_xuid', 'player', '2535432196048835', { available_in: ['chat_relay', 'scheduler'] }),
+  ph('player_xuid', 'player', '2535432196048835', { available_in: ['chat_relay', 'automation'], requires: 'player' }),
   ph('player_avatar_2d_url', 'player', 'https://mc-heads.net/avatar/MHF_Steve/128', {
     is_url: true,
-    available_in: ['chat_relay', 'scheduler'],
+    available_in: ['chat_relay', 'automation'], requires: 'player',
   }),
   ph('player_avatar_3d_url', 'player', 'https://mc-heads.net/head/MHF_Steve/128', {
     is_url: true,
-    available_in: ['chat_relay', 'scheduler'],
+    available_in: ['chat_relay', 'automation'], requires: 'player',
   }),
-  ph('player_edition', 'player', 'Java', { available_in: ['chat_relay', 'scheduler'] }),
+  ph('player_edition', 'player', 'Java', { available_in: ['chat_relay', 'automation'], requires: 'player' }),
   // Server
   ph('server_name', 'server', 'Main Survival'),
   ph('server_slug', 'server', 'survival-main'),
@@ -169,18 +170,18 @@ export const FALLBACK_DISCORD_PLACEHOLDERS: DiscordPlaceholderDef[] = [
   ph('uptime', 'metrics', '3h 42m'),
   // Context-specific
   ph('message', 'context', 'Hello everyone!', { available_in: ['chat_relay'] }),
-  ph('event', 'context', 'start', { available_in: ['server_event', 'scheduler'] }),
-  ph('event_label', 'context', 'Started', { available_in: ['server_event', 'scheduler'] }),
+  ph('event', 'context', 'start', { available_in: ['server_event', 'automation'], requires: 'event' }),
+  ph('event_label', 'context', 'Started', { available_in: ['server_event', 'automation'], requires: 'event' }),
   ph('detail', 'context', 'Startup completed normally.', {
-    available_in: ['server_event', 'scheduler', 'alert'],
+    available_in: ['server_event', 'automation', 'alert'], requires: 'detail',
   }),
-  ph('profile_name', 'context', 'Nightly Maintenance', { available_in: ['scheduler'] }),
-  ph('task_name', 'context', 'discord_send', { available_in: ['scheduler'] }),
-  ph('trigger_reason', 'context', 'cron', { available_in: ['scheduler'] }),
+  ph('profile_name', 'context', 'Nightly Maintenance', { available_in: ['automation'] }),
+  ph('task_name', 'context', 'discord_send', { available_in: ['automation'] }),
+  ph('trigger_reason', 'context', 'cron', { available_in: ['automation'] }),
   ph('backup_filename', 'context', 'world-20261221-0400.zip', {
-    available_in: ['server_event', 'scheduler'],
+    available_in: ['server_event', 'automation'], requires: 'backup',
   }),
-  ph('backup_size', 'context', '512.4 MB', { available_in: ['server_event', 'scheduler'] }),
+  ph('backup_size', 'context', '512.4 MB', { available_in: ['server_event', 'automation'], requires: 'backup' }),
   ph('alert_severity', 'context', 'warning', { available_in: ['alert'] }),
   ph('alert_metric', 'context', 'mc_cpu_percent', { available_in: ['alert'] }),
   ph('alert_value', 'context', '92.3%', { available_in: ['alert'] }),
@@ -392,7 +393,7 @@ export function isSafePreviewImageUrl(url: string): boolean {
   }
 }
 
-export function extractTemplateFromSchedulerParams(
+export function extractTemplateFromAutomationParams(
   params: Record<string, any> | undefined | null,
 ): DiscordMessageTemplatePayload {
   const p = params ?? {}
@@ -416,7 +417,7 @@ export function extractTemplateFromSchedulerParams(
   })
 }
 
-export function mergeTemplateIntoSchedulerParams(
+export function mergeTemplateIntoAutomationParams(
   currentParams: Record<string, any> | undefined | null,
   tpl: DiscordMessageTemplatePayload,
 ): Record<string, any> {
@@ -439,4 +440,25 @@ export function mergeTemplateIntoSchedulerParams(
     webhook_avatar_url: tpl.webhook_avatar_url,
     allow_mentions: tpl.allow_mentions,
   }
+}
+
+const AUTOMATION_REQUIREMENTS: ReadonlyMap<string, string> = new Map(
+  FALLBACK_DISCORD_PLACEHOLDERS.filter((item) => item.requires).map((item) => [item.key, item.requires as string]),
+)
+
+/**
+ * EN: List placeholders used in Discord tasks that the automation's trigger can never fill.
+ * JA: Discord 送信タスクで使われている変数のうち、このトリガーでは値を得られないものを列挙する。
+ */
+export function findUnfillablePlaceholders(
+  tasks: Array<{ task_type: string; enabled?: boolean; params?: Record<string, any> }>,
+  availability: Record<string, string> | null,
+): string[] {
+  if (!availability) return []
+  const used = new Set<string>()
+  for (const task of tasks) {
+    if (task.task_type !== 'discord_send' || task.enabled === false) continue
+    for (const match of JSON.stringify(task.params ?? {}).matchAll(PLACEHOLDER_RE)) used.add(match[1])
+  }
+  return [...used].filter((key) => availability[AUTOMATION_REQUIREMENTS.get(key) ?? ''] === 'none').map((key) => `{${key}}`)
 }

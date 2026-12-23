@@ -19,7 +19,7 @@
 
 ## 2. Logging, Audit & Process Isolation
 
-- **Structured Loggers**: Always obtain loggers via `get_logger(...)` in [backend/core/logging.py](../backend/core/logging.py) (`app.*`, `tasks.scheduler`, `tasks.metrics`, `tasks.backup`). Raw `print()` calls in application code are forbidden.
+- **Structured Loggers**: Always obtain loggers via `get_logger(...)` in [backend/core/logging.py](../backend/core/logging.py) (`app.*`, `tasks.automation`, `tasks.metrics`, `tasks.backup`). Raw `print()` calls in application code are forbidden.
 - **Audit Trail**: Record administrative, security, and destructive operations via `audit_service.record(...)` (`audit.operations` logger -> `logs/audit/operations_YYYY-MM-DD.log` + `audit_logs` DB table).
 - **Minecraft Output Separation**: Never route Minecraft server child process stdout/stderr into system loggers; stream only to `logs/instances/<server_id>.log` and WebSocket subscribers.
 - **Secret Hygiene**: Never log raw passwords, JWTs, OAuth client secrets, recovery codes, or `Authorization` / `Cookie` headers. When logging caught exceptions without `exc_info=True`, format them with `str(exc)` rather than passing raw `exc` instances into `logger.*` arguments so `LogRecord.args` cannot retain `exc.__traceback__` frames and ORM object graphs.

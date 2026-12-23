@@ -72,11 +72,11 @@ const SHORTCUTS: ShortcutDef[] = [
     requiredPermission: 'menu.notifications.read',
   },
   {
-    href: '/admin/scheduler',
-    labelKey: 'dashboard.qa_scheduler',
+    href: '/admin/automation',
+    labelKey: 'dashboard.qa_automation',
     icon: Calendar,
     toneClass: 'bg-pastel-blue/20 dark:bg-dream-bg/70 text-blue-600 dark:text-dream-neon-blue border-pastel-blue/40',
-    requiredPermission: 'menu.scheduler.read',
+    requiredPermission: 'menu.automation.read',
   },
   {
     href: '/admin/users',

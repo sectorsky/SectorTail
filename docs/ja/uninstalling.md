@@ -17,7 +17,7 @@
 3. **保持・退避したいデータの確認**:
    - `servers/`: 各 Minecraft サーバーのワールド、`server.properties`、Mod、プラグイン、データパック一式。
    - `backups/`: SectorTail が作成したローカルバックアップアーカイブ。
-   - `data/sector_tail.db`（必ずサービス**停止中**に `-wal` / `-shm` ごと保管）: ユーザー、ロール、サーバー定義、スケジュール、アラートルール。
+   - `data/sector_tail.db`（必ずサービス**停止中**に `-wal` / `-shm` ごと保管）: ユーザー、ロール、サーバー定義、オートメーション、アラートルール。
    - `.env`（Docker 自動生成時は `data/.env`）: `SECRET_KEY`、ポート番号、プロキシ設定。（データベース内の暗号化済み資格情報は `SECRET_KEY` から導出した鍵で保護されており、`SECRET_KEY` を保持しないと復号できません。）
    - `data/tunnels/`、`data/sftp_host_key`、`java_runtimes/`（または `data/java/`）、カスタム言語 `data/lang/*.json`: 必要に応じて退避します。
 

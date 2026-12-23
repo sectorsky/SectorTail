@@ -42,7 +42,7 @@ LOG_SUBDIRS: tuple[str, ...] = (
 CATEGORY_FILE_SPECS: tuple[tuple[str, str, str, bool], ...] = (
     ("app", "app", "api", False),
     ("client", "client", "frontend", True),
-    ("tasks_scheduler", "tasks", "scheduler", True),
+    ("tasks_automation", "tasks", "automation", True),
     ("tasks_backup", "tasks", "backup", True),
     ("audit", "audit", "operations", True),
 )
@@ -172,19 +172,19 @@ def classify_logger_category(logger_name: Optional[str]) -> str:
     ):
         return "tasks_backup"
     if (
-        name in ("tasks.scheduler", "tasks.metrics", "tasks")
-        or name.startswith(("tasks.scheduler.", "tasks.metrics.", "tasks."))
+        name in ("tasks.automation", "tasks.metrics", "tasks")
+        or name.startswith(("tasks.automation.", "tasks.metrics.", "tasks."))
         or name.startswith(
             (
-                "services.scheduler",
-                "backend.services.scheduler",
+                "services.automation",
+                "backend.services.automation",
                 "services.metrics",
                 "backend.services.metrics",
                 "apscheduler",
             )
         )
     ):
-        return "tasks_scheduler"
+        return "tasks_automation"
     return "app"
 
 
