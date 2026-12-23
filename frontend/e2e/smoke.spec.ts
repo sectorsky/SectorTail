@@ -202,8 +202,6 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
     const tracker = trackBrowserErrors(page)
 
-    // EN: Intercept Service Worker script via browser context so no-fetch /sw.js prevents SW interception of mocked API calls.
-    // JA: ブラウザコンテキストレベルで /sw.js を無害化し、モック対象 API 通信が Service Worker に横取りされないようにする。
     await mockE2eDemoServerApis(page)
 
     await page.goto('/', { waitUntil: 'domcontentloaded' })

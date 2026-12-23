@@ -124,13 +124,13 @@ export async function mockE2eDemoServerApis(page: Page): Promise<void> {
     tags: [],
   }
 
-  await page.context().route(/\/sw\.js$/, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/javascript',
-      body: 'self.addEventListener("install", () => self.skipWaiting());',
-    }),
-  )
+  // EN: A service worker that activates while requests are intercepted can stall the next navigation. Leaving its
+  //     registration pending keeps it out of mocked tests; the other tests cover the real worker.
+  // JA: 通信の差し替え中に Service Worker が有効化されると、次の画面遷移が止まることがある。モックを使うテストでは
+  //     登録を完了させないことで動作させない。実際の Service Worker は他のテストで検証する。
+  await page.context().addInitScript(() => {
+    if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {})
+  })
 
   await page.context().route(/\/api\/servers\/e2e-demo(?:[/?#]|$)/, (route) => {
     const pathname = new URL(route.request().url()).pathname
