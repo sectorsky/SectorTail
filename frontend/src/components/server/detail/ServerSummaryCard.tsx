@@ -10,7 +10,9 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, MessageSquare } from 'lucide-react'
 import toast from 'react-hot-toast'
 import MotdPreview from '@/components/server/MotdPreview'
+import { RevealButton } from '@/components/ui/PrivateAddress'
 import ServerDetailOverviewGrid from '@/components/server/detail/ServerDetailOverviewGrid'
+import { useRevealedAddress } from '@/hooks/useRevealedAddress'
 import { copyTextSafe, decodeStoredMotd, getConnectionAddress } from '@/lib/serverDetailFormat'
 import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
 import { cn, SERVER_TYPE_COLORS } from '@/lib/utils'
@@ -44,12 +46,13 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
   const isProxy = isProxyServerType(server.server_type)
 
   const connectAddress = getConnectionAddress(server.port, hostname, isBedrock)
+  const address = useRevealedAddress(connectAddress)
   const handleCopyAddress = async () => {
     if (!connectAddress) return
     const ok = await copyTextSafe(connectAddress)
     if (ok) {
       setCopiedAddr(true)
-      toast.success(t('server_detail.address_copied', { address: connectAddress }))
+      toast.success(address.isPrivate ? t('ui.copied') : t('server_detail.address_copied', { address: connectAddress }))
       window.setTimeout(() => setCopiedAddr(false), 1800)
     } else {
       toast.error(t('common.error'))
@@ -69,15 +72,18 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
           {isBedrock ? (server.bedrock_version ? `v${server.bedrock_version}` : t('server_detail.bedrock_latest')) : server.mc_version}
         </span>
         {connectAddress && (
+          <>
           <button
             type="button"
             onClick={() => void handleCopyAddress()}
             title={t('server_detail.copy_address_hint')}
             className="inline-flex items-center gap-1 rounded-full border border-line bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
           >
-            <span>{connectAddress}</span>
+            <span>{address.shown}</span>
             {copiedAddr ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} className="text-gray-400" />}
           </button>
+          {address.isPrivate && <RevealButton hidden={address.hidden} onClick={address.toggle} />}
+          </>
         )}
       </div>
 

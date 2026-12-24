@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { serverApi } from '@/lib/api'
-import { networkApi, type GatewayDiagnostics, type ServerNetworkStatus } from '@/lib/api/network'
+import { networkApi, type GatewayDiagnostics, type PublicAddress, type ServerNetworkStatus } from '@/lib/api/network'
 import { logger } from '@/lib/logger'
 import { PERM } from '@/lib/permissions'
 import type { MinecraftServer } from '@/types'
@@ -51,6 +51,8 @@ export function useInvite(server: MinecraftServer) {
   const [status, setStatus] = useState<ServerNetworkStatus | null>(null)
   const [diagnostics, setDiagnostics] = useState<GatewayDiagnostics | null>(null)
   const [diagnosing, setDiagnosing] = useState(false)
+  const [publicAddress, setPublicAddress] = useState<PublicAddress | null>(null)
+  const [findingAddress, setFindingAddress] = useState(false)
 
   const loadStatus = useCallback(async () => {
     if (!canRead) return
@@ -73,6 +75,23 @@ export function useInvite(server: MinecraftServer) {
     }
   }, [isAdmin])
 
+  /**
+   * EN: Ask an outside service for the home's address. Callers run this only when a person opens the guide or asks.
+   * JA: 自宅の IP アドレスを外部サービスに問い合わせる。利用者が案内を開いたときか、求めたときにだけ呼び出す。
+   */
+  const findAddress = useCallback(async (refresh = false) => {
+    if (!isAdmin) return
+    setFindingAddress(true)
+    try {
+      setPublicAddress((await networkApi.findPublicAddress(refresh)).data)
+    } catch (err) {
+      logger.warn('[invite] public address lookup failed', err)
+      setPublicAddress({ status: 'failed', address: '', provider: '', checked_at: null })
+    } finally {
+      setFindingAddress(false)
+    }
+  }, [isAdmin])
+
   const openedLocally = LOOPBACK.test(hostname)
   useEffect(() => { setHostname(window.location.hostname) }, [])
   useEffect(() => { void loadStatus() }, [loadStatus])
@@ -92,11 +111,16 @@ export function useInvite(server: MinecraftServer) {
 
   const lanIp = diagnostics && !diagnostics.is_container ? diagnostics.local_lan_ip : ''
   const unreachable = Boolean(diagnostics?.cgnat_suspected)
+  const routerAddress = unreachable ? '' : diagnostics?.external_ip ?? ''
   return {
     isAdmin,
     canOpenPort,
     lanIp,
-    externalHost: unreachable ? '' : diagnostics?.external_ip ?? '',
+    routerAddress,
+    publicAddress,
+    findingAddress,
+    findAddress,
+    externalHost: unreachable ? '' : routerAddress || publicAddress?.address || '',
     unreachable,
     sameNetworkHost: openedLocally ? lanIp : hostname,
     openedLocally,

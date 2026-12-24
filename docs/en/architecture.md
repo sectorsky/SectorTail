@@ -45,7 +45,7 @@ SectorTail/
 │   │   ├── app/       # 40 App Router pages + @serwist/next service worker source
 │   │   ├── components/# Pastel UI components
 │   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext, RealtimeContext
-│   │   ├── hooks/     # 72 hook/helper modules for domain state
+│   │   ├── hooks/     # 73 hook/helper modules for domain state
 │   │   └── lib/       # Axios CSRF/reauth API client, WebAuthn helper, logger, design/server tokens
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache

@@ -63,6 +63,7 @@ With "No", powering off right after playing is fine: the backup runs about a min
 - **Same Wi-Fi**: Send the address as shown.
 - **Somewhere else**: Prepare one of these once. The way that suits your connection is listed first.
   - **Port forwarding**: "Open automatically" configures the router through UPnP / NAT-PMP. "Set it up myself" lists what to enter on the router's settings page (this computer's address, the port, TCP or UDP) and the address to share. If you have already forwarded the port, friends can join right away.
+  - **Home IP address**: When you open "Set it up myself" and your router cannot tell the address, an outside service (`api.ipify.org` or `checkip.amazonaws.com`) is asked automatically. The address stays covered until you press "Show". Turn the lookup off under **Settings → Network & Tunnels → Advanced settings**.
   - **Use a tunnel**: Works even where port forwarding does not. Only administrators can add a tunnel.
 
 ### Server Types & Setup

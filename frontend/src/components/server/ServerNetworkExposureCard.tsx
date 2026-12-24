@@ -13,6 +13,7 @@ import { Globe, RefreshCw, ArrowUpRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import PrivateAddress from '@/components/ui/PrivateAddress'
 import SectionCard from '@/components/ui/SectionCard'
 import Switch from '@/components/ui/Switch'
 import { useAuth } from '@/contexts/AuthContext'
@@ -116,7 +117,7 @@ export default function ServerNetworkExposureCard({
               {rows.map((row) => (
                 <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl surface-inset px-4 py-3">
                   <span className="min-w-0 flex-1 basis-56">
-                    <span className="block break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{row.title}</span>
+                    <span className="block break-all font-mono text-sm font-bold text-gray-800 dark:text-white"><PrivateAddress text={row.title} /></span>
                     <span className="block text-sm text-gray-600 dark:text-gray-300">{row.detail}</span>
                   </span>
                   <span className="text-sm font-bold text-gray-700 dark:text-gray-200">{row.state}</span>

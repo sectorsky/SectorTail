@@ -6,7 +6,7 @@
  * EN: Ways to let a friend join from another place: forwarding the port, automatically or by hand, and a tunnel.
  * JA: 離れた場所の友達が参加できるようにする方法。ポート開放（自動または自分で設定）と、トンネルを案内する。
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, Router, Waypoints } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -34,7 +34,11 @@ export default function InviteRemoteSetup({ server, bedrock, invite }: InviteRem
   const [confirming, setConfirming] = useState(false)
   const [opening, setOpening] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const { unreachable, canOpenPort } = invite
+  const { unreachable, canOpenPort, routerAddress, publicAddress, findAddress } = invite
+  // EN: Opening the guide is what asks an outside service, and only when the router could not tell the address.
+  // JA: 外部サービスへ問い合わせるのは案内を開いたときだけとし、ルーターから分かった場合は問い合わせない。
+  const shouldFind = guideOpen && !unreachable && !routerAddress && !publicAddress && !invite.diagnosing
+  useEffect(() => { if (shouldFind) void findAddress() }, [shouldFind, findAddress])
   const canAutomate = canOpenPort && !unreachable
 
   const openPort = async () => {
@@ -73,7 +77,7 @@ export default function InviteRemoteSetup({ server, bedrock, invite }: InviteRem
       </div>
       {problem && <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300">{problem}</p>}
       <div id={guideId} hidden={!guideOpen}>
-        <PortForwardGuide server={server} bedrock={bedrock} lanIp={invite.lanIp} externalHost={invite.externalHost} />
+        <PortForwardGuide server={server} bedrock={bedrock} invite={invite} />
       </div>
       {!guideOpen && !unreachable && <p className={TEXT}>{t('invite.forward_done')}</p>}
     </section>

@@ -42,6 +42,7 @@ class NetworkSettingsOut(BaseModel):
 
     panel_upnp_enabled: bool = False
     lease_seconds: int = 3600
+    public_ip_lookup_enabled: bool = True
 
 
 class NetworkSettingsUpdate(BaseModel):
@@ -52,6 +53,28 @@ class NetworkSettingsUpdate(BaseModel):
 
     panel_upnp_enabled: bool
     lease_seconds: int = Field(default=3600, ge=300, le=86400)
+    public_ip_lookup_enabled: Optional[bool] = None
+
+
+class PublicAddressRequest(BaseModel):
+    """
+    EN: Request for the home's global address; refresh asks the services again instead of reusing a recent answer.
+    JA: 自宅のグローバル IP アドレスを調べるリクエスト。refresh では直近の結果を使わずに問い合わせ直す。
+    """
+
+    refresh: bool = False
+
+
+class PublicAddressOut(BaseModel):
+    """
+    EN: Lookup result naming the service that answered.
+    JA: 応答した確認サービスの名前を含む、グローバル IP アドレスの確認結果。
+    """
+
+    status: Literal["found", "failed", "disabled"]
+    address: str = ""
+    provider: str = ""
+    checked_at: Optional[datetime] = None
 
 
 class TunnelBinaryStatusOut(BaseModel):

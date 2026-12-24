@@ -13,6 +13,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import AdvancedSection from '@/components/ui/AdvancedSection'
 import Field, { NumberInput } from '@/components/ui/Field'
 import SectionCard from '@/components/ui/SectionCard'
+import PrivateAddress from '@/components/ui/PrivateAddress'
 import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { networkApi, type GatewayDiagnostics, type NetworkSettings } from '@/lib/api/network'
@@ -99,12 +100,12 @@ export default function GatewayDiagnosticsCard() {
         </div>
       )}
       {facts && settings && (
-        <AdvancedSection contents={[t('network.diag.facts'), t('network.upnp.panel_toggle'), t('network.upnp.lease_seconds')]}>
+        <AdvancedSection contents={[t('network.diag.facts'), t('network.upnp.panel_toggle'), t('network.public_ip.toggle'), t('network.upnp.lease_seconds')]}>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             {facts.map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3 border-b border-pastel-blue/30 pb-2 text-sm dark:border-dream-border">
                 <dt className="font-bold text-gray-700 dark:text-gray-200">{label}</dt>
-                <dd className="break-all text-right font-semibold text-gray-800 dark:text-white">{value || t('common.unknown')}</dd>
+                <dd className="break-all text-right font-semibold text-gray-800 dark:text-white">{value ? <PrivateAddress text={value} /> : t('common.unknown')}</dd>
               </div>
             ))}
           </dl>
@@ -114,6 +115,12 @@ export default function GatewayDiagnosticsCard() {
               onChange={(checked) => setSettings({ ...settings, panel_upnp_enabled: checked })}
               label={t('network.upnp.panel_toggle')}
               description={t('network.upnp.panel_toggle_tip')}
+            />
+            <Switch
+              checked={settings.public_ip_lookup_enabled}
+              onChange={(checked) => setSettings({ ...settings, public_ip_lookup_enabled: checked })}
+              label={t('network.public_ip.toggle')}
+              description={t('network.public_ip.toggle_tip')}
             />
             <Field label={t('network.upnp.lease_seconds')} hint={t('network.upnp.lease_seconds_tip')} className="max-w-md">
               <NumberInput value={settings.lease_seconds} min={300} max={86400} fallback={3600} onCommit={(value) => setSettings((current) => current && { ...current, lease_seconds: value })} />

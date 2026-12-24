@@ -7768,7 +7768,11 @@
       "about_cloudflared": "Good for opening the SectorTail screens over HTTPS.",
       "about_frpc": "For people who run their own frps server."
     },
-    "page_description": "Lets friends join your servers from somewhere else. The address to share is on each server's Overview."
+    "page_description": "Lets friends join your servers from somewhere else. The address to share is on each server's Overview.",
+    "public_ip": {
+      "toggle": "Find your home IP address automatically",
+      "toggle_tip": "When you open the port forwarding guide under \"Invite friends\" and your router cannot tell, api.ipify.org or checkip.amazonaws.com is asked."
+    }
   },
   "realtime": {
     "status": {
@@ -8134,7 +8138,9 @@
     "copy_failed": "Could not copy. Select the text and copy it instead.",
     "back": "Back",
     "next": "Next",
-    "count_items": "{count}"
+    "count_items": "{count}",
+    "show_address": "Show",
+    "hide_address": "Hide"
   },
   "settings_hub": {
     "description": "Pick what you want to change. You can also search with Ctrl+K.",
@@ -8279,7 +8285,18 @@
     "guide_port_udp": "Port (UDP, same number outside and inside)",
     "guide_share": "2. Share the address with your friend",
     "guide_external_unknown": "Could not find your home's public IP address. Look it up on the router's page and share it as \"IP address:{port}\".",
-    "guide_trouble": "If it does not connect, check that this machine's firewall allows the same port. Your home IP address can change over time."
+    "guide_trouble": "If friends cannot connect, check that the firewall on this computer allows the same port.",
+    "ip_finding": "Finding your home IP address…",
+    "ip_private": "Your home IP address hints at roughly where you live. Keep it hidden while you stream or share your screen.",
+    "ip_from_router": "Read from your router.",
+    "ip_from_service": "Found by asking an outside service ({service}). It learned only the IP address the request came from.",
+    "ip_confirmed": "Your router and the outside see the same address.",
+    "ip_not_a_check": "The address can change, and this does not confirm that friends can join.",
+    "ip_mismatch": "The outside sees a different address from the one your router reports. You may have two routers or a VPN, so friends may not be able to join with this address. If they cannot, use a tunnel.",
+    "ip_check_outside": "Check from the outside too",
+    "ip_recheck": "Check again",
+    "ip_disabled": "Finding your home IP address automatically is turned off. Look it up on the settings page of your router and share it as \"IP address:{port}\".",
+    "guide_unreachable": "On this connection, friends may not reach a forwarded port. We recommend \"Use a tunnel\" above."
   },
   "home": {
     "summary_none": "All servers are stopped.",
