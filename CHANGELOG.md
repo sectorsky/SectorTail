@@ -100,6 +100,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Errors about permissions**: Some errors for roles, groups, and delegation were shown as untranslated internal text.
 - **Adding a tunnel (`TunnelFormModal.tsx`)**: The port shown first did not belong to the selected server.
 - **Message after changing a password (`PasswordChangeForm.tsx`)**: It asked you to sign in again even when that was not necessary.
+- **Players right after a start (`servers.py`)**: Until the first measurement was in, asking the server how many people are playing always failed.
 
 ---
 

@@ -3911,9 +3911,15 @@ async def server_status(
     # EN: Read max-players configuration from server.properties.
     # 停止中でもファイルは読めるため、プロセスの有無に関わらず返す。
     max_players = None
+    # EN: The running process does not know its port, so the stored one is used to ask for the number of players.
+    # JA: 稼働中のプロセスはポート番号を持たないため、参加人数の問い合わせには DB に保存した値を使う。
+    port = 0
     try:
-        result = await db.execute(select(MinecraftServer.directory).where(MinecraftServer.id == server_id))
-        server_dir = result.scalar_one_or_none()
+        result = await db.execute(
+            select(MinecraftServer.directory, MinecraftServer.port).where(MinecraftServer.id == server_id)
+        )
+        server_dir, stored_port = result.one_or_none() or (None, None)
+        port = int(stored_port or 0)
         if server_dir:
             max_players = read_server_properties_max_players(server_dir)
     except Exception:  # noqa: BLE001
@@ -3959,7 +3965,7 @@ async def server_status(
                 else:
                     ping_res = await probe_server_protocol(
                         getattr(proc, "server_type", "vanilla"),
-                        int(getattr(proc, "port", 0) or 0),
+                        port,
                         timeout=1.0,
                     )
                     if ping_res is not None:

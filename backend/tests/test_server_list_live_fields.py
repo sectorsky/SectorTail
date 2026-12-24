@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Tests for the live figures shown with servers: player counts in the list and the backup-in-progress flag.
-JA: サーバーとともに表示する現在の情報（一覧の参加人数と、バックアップ中の表示）の検証。
+EN: Tests for the live figures shown with servers: player counts and the backup-in-progress flag.
+JA: サーバーとともに表示する現在の情報（参加人数と、バックアップ中の表示）の検証。
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from database import Base, get_db
 from httpx import ASGITransport, AsyncClient
 from main import app
 from models import MinecraftServer, User
-from services import backup_state, metrics_service
+from services import backup_state, metrics_service, server_protocol_ping
 from services import permission_service as perms
 from services.minecraft import MinecraftManager
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -39,7 +39,7 @@ async def client(tmp_path: Path, monkeypatch):
         for sid in ("live", "off"):
             directory = tmp_path / sid
             directory.mkdir()
-            db.add(MinecraftServer(id=sid, name=sid, server_type="paper", directory=str(directory), status="stopped"))
+            db.add(MinecraftServer(id=sid, name=sid, server_type="paper", port=27015, directory=str(directory), status="stopped"))
         db.add(User(id="u1", username="viewer", hashed_password="x", role="user"))
         await db.commit()
 
@@ -47,7 +47,7 @@ async def client(tmp_path: Path, monkeypatch):
         async with sessions() as db:
             yield db
 
-    process = _Process(status="running", started_at=None, server_type="paper", port=25565)
+    process = _Process(status="running", started_at=None, server_type="paper")
     monkeypatch.setattr(MinecraftManager, "get", staticmethod(lambda sid: process if sid == "live" else None))
     monkeypatch.setattr(metrics_service, "_ONLINE_PLAYER_STATE", {"live": {"count": 3}, "off": {"count": 9}})
     app.dependency_overrides[get_db] = _db
@@ -95,3 +95,20 @@ async def test_status_reports_a_backup_in_progress(client, monkeypatch):
         assert (await client.get("/api/servers/live/status")).json()["backup_running"] is False
     finally:
         backup_state.mark_job_terminated("job")
+
+
+@pytest.mark.asyncio
+async def test_status_asks_the_server_itself_until_the_first_measurement(client, monkeypatch):
+    _allow(monkeypatch, "server.lifecycle.read")
+    monkeypatch.setattr(metrics_service, "_ONLINE_PLAYER_STATE", {})
+    monkeypatch.setattr(metrics_service, "get_latest_metrics", lambda _sid: {})
+    asked = []
+
+    async def ping(server_type, port, *, timeout):
+        asked.append((server_type, port))
+        return SimpleNamespace(online=4, max_players=30)
+
+    monkeypatch.setattr(server_protocol_ping, "probe_server_protocol", ping)
+    status = (await client.get("/api/servers/live/status")).json()
+    assert asked == [("paper", 27015)]
+    assert (status["online_players"], status["max_players"]) == (4, 30)
