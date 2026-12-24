@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.11-85C1FF?style=flat-square" alt="Version 0.0.11" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.12-85C1FF?style=flat-square" alt="Version 0.0.12" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="License GPL-3.0-or-later" /></a>
   <a href="#supported-platforms--system-requirements"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="Supported Platforms" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -42,6 +42,7 @@
 - **All-in-One Server Operations**: Create, start, stop, and monitor **16 server types** (`Vanilla`, `Paper`, `Fabric`, `Forge`, `Bedrock`, proxies, and more) with a live WebSocket console, path-confined file & datapack manager, and Modrinth / CurseForge / Hangar / SpigotMC catalogs.
 - **Built-In Sharing, Backups & Automation**: Expose servers via UPnP / NAT-PMP or managed tunnels (`playit.gg`, `cloudflared`, `frpc`), run encrypted backups to **10 storage destinations**, and automate work by time or event, telemetry reports, alerts, and Discord / SMTP notifications.
 - **Modern Security & Team Access**: Protect your panel with Passkeys, OIDC SSO, TOTP MFA, server-scoped RBAC, audit logs, and optional loopback-bound SFTP.
+- **Easy to Start With**: Three questions create a server. Automatic restarts and backups are already selected, and the address to send to friends only needs copying. Every fine adjustment is still there under "Advanced settings".
 - **Friendly Pastel PWA UI**: Operate daily workflows in yumekawa-inspired Daydream Light & Twilight Dark themes with English / Japanese support and installable PWA ergonomics.
 
 Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identically across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**.
@@ -50,15 +51,15 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 
 ## Core Capabilities
 
-| Domain | Verified `v0.0.11` Capabilities |
+| Domain | Verified `v0.0.12` Capabilities |
 |---|---|
-| **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with Java EULA flows, cloning, tags, Java runtime discovery/downloads, `server.properties` editing, and crash analysis that names the probable cause and stops repeated automatic restarts |
+| **Server Lifecycle & Editions** | Manage **16 server types** across 6 categories (`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`) with a three-question setup, Java EULA flows, cloning, tags, **server groups** that start and stop in order, Java runtime discovery/downloads, `server.properties` editing, and crash analysis that names the probable cause and stops repeated automatic restarts |
 | **Live Console, Files & Networking** | Single-use ticket console & shared realtime event WebSockets (with automatic HTTP polling fallback), stopped-server `latest.log` tailing, path-confined editor (`resolve_within`), archive compress (`zip`, `tar.gz`) & extract (`zip`, `tar.gz`, `tgz`, `7z`, `rar`), download tickets, world/dimension reset & ZIP transfer, UPnP/NAT-PMP/PCP port mapping, and managed `playit.gg` / `cloudflared` / `frpc` tunnels |
 | **Players, Catalogs, Datapacks & 3D Assets** | Online/offline player inspection, whitelist/allowlist/ops/bans (atomic JSON writes when stopped), **Modrinth / CurseForge / Hangar / SpigotMC** search/install/updates, dedicated **Datapacks** UI (`world/datapacks/` upload, Modrinth install, `.disabled` toggle, live `/reload`), and isometric 3D item/inventory visual previews |
 | **Backups & Server Import** | **10 storage destinations** (`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`), `STENC1` AES-256-GCM encryption, preview/restore, and **4 import flows** (`archive`, `folder`, `directory`, `orphan`) with resumable chunks |
-| **Automation, Telemetry & Alerts** | Multi-action automation started by time or events (with conditions, testing & approval), scheduled world resets with automatic backup and undo on failure, CPU/RAM/disk/player metrics pushed via shared event bus (`5m`/`1h`/`1d` rollups), alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
+| **Automation, Telemetry & Alerts** | Multi-action automation started by time or events for a server, a server group, or SectorTail as a whole (with conditions, testing & approval), scheduled world resets with automatic backup and undo on failure, CPU/RAM/disk/player metrics pushed via shared event bus (`5m`/`1h`/`1d` rollups), alert rules (with dry-run simulator) & incident approvals, printable/PDF reports, Discord Bot/Webhooks, and SMTP email delivery |
 | **Security, Passkeys, SSO, RBAC & SFTP** | Argon2id (`argon2-cffi`), JWT (`joserfc`), `HttpOnly` cookie + CSRF (`X-CSRF-Token`), forced random first-boot admin password change, **Passkeys / WebAuthn**, **User Login OIDC/OAuth2 SSO** (isolated from backup OAuth), TOTP MFA + recovery codes, step-up re-auth (`X-Reauth-Token`), scoped RBAC/delegation, audit logs, and optional loopback-default embedded SFTP |
-| **UI, PWA & Operations** | Next.js 16 App Router PWA (`@serwist/next`), Daydream Light & Twilight Dark themes, bilingual UI (`en_US` / `ja_JP`) + custom language pack preservation, health-gated startup supervisor, `.sha256`-verified updates, and offline CLI rollback |
+| **UI, PWA & Operations** | Next.js 16 App Router PWA (`@serwist/next`), Daydream Light & Twilight Dark themes, home and server overviews that each user can rearrange, a phone layout with a bottom tab bar, bilingual UI (`en_US` / `ja_JP`) + custom language pack preservation, health-gated startup supervisor, `.sha256`-verified updates, and offline CLI rollback |
 
 ### Supported Server Types (16 Total)
 
@@ -72,7 +73,7 @@ Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identic
 | **Hybrid** | `youer` | Combined Forge + Paper plugin/mod hybrid runtime |
 
 > [!NOTE]
-> **Platform & Environment Notes (`v0.0.11`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
+> **Platform & Environment Notes (`v0.0.12`)**: Passkeys/WebAuthn require HTTPS or `localhost`; UPnP/NAT-PMP/PCP requires a compatible LAN router without CGNAT (use built-in `playit.gg` / `cloudflared` / `frpc` tunneling otherwise); CurseForge requires `CURSEFORGE_API_KEY`. See the [User Guide](docs/en/user-guide.md#known-limitations--roadmap) for full platform constraints.
 
 ---
 
@@ -83,13 +84,13 @@ SectorTail adopts a yumekawa-inspired pastel design across paired Light ("Daydre
 - Review [DESIGN.md](DESIGN.md) ([日本語](DESIGN.ja.md)) and [docs/design-tokens.json](docs/design-tokens.json) for the complete token catalog and all 26 first-party SVGs + 15 PNG icons under `frontend/public/images/`.
 - All screenshots below are actual captures from an isolated synthetic demo environment (`docs/assets/screenshots/`, automatically excluded from compact production update ZIPs).
 
-| Daydream Light Dashboard | Twilight Dark Dashboard |
+| Home (Daydream Light) | Home (Twilight Dark) |
 |---|---|
-| ![SectorTail Dashboard (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Dashboard (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
+| ![SectorTail Home (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Home (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
 
-| Live WebSocket Console (Dark) | Automation (Light) | Performance Analytics & KPIs (Dark) |
+| Console (Dark) | Automation (Light) | Analytics (Dark) |
 |---|---|---|
-| ![SectorTail Live Server Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Automation Administration](docs/assets/screenshots/automation-light.png) | ![SectorTail Analytics and Telemetry](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Automation](docs/assets/screenshots/automation-light.png) | ![SectorTail Analytics](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 
@@ -100,7 +101,7 @@ flowchart LR
     User["Browser / PWA"] -->|"HTTP & Default Same-Origin WS (/api/* Proxy + Cookie/CSRF)"| Next["Next.js Frontend (Port 3000)"]
     User -.->|"Optional Direct WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI Backend (Port 11443)"]
     Next -->|"Proxy /api/*"| API
-    API --> DB["SQLite WAL (46 ORM Models)"]
+    API --> DB["SQLite WAL (47 ORM Models)"]
     API --> MC["Minecraft Java & Bedrock Processes (16 Types)"]
     API --> SFTP["Embedded SFTP (Optional / Port 2222 / Default OFF)"]
     API --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
@@ -216,7 +217,7 @@ Browse the complete, up-to-date catalog with status tracking in [`docs/en/index.
 | **Operators & Maintainers** | [Deployment Guide](docs/en/deployment.md) -> [Operations & Logging](docs/en/operations.md) -> [Updating & Rollback](docs/en/updating-and-rollback.md) -> [Uninstalling](docs/en/uninstalling.md) -> [Admin Recovery](docs/en/admin-recovery.md) -> [Security Model](docs/en/security-model.md) -> [Troubleshooting & FAQ](docs/en/troubleshooting-and-faq.md) |
 | **Developers** | [Architecture](docs/en/architecture.md) -> [Development Guide](docs/en/development.md) -> [API & WebSocket](docs/en/api-and-websocket.md) -> [Database Schema](docs/en/database.md) -> [UI Design Guidelines](DESIGN.md) -> [Testing & Licensing](docs/en/testing-and-licensing.md) |
 | **AI Coding Agents** | [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)) -> [backend/AGENTS.md](backend/AGENTS.md) / [frontend/AGENTS.md](frontend/AGENTS.md) -> [Glossary](docs/en/glossary.md) |
-| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.11)](docs/release/v0.0.11/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.11)](docs/release/v0.0.11/FINAL_RELEASE_AUDIT.md) -> [Documentation Index](docs/en/index.md) -> [CHANGELOG.md](CHANGELOG.md) |
+| **Contributors & Release Managers** | [CONTRIBUTING.md](CONTRIBUTING.md) -> [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) -> [SECURITY.md](SECURITY.md) -> [Release Guide](docs/en/release-guide.md) -> [Release Checklist (v0.0.12)](docs/release/v0.0.12/RELEASE_CHECKLIST.md) / [Final Release Audit (v0.0.12)](docs/release/v0.0.12/FINAL_RELEASE_AUDIT.md) -> [Documentation Index](docs/en/index.md) -> [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 
@@ -266,6 +267,7 @@ Report security findings privately via GitHub **Security -> Advisories -> Report
 ## License & Copyright
 
 - **License**: SectorTail is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE), [NOTICE](NOTICE), [`data/license/node-licenses.json`](data/license/node-licenses.json), and [`data/license/python-licenses.json`](data/license/python-licenses.json).
+- **Mascot Artwork**: The images in [`frontend/public/images/cast/`](frontend/public/images/cast/) are not covered by the GPL. They may be used only as part of an unmodified copy of SectorTail; see [the terms](frontend/public/images/cast/LICENSE.md).
 - **Copyright**: Copyright © 2026 SectorSky.
 
 > [!IMPORTANT]

@@ -11,6 +11,7 @@ import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   newConditionLeaf,
@@ -36,9 +37,6 @@ interface Props {
   onChange: (next: ConditionLeaf) => void
   onRemove: () => void
 }
-
-const INPUT_CLS =
-  'rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white disabled:opacity-50 disabled:cursor-not-allowed min-w-0 max-w-full'
 
 const NUMERIC_OPERATORS = ['eq', 'ne', 'ge', 'le', 'gt', 'lt', 'between', 'not_between']
 const CHOICE_OPERATORS = ['eq', 'ne']
@@ -104,98 +102,69 @@ export default function ConditionRow({
   })
   const example = tOrEmpty(t, kindDef?.example_key)
 
+  const description = tOrEmpty(t, isEvent ? '' : kindDef?.description_key)
+
   return (
-    <div className="rounded-2xl border border-pastel-blue/30 bg-white/70 p-2.5 sm:p-3 dark:border-dream-border dark:bg-dream-bg/60">
-      <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <div className="flex min-w-0 items-center gap-1">
-          <select value={leaf.category} onChange={(e) => changeCategory(e.target.value)} aria-label={t('automation.condition_category')} className={`${INPUT_CLS} flex-1 sm:flex-none`}>
-            {defs.condition_categories.map((c) => (
-              <option key={c.id} value={c.id}>{t(c.label_key)}</option>
-            ))}
+    <div className="space-y-3 rounded-3xl surface-inset p-3.5">
+      <div className="flex items-start gap-2">
+        <div className="grid min-w-0 flex-1 gap-2.5 sm:grid-cols-2">
+          <select value={leaf.category} onChange={(e) => changeCategory(e.target.value)} aria-label={t('automation.condition_category')} title={tOrEmpty(t, categoryDef?.description_key)} className={INPUT_CLS}>
+            {defs.condition_categories.map((c) => <option key={c.id} value={c.id}>{t(c.label_key)}</option>)}
           </select>
-          <Tooltip text={tOrEmpty(t, categoryDef?.description_key)} ariaLabel={t('automation.tooltip_aria_category')} />
-        </div>
-
-        {!isEvent && (
-          <>
-            <div className="flex min-w-0 items-center gap-1">
-              <select value={leaf.kind} onChange={(e) => changeKind(e.target.value)} aria-label={t('automation.condition_kind')} className={`${INPUT_CLS} flex-1 sm:flex-none`}>
-                {kinds.map((k) => (
-                  <option key={k.id} value={k.id}>{t(k.label_key)}</option>
-                ))}
-              </select>
-              <Tooltip text={tOrEmpty(t, kindDef?.description_key) || t(kindDef?.label_key ?? '')} example={example} ariaLabel={t('automation.tooltip_aria_trigger')} />
-            </div>
-            {!isTimeRange && !isTaskRef && (
-              <div className="flex min-w-0 items-center gap-1">
-                <select value={leaf.operator} onChange={(e) => update({ operator: e.target.value })} aria-label={t('automation.condition_operator')} className={`${INPUT_CLS} flex-1 sm:flex-none`}>
-                  {operators.map((o) => (
-                    <option key={o.id} value={o.id}>{t(o.label_key)}</option>
-                  ))}
-                </select>
-                <Tooltip text={tOrEmpty(t, `automation.op_desc.${leaf.operator}`) || t(`automation.op.${leaf.operator}`)} ariaLabel={t('automation.tooltip_aria_operator')} />
-              </div>
-            )}
-            <ConditionValueInput
-              leaf={leaf}
-              kindDef={kindDef}
-              automationProfiles={automationProfiles}
-              onChange={update}
-              t={t}
-              inputCls={INPUT_CLS}
-              placeholder={tOrEmpty(t, kindDef?.placeholder_key) || t('automation.value_placeholder')}
-              example={example}
-            />
-          </>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           {!isEvent && (
-            <label className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
-              <input type="checkbox" checked={leaf.negate} onChange={(e) => update({ negate: e.target.checked })} className="h-4 w-4 accent-pink-500" />
-              {t('automation.negate')}
-              <Tooltip text={t('automation.negate_help')} ariaLabel={t('automation.tooltip_aria_negate')} />
-            </label>
+            <>
+              <select value={leaf.kind} onChange={(e) => changeKind(e.target.value)} aria-label={t('automation.condition_kind')} className={INPUT_CLS}>
+                {kinds.map((k) => <option key={k.id} value={k.id}>{t(k.label_key)}</option>)}
+              </select>
+              {!isTimeRange && !isTaskRef && (
+                <select value={leaf.operator} onChange={(e) => update({ operator: e.target.value })} aria-label={t('automation.condition_operator')} title={tOrEmpty(t, `automation.op_desc.${leaf.operator}`)} className={INPUT_CLS}>
+                  {operators.map((o) => <option key={o.id} value={o.id}>{t(o.label_key)}</option>)}
+                </select>
+              )}
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                <ConditionValueInput
+                  leaf={leaf}
+                  kindDef={kindDef}
+                  automationProfiles={automationProfiles}
+                  onChange={update}
+                  t={t}
+                  inputCls={INPUT_CLS}
+                  placeholder={tOrEmpty(t, kindDef?.placeholder_key) || t('automation.value_placeholder')}
+                  example={example}
+                />
+              </div>
+            </>
           )}
-          {!isEvent && !isTimeRange && (
-            <button
-              type="button"
-              onClick={() => setShowAdv((v) => !v)}
-              aria-expanded={showAdv}
-              className="inline-flex items-center gap-1 rounded-xl bg-pastel-blue/15 px-2 py-1 text-xs font-bold text-gray-600 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:text-gray-300"
-            >
-              {showAdv ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              {t('automation.modifier_toggle')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onRemove}
-            className="ml-auto rounded-xl px-2 py-1 text-red-400 hover:bg-red-50 sm:ml-0 dark:hover:bg-red-500/10"
-            title={t('common.delete')}
-            aria-label={t('common.delete')}
-          >
-            <Trash2 size={14} />
-          </button>
         </div>
+        <button type="button" onClick={onRemove} title={t('common.delete')} aria-label={t('common.delete')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10">
+          <Trash2 size={18} aria-hidden="true" />
+        </button>
       </div>
+      {description && <p className="text-sm text-gray-600 dark:text-gray-300">{description}{example && ` ${example}`}</p>}
 
       {isEvent && (
         <RecentEventFields leaf={leaf} defs={defs} eventDef={eventDef} automations={automationProfiles} inputCls={INPUT_CLS} onChange={update} />
       )}
-
       {needsServer && (
-        <div className="mt-2 max-w-sm border-t border-pastel-blue/20 pt-2 dark:border-dream-border">
-          <ServerPicker
-            value={leaf.target_server_id}
-            servers={servers}
-            required={!isEvent || eventDef?.scope === 'server'}
-            inputCls={INPUT_CLS}
-            onChange={(id) => update({ target_server_id: id })}
-          />
+        <div className="max-w-sm">
+          <ServerPicker value={leaf.target_server_id} servers={servers} required={!isEvent || eventDef?.scope === 'server'} inputCls={INPUT_CLS} onChange={(id) => update({ target_server_id: id })} />
         </div>
       )}
 
+      {!isEvent && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+            <input type="checkbox" checked={leaf.negate} onChange={(e) => update({ negate: e.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
+            {t('automation.negate')}
+            <Tooltip text={t('automation.negate_help')} ariaLabel={t('automation.tooltip_aria_negate')} />
+          </label>
+          {!isTimeRange && (
+            <button type="button" onClick={() => setShowAdv((v) => !v)} aria-expanded={showAdv} className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-blue-600 hover:underline dark:text-dream-neon-blue">
+              {showAdv ? <ChevronDown size={17} aria-hidden="true" /> : <ChevronRight size={17} aria-hidden="true" />} {t('automation.modifier_toggle')}
+            </button>
+          )}
+        </div>
+      )}
       {showAdv && !isEvent && !isTimeRange && (
         <ConditionModifierPanel leaf={leaf} defs={defs} allowEdge={allowEdge} onChange={update} t={t} inputCls={INPUT_CLS} />
       )}

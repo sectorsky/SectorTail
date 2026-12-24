@@ -10,10 +10,11 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, MailOpen, Trash2, X } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import ActionMenu from '@/components/ui/ActionMenu'
 import { useAuth } from '@/contexts/AuthContext'
 import { serverApi } from '@/lib/api'
 import {
@@ -22,9 +23,10 @@ import {
 } from '@/lib/notificationStore'
 import { extractErrorMessage } from '@/lib/utils'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { useNotificationActions } from '@/hooks/useNotificationActions'
 import NotificationCardItem from './notifications/NotificationCardItem'
-import { parseNotificationDetail, resolveNotificationText, type NotificationItem } from './notifications/notificationHelpers'
+import { parseNotificationDetail, type NotificationItem } from './notifications/notificationHelpers'
 
 export type { NotificationItem }
 
@@ -46,6 +48,8 @@ export function useNotificationPoller() {
   }
 }
 
+const TIME_FORMAT: Intl.DateTimeFormatOptions = { year: undefined, second: undefined }
+
 interface Props {
   open: boolean
   onClose: () => void
@@ -55,6 +59,7 @@ interface Props {
 export function NotificationCenter({ open, onClose, notifications }: Props) {
   const { t } = useI18n()
   const { user } = useAuth()
+  const { formatDateTZ } = useAppSettings()
   const router = useRouter()
   const actions = useNotificationActions(t, onClose)
   const [collapsed, setCollapsed] = useState(false)
@@ -131,61 +136,39 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
             className="card-puffy flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-pastel-blue/20 px-5 py-4 dark:border-dream-border">
-              <div className="flex items-center gap-2">
-                <Bell size={17} className={running > 0 ? 'animate-pulse text-blue-400' : 'text-gray-400'} />
-                <h3 className="font-black text-gray-800 dark:text-white">{t('notifications.title')}</h3>
-                {running > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-black text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">{running}</span>}
-              </div>
-              <div className="flex items-center gap-1">
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => void markAllNotificationsRead()}
-                    className="rounded-xl px-2.5 py-1 text-[11px] font-bold text-pastel-blue hover:bg-pastel-blue/10 dark:hover:bg-dream-bg"
-                  >
-                    {t('notifications.mark_all_read')}
-                  </button>
+            <header className="flex items-center gap-2 px-5 pb-3 pt-4">
+              <h2 className="flex min-w-0 flex-1 items-center gap-2.5 text-lg font-extrabold text-gray-800 dark:text-white">
+                {t('notifications.title')}
+                {running > 0 && (
+                  <span className="rounded-full bg-pastel-blue/40 px-2.5 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-900/40 dark:text-dream-neon-blue">
+                    {t('notifications.running_count', { count: running })}
+                  </span>
                 )}
-                {clearableCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold text-red-500 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
-                  >
-                    <Trash2 size={12} /> {t('notifications.clear_finished')}
-                  </button>
-                )}
-                <button type="button" onClick={() => setCollapsed((v) => !v)} className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg">
-                  {collapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-                </button>
-                <button type="button" onClick={onClose} className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg">
-                  <X size={15} />
-                </button>
-              </div>
-            </div>
+              </h2>
+              <ActionMenu
+                items={[
+                  { key: 'read', label: t('notifications.mark_all_read'), icon: MailOpen, onSelect: () => void markAllNotificationsRead(), hidden: unreadCount === 0 },
+                  { key: 'collapse', label: t(collapsed ? 'notifications.expand_list' : 'notifications.collapse_list'), icon: collapsed ? ChevronDown : ChevronUp, onSelect: () => setCollapsed((value) => !value) },
+                  { key: 'clear', label: t('notifications.clear_finished'), icon: Trash2, onSelect: () => setConfirmClearOpen(true), danger: true, hidden: clearableCount === 0 },
+                ]}
+              />
+              <button type="button" onClick={onClose} aria-label={t('common.close')} className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl text-gray-500 hover:bg-pastel-blue/20 dark:text-gray-300 dark:hover:bg-dream-border/50">
+                <X size={20} aria-hidden="true" />
+              </button>
+            </header>
 
             <AnimatePresence initial={false}>
               {!collapsed && (
                 <motion.div key="body" initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="flex flex-1 flex-col overflow-hidden">
-                  <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+                  <div className="custom-scrollbar flex-1 divide-y divide-pastel-blue/25 overflow-y-auto border-t border-pastel-blue/25 dark:divide-dream-border dark:border-dream-border">
                     {Object.keys(grouped).length === 0 ? (
-                      <div className="py-8 text-center text-gray-400">
-                        <CheckCircle2 size={28} className="mx-auto mb-2 opacity-30" />
-                        <p className="text-sm font-semibold">{t('notifications.empty')}</p>
-                      </div>
+                      <p className="px-5 py-12 text-center text-sm text-gray-600 dark:text-gray-300">{t('notifications.empty')}</p>
                     ) : Object.entries(grouped).map(([groupId, items]) => {
                       const isGroup = items.length > 1
                       const isExpanded = expandedGroups.has(groupId)
                       const displayItems = isGroup && !isExpanded ? [items[0]] : items
                       return (
-                        <div key={groupId} className="space-y-2">
-                          {isGroup && (
-                            <div className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1 hover:bg-gray-50 dark:hover:bg-dream-bg" onClick={() => toggleGroup(groupId)}>
-                              <span className="text-xs font-bold text-gray-500 dark:text-gray-300">{resolveNotificationText(items[0].title, t)} ({items.length})</span>
-                              {isExpanded ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
-                            </div>
-                          )}
+                        <div key={groupId} className="divide-y divide-pastel-blue/15 dark:divide-dream-border/60">
                           {displayItems.map((notif) => {
                             const { rest: meta } = parseNotificationDetail(notif.detail || '')
                             const cid = typeof meta.confirmation_id === 'string' ? meta.confirmation_id : ''
@@ -195,6 +178,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                 key={notif.id}
                                 notif={notif}
                                 serverLabel={notif.server_id ? serverNames[notif.server_id] : undefined}
+                                timestampLabel={formatDateTZ(notif.created_at, TIME_FORMAT)}
                                 detailExpanded={actions.expandedDetails.has(notif.id)}
                                 isCancelling={actions.cancellingIds.has(notif.id)}
                                 decidedConfirmation={cid ? actions.decidingConfirmationIds[cid] : undefined}
@@ -205,7 +189,10 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                                 canDelete={canDeleteNotif(notif)}
                                 isDeleting={actions.deletingIds.has(notif.id)}
                                 t={t}
-                                onToggleDetail={() => actions.toggleDetail(notif.id)}
+                                onToggleDetail={() => {
+                                  if (!notif.is_read) void markNotificationRead(notif.id)
+                                  actions.toggleDetail(notif.id)
+                                }}
                                 onMarkRead={() => void markNotificationRead(notif.id)}
                                 onCancel={() => void actions.handleCancel(notif)}
                                 onConfirmationDecision={(c, ok) => void actions.handleConfirmationDecision(c, ok)}
@@ -217,13 +204,19 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                               />
                             )
                           })}
+                          {isGroup && (
+                            <button type="button" aria-expanded={isExpanded} onClick={() => toggleGroup(groupId)} className="flex min-h-10 w-full items-center justify-center gap-1.5 text-sm font-bold text-blue-700 hover:bg-pastel-blue/10 dark:text-dream-neon-blue dark:hover:bg-dream-bg">
+                              {isExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                              {isExpanded ? t('notifications.group_less') : t('notifications.group_more', { count: items.length - 1 })}
+                            </button>
+                          )}
                         </div>
                       )
                     })}
                   </div>
-                  <div className="border-t border-pastel-blue/20 bg-gray-50 p-3 dark:border-dream-border dark:bg-dream-bg">
-                    <Link href="/notifications" onClick={onClose} className="btn-puffy flex w-full items-center justify-center gap-2 py-2.5 text-sm font-bold text-gray-700">
-                      <ExternalLink size={16} /> {t('notifications.view_all')}
+                  <div className="border-t border-pastel-blue/25 p-3 dark:border-dream-border">
+                    <Link href="/notifications" onClick={onClose} className="btn-plain flex min-h-11 w-full items-center justify-center text-sm">
+                      {t('notifications.view_all')}
                     </Link>
                   </div>
                 </motion.div>

@@ -19,7 +19,7 @@ from core.logging import get_logger
 from core.security import require_reauth
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from models import AutomationConfirmation, AutomationExecutionLog, AutomationProfile, MinecraftServer, User
+from models import AutomationConfirmation, AutomationExecutionLog, AutomationProfile, MinecraftServer, ServerGroup, User
 from pydantic import ValidationError
 from schemas import (
     AutomationConfirmationOut,
@@ -73,14 +73,23 @@ from services.automation_engine.task_normalize import (
     DEFAULT_META as TASK_DEFAULT_META,
 )
 from services.automation_engine.task_normalize import (
+    GROUP_SCOPE_TASKS,
+    GROUP_TASKS,
     contains_world_reset,
     parse_tasks_field,
     resolve_task_type,
     visible_params,
 )
+from services.automation_scope import (
+    TASK_SERVER_PERMISSIONS,
+    AutomationScope,
+    holds_on_all,
+    resolve_scope,
+    scope_of,
+)
 from services.world_reset.errors import WorldResetError
 from services.world_reset.options import parse_options
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = get_logger("app.automations")
@@ -119,13 +128,27 @@ async def _require_server_perm(db: AsyncSession, current_user, server_id: str, k
         raise HTTPException(403, detail=f"i18n:api.servers.forbidden_scope?key={key}")
 
 
-async def _require_access(db: AsyncSession, current_user: User, server_id: Optional[str], action: str) -> None:
+# EN: Changing or running an automation of a group acts on servers through someone else's rule, so both rights are needed.
+# JA: グループのオートメーションの変更・実行は、他者の設定を通じてサーバーを操作し得るため、両方の権限を必要とする。
+_GROUP_ACTIONS = {
+    "read": ("server.automation.read",),
+    "write": ("server.automation.write",),
+    "execute": ("server.automation.write", "server.automation.execute"),
+}
+
+
+async def _require_access(db: AsyncSession, current_user: User, scope: AutomationScope, action: str) -> None:
     """
-    EN: Require a server-scoped permission, or for global automations menu.automation.read / administrator rights.
-    JA: サーバー単位の権限を要求する。全体オートメーションでは閲覧に menu.automation.read、変更・実行に管理者権限を要求する。
+    EN: Require a server-scoped permission, the same permission on every member of a group, or for global automations
+        menu.automation.read / administrator rights.
+    JA: サーバー単位の権限を要求する。グループでは全メンバーに対する同じ権限を、全体オートメーションでは閲覧に
+        menu.automation.read、変更・実行に管理者権限を要求する。
     """
-    if server_id:
-        await _require_server_perm(db, current_user, server_id, f"server.automation.{action}")
+    if scope.group_id:
+        if not await holds_on_all(db, current_user, scope.member_ids, _GROUP_ACTIONS[action]):
+            raise HTTPException(403, detail="i18n:api.automation.group_permission_required")
+    elif scope.server_id:
+        await _require_server_perm(db, current_user, scope.server_id, f"server.automation.{action}")
     elif action == "read":
         await _require_global_perm(db, current_user, "menu.automation.read")
     elif getattr(current_user, "role", "user") != "admin":
@@ -165,23 +188,11 @@ async def _require_any_automation_access(
     raise HTTPException(403, detail="i18n:auth.permission_required?key=menu.automation.read")
 
 
-_TASK_SERVER_PERM_MAP: dict[str, tuple[str, ...]] = {
-    "server_start": ("server.lifecycle.start",),
-    "server_stop": ("server.lifecycle.stop",),
-    "server_restart": ("server.lifecycle.restart",),
-    "server_force_stop": ("server.lifecycle.force_stop",),
-    "server_force_restart": ("server.lifecycle.force_stop", "server.lifecycle.restart"),
-    "command": ("server.console.write",),
-    "backup_run_profile": ("server.backup.create",),
-    "world_reset": ("server.settings.write",),
-}
-
-
 async def _validate_task_permissions(
     db: AsyncSession,
     current_user: User,
     tasks_raw: Any,
-    server_id: Optional[str] = None,
+    scope: AutomationScope,
 ) -> None:
     """
     EN: Validate per-task URL safety against SSRF and enforce server/global permissions matching each task type.
@@ -189,6 +200,7 @@ async def _validate_task_permissions(
     """
     from services import webhook_guard
 
+    server_id = scope.server_id
     parsed_tasks = parse_tasks_field(tasks_raw, server_id)
     is_admin = getattr(current_user, "role", "user") == "admin"
 
@@ -218,8 +230,11 @@ async def _validate_task_permissions(
             continue
 
         target_sid = str(t.get("server_id") or params.get("server_id") or server_id or "").strip()
-        if ttype in _TASK_SERVER_PERM_MAP and target_sid:
-            for req_perm in _TASK_SERVER_PERM_MAP[ttype]:
+        if ttype in GROUP_TASKS:
+            if not await holds_on_all(db, current_user, scope.member_ids, TASK_SERVER_PERMISSIONS[ttype]):
+                raise HTTPException(403, detail="i18n:api.automation.group_permission_required")
+        elif ttype in TASK_SERVER_PERMISSIONS and target_sid:
+            for req_perm in TASK_SERVER_PERMISSIONS[ttype]:
                 await _require_server_perm(db, current_user, target_sid, req_perm)
         elif ttype == "clone_server":
             await _require_global_perm(db, current_user, "server.create")
@@ -274,11 +289,23 @@ def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optio
         raise HTTPException(403, detail="i18n:api.automation.script_admin_only")
 
 
-def _validate_scope(definition: AutomationDefinition, tasks: list[dict[str, Any]], server_id: Optional[str]) -> None:
+def _validate_scope(definition: AutomationDefinition, tasks: list[dict[str, Any]], scope: AutomationScope) -> None:
     """
-    EN: Validate the definition and reject cross-server references or global-only tasks on server automations.
-    JA: 定義を検証し、サーバー単位では他サーバー参照と全体専用タスクを拒否する。
+    EN: Validate the definition and reject servers and actions that lie outside the automation's scope.
+    JA: 定義を検証し、所属先の範囲外にあるサーバーやアクションを拒否する。
     """
+    server_id = scope.server_id
+    types = {resolve_task_type(task.get("task_type") or task.get("type")) for task in tasks}
+    if scope.group_id:
+        if types - GROUP_SCOPE_TASKS:
+            raise HTTPException(403, detail="i18n:api.automation.group_task_forbidden")
+        for task in tasks:
+            params = task.get("params") if isinstance(task.get("params"), dict) else {}
+            targets = {str(ref).strip() for ref in (task.get("server_id"), params.get("server_id")) if ref}
+            if targets - set(scope.member_ids):
+                raise HTTPException(403, detail="i18n:api.automation.outside_group")
+    elif types & GROUP_TASKS:
+        raise HTTPException(400, detail="i18n:api.automation.group_task_only")
     if server_id:
         for task in tasks:
             if resolve_task_type(task.get("task_type")) in ("automation_enable", "automation_disable"):
@@ -291,7 +318,7 @@ def _validate_scope(definition: AutomationDefinition, tasks: list[dict[str, Any]
             raise HTTPException(403, detail="i18n:api.automation.cross_server_target_forbidden")
         pin_server_scope(definition, server_id)
     try:
-        validate_definition(definition, server_id)
+        validate_definition(definition, server_id, scope.member_ids if scope.group_id else None)
     except AutomationValidationError as exc:
         raise HTTPException(400, detail=f"i18n:{exc.key}") from exc
 
@@ -308,6 +335,7 @@ def _to_out(profile: AutomationProfile) -> AutomationOut:
         execution=definition.execution,
         id=profile.id,
         server_id=profile.server_id,
+        group_id=profile.group_id,
         name=profile.name,
         tasks=json.loads(profile.tasks or "[]"),
         is_enabled=profile.is_enabled,
@@ -318,18 +346,18 @@ def _to_out(profile: AutomationProfile) -> AutomationOut:
 
 
 async def _authorize_write(
-    request: Request, db: AsyncSession, current_user: User, payload: AutomationCreate, server_id: Optional[str]
+    request: Request, db: AsyncSession, current_user: User, payload: AutomationCreate, scope: AutomationScope
 ) -> AutomationDefinition:
     """
     EN: Run every permission and safety check required before storing an automation.
     JA: オートメーションの保存前に必要な権限確認と安全性検証をすべて行う。
     """
-    await _require_access(db, current_user, server_id, "write")
-    _check_script_task_permission(current_user, payload.tasks, server_id)
+    await _require_access(db, current_user, scope, "write")
+    _check_script_task_permission(current_user, payload.tasks, scope.server_id)
     definition = _definition_of(payload)
-    _validate_scope(definition, payload.tasks, server_id)
-    await _validate_task_permissions(db, current_user, payload.tasks, server_id)
-    await _require_reauth_for_world_reset(request, current_user, payload.tasks, server_id)
+    _validate_scope(definition, payload.tasks, scope)
+    await _validate_task_permissions(db, current_user, payload.tasks, scope)
+    await _require_reauth_for_world_reset(request, current_user, payload.tasks, scope.server_id)
     return definition
 
 
@@ -338,16 +366,17 @@ async def _store_new(
     db: AsyncSession,
     current_user: User,
     payload: AutomationCreate,
-    server_id: Optional[str],
+    scope: AutomationScope,
     audit_detail: dict[str, Any],
 ) -> AutomationOut:
     """
     EN: Authorize, insert, audit, and activate a new automation.
     JA: 権限を確認して新しいオートメーションを登録し、監査記録と有効化まで行う。
     """
-    definition = await _authorize_write(request, db, current_user, payload, server_id)
+    definition = await _authorize_write(request, db, current_user, payload, scope)
     profile = AutomationProfile(
-        server_id=server_id,
+        server_id=scope.server_id,
+        group_id=scope.group_id,
         name=payload.name,
         tasks=json.dumps(payload.tasks, ensure_ascii=False),
         is_enabled=payload.is_enabled,
@@ -378,7 +407,11 @@ def _audit(
         action,
         actor=current_user,
         target=profile.name,
-        detail={"profile_id": profile.id, **(detail or {})},
+        detail={
+            "profile_id": profile.id,
+            **({"server_group_id": profile.group_id} if getattr(profile, "group_id", None) else {}),
+            **(detail or {}),
+        },
         request=request,
         server_id=profile.server_id,
     )
@@ -403,14 +436,20 @@ async def _reload(request: Request) -> None:
 
 
 @router.get("", response_model=List[AutomationOut])
-async def list_automations(*, server_id: Optional[str] = None, db: DbSession, current_user: CurrentUser):
+async def list_automations(
+    *, server_id: Optional[str] = None, group_id: Optional[str] = None, db: DbSession, current_user: CurrentUser
+):
     """
-    EN: List automations of one server, or global automations when no server is given.
-    JA: 指定サーバーのオートメーション一覧を返す。サーバー未指定時は全体オートメーションを返す。
+    EN: List automations of one server or one server group, or global automations when neither is given.
+    JA: 指定したサーバーまたはサーバーグループのオートメーション一覧を返す。どちらも未指定なら全体用の一覧を返す。
     """
-    await _require_access(db, current_user, server_id, "read")
-    scope = AutomationProfile.server_id == server_id if server_id else AutomationProfile.server_id.is_(None)
-    rows = await db.execute(select(AutomationProfile).where(scope).order_by(AutomationProfile.created_at.desc()))
+    scope = await resolve_scope(db, server_id, group_id)
+    await _require_access(db, current_user, scope, "read")
+    belongs = and_(
+        AutomationProfile.server_id.is_not_distinct_from(scope.server_id),
+        AutomationProfile.group_id.is_not_distinct_from(scope.group_id),
+    )
+    rows = await db.execute(select(AutomationProfile).where(belongs).order_by(AutomationProfile.created_at.desc()))
     items: list[AutomationOut] = []
     for profile in rows.scalars().all():
         try:
@@ -428,14 +467,15 @@ async def create_automation(
     payload: AutomationCreate,
     request: Request,
     server_id: Optional[str] = None,
+    group_id: Optional[str] = None,
     db: DbSession,
     current_user: CurrentUser,
 ):
     """
-    EN: Create an automation in server or global scope.
-    JA: サーバー単位または全体のオートメーションを作成する。
+    EN: Create an automation for a server, for a server group, or for SectorTail as a whole.
+    JA: サーバー、サーバーグループ、または SectorTail 全体のオートメーションを作成する。
     """
-    return await _store_new(request, db, current_user, payload, server_id, {})
+    return await _store_new(request, db, current_user, payload, await resolve_scope(db, server_id, group_id), {})
 
 
 @router.patch("/{automation_id}", response_model=AutomationOut)
@@ -452,7 +492,7 @@ async def update_automation(
     JA: オートメーションの定義を更新する。通知表示モードの省略時は保存済みの値を維持する。
     """
     profile = await _resolve_automation(db, automation_id)
-    definition = await _authorize_write(request, db, current_user, payload, profile.server_id)
+    definition = await _authorize_write(request, db, current_user, payload, await scope_of(db, profile))
     for column, value in dump_definition(definition).items():
         setattr(profile, column, value)
     profile.name = payload.name
@@ -476,7 +516,7 @@ async def delete_automation(*, automation_id: str, request: Request, db: DbSessi
     JA: オートメーションを削除する。実行履歴は保持される。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "write")
+    await _require_access(db, current_user, await scope_of(db, profile), "write")
     _audit(db, request, current_user, AuditAction.AUTOMATION_PROFILE_DELETE, profile)
     await db.delete(profile)
     await db.commit()
@@ -491,10 +531,16 @@ async def toggle_automation(*, automation_id: str, request: Request, db: DbSessi
     JA: オートメーションの有効・無効を切り替える。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "write")
+    scope = await scope_of(db, profile)
+    await _require_access(db, current_user, scope, "write")
     if not profile.is_enabled:
+        if scope.group_id:
+            # EN: It may have been turned off because a server left the group, or the user may lack an action's right.
+            # JA: サーバーがグループから外れて無効になっている場合や、アクションの権限を持たない場合がある。
+            _validate_scope(load_definition(profile), parse_tasks_field(profile.tasks), scope)
+            await _validate_task_permissions(db, current_user, profile.tasks, scope)
         if contains_world_reset(profile.tasks, profile.server_id):
-            await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
+            await _validate_task_permissions(db, current_user, profile.tasks, scope)
             await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
         # EN: Times that passed while the automation was off are not missed runs.
         # JA: 無効だった間に過ぎた予定は、取りこぼしとして扱わない。
@@ -514,7 +560,8 @@ async def duplicate_automation(*, automation_id: str, request: Request, db: DbSe
     EN: Copy an automation into the same scope as a disabled automation.
     JA: オートメーションを同じ範囲内に無効状態で複製する。
     """
-    source = _to_out(await _resolve_automation(db, automation_id))
+    profile = await _resolve_automation(db, automation_id)
+    source = _to_out(profile)
     payload = AutomationCreate(
         name=f"{source.name[:120]} (Copy)",
         trigger=source.trigger,
@@ -524,7 +571,9 @@ async def duplicate_automation(*, automation_id: str, request: Request, db: DbSe
         is_enabled=False,
         notification_center_mode=source.notification_center_mode,
     )
-    return await _store_new(request, db, current_user, payload, source.server_id, {"duplicated_from": source.id})
+    return await _store_new(
+        request, db, current_user, payload, await scope_of(db, profile), {"duplicated_from": source.id}
+    )
 
 
 @router.get("/{automation_id}/export")
@@ -534,8 +583,10 @@ async def export_automation(*, automation_id: str, db: DbSession, current_user: 
     JA: 再利用可能な JSON 形式で定義をエクスポートする。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "read")
-    exported = _to_out(profile).model_dump(mode="json", exclude={"id", "server_id", "last_run", "created_at"})
+    await _require_access(db, current_user, await scope_of(db, profile), "read")
+    exported = _to_out(profile).model_dump(
+        mode="json", exclude={"id", "server_id", "group_id", "last_run", "created_at"}
+    )
     return {"format_version": EXPORT_FORMAT_VERSION, **exported}
 
 
@@ -545,6 +596,7 @@ async def import_automation(
     payload: Annotated[dict[str, Any], Body()],
     request: Request,
     server_id: Optional[str] = None,
+    group_id: Optional[str] = None,
     db: DbSession,
     current_user: CurrentUser,
 ):
@@ -559,7 +611,8 @@ async def import_automation(
         automation = AutomationCreate.model_validate(body)
     except ValidationError as exc:
         raise RequestValidationError(exc.errors()) from exc
-    return await _store_new(request, db, current_user, automation, server_id, {"imported": True})
+    scope = await resolve_scope(db, server_id, group_id)
+    return await _store_new(request, db, current_user, automation, scope, {"imported": True})
 
 
 # -----------------------------------------------------------
@@ -582,12 +635,16 @@ async def run_now(
     JA: オートメーションを即時実行する。bypass_conditions を指定しない限り If 条件は適用される。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "execute")
+    scope = await scope_of(db, profile)
+    await _require_access(db, current_user, scope, "execute")
     _check_script_task_permission(current_user, profile.tasks, profile.server_id)
-    await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
+    await _validate_task_permissions(db, current_user, profile.tasks, scope)
     options = payload or AutomationRunNowRequest()
     is_test = options.run_mode == "test_safe"
-    in_background = not is_test and contains_world_reset(profile.tasks, profile.server_id)
+    in_background = not is_test and (
+        contains_world_reset(profile.tasks, profile.server_id)
+        or any(task["task_type"] in GROUP_TASKS for task in parse_tasks_field(profile.tasks))
+    )
     if not is_test:
         await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
         _record_lifecycle_event("manual_run", profile)
@@ -595,8 +652,8 @@ async def run_now(
     run = service.run_now(
         automation_id, run_mode=options.run_mode, bypass_conditions=options.bypass_conditions
     )
-    # EN: Announcements and backups outlast an HTTP request, so the result is reported in the notification center.
-    # JA: 予告と退避は HTTP リクエストより長くかかるため、結果は通知センターで知らせる。
+    # EN: Announcements, backups, and group operations outlast an HTTP request, so the notification center has the result.
+    # JA: 予告・退避・グループの操作は HTTP リクエストより長くかかるため、結果は通知センターで知らせる。
     outcome = service.run_in_background(run) if in_background else await run
     _audit(
         db,
@@ -651,7 +708,7 @@ async def dry_run_automation(
     JA: 本番状態を一切変更せずに、保存済みオートメーションをシミュレーションする。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "read")
+    await _require_access(db, current_user, await scope_of(db, profile), "read")
     return await _simulate(request, db, current_user, profile, payload or AutomationDryRunRequest())
 
 
@@ -667,13 +724,15 @@ async def dry_run_draft(
     EN: Simulate an unsaved automation draft.
     JA: 未保存のオートメーション下書きをシミュレーションする。
     """
-    await _require_access(db, current_user, payload.server_id, "read")
+    scope = await resolve_scope(db, payload.server_id, payload.group_id)
+    await _require_access(db, current_user, scope, "read")
     definition = _definition_of(payload)
-    _validate_scope(definition, payload.tasks, payload.server_id)
+    _validate_scope(definition, payload.tasks, scope)
     draft = SimpleNamespace(
         id="__draft__",
         name=payload.name or "Draft",
-        server_id=payload.server_id,
+        server_id=scope.server_id,
+        group_id=scope.group_id,
         tasks=json.dumps(payload.tasks, ensure_ascii=False),
         is_enabled=payload.is_enabled,
         **dump_definition(definition),
@@ -685,22 +744,36 @@ async def dry_run_draft(
 async def list_execution_logs(
     *,
     server_id: Optional[str] = None,
+    group_id: Optional[str] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     db: DbSession,
     current_user: Annotated[User, Depends(_require_any_automation_access)],
 ):
     """
-    EN: List persisted automation execution history logs filtered by scope and permissions.
-    JA: 実行権限およびスコープに応じた永続化済みオートメーション実行履歴ログ一覧を取得する。
+    EN: List persisted automation execution history logs filtered by scope and permissions. History of a server group is
+        returned only when that group is asked for; once the group is gone, administrators find it in the full list.
+    JA: 実行権限およびスコープに応じた永続化済みオートメーション実行履歴ログ一覧を取得する。サーバーグループの履歴は、
+        そのグループを指定したときだけ返す。グループの削除後は、管理者向けの全体の一覧に含める。
     """
     stmt = select(AutomationExecutionLog).order_by(
         AutomationExecutionLog.started_at.desc(),
         AutomationExecutionLog.id.desc(),
     )
+    scope = await resolve_scope(db, server_id, group_id)
+    is_admin = getattr(current_user, "role", "user") == "admin"
+    if scope.group_id:
+        await _require_access(db, current_user, scope, "read")
+        stmt = stmt.where(AutomationExecutionLog.group_id == scope.group_id)
+    elif is_admin:
+        stmt = stmt.where(
+            or_(AutomationExecutionLog.group_id.is_(None), AutomationExecutionLog.group_id.not_in(select(ServerGroup.id)))
+        )
+    else:
+        stmt = stmt.where(AutomationExecutionLog.group_id.is_(None))
     if server_id:
         await _require_server_perm(db, current_user, server_id, "server.automation.read")
         stmt = stmt.where(AutomationExecutionLog.server_id == server_id)
-    elif getattr(current_user, "role", "user") != "admin":
+    elif not is_admin and not scope.group_id:
         has_global = await perms.user_has_permission(db, current_user, "menu.automation.read")
         allowed_ids = await perms.allowed_server_ids(db, current_user, "server.automation.read")
         if has_global and allowed_ids is not None:
@@ -729,7 +802,7 @@ async def list_automation_executions(
     JA: 指定したオートメーションの実行履歴一覧を取得する。
     """
     profile = await _resolve_automation(db, automation_id)
-    await _require_access(db, current_user, profile.server_id, "read")
+    await _require_access(db, current_user, await scope_of(db, profile), "read")
     rows = await db.execute(
         select(AutomationExecutionLog)
         .where(AutomationExecutionLog.profile_id == automation_id)
@@ -796,15 +869,21 @@ async def list_confirmations(
     *,
     request: Request,
     server_id: Optional[str] = None,
+    group_id: Optional[str] = None,
     status: Optional[str] = None,
     db: DbSession,
     current_user: CurrentUser,
 ):
     """
-    EN: List pending or resolved automation confirmation requests within permitted scope.
-    JA: 権限範囲内の承認待ちおよび決定済みスケジュール実行承認リクエスト一覧を返す。
+    EN: List pending or resolved automation confirmation requests within permitted scope. Requests of a server group are
+        returned only when that group is asked for.
+    JA: 権限範囲内の承認待ちおよび決定済みスケジュール実行承認リクエスト一覧を返す。サーバーグループの分は、
+        そのグループを指定したときだけ返す。
     """
-    if server_id:
+    scope = await resolve_scope(db, server_id, group_id)
+    if scope.group_id:
+        await _require_access(db, current_user, scope, "read")
+    elif server_id:
         await _require_server_perm(db, current_user, server_id, "server.automation.read")
     elif getattr(current_user, "role", "user") != "admin":
         await _require_global_perm(db, current_user, "menu.automation.read")
@@ -813,7 +892,12 @@ async def list_confirmations(
     if sched is not None and hasattr(sched, "expire_confirmations"):
         await sched.expire_confirmations(db)
 
-    stmt = select(AutomationConfirmation).order_by(AutomationConfirmation.requested_at.desc())
+    stmt = (
+        select(AutomationConfirmation)
+        .join(AutomationProfile, AutomationProfile.id == AutomationConfirmation.profile_id)
+        .where(AutomationProfile.group_id.is_not_distinct_from(scope.group_id))
+        .order_by(AutomationConfirmation.requested_at.desc())
+    )
     if server_id:
         stmt = stmt.where(AutomationConfirmation.server_id == server_id)
     if status:
@@ -821,7 +905,7 @@ async def list_confirmations(
     res = await db.execute(stmt.limit(100))
     rows = list(res.scalars().all())
 
-    if not server_id and getattr(current_user, "role", "user") != "admin":
+    if scope.is_global and getattr(current_user, "role", "user") != "admin":
         permitted: list[AutomationConfirmation] = []
         for row in rows:
             if row.server_id and await perms.user_has_server_permission(
@@ -848,7 +932,11 @@ async def _load_confirmation_and_authorize(
         raise HTTPException(404, detail="i18n:api.automation.confirmation_not_found")
     profile = await _resolve_automation(db, conf.profile_id)
     scope_server = conf.server_id or profile.server_id
-    if scope_server:
+    if profile.group_id:
+        scope = await scope_of(db, profile)
+        await _require_access(db, current_user, scope, "execute")
+        await _validate_task_permissions(db, current_user, profile.tasks, scope)
+    elif scope_server:
         await _require_server_perm(db, current_user, scope_server, "server.automation.execute")
     else:
         if getattr(current_user, "role", "user") != "admin":
@@ -861,7 +949,7 @@ async def _authorize_approval(
     request: Request, db: AsyncSession, current_user: User, profile: AutomationProfile
 ) -> None:
     if contains_world_reset(profile.tasks, profile.server_id):
-        await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
+        await _validate_task_permissions(db, current_user, profile.tasks, await scope_of(db, profile))
         await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
 
 
@@ -1058,7 +1146,7 @@ async def push_external_event(
     EN: Record an external event so automations listening for it fire once.
     JA: 外部イベントを記録し、待ち受けているオートメーションを 1 回だけ発火させる。
     """
-    await _require_access(db, current_user, payload.server_id, "write")
+    await _require_access(db, current_user, AutomationScope(server_id=payload.server_id or None), "write")
     kind = payload.kind.removeprefix("external.")
     if kind not in EXTERNAL_EVENT_KINDS:
         raise HTTPException(400, detail="i18n:api.automation.unknown_event")

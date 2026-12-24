@@ -19,14 +19,15 @@ Detail JSON example while running / 実行中 detail JSON 構造例:
 import json
 import logging
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 
 import database as _db_mod
 from database import AsyncSessionLocal as _InitialAsyncSessionLocal
-from models import Notification
-from sqlalchemy import select, update
+from models import MinecraftServer, Notification
+from sqlalchemy import case, exists, func, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 AsyncSessionLocal = _InitialAsyncSessionLocal
@@ -60,6 +61,60 @@ class _DeferredNotification:
 # EN: Jobs address notifications by ID, so hidden ones still need an entry that absorbs progress updates.
 # JA: ジョブは通知を ID で参照するため、非表示の通知にも進捗更新を受け止める項目が必要となる。
 _deferred: dict[str, _DeferredNotification] = {}
+
+
+# EN: Key in the detail of a notification about a server group, listing all of its servers.
+# JA: サーバーグループに関する通知の detail に入れる、グループの全サーバーを示すキー。
+MEMBERS_KEY = "server_ids"
+
+
+def _members_in(raw: Optional[str]) -> Optional[list[str]]:
+    try:
+        members = json.loads(raw or "{}").get(MEMBERS_KEY)
+    except (AttributeError, ValueError):
+        return None
+    return members if isinstance(members, list) else None
+
+
+def _keep_members(current_raw: Optional[str], replacement: str) -> str:
+    """
+    EN: Carry the servers of the group over to a replaced detail, since they decide who may see the notification.
+    JA: detail を置き換えるときも、グループの全サーバーの情報を引き継ぐ。閲覧できる人を決める情報であるため。
+    """
+    members = _members_in(current_raw)
+    return replacement if members is None else _merge_detail(replacement, {MEMBERS_KEY: members}, clear_sub=False)
+
+
+def hides_partial_groups(allowed: Collection[str]) -> Any:
+    """
+    EN: Query condition that keeps out notifications about a server group with a server outside `allowed`.
+    JA: `allowed` に含まれないサーバーがあるグループの通知を除外する、検索条件を返す。
+    """
+    detail = case((func.json_valid(Notification.detail) == 1, Notification.detail), else_="{}")
+    mentioned = func.json_each(detail, f"$.{MEMBERS_KEY}").table_valued("value")
+    outside = select(literal(1)).select_from(mentioned).where(mentioned.c.value.not_in(sorted(allowed)))
+    return ~exists(outside.correlate(Notification))
+
+
+def covers_group(notification: Notification, allowed: Optional[Collection[str]]) -> bool:
+    """
+    EN: Whether the notification is about a server group whose servers are all in `allowed`; None allows all.
+    JA: 全サーバーが `allowed` に含まれるグループの通知かを返す。None はすべてを許可する。
+    """
+    members = _members_in(notification.detail)
+    return members is not None and (allowed is None or set(members) <= set(allowed))
+
+
+async def notified_members(db: AsyncSession, automation: Any) -> Optional[list[str]]:
+    """
+    EN: Servers that decide who hears about an automation of a server group; None for any other automation.
+    JA: グループのオートメーションについて、知らせる相手を決めるサーバーを返す。それ以外では None を返す。
+    """
+    group_id = getattr(automation, "group_id", None)
+    if not group_id:
+        return None
+    rows = await db.execute(select(MinecraftServer.id).where(MinecraftServer.group_id == group_id))
+    return list(rows.scalars().all())
 
 
 def _merge_detail(current_raw: Optional[str], changes: dict[str, Any], *, clear_sub: bool) -> str:
@@ -117,11 +172,16 @@ class NotificationService:
         status: str = "running",
         progress: int = 0,
         visibility: str = "always",
+        member_ids: Optional[Collection[str]] = None,
     ) -> Notification:
         """
         EN: Create a notification. With visibility "on_error" it is saved only once it fails; with "none", never.
+            `member_ids` are the servers of the server group it is about; only people who see all of them get it.
         JA: 通知を作成する。visibility が "on_error" なら失敗確定時のみ保存し、"none" なら保存しない。
+            `member_ids` には対象のサーバーグループの全サーバーを指定する。すべてを見られる人だけに届く。
         """
+        if member_ids is not None:
+            detail = _merge_detail(detail, {MEMBERS_KEY: sorted(member_ids)}, clear_sub=False)
         notif = Notification(
             id=str(uuid.uuid4()),
             type=type,
@@ -223,7 +283,7 @@ class NotificationService:
         deferred = _deferred.get(id)
         if deferred is not None:
             if detail is not None:
-                values["detail"] = detail
+                values["detail"] = _keep_members(deferred.fields["detail"], detail)
             elif changes or clear_sub:
                 values["detail"] = _merge_detail(deferred.fields["detail"], changes, clear_sub=clear_sub)
             deferred.fields.update(values)
@@ -233,11 +293,13 @@ class NotificationService:
                     await NotificationService._save_deferred(db, deferred.fields)
             return
 
-        if detail is not None:
-            values["detail"] = detail
-        elif changes or clear_sub:
+        if detail is not None or changes or clear_sub:
             current_raw = (await db.execute(select(Notification.detail).where(Notification.id == id))).scalar_one_or_none()
-            values["detail"] = _merge_detail(current_raw, changes, clear_sub=clear_sub)
+            values["detail"] = (
+                _keep_members(current_raw, detail)
+                if detail is not None
+                else _merge_detail(current_raw, changes, clear_sub=clear_sub)
+            )
 
         if values:
             try:

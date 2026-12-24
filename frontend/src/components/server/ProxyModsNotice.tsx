@@ -8,7 +8,8 @@
  */
 
 import Link from 'next/link'
-import { FolderOpen, Package } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
+import EmptyState from '@/components/ui/EmptyState'
 import { useI18n } from '@/contexts/I18nContext'
 
 interface Props {
@@ -32,21 +33,15 @@ export default function ProxyModsNotice({ serverId, mode = 'proxy' }: Props) {
         : 'servers.mods_not_supported_proxy_desc'
 
   return (
-    <div className="card-puffy space-y-4 p-8 text-center sm:p-12">
-      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-pastel-blue/20 text-blue-600 shadow-btn dark:bg-dream-surface dark:text-dream-neon-blue">
-        <Package size={32} />
-      </div>
-      <h3 className="text-xl font-black text-gray-800 dark:text-white">{t(titleKey)}</h3>
-      <p className="mx-auto max-w-md text-sm text-gray-500 dark:text-gray-400">{t(descKey)}</p>
-      <div className="pt-2">
-        <Link
-          href={`/servers/${serverId}/files`}
-          className="btn-puffy inline-flex items-center gap-2 px-6 py-2.5 font-black text-gray-800 dark:text-gray-900"
-        >
-          <FolderOpen size={18} />
-          <span>{t('servers.go_to_files')}</span>
+    <EmptyState
+      title={t(titleKey)}
+      description={t(descKey)}
+      actions={
+        <Link href={`/servers/${serverId}/files`} className="btn-plain inline-flex min-h-11 items-center gap-2 px-6 text-sm">
+          <FolderOpen size={18} aria-hidden="true" />
+          {t('servers.go_to_files')}
         </Link>
-      </div>
-    </div>
+      }
+    />
   )
 }

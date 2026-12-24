@@ -29,7 +29,49 @@
   --color-dream-neon-green: #85ffca;
   --color-dream-neon-yellow: #ffe085;
 
-  --font-sans: var(--font-nunito), Nunito, sans-serif;
+  /* EN: Text and focus colors shared with the official website. / JA: 公式サイトと共通の文字色とフォーカス色。 */
+  --color-ink: #2b2d42;
+  --color-focus: #6a8dff;
+
+  /* EN: Surface roles. "panel" groups information inside a card; "well" is a deeper groove for tabs, progress bars,
+         and dark inputs; "selected" is the raised item inside a groove; "line" is the edge that separates all of
+         them from the page and from cards.
+     JA: 面の役割。「panel」はカードの中で情報をまとめる囲み、「well」はタブ・進捗バー・ダークの入力欄に使う
+         一段深い溝、「selected」は溝の中で選択中の項目、「line」はそれらを背景やカードと見分けるための境界線。 */
+  --color-panel: #eef5fe;
+  --color-well: #dde9f8;
+  --color-line: #98bfe8;
+  --color-selected: #ffffff;
+  --color-selected-ink: #1d4ed8;
+
+  /* EN: Nunito renders Latin text; Rounded M+ renders Japanese. The "ext" family is fetched only when a character
+         is missing from the first one.
+     JA: 欧文は Nunito、和文は Rounded M+ で表示する。「ext」は、先の書体にない文字が現れたときだけ取得される。 */
+  --font-sans: var(--font-nunito), var(--font-rounded), var(--font-rounded-ext), "Hiragino Maru Gothic ProN", sans-serif;
+  /* EN: For commands, logs, and code only. Japanese inside them still uses the UI typeface.
+     JA: コマンド・ログ・コードだけに使う。その中の和文も、UI と同じ書体で表示する。 */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", var(--font-rounded), var(--font-rounded-ext), monospace;
+
+  /* EN: Three weights, each bundled for Japanese as well, so both scripts in one line look equally heavy.
+     JA: 太さは 3 段階とする。和文にも同じ太さの書体を同梱し、1 行の中の和文と英数字の太さをそろえる。 */
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* EN: Text scale. text-xs (13px) is the smallest size allowed in the UI.
+     JA: 文字サイズ。UI で使える最小サイズは text-xs（13px）とする。 */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.55;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.7;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.55;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.45;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.4;
 
   --radius-4xl: 2rem;
   --radius-5xl: 2.5rem;
@@ -51,6 +93,30 @@
 
 @utility bg-gradient-dark {
   background-image: linear-gradient(135deg, #2b2d42 0%, #3d3f5a 100%);
+}
+
+/*
+ * EN: Sky gradient of the official website, used by the login, first-run, and home greeting areas.
+ * JA: 公式サイトと同じ空のグラデーション。ログイン・初回案内・ホームのあいさつ部分で使う。
+ */
+@utility bg-sky-light {
+  background-image: linear-gradient(180deg, #b9dcff 0%, #dfeaff 55%, #ffe3ed 100%);
+}
+
+@utility bg-sky-dark {
+  background-image: linear-gradient(180deg, #1e2040 0%, #353866 60%, #6b4d7e 100%);
+}
+
+/*
+ * EN: Bottom spacing that keeps content clear of the mobile tab bar and the device safe area.
+ * JA: スマホ下部のタブバーと端末のセーフエリアに内容が隠れないようにする下余白。
+ */
+@utility pb-tabbar {
+  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+@utility bottom-tabbar {
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
 }
 
 @keyframes bounce-soft {
@@ -148,6 +214,9 @@
   --color-primary: #bde0fe;
   --color-secondary: #ffc8dd;
   --color-bg: #f8fbff;
+  /* EN: Supporting text. Tailwind's gray-400 is too faint for text on the light card surface.
+     JA: 補助テキスト用の灰色。Tailwind 標準の gray-400 は、明るいカード面では薄すぎて読みにくい。 */
+  --color-gray-400: #6e7687;
   /* EN: Daydream pastel vector icon gradient tokens for light mode.
      JA: ライトモード向けゆめかわ調パステルベクターアイコングラデーション変数。 */
   --yk-blue-from: #d8eeff;
@@ -165,6 +234,20 @@
   --yk-neutral-from: #e2e8f0;
   --yk-neutral-to: #94a3b8;
   --yk-gloss: rgba(255, 255, 255, 0.72);
+  /* EN: Chart colors. A chart with one line uses --chart-line. Servers shown together take --chart-1 to --chart-8 in
+     this order, which stays distinguishable with color vision deficiencies.
+     JA: グラフの配色。線が 1 本のグラフには --chart-line を使う。サーバーを並べるときは --chart-1 から順に使い、
+     色覚の違いがあっても見分けられるようにする。 */
+  --chart-line: #257de0;
+  --chart-grid: #e3e8f0;
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
   /* EN: Sync native form controls with application theme. /
      JA: ネイティブフォーム部品 (チェックボックス等) をアプリテーマに追従させる。 */
   color-scheme: light;
@@ -172,6 +255,24 @@
 
 .dark {
   --color-bg: #2b2d42;
+  --color-gray-400: #b8bdd6;
+  --color-gray-500: #a5abc6;
+  --color-focus: #85c1ff;
+  --color-panel: #2a2c41;
+  --color-well: #1f2033;
+  --color-line: #676a8c;
+  --color-selected: #4a4d6f;
+  --color-selected-ink: #a8d4ff;
+  --chart-line: #85c1ff;
+  --chart-grid: #565876;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
   /* EN: Twilight neon-pastel vector icon gradient tokens for dark mode.
      JA: ダークモード向けトワイライトネオンパステルベクターアイコン変数。 */
   --yk-blue-from: #a8d4ff;
@@ -194,63 +295,141 @@
 
 body {
   background-color: var(--color-bg);
+  font-weight: var(--font-weight-medium);
 }
 
 /*
- * EN: Soft puffy card container with distinct border gradient and elevated shadow.
- * JA: 境界グラデーションと立体感のあるシャドウを備えたパフィカードコンテナ。
+ * EN: Shared component classes. They live in the components layer so that utilities such as padding, text size,
+ *     and text color written on an element take precedence.
+ * JA: 共通コンポーネントクラス。要素に書いた余白・文字サイズ・文字色のユーティリティが優先されるよう、
+ *     components レイヤーで定義する。
  */
-.card-puffy {
-  @apply rounded-3xl border border-pastel-blue/40 bg-white shadow-puffy;
-  background: #ffffff;
-  background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
-  /* EN: Subtle 1px ring shadow to enhance contrast against page background. / JA: ページ背景とのコントラストを明確にする1pxリングシャドウ。 */
-  box-shadow:
-    0 0 0 1px rgba(189, 224, 254, 0.55),
-    0 8px 28px rgba(120, 150, 200, 0.18),
-    0 2px 6px rgba(0, 0, 0, 0.05);
+@layer components {
+  /* EN: Soft puffy card container with distinct border gradient and elevated shadow.
+     JA: 境界グラデーションと立体感のあるシャドウを備えたパフィカードコンテナ。 */
+  .card-puffy {
+    @apply rounded-3xl border border-pastel-blue bg-white shadow-puffy;
+    background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+    /* EN: Subtle 1px ring shadow to enhance contrast against page background. / JA: ページ背景とのコントラストを明確にする1pxリングシャドウ。 */
+    box-shadow:
+      0 0 0 1px rgba(189, 224, 254, 0.55),
+      0 8px 28px rgba(120, 150, 200, 0.18),
+      0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+
+  .dark .card-puffy {
+    @apply border-dream-border bg-dream-surface;
+    background-image: linear-gradient(180deg, #43455e 0%, #34364c 100%);
+    box-shadow:
+      0 0 0 1px rgba(132, 193, 255, 0.18),
+      0 8px 28px rgba(0, 0, 0, 0.45),
+      0 2px 6px rgba(0, 0, 0, 0.4);
+  }
+
+  /* EN: Information panel and tab groove. The edge is a shadow, so adding these classes never changes the layout.
+     JA: 情報の囲みと、タブの溝。縁を影で描くため、これらのクラスを加えても配置は変わらない。 */
+  .surface-inset {
+    background-color: var(--color-panel);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .surface-groove {
+    background-color: var(--color-well);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  /* EN: Primary button. Pastel surfaces always carry ink text, in dark mode as well.
+     JA: 主ボタン。パステル面の文字は、ダークモードでも濃い色（ink）にする。 */
+  .btn-puffy {
+    @apply rounded-2xl px-5 py-2.5 font-bold text-ink shadow-btn transition-all duration-150 active:translate-y-0.5 active:shadow-sm;
+    background: linear-gradient(135deg, #bde0fe, #a0d4fc);
+  }
+
+  .btn-puffy:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 2px rgba(0, 0, 0, 0.1), 0 10px 24px rgba(0, 0, 0, 0.12);
+  }
+
+  /* EN: Variants are also used on their own, so each of them sets the text color.
+     JA: 派生クラスは単独でも使われるため、それぞれに文字色を設定する。 */
+  .btn-puffy-pink,
+  .btn-puffy-danger,
+  .btn-puffy-green,
+  .btn-puffy-dark,
+  .btn-puffy-violet {
+    @apply text-ink;
+  }
+
+  .btn-puffy-pink {
+    background: linear-gradient(135deg, #ffc8dd, #ffaecf);
+  }
+
+  .btn-puffy-danger {
+    background: linear-gradient(135deg, #ff8fa3, #ff6b8a);
+  }
+
+  .btn-puffy-green {
+    background: linear-gradient(135deg, #b9f0c0, #95e8a0);
+  }
+
+  .btn-puffy-dark {
+    background: linear-gradient(135deg, #85c1ff, #6aafff);
+  }
+
+  /* EN: Violet tone for force stop action button. /
+     JA: 強制停止ボタン用トーン (警告操作であることを示す紫系グラデーション)。 */
+  .btn-puffy-violet {
+    background: linear-gradient(135deg, #cdb4f6, #b197fc);
+  }
+
+  /* EN: Secondary button. One screen has one primary button; everything beside it uses this class.
+     JA: 副ボタン。主ボタンは 1 画面に 1 つとし、並ぶ操作にはこのクラスを使う。 */
+  .btn-plain {
+    @apply rounded-2xl px-4 py-2.5 font-bold text-ink transition-all duration-150 active:translate-y-0.5;
+    background: linear-gradient(180deg, #ffffff, #eaf2ff);
+    box-shadow: 0 0 0 1px var(--color-line), 0 3px 0 rgba(150, 178, 220, 0.9), 0 8px 16px rgba(92, 110, 170, 0.12);
+  }
+
+  .btn-plain:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .dark .btn-plain {
+    @apply text-white;
+    background: linear-gradient(180deg, #5a5d80, #4a4d6c);
+    box-shadow: 0 0 0 1px #7d81a8, 0 3px 0 rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.3);
+  }
+
+  .btn-puffy:disabled,
+  .btn-plain:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
 }
 
-.dark .card-puffy {
-  @apply border-dream-border bg-dream-surface;
-  background: #3d3f5a;
-  background-image: linear-gradient(180deg, #43455e 0%, #34364c 100%);
-  box-shadow:
-    0 0 0 1px rgba(132, 193, 255, 0.18),
-    0 8px 28px rgba(0, 0, 0, 0.45),
-    0 2px 6px rgba(0, 0, 0, 0.4);
-}
+/* EN: Visible keyboard focus for every interactive element. / JA: すべての操作要素に、キーボード操作時のフォーカス枠を表示する。 */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
 
-.btn-puffy {
-  @apply px-6 py-3 rounded-2xl font-bold text-white shadow-btn transition-all duration-150 active:translate-y-0.5 active:shadow-sm;
-  background: linear-gradient(135deg, #bde0fe, #a0d4fc);
-}
+  /* EN: Breaks Japanese headings and tab names between phrases instead of in the middle of a word. /
+     JA: 日本語の見出しとタブの名前を、単語の途中ではなく文節の区切りで改行する。 */
+  kbd {
+    font-family: var(--font-sans);
+  }
 
-.btn-puffy:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 2px rgba(0, 0, 0, 0.1), 0 10px 24px rgba(0, 0, 0, 0.12);
-}
+  h1,
+  h2,
+  h3,
+  [role='tab'] {
+    word-break: auto-phrase;
+  }
 
-.btn-puffy-pink {
-  background: linear-gradient(135deg, #ffc8dd, #ffaecf);
-}
-
-.btn-puffy-danger {
-  background: linear-gradient(135deg, #ff8fa3, #ff6b8a);
-}
-
-.btn-puffy-green {
-  background: linear-gradient(135deg, #b9f0c0, #95e8a0);
-}
-
-.btn-puffy-dark {
-  background: linear-gradient(135deg, #85c1ff, #6aafff);
-}
-
-/* EN: Violet tone for force stop action button. /
-   JA: 強制停止ボタン用トーン (警告操作であることを示す紫系グラデーション)。 */
-.btn-puffy-violet {
-  background: linear-gradient(135deg, #cdb4f6, #b197fc);
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
 }
 
 .status-dot {

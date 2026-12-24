@@ -13,8 +13,10 @@ import { BellRing } from 'lucide-react'
 import DiscordMessageEditorFields from '@/components/discord/DiscordMessageEditorFields'
 import DiscordResponsiveWorkspace from '@/components/discord/DiscordResponsiveWorkspace'
 import DiscordTemplateBar from '@/components/discord/DiscordTemplateBar'
-import Tooltip from '@/components/Tooltip'
+import SectionCard from '@/components/ui/SectionCard'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
+import { cn } from '@/lib/utils'
 import {
   createDefaultDiscordTemplate,
   SERVER_DISCORD_EVENT_KEYS,
@@ -62,80 +64,26 @@ export default function ServerDiscordEventNotificationsCard({
   }
 
   return (
-    <div className="card-puffy space-y-4 p-4 sm:p-6">
-      <div>
-        <h3 className="flex items-center gap-2 text-base font-black text-gray-800 sm:text-lg dark:text-white">
-          <BellRing size={18} className="shrink-0 text-pastel-blue dark:text-dream-neon-blue" />
-          <span>{t('discord_ui.events_title')}</span>
-        </h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t('discord_ui.events_desc')}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 sm:gap-2">
+    <SectionCard title={t('discord_ui.events_title')} icon={BellRing} description={t('discord_ui.events_desc')}>
+      <div role="tablist" aria-label={t('discord_ui.events_title')} className="flex flex-wrap gap-2">
         {SERVER_DISCORD_EVENT_KEYS.map((key) => {
-          const rule = config.events[key]
-          const isOn = rule?.enabled ?? true
-          const active = selectedEvent === key
+          const isOn = config.events[key]?.enabled ?? true
           return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setSelectedEvent(key)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition sm:px-3 ${
-                active
-                  ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
-                  : 'border-pastel-blue/25 bg-white/70 text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  isOn ? 'bg-green-400' : 'bg-gray-300 dark:bg-gray-600'
-                }`}
-              />
-              <span>{t(`discord_event.label.${key}`)}</span>
+            <button key={key} type="button" role="tab" aria-selected={selectedEvent === key} onClick={() => setSelectedEvent(key)} className={cn('inline-flex min-h-10 items-center gap-2 px-3.5 text-sm', selectedEvent === key ? 'btn-puffy' : 'btn-plain')}>
+              <span title={t(isOn ? 'common.on' : 'common.off')} className={cn('h-2.5 w-2.5 rounded-full', isOn ? 'bg-emerald-500' : 'bg-gray-400')}><span className="sr-only">{t(isOn ? 'common.on' : 'common.off')}</span></span>
+              {t(`discord_event.label.${key}`)}
             </button>
           )
         })}
       </div>
 
-      <div className="space-y-4 rounded-2xl border border-pastel-blue/30 bg-white/40 p-3 sm:p-4 dark:border-dream-border dark:bg-dream-bg/40">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <label className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-gray-200">
-            <input
-              type="checkbox"
-              disabled={disabled}
-              checked={currentRule.enabled}
-              onChange={(e) => updateRule({ enabled: e.target.checked })}
-            />
-            <span>{t('discord_ui.event_enabled_label')}</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
-            <input
-              type="checkbox"
-              disabled={disabled || !currentRule.enabled}
-              checked={currentRule.allow_mentions}
-              onChange={(e) => updateRule({ allow_mentions: e.target.checked })}
-            />
-            <span>{t('discord_ui.field_allow_mentions')}</span>
-            <Tooltip variant="warning" text={t('discord_ui.field_allow_mentions_tip')} />
-          </label>
-
-          <label className="flex items-center gap-2 text-xs font-bold text-gray-700 dark:text-gray-200">
-            <input
-              type="checkbox"
-              disabled={disabled || !currentRule.enabled}
-              checked={currentRule.use_custom_template}
-              onChange={(e) => updateRule({ use_custom_template: e.target.checked })}
-            />
-            <span>{t('discord_ui.event_use_custom_tpl')}</span>
-          </label>
-        </div>
+      <div className="space-y-4 rounded-3xl surface-inset p-4">
+        <Switch checked={currentRule.enabled} onChange={(enabled) => updateRule({ enabled })} disabled={disabled} label={t('discord_ui.event_enabled_label')} />
+        <Switch checked={currentRule.use_custom_template} onChange={(use_custom_template) => updateRule({ use_custom_template })} disabled={disabled || !currentRule.enabled} label={t('discord_ui.event_use_custom_tpl')} />
+        <Switch checked={currentRule.allow_mentions} onChange={(allow_mentions) => updateRule({ allow_mentions })} disabled={disabled || !currentRule.enabled} label={t('discord_ui.field_allow_mentions')} description={t('discord_ui.field_allow_mentions_tip')} />
 
         {!currentRule.use_custom_template ? (
-          <p className="rounded-xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+          <p className="text-sm text-gray-600 dark:text-gray-300">
             {t('discord_ui.event_default_note')}
           </p>
         ) : (
@@ -173,6 +121,6 @@ export default function ServerDiscordEventNotificationsCard({
           </div>
         )}
       </div>
-    </div>
+    </SectionCard>
   )
 }

@@ -8,7 +8,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 
 ## 1. Configuration Principles & Evaluation Precedence
 
-1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.11`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
+1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.12`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
 2. **Template vs Runtime Separation**: [`.env.example`](../../.env.example) is tracked in Git; setup/startup launchers invoke `scripts/init_env.py` to generate `.env` with a 64-char random `SECRET_KEY` on first run while preserving existing `.env` files untouched.
 3. **Precedence Order (Highest Priority First)**:
    1. Process / container environment variables (`export KEY=...`)

@@ -25,6 +25,21 @@ Bundled Assets & Font Notices
 - Google Font "Nunito" (loaded via next/font/google):
   Licensed under the SIL Open Font License 1.1 (OFL-1.1).
 
+- "Rounded M+ 1c" (bundled as WOFF2 subsets in frontend/src/app/fonts/):
+  Copyright 2016 The Rounded M+ Project Authors.
+  Licensed under the SIL Open Font License 1.1 (OFL-1.1).
+  The full license text is in frontend/src/app/fonts/OFL.txt.
+
+- Mascot artwork (frontend/public/images/cast/):
+  Copyright (C) 2026 SectorSky. All rights reserved.
+  These images are NOT licensed under the GPL. They may be used and
+  redistributed only as part of an unmodified copy of SectorTail. Remove or
+  replace them when distributing a modified version. The full terms are in
+  frontend/public/images/cast/LICENSE.md.
+  キャラクター画像は GPL の対象外です。SectorTail を改変せずに使用・再配布する
+  範囲で利用できます。改変版を配布する場合は、削除するか差し替えてください。
+  全文は frontend/public/images/cast/LICENSE.ja.md にあります。
+
 ------------------------------------------------------------------------
 Third-Party Apache-2.0 NOTICE Attributions
 ------------------------------------------------------------------------

@@ -106,13 +106,13 @@ interface EditorEmptyStateProps {
  */
 export function EditorEmptyState({ logoAlt, emptyMessage, backLabel, onBack }: EditorEmptyStateProps) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center text-gray-400 dark:text-gray-500">
+    <div className="flex flex-1 flex-col items-center justify-center text-gray-600 dark:text-gray-300">
       <img src="/images/logo.svg" alt={logoAlt} className="mb-4 h-16 w-16 opacity-20" />
       <p className="font-bold">{emptyMessage}</p>
       <button
         type="button"
         onClick={onBack}
-        className="mt-4 rounded-xl border-2 border-pastel-blue/30 dark:border-dream-border px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
+        className="mt-4 rounded-xl border-2 border-line px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
       >
         {backLabel}
       </button>

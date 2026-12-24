@@ -45,12 +45,12 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <CalendarClock size={18} className="text-blue-500 dark:text-dream-neon-blue" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_backup_schedule')}
           </h2>
         </div>
 
-        <div className="inline-flex rounded-xl p-1 bg-pastel-blue/15 dark:bg-dream-bg/80 border border-pastel-blue/30 dark:border-dream-border">
+        <div className="inline-flex rounded-xl p-1 surface-inset">
           <button
             type="button"
             onClick={() => setTab('schedules')}
@@ -78,7 +78,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
 
       {tab === 'schedules' ? (
         schedules.length === 0 ? (
-          <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+          <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
             {t('dashboard.no_upcoming_schedules')}
           </p>
         ) : (
@@ -86,7 +86,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
             {schedules.map((item) => {
               const targetHref = item.server_id
                 ? `/servers/${item.server_id}/automation`
-                : '/admin/automation'
+                : item.group_id ? `/server-groups/${item.group_id}/automation` : '/admin/automation'
               const tsMs = Date.parse(item.next_run_at)
               const timeLabel = Number.isFinite(tsMs)
                 ? formatEpochInTz(tsMs, timezone, locale, true)
@@ -95,17 +95,17 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                 <Link
                   key={item.profile_id}
                   href={targetHref}
-                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+                  className="flex items-center justify-between gap-2 p-3 rounded-2xl surface-inset hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-800 dark:text-white truncate">
                       {item.name}
                     </p>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
-                      {item.server_name || t('dashboard.triage_global_scope')}
+                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
+                      {item.server_name || item.group_name || t('dashboard.triage_global_scope')}
                     </p>
                   </div>
-                  <span className="text-xs font-black text-blue-600 dark:text-dream-neon-blue shrink-0">
+                  <span className="text-xs font-extrabold text-blue-600 dark:text-dream-neon-blue shrink-0">
                     {timeLabel}
                   </span>
                 </Link>
@@ -114,7 +114,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
           </div>
         )
       ) : backups.length === 0 ? (
-        <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+        <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
           {t('dashboard.no_backup_servers')}
         </p>
       ) : (
@@ -140,7 +140,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
               <Link
                 key={item.server_id}
                 href={`/servers/${item.server_id}/backup`}
-                className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+                className="flex items-center justify-between gap-2 p-3 rounded-2xl surface-inset hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -158,11 +158,11 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                       <Lock size={12} className="text-purple-500 dark:text-dream-neon-purple shrink-0" />
                     )}
                   </div>
-                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mt-0.5">
+                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mt-0.5">
                     {bkTime} {item.size_bytes > 0 ? `· ${formatBytes(item.size_bytes)}` : ''}
                   </p>
                 </div>
-                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${badgeTone}`}>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${badgeTone}`}>
                   <HardDriveDownload size={11} />
                   {badgeText}
                 </span>

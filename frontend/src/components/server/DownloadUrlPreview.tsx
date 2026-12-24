@@ -225,14 +225,14 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
   const showLoading = loading || parentLoading || (!errorMsg && !preview?.download_url)
 
   return (
-    <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-gray-50 to-pastel-blue/10 dark:from-dream-bg dark:to-dream-surface border border-pastel-blue/30 dark:border-dream-border shadow-sm space-y-1">
+    <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-gray-50 to-pastel-blue/10 dark:from-dream-bg dark:to-dream-surface border border-line shadow-sm space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-300">
           <Link2 size={12} className="text-pastel-blue shrink-0" />
           {t('servers.download_preview_label')}
         </span>
         {preview?.filename && !showLoading && !errorMsg && (
-          <span className="text-[11px] font-mono text-gray-400 dark:text-gray-400 truncate max-w-[55%]">
+          <span className="text-xs tabular-nums text-gray-400 dark:text-gray-400 truncate max-w-[55%]">
             {t('servers.download_preview_filename', { filename: preview.filename })}
           </span>
         )}
@@ -248,12 +248,12 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           <span>{t('servers.download_preview_loading')}</span>
         </div>
       ) : errorMsg ? (
-        <div className="flex items-start gap-1.5 text-xs text-red-500 dark:text-red-400 font-semibold">
+        <div className="flex items-start gap-1.5 text-xs text-red-500 dark:text-red-400 font-medium">
           <AlertCircle size={14} className="shrink-0 mt-0.5" />
           <span className="break-words">{errorMsg}</span>
         </div>
       ) : (
-        <div className="text-[11px] font-mono text-gray-600 dark:text-gray-300 break-all select-all leading-relaxed">
+        <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300 break-all select-all leading-relaxed">
           {preview?.download_url}
         </div>
       )}

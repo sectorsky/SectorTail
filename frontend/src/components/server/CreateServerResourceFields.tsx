@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Resource allocation, Java runtime selection, and port configuration fields for server creation modal.
- * JA: サーバー新規作成モーダルにおけるリソース割り当て、Javaバージョン選択、およびポート設定フィールドコンポーネント。
+ * EN: Java version, ports, description, world seed, and start-up fields of the server creation dialog.
+ * JA: サーバー作成ダイアログの、Java のバージョン・ポート・説明文・シード値・自動起動の入力欄。
  */
 
 import { AlertTriangle, Coffee, RotateCcw } from 'lucide-react'
@@ -18,8 +18,6 @@ interface Props {
   setForm: React.Dispatch<React.SetStateAction<CreateServerFormState>>
   isBedrock: boolean
   isProxy: boolean
-  hideMemory?: boolean
-  showMotd?: boolean
   inputClassName: string
   existingServers?: MinecraftServer[]
   recommendedJava?: number
@@ -33,8 +31,6 @@ export default function CreateServerResourceFields({
   setForm,
   isBedrock,
   isProxy,
-  hideMemory = false,
-  showMotd = false,
   inputClassName,
   existingServers = [],
   recommendedJava,
@@ -91,7 +87,7 @@ export default function CreateServerResourceFields({
               <button
                 type="button"
                 onClick={onResetJavaAuto}
-                className="text-[11px] font-bold text-pastel-blue hover:underline inline-flex items-center gap-1"
+                className="text-xs font-bold text-pastel-blue hover:underline inline-flex items-center gap-1"
               >
                 <RotateCcw size={11} />
                 <span>{t('servers.java_auto_follow', { major: effectiveRecommendedJava })}</span>
@@ -113,39 +109,13 @@ export default function CreateServerResourceFields({
               return <option key={ver} value={String(ver)}>{baseLabel}{recSuffix}</option>
             })}
           </select>
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
             {t('servers.java_recommended_hint', { major: effectiveRecommendedJava })}
           </p>
         </div>
       )}
 
-      <div className={`grid grid-cols-1 ${hideMemory ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
-        {!isBedrock && !hideMemory && (
-          <>
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('servers.max_memory')}
-              </label>
-              <input
-                value={form.max_memory}
-                onChange={(e) => setForm({ ...form, max_memory: e.target.value })}
-                placeholder="2G"
-                className={inputClassName}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('servers.min_memory')}
-              </label>
-              <input
-                value={form.min_memory}
-                onChange={(e) => setForm({ ...form, min_memory: e.target.value })}
-                placeholder="1G"
-                className={inputClassName}
-              />
-            </div>
-          </>
-        )}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
             {portLabel}
@@ -158,7 +128,7 @@ export default function CreateServerResourceFields({
             className={inputClassName}
           />
           {form.server_type === 'mc_xbox_broadcast' && (
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
               {t('servers.port_mc_xbox_broadcast_hint')}
             </p>
           )}
@@ -180,7 +150,7 @@ export default function CreateServerResourceFields({
       </div>
 
       {conflictingServerNames.length > 0 && (
-        <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-semibold">
+        <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-medium">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
             {t('servers.port_duplicate_warning', {
@@ -191,7 +161,7 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
-      {showMotd && !isProxy && (
+      {!isProxy && (
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
             {t('server_settings.motd')}
@@ -248,7 +218,7 @@ export default function CreateServerResourceFields({
             >
               {t('server_settings.auto_start_on_boot')}
             </label>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+            <p className="text-xs text-gray-400 dark:text-gray-500">
               {t('server_settings.auto_start_on_boot_desc')}
             </p>
           </div>
@@ -257,33 +227,6 @@ export default function CreateServerResourceFields({
             id="create_auto_start_on_boot"
             checked={Boolean(form.auto_start_on_boot)}
             onChange={(e) => setForm({ ...form, auto_start_on_boot: e.target.checked })}
-            className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <label
-              htmlFor="create_auto_restart_on_crash"
-              className="text-xs font-bold text-gray-700 dark:text-gray-300 cursor-pointer block"
-            >
-              {t('server_settings.auto_restart_on_crash')}
-            </label>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500">
-              {t('server_settings.auto_restart_on_crash_desc')}
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            id="create_auto_restart_on_crash"
-            checked={Boolean(form.auto_restart_on_crash)}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                auto_restart_on_crash: e.target.checked,
-                auto_restart: e.target.checked,
-              })
-            }
             className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
           />
         </div>

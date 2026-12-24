@@ -42,6 +42,18 @@ HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 # JA: Tailwind 任意値での色指定正規表現 (bg-[#...] text-[#...] border-[#...] 等)。
 ARB_COLOR_RE = re.compile(r"(?:bg|text|border|from|to|via|ring|shadow)-\[#")
 
+# EN: Text sizes below text-xs (13px), which are too small to read comfortably on phones.
+# JA: スマホで読みにくい、text-xs（13px）より小さい文字サイズ指定。
+SMALL_TEXT_RE = re.compile(r"text-\[(?:\d|1[0-2])(?:\.\d+)?px\]")
+
+# EN: Weights that the bundled Japanese typeface does not have, which would leave Japanese and Latin text uneven.
+# JA: 同梱の和文書体にない太さ。指定すると、和文と英数字の太さがそろわなくなる。
+FONT_WEIGHT_RE = re.compile(r"(?<![\w-])font-(?:thin|extralight|light|normal|semibold|black)(?![\w-])")
+
+# EN: Translucent page or pale blue fills disappear into the page, so panels and grooves use the surface roles.
+# JA: 半透明の背景色や淡い水色の面は画面の背景に紛れるため、囲みと溝には役割ごとの面の色を使う。
+FAINT_SURFACE_RE = re.compile(r"dark:bg-dream-bg/\d+|(?<![\w:-])bg-pastel-blue/\d+[^\"'`]*dark:bg-dream-(?:bg|surface)\b")
+
 # EN: Hints allowed within line comments for external fixed colors.
 # JA: 外部固定色として行内に許可されるヒント文字列。
 ALLOW_HINTS = ("design-allow", "minecraft", "motd", "discord")
@@ -63,15 +75,6 @@ MAX_COMPONENT_LINES = 300
 # JA: 上限を超えているファイルと許容行数。ファイルが縮小したら値を下げるか削除し、
 #     項目の追加や値の引き上げは行わない。
 OVERSIZED_COMPONENT_BASELINE: dict[str, int] = {
-    "frontend/src/app/analytics/page.tsx": 740,
-    "frontend/src/app/servers/[id]/backup/page.tsx": 458,
-    "frontend/src/components/TimezonePicker.tsx": 383,
-    "frontend/src/components/about/AboutAppModal.tsx": 841,
-    "frontend/src/components/backup/BackupStorageTargetsEditor.tsx": 924,
-    "frontend/src/components/backup/RestoreModal.tsx": 1139,
-    "frontend/src/components/backup/destination/DestinationBrowserModal.tsx": 587,
-    "frontend/src/components/files/TransferModal.tsx": 436,
-    "frontend/src/components/metrics/PlayerUniqueRepeatPanel.tsx": 314,
 }
 
 
@@ -161,6 +164,18 @@ def main() -> int:
                 violations.append(
                     f"{rel}:{lineno}: Tailwind arbitrary color class '{m.group(0)}...' is prohibited. "
                     f"Use @theme design tokens instead (DESIGN.md §9)"
+                )
+            for m in SMALL_TEXT_RE.finditer(line):
+                violations.append(f"{rel}:{lineno}: '{m.group(0)}' is too small. Use text-xs or larger (DESIGN.md §3)")
+            for m in FONT_WEIGHT_RE.finditer(line):
+                violations.append(
+                    f"{rel}:{lineno}: '{m.group(0)}' has no matching Japanese weight. "
+                    f"Use font-medium, font-bold, or font-extrabold (DESIGN.md §3)"
+                )
+            for m in FAINT_SURFACE_RE.finditer(line):
+                violations.append(
+                    f"{rel}:{lineno}: '{m.group(0).split()[0]}' blends into the page. "
+                    f"Use surface-inset, surface-groove, or bg-panel (DESIGN.md §5)"
                 )
             for m in HEX_RE.finditer(line):
                 violations.append(

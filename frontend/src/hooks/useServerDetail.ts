@@ -14,8 +14,6 @@ import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
-import { isReauthCancelled } from '@/lib/reauth'
-import { toTzLabel } from '@/lib/serverDetailFormat'
 import { extractErrorMessage, resolveLaunchMessage, langToBcp47 } from '@/lib/utils'
 import type { Backup, Metric, MetricsCapabilities, MinecraftServer, ServerStatusInfo } from '@/types'
 
@@ -33,7 +31,7 @@ export function useServerDetail(serverId: string) {
   const { timezone } = useAppSettings()
 
   const [server, setServer] = useState<MinecraftServer | null>(null)
-  const [metrics, setMetrics] = useState<(Metric & { time: string })[]>([])
+  const [metrics, setMetrics] = useState<(Metric & { epoch: number })[]>([])
   const [metricsLoading, setMetricsLoading] = useState(true)
   const [metricsErrorKey, setMetricsErrorKey] = useState<string | null>(null)
   const [metricsCaps, setMetricsCaps] = useState<MetricsCapabilities | null>(null)
@@ -48,8 +46,7 @@ export function useServerDetail(serverId: string) {
   const [runningTasks, setRunningTasks] = useState<Array<{ id: string; server_id?: string; status?: string; type?: string }>>([])
   const [liveStatus, setLiveStatus] = useState<ServerStatusInfo | null>(null)
   const [nowTick, setNowTick] = useState(() => Date.now())
-  const [actionLoading, setActionLoading] = useState<null | 'start' | 'stop' | 'restart' | 'force_kill'>(null)
-  const [forceKillConfirmOpen, setForceKillConfirmOpen] = useState(false)
+  const [actionLoading, setActionLoading] = useState<null | 'start' | 'stop' | 'restart'>(null)
 
   const loadServer = useCallback(async (silent = false) => {
     try {
@@ -66,7 +63,7 @@ export function useServerDetail(serverId: string) {
     if (!silent) setMetricsLoading(true)
     try {
       const res = await metricsApi.get(serverId, 1)
-      setMetrics(res.data.metrics.map((item: Metric) => ({ ...item, time: toTzLabel(item.sampled_at || item.timestamp, timezone, locale) })))
+      setMetrics(res.data.metrics.map((item: Metric) => ({ ...item, epoch: Date.parse(item.sampled_at || item.timestamp) })))
       setMetricsErrorKey(null)
       metricsApi.capabilities(serverId).then(r => setMetricsCaps(r.data)).catch(() => setMetricsCaps(null))
     } catch (err) {
@@ -75,7 +72,7 @@ export function useServerDetail(serverId: string) {
     } finally {
       setMetricsLoading(false)
     }
-  }, [serverId, timezone, locale])
+  }, [serverId])
 
   const loadBackups = useCallback(async () => {
     try {
@@ -212,23 +209,6 @@ export function useServerDetail(serverId: string) {
     }
   }
 
-  const confirmForceKill = async () => {
-    setActionLoading('force_kill')
-    try {
-      await serverApi.forceKill(serverId)
-      toast.success(t('server_detail.force_kill_success'))
-      setForceKillConfirmOpen(false)
-      void loadServer(false)
-      setTimeout(() => void loadServer(false), 1500)
-      void loadLiveStatus()
-    } catch (error: unknown) {
-      if (isReauthCancelled(error)) return
-      toast.error(extractErrorMessage(error, t('server_detail.force_kill_error'), t))
-    } finally {
-      setActionLoading(null)
-    }
-  }
-
   const openRestoreModal = useCallback(async (backup: Backup) => {
     try {
       const res = await backupApi.list(serverId, { checkExistence: true })
@@ -273,12 +253,9 @@ export function useServerDetail(serverId: string) {
     liveStatus,
     nowTick,
     actionLoading,
-    forceKillConfirmOpen,
-    setForceKillConfirmOpen,
     handleAcceptEula,
     handleDownloadJar,
     serverAction,
-    confirmForceKill,
     openRestoreModal,
     handleRestore,
     loadServer,

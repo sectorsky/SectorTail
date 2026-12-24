@@ -3,21 +3,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Right-rail triage panel for alert incident detail handling approvals, status updates, assignee changes, comments, and actions.
- * JA: アラートインシデント詳細画面において承認判断、ステータス更新、担当者変更、コメント投稿、および自動対処アクションを担う右ペインパネル。
+ * EN: What can be done about an incident: answer a proposal, change its status, act on the server, assign, comment.
+ * JA: トラブルに対してできること。提案への返事、状態の変更、サーバーへの操作、担当者の設定、コメントを行う。
  */
-
-import { CheckCircle2, PlayCircle, XCircle } from 'lucide-react'
-
+import { Archive, Check, MessageSquareWarning, RotateCcw, X, type LucideIcon } from 'lucide-react'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
+
+export type IncidentAction = 'warning' | 'backup' | 'restart'
 
 const NEXT_STATUSES: Record<string, string[]> = {
   open: ['acknowledged', 'in_progress', 'resolved', 'suppressed'],
   acknowledged: ['in_progress', 'resolved', 'suppressed'],
   in_progress: ['resolved', 'suppressed'],
-  resolved: [],
-  suppressed: [],
 }
+const ACTIONS: [IncidentAction, LucideIcon][] = [['warning', MessageSquareWarning], ['backup', Archive], ['restart', RotateCcw]]
 
 interface IncidentTriagePanelProps {
   status: string
@@ -34,150 +35,70 @@ interface IncidentTriagePanelProps {
   onChangeComment: (value: string) => void
   onUpdate: (payload: Record<string, unknown>) => Promise<void>
   onProposalDecision: (decision: 'approve' | 'reject', action: string) => Promise<void>
-  onSelectExecuteAction: (action: 'warning' | 'backup' | 'restart') => void
+  onSelectExecuteAction: (action: IncidentAction) => void
 }
 
-const INPUT_CLS =
-  'w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white'
-
-/**
- * EN: Renders incident triage controls for proposals, workflow transitions, assignments, comments, and remediations.
- * JA: 承認プロポーザル、ワークフロー更新、担当者設定、コメント、および緊急対処アクションの操作 UI を描画する。
- */
 export default function IncidentTriagePanel({
-  status,
-  isOpen,
-  busy,
-  canUpdate,
-  canApprove,
-  canExecute,
-  pendingProposal,
-  assignee,
-  onChangeAssignee,
-  users,
-  comment,
-  onChangeComment,
-  onUpdate,
-  onProposalDecision,
-  onSelectExecuteAction,
+  status, isOpen, busy, canUpdate, canApprove, canExecute, pendingProposal, assignee, onChangeAssignee, users,
+  comment, onChangeComment, onUpdate, onProposalDecision, onSelectExecuteAction,
 }: IncidentTriagePanelProps) {
   const { t } = useI18n()
+  const nextStatuses = NEXT_STATUSES[status] ?? []
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {canApprove && isOpen && pendingProposal && (
-        <div className="card-puffy border-2 border-pastel-pink/50 p-6">
-          <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.proposal_title')}</h2>
-          <p className="mb-3 text-xs font-semibold text-gray-500 dark:text-gray-300">
-            {t('alerts.proposal_pending', { action: t(`alerts.execute_${pendingProposal}`) })}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onProposalDecision('approve', pendingProposal)}
-              className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-40"
-            >
-              <CheckCircle2 size={14} />
-              {t('alerts.proposal_approve_btn')}
+        <SectionCard title={t('alerts.proposal_title')} description={t('alerts.proposal_pending', { action: t(`alerts.execute_${pendingProposal}`) })}>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" disabled={busy} onClick={() => void onProposalDecision('approve', pendingProposal)} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-5 text-sm disabled:opacity-50">
+              <Check size={17} aria-hidden="true" /> {t('alerts.proposal_approve_btn')}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onProposalDecision('reject', pendingProposal)}
-              className="flex items-center gap-1.5 rounded-xl border-2 border-red-200 bg-white px-4 py-2 text-xs font-black text-red-500 hover:bg-red-50 disabled:opacity-40 dark:border-red-900/40 dark:bg-dream-bg dark:text-red-300 dark:hover:bg-red-950/30"
-            >
-              <XCircle size={14} />
-              {t('alerts.proposal_reject_btn')}
+            <button type="button" disabled={busy} onClick={() => void onProposalDecision('reject', pendingProposal)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-5 text-sm disabled:opacity-50">
+              <X size={17} aria-hidden="true" /> {t('alerts.proposal_reject_btn')}
             </button>
           </div>
-        </div>
+        </SectionCard>
       )}
 
       {canUpdate && (
-        <div className="card-puffy space-y-4 p-6">
-          <h2 className="font-black text-gray-800 dark:text-white">{t('alerts.status_update')}</h2>
-          <div className="flex flex-wrap gap-2">
-            {(NEXT_STATUSES[status] || []).map((nextStatus) => (
-              <button
-                key={nextStatus}
-                type="button"
-                disabled={busy}
-                onClick={() => void onUpdate({ status: nextStatus })}
-                className="rounded-xl bg-pastel-blue px-3 py-2 text-xs font-black text-gray-700 shadow-btn disabled:opacity-50"
-              >
-                {t(`alerts.status_${nextStatus}`)}
-              </button>
-            ))}
-            {(NEXT_STATUSES[status] || []).length === 0 && (
-              <p className="text-xs font-semibold text-gray-400">{t('alerts.status_terminal')}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-xs font-black text-gray-500 dark:text-gray-300">{t('alerts.assignee')}</label>
-            <div className="flex flex-col gap-2 sm:flex-row xl:flex-col 2xl:flex-row">
-              <select className={INPUT_CLS} value={assignee} onChange={(e) => onChangeAssignee(e.target.value)}>
-                <option value="">{t('alerts.assignee_none')}</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.display_name || u.username}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void onUpdate({ assignee_id: assignee || null })}
-                className="shrink-0 whitespace-nowrap rounded-xl border border-pastel-blue/40 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-              >
-                {t('alerts.assignee_save')}
-              </button>
+        <SectionCard title={t('alerts.status_update')} description={nextStatuses.length === 0 ? t('alerts.status_terminal') : undefined}>
+          {nextStatuses.length > 0 && (
+            <div className="flex flex-wrap gap-2.5">
+              {nextStatuses.map((next) => (
+                <button key={next} type="button" disabled={busy} onClick={() => void onUpdate({ status: next })} className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50">
+                  {t(`alerts.mark_${next}`)}
+                </button>
+              ))}
             </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-black text-gray-500 dark:text-gray-300">{t('alerts.comment')}</label>
-            <textarea
-              className={INPUT_CLS}
-              rows={3}
-              maxLength={2000}
-              value={comment}
-              onChange={(e) => onChangeComment(e.target.value)}
-              placeholder={t('alerts.comment_placeholder')}
-            />
-            <div className="mt-2 flex justify-end">
-              <button
-                type="button"
-                disabled={busy || !comment.trim()}
-                onClick={() => void onUpdate({ comment })}
-                className="btn-puffy px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-50"
-              >
-                {t('alerts.comment_submit')}
-              </button>
-            </div>
-          </div>
-        </div>
+          )}
+          <Field label={t('alerts.assignee')}>
+            <select value={assignee} onChange={(event) => onChangeAssignee(event.target.value)} className={INPUT_CLASS}>
+              <option value="">{t('alerts.assignee_none')}</option>
+              {users.map((user) => <option key={user.id} value={user.id}>{user.display_name || user.username}</option>)}
+            </select>
+          </Field>
+          <button type="button" disabled={busy} onClick={() => void onUpdate({ assignee_id: assignee || null })} className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50">
+            {t('alerts.assignee_save')}
+          </button>
+          <Field label={t('alerts.comment')}>
+            <textarea rows={3} maxLength={2000} value={comment} onChange={(event) => onChangeComment(event.target.value)} placeholder={t('alerts.comment_placeholder')} className={INPUT_CLASS} />
+          </Field>
+          <button type="button" disabled={busy || !comment.trim()} onClick={() => void onUpdate({ comment })} className="btn-puffy min-h-11 px-5 text-sm disabled:opacity-50">
+            {t('alerts.comment_submit')}
+          </button>
+        </SectionCard>
       )}
 
       {canExecute && isOpen && (
-        <div className="card-puffy p-6">
-          <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.execute_action')}</h2>
-          <p className="mb-3 text-xs text-gray-400">{t('alerts.execute_note')}</p>
-          <div className="flex flex-wrap gap-2">
-            {(['warning', 'backup', 'restart'] as const).map((act) => (
-              <button
-                key={act}
-                type="button"
-                disabled={busy}
-                onClick={() => onSelectExecuteAction(act)}
-                className="flex items-center gap-1 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-xs font-black text-gray-600 transition hover:bg-pastel-blue/10 disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
-              >
-                <PlayCircle size={14} /> {t(`alerts.execute_${act}`)}
+        <SectionCard title={t('alerts.execute_action')} description={t('alerts.execute_note')}>
+          <div className="flex flex-wrap gap-2.5">
+            {ACTIONS.map(([action, Icon]) => (
+              <button key={action} type="button" disabled={busy} onClick={() => onSelectExecuteAction(action)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+                <Icon size={17} aria-hidden="true" /> {t(`alerts.execute_${action}`)}
               </button>
             ))}
           </div>
-        </div>
+        </SectionCard>
       )}
     </div>
   )

@@ -3,222 +3,112 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Modal dialog for registering new users with account type, role assignments, and initial credentials.
- * JA: アカウント種別、ロール割り当て、および初期認証情報を設定して新規ユーザーを登録するモーダルダイアログ。
+ * EN: Adds an account. Name, password, and role are enough; the rest has working defaults.
+ * JA: アカウントを追加する。名前・パスワード・ロールだけで作れ、ほかは初期値のままで動く。
  */
-
-import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { X } from 'lucide-react'
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { userApi, roleApi } from '@/lib/api'
-import { useI18n } from '@/contexts/I18nContext'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import PermissionResultList from '@/components/rbac/PermissionResultList'
+import { roleDescription } from '@/components/rbac/roleDescription'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import CheckList from '@/components/ui/CheckList'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS, NumberInput } from '@/components/ui/Field'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
+import { roleApi, userApi } from '@/lib/api'
+import { toggled } from '@/lib/toggleSet'
 import { extractErrorMessage } from '@/lib/utils'
-import { Role } from '@/types'
-import UserRoleSelector from './UserRoleSelector'
-import UserPermissionPanel from './UserPermissionPanel'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
+import type { Role } from '@/types'
 
-interface Props {
-  onClose: () => void
-  onCreated: () => void
-}
-
-/**
- * EN: Modal component for creating user accounts with credentials and role assignment tabs.
- * JA: 認証情報設定およびロール割り当てタブを備えたユーザー新規作成モーダルコンポーネント。
- */
-export default function CreateUserModal({ onClose, onCreated }: Props) {
-  const { t, availableLanguages } = useI18n()
+export default function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { t, lang, availableLanguages } = useI18n()
   const { hasPermission } = useAuth()
-  const [form, setForm] = useState({
-    // NOTE: `role` は API 互換のため名称維持 (UI 表示上は「アカウント種別」)
-    username: '', password: '', display_name: '', role: 'user',
-    language_preference: 'en_US', permission_level: 100,
-  })
-  
+  const formId = useId()
   const canReadRoles = hasPermission('role.read')
-  const [allRoles, setAllRoles] = useState<Role[]>([])
-  const [selectedRoleIds, setSelectedRoleIds] = useState<Set<string>>(new Set())
-  const [rolesLoaded, setRolesLoaded] = useState(false)
+  const [form, setForm] = useState({ username: '', password: '', display_name: '', role: 'user', language_preference: lang, permission_level: 100 })
+  const [roles, setRoles] = useState<Role[] | null>(canReadRoles ? null : [])
+  const [roleIds, setRoleIds] = useState<Set<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
+  const isAdmin = form.role === 'admin'
 
   useEffect(() => {
-    if (!canReadRoles) {
-      setRolesLoaded(true)
-      return
-    }
-    let alive = true
-    roleApi.list().then(res => {
-      if (alive) {
-        setAllRoles(res.data)
-        setRolesLoaded(true)
-      }
-    }).catch(() => {
-      if (alive) setRolesLoaded(true)
-    })
-    return () => { alive = false }
+    if (!canReadRoles) return
+    let active = true
+    roleApi.list().then(({ data }) => { if (active) setRoles(data) }).catch(() => { if (active) setRoles([]) })
+    return () => { active = false }
   }, [canReadRoles])
 
-  const toggleRole = (roleId: string) => {
-    setSelectedRoleIds(prev => {
-      const n = new Set(prev)
-      if (n.has(roleId)) n.delete(roleId)
-      else n.add(roleId)
-      return n
-    })
-  }
-
-  // 「基本情報」「個別権限」のタブ切り替え (ユーザー編集と同一構成)。
-  const [activeTab, setActiveTab] = useState<'basic' | 'grants'>('basic')
-  // 個別権限タブのプレビュー用: 選択中ロールが持つ権限キーの和集合。
-  // (個別権限そのものの付与はユーザー ID が必要なため作成後に行う)
-  const selectedPermKeys = new Set<string>(
-    allRoles.filter(r => selectedRoleIds.has(r.id)).flatMap(r => r.permissions || [])
+  const preview = useMemo(
+    () => [...new Set((roles ?? []).filter((role) => roleIds.has(role.id)).flatMap((role) => role.permissions ?? []))].sort().map((key) => ({ key, allowed: true, source: 'role' })),
+    [roleIds, roles],
   )
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
     setSubmitting(true)
     try {
-      const payload: any = { 
-        ...form, 
-        permission_level: Number(form.permission_level) 
-      }
-      // EN: Server access scope is derived from assigned roles rather than per-user server lists.
-      // JA: サーバーへのアクセス権は割り当てロールの「アクセス可能なサーバー」から導出される。
-      if (selectedRoleIds.size > 0) {
-        payload.role_ids = Array.from(selectedRoleIds)
-      }
-      await userApi.create(payload)
+      await userApi.create({ ...form, permission_level: Number(form.permission_level), ...(roleIds.size > 0 && { role_ids: [...roleIds] }) })
       toast.success(t('users.create_success'))
-      // EN: Refresh user list and close modal upon creation.
-      // JA: 一覧を再読み込みして作成モーダルを閉じる。
-      onCreated(); onClose()
-    } catch (err: any) {
+      onCreated()
+      onClose()
+    } catch (err) {
       toast.error(extractErrorMessage(err, t('users.create_error'), t))
     } finally {
       setSubmitting(false)
     }
   }
-
-  const FIELDS = [
-    { key: 'username',     label: t('users.username'),     type: 'text',     required: true },
-    { key: 'password',     label: t('users.password'),     type: 'password', required: true },
-    { key: 'display_name', label: t('users.display_name'), type: 'text',     required: false },
-  ] as const
-
-  const inputCls =
-    'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-    'dark:bg-dream-surface dark:text-white font-semibold focus:outline-none disabled:opacity-50'
+  const text = (key: 'username' | 'display_name' | 'password') => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm({ ...form, [key]: event.target.value }), className: INPUT_CLASS })
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && onClose()}>
-      <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
-        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] flex flex-col">
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100" aria-label={t('common.cancel')}>
-          <X size={18} />
-        </button>
-        <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white mb-3 flex-shrink-0"><YumekawaIcon name="user" tone="green" size={20} />{t('users.add_modal_title')}</h2>
-
-        {/* タブ: 基本情報 / 個別権限 (ユーザー編集と同一構成) */}
-        <div className="flex gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
-          {(['basic', 'grants'] as const).map(tab => (
-            <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-bold rounded-t-xl transition-colors ${
-                activeTab === tab
-                  ? 'bg-pastel-blue/20 dark:bg-dream-surface text-gray-800 dark:text-white border-b-2 border-pastel-blue'
-                  : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-              }`}>
-              {tab === 'basic' ? t('users.tab_basic') : t('users.tab_grants')}
-            </button>
-          ))}
-        </div>
-
-        {/* 保存 / キャンセルボタンを両タブ共通にするため、
-            フォーム (type=submit) をタブコンテンツ全体に広げ、
-            ボタン行をタブ表示の外 (下部) に配置する。 */}
-        <form onSubmit={submit} className="flex-1 flex flex-col min-h-0">
-        <div className="overflow-y-auto flex-1 pr-1 pb-1">
-        {activeTab === 'grants' ? (
-          <UserPermissionPanel
-            isAdminUser={form.role === 'admin'}
-            createSelectedKeys={selectedPermKeys}
-          />
-        ) : (
-        <div className="space-y-4">
-          <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('language.language')}</label><select value={form.language_preference} onChange={e => setForm({ ...form, language_preference: e.target.value })} className={inputCls}>{availableLanguages.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
-          {FIELDS.map(({ key, label, type, required }) => (
-            <div key={key}>
-              <label className="block text-xs font-bold text-gray-500 mb-1">{label}</label>
-              <input type={type} required={required}
-                value={(form as any)[key]} onChange={e => setForm({ ...form, [key]: e.target.value })}
-                className={inputCls} />
-              {/* パスワード欄の直下に強度ルールのヒントを表示する。
-                  パスワード変更モーダル・ユーザー編集モーダルとの表記の統一。
-                  文言は i18n キー users.password_rules_hint を使用 (ja/en 対応)。 */}
-              {key === 'password' && (
-                <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('users.password_rules_hint')}</p>
-              )}
-            </div>
-          ))}
-          
-          <div className="grid grid-cols-2 gap-3">
-            {/* EN: Account type selector mapping to backend `role` field. JA: バックエンド `role` 値に対応するアカウント種別セレクター。 */}
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.account_type')}</label>
-              <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={inputCls}>
-                <option value="user">{t('users.account_type_user')}</option>
-                <option value="admin">{t('users.account_type_admin')}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.permission_level')}</label>
-              <input type="number" min={1} max={100} disabled={form.role === 'admin'}
-                value={form.permission_level}
-                onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })}
-                className={inputCls} />
-              <p className="text-[11px] text-gray-400 mt-1 leading-tight">
-                {form.role === 'admin' ? t('users.permission_admin') : t('users.permission_hint')}
-              </p>
-            </div>
+    <Dialog
+      open
+      onClose={onClose}
+      closeOnBackdrop={false}
+      title={t('users.add_modal_title')}
+      footer={(
+        <>
+          <button type="button" onClick={onClose} disabled={submitting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+          <button type="submit" form={formId} disabled={submitting} className="btn-puffy min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t(submitting ? 'common.creating' : 'users.create_btn')}</button>
+        </>
+      )}
+    >
+      <form id={formId} onSubmit={submit} className="space-y-5">
+        <Field label={t('users.username')} hint={t('users.username_hint')}><input required autoComplete="off" {...text('username')} /></Field>
+        <Field label={t('users.password')} hint={t('users.password_rules_hint')}><input required type="password" autoComplete="new-password" {...text('password')} /></Field>
+        <Field label={t('users.display_name')} hint={t('users.display_name_hint')}><input {...text('display_name')} /></Field>
+        <Field label={t('users.account_type')} hint={t(isAdmin ? 'users.account_type_hint_admin' : 'users.account_type_hint_user')}>
+          <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className={INPUT_CLASS}>
+            <option value="user">{t('users.account_type_user')}</option>
+            <option value="admin">{t('users.account_type_admin')}</option>
+          </select>
+        </Field>
+        {!isAdmin && (
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('users.roles_section_label')}</p>
+            {!roles ? <LoadingSpinner size="sm" className="py-3" /> : <CheckList label={t('users.roles_section_label')} items={roles.map((role) => ({ id: role.id, label: role.name, detail: roleDescription(role, t) }))} selected={roleIds} onToggle={(id) => setRoleIds((current) => toggled(current, id))} emptyText={t('roles.no_roles')} />}
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('users.roles_section_hint')}</p>
           </div>
-
-          {/* EN: Assigned roles selector section. JA: 割り当てロール選択セクション。 */}
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
-            <UserRoleSelector
-              allRoles={allRoles}
-              selectedRoleIds={selectedRoleIds}
-              onToggleRole={toggleRole}
-              loaded={rolesLoaded}
-            />
-            <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('users.roles_section_hint')}</p>
-          </div>
-
-            {/* EN: Hint explaining that accessible server scopes are managed at the role level.
-                JA: サーバーへのアクセス範囲はロール単位で管理される旨の案内を表示する。 */}
-          <p className="text-[11px] text-gray-400 leading-tight">{t('users.scope_managed_by_role_hint')}</p>
-        </div>
         )}
-        </div>
-
-        {/* 保存 / キャンセルボタン: 基本情報・個別権限の
-            どちらのタブでも常に表示される共通フッター。 */}
-        <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">
-          <button type="button" onClick={onClose} disabled={submitting}
-            className="flex-1 py-3 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 font-black hover:bg-pastel-blue/10 dark:hover:bg-dream-surface disabled:opacity-60">
-            {t('common.cancel')}
-          </button>
-          <button type="submit" disabled={submitting} className="flex-1 btn-puffy py-3 text-gray-700 font-black disabled:opacity-70">
-            {submitting ? t('common.creating') : t('users.create_btn')}
-          </button>
-        </div>
-        </form>
-      </motion.div>
-    </motion.div>
+        <AdvancedSection contents={[t('language.language'), t('users.permission_level'), t('users.what_they_can_do')]}>
+          <Field label={t('language.language')}>
+            <select value={form.language_preference} onChange={(event) => setForm({ ...form, language_preference: event.target.value })} className={INPUT_CLASS}>
+              {availableLanguages.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
+            </select>
+          </Field>
+          <Field label={t('users.permission_level')} hint={t(isAdmin ? 'users.permission_admin' : 'users.permission_hint')}>
+            <NumberInput value={form.permission_level} min={1} max={100} fallback={100} disabled={isAdmin} onCommit={(value) => setForm((current) => ({ ...current, permission_level: value }))} />
+          </Field>
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('users.what_they_can_do')}</p>
+            {isAdmin || preview.length === 0
+              ? <p className="text-sm text-gray-600 dark:text-gray-300">{t(isAdmin ? 'users.admin_can_all' : 'users.choose_role_for_preview')}</p>
+              : <PermissionResultList results={preview} className="max-h-96" />}
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('users.grants_after_create')}</p>
+          </div>
+        </AdvancedSection>
+      </form>
+    </Dialog>
   )
 }

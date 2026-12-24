@@ -37,11 +37,11 @@ export default function CreateServerAdvancedAccordions({
 
   return (
     <div className="space-y-2.5 pt-2 border-t border-pastel-blue/20 dark:border-dream-border/50">
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('launch')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_launch')}</span>
           {openPanels.launch ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -91,11 +91,11 @@ export default function CreateServerAdvancedAccordions({
         )}
       </div>
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('limits')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_os_limits')}</span>
           {openPanels.limits ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -134,11 +134,11 @@ export default function CreateServerAdvancedAccordions({
         )}
       </div>
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('recovery')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_recovery')}</span>
           {openPanels.recovery ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

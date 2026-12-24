@@ -24,6 +24,8 @@ export interface LicenseInfo {
 export interface LegalInfo {
   disclaimer: Record<string, string>
   trademarks: Record<string, string>
+  /** EN: Absent in distributions without the artwork. JA: 画像を含まない配布物では省略される。 */
+  artwork?: Record<string, string>
 }
 
 export interface AppInfo {

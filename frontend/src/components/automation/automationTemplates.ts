@@ -11,13 +11,17 @@ import {
   defaultCronFields,
   defaultSchedule,
   FALLBACK_TASK_META,
+  GROUP_CATEGORY,
   migrateTaskArray,
   newConditionLeaf,
+  newConditionGroup,
   newEventSpec,
+  STATE_CHANGED,
   type AutomationTrigger,
   type ConditionLeaf,
   type TriggerType,
 } from '@/lib/automation'
+import { isProxyServerType } from '@/lib/serverTypes'
 
 export type AutomationTemplateId =
   | 'nightly_backup'
@@ -27,9 +31,13 @@ export type AutomationTemplateId =
   | 'discord_daily_report'
   | 'player_join_discord_welcome'
   | 'crash_discord_alert'
+  | 'after_play_backup'
   | 'empty_server_backup'
   | 'monthly_world_reset'
   | 'weekly_world_reset'
+  | 'group_daily_restart'
+  | 'group_idle_stop'
+  | 'group_daily_start'
   | 'blank_custom'
 
 /**
@@ -43,6 +51,8 @@ export interface AutomationTemplateMeta {
   /** EN: Trigger types offering this template. / JA: このテンプレートを提示するトリガー種別。 */
   types: readonly TriggerType[]
   hasConditionBadge?: boolean
+  /** EN: Acts on a whole server group and is offered only there. JA: サーバーグループ全体に働き、グループでだけ提示する。 */
+  forGroup?: boolean
 }
 
 export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
@@ -90,6 +100,13 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
     types: ['event'],
   },
   {
+    id: 'after_play_backup',
+    titleKey: 'automation.templates.after_play_backup_title',
+    descKey: 'automation.templates.after_play_backup_desc',
+    types: ['event'],
+    hasConditionBadge: true,
+  },
+  {
     id: 'empty_server_backup',
     titleKey: 'automation.templates.empty_server_backup_title',
     descKey: 'automation.templates.empty_server_backup_desc',
@@ -108,6 +125,27 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
     types: ['schedule'],
   },
   {
+    id: 'group_daily_restart',
+    titleKey: 'automation.templates.group_daily_restart_title',
+    descKey: 'automation.templates.group_daily_restart_desc',
+    types: ['schedule'],
+    forGroup: true,
+  },
+  {
+    id: 'group_daily_start',
+    titleKey: 'automation.templates.group_daily_start_title',
+    descKey: 'automation.templates.group_daily_start_desc',
+    types: ['schedule'],
+    forGroup: true,
+  },
+  {
+    id: 'group_idle_stop',
+    titleKey: 'automation.templates.group_idle_stop_title',
+    descKey: 'automation.templates.group_idle_stop_desc',
+    types: ['event'],
+    forGroup: true,
+  },
+  {
     id: 'blank_custom',
     titleKey: 'automation.templates.blank_custom_title',
     descKey: 'automation.templates.blank_custom_desc',
@@ -119,7 +157,7 @@ interface TemplateOptions {
   t: (key: string) => string
   type: TriggerType
   serverId?: string
-  servers: { id?: string }[]
+  servers: { id?: string; server_type?: string }[]
   backupProfiles: { id?: string; server_id?: string }[]
 }
 
@@ -137,6 +175,50 @@ function dailyAt(hour: number): AutomationTrigger {
       mode: 'easy',
       fields: { ...defaultCronFields(), hour: { mode: 'single', value: hour } },
     },
+  }
+}
+
+const EMPTY_SECONDS = 5 * 60
+const STOPPED_SECONDS = 60
+const MIN_PLAYED_MINUTES = 10
+
+/**
+ * EN: Fires when nobody has been online for five minutes, or a minute after the server stopped. The delay keeps a quick
+ *     reconnect from counting, and a stop missed by powering off is noticed at the next start.
+ * JA: 5 分間だれもいない場合と、停止して 1 分たった場合に発火する。待ち時間を置くことで一瞬の再接続を除き、
+ *     電源を切って見逃した停止も、次に起動したときに検知する。
+ */
+function afterPlay(targetServerId: string): AutomationTrigger {
+  const when = (leaf: Partial<ConditionLeaf>) => ({
+    ...newEventSpec(STATE_CHANGED, targetServerId),
+    condition: { ...newConditionGroup(), children: [newConditionLeaf({ target_server_id: targetServerId, ...leaf })] },
+  })
+  return {
+    type: 'event',
+    events: [
+      when({ operator: 'eq', value: 0, duration_seconds: EMPTY_SECONDS }),
+      when({ category: 'server_state', kind: 'status', operator: 'one_of', value: 'stopped,crashed', debounce_seconds: STOPPED_SECONDS }),
+    ],
+  }
+}
+
+const GROUP_IDLE_SECONDS = 30 * 60
+
+/**
+ * EN: Fires once the group has been up, and empty, for half an hour. Both parts need the time: an idle group that has
+ *     only just been started would otherwise count the time it was off and stop again at once.
+ * JA: グループが稼働したまま、だれもいない状態が 30 分続くと発火する。両方の条件に時間が必要なのは、起動した直後の
+ *     グループが、停止していた時間まで「だれもいない」と数えて、すぐに停止してしまうことを防ぐため。
+ */
+function groupIdle(): AutomationTrigger {
+  const lasting = (kind: string, operator: string, value: number) =>
+    newConditionLeaf({ category: GROUP_CATEGORY, kind, operator, value, duration_seconds: GROUP_IDLE_SECONDS })
+  return {
+    type: 'event',
+    events: [{
+      ...newEventSpec(STATE_CHANGED),
+      condition: { ...newConditionGroup(), children: [lasting('running_count', 'ge', 1), lasting('player_count', 'eq', 0)] },
+    }],
   }
 }
 
@@ -269,7 +351,29 @@ export function buildFormStateFromTemplate(templateId: AutomationTemplateId, opt
       trigger: weeklyReset(),
       tasks: [task('world_reset', { ...WORLD_RESET_DEFAULTS, timing: 'scheduled' })],
     }),
+    after_play_backup: () => ({
+      trigger: afterPlay(eventTarget),
+      conditions: [newConditionLeaf({ kind: 'played_minutes', operator: 'ge', value: MIN_PLAYED_MINUTES, target_server_id: eventTarget })],
+      tasks: [backupTask()],
+    }),
     empty_server_backup: () => ({ trigger: onEvent('player.last_left'), tasks: [backupTask()] }),
+    group_daily_restart: () => ({
+      trigger: dailyAt(5),
+      tasks: [
+        ...servers
+          .filter((server) => server.id && !isProxyServerType(server.server_type))
+          .map((server) => ({
+            task_type: 'command',
+            server_id: server.id,
+            continue_on_failure: true,
+            params: { server_id: server.id, command: t('automation.templates.countdown_msg_5m') },
+          })),
+        { task_type: 'wait', params: { seconds: 300 } },
+        { task_type: 'group_restart', params: {} },
+      ],
+    }),
+    group_daily_start: () => ({ trigger: dailyAt(17), tasks: [{ task_type: 'group_start', params: {} }] }),
+    group_idle_stop: () => ({ trigger: groupIdle(), tasks: [{ task_type: 'group_stop', params: {} }] }),
   }
 
   const content = builders[templateId]()

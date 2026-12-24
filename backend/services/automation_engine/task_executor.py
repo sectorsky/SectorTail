@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 from core.i18n_helper import _i18n_param
 
-from services.notification_service import NotificationService
+from services.notification_service import NotificationService, notified_members
 
 # EN: Importing these modules registers their handlers in task_handlers._REGISTRY.
 # JA: 各モジュールの import により、ハンドラが task_handlers._REGISTRY へ登録される。
@@ -89,6 +89,7 @@ async def run_profile_tasks(
             title=f"i18n:automation.notif_title?profile={_i18n_param(profile.name)}",
             message="i18n:automation.notif_starting",
             server_id=default_server,
+            member_ids=await notified_members(db, profile),
             detail=json.dumps(
                 {
                     "run_mode": run_mode,

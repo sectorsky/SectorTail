@@ -7,12 +7,15 @@
  * JA: サーバー単位の自動 UPnP/NAT-PMP ポート開放トグル、開放状態一覧、および外部トンネル要約カード。
  */
 
-import React, { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Globe, RefreshCw, ArrowUpRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import PrivateAddress from '@/components/ui/PrivateAddress'
+import SectionCard from '@/components/ui/SectionCard'
+import Switch from '@/components/ui/Switch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
@@ -82,124 +85,53 @@ export default function ServerNetworkExposureCard({
 
   const upnpEnabled = statusData ? statusData.upnp_enabled : Boolean(server.upnp_enabled)
 
+  const rows = [
+    ...(statusData?.mappings ?? []).map((mapping) => ({
+      key: `map-${mapping.id}`,
+      title: `${mapping.protocol} ${mapping.internal_port} → ${mapping.external_ip ? `${mapping.external_ip}:` : ''}${mapping.external_port}`,
+      detail: mapping.mechanism,
+      state: t(`server_detail.network.status_${mapping.status}`),
+    })),
+    ...(statusData?.tunnels ?? []).map((tunnel) => ({
+      key: `tunnel-${tunnel.id}`,
+      title: tunnel.public_address || tunnel.name,
+      detail: `${tunnel.name} (${tunnel.provider})`,
+      state: t(`network.tunnels.status_${tunnel.status}`),
+    })),
+  ]
+
   return (
-    <div className="card-puffy space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="rounded-xl bg-pastel-blue/25 p-2 text-blue-600 dark:bg-dream-surface dark:text-dream-neon-blue">
-            <Globe size={18} />
-          </div>
-          <div>
-            <h3 className="text-base font-black text-gray-800 dark:text-white">
-              {t('server_detail.network.title')}
-            </h3>
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-              {t('server_detail.network.subtitle')}
-            </p>
-          </div>
-        </div>
-
-        {user?.role === 'admin' && (
-          <Link
-            href="/admin/network"
-            className="btn-puffy inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-900"
-          >
-            <span>{t('server_detail.network.manage_admin')}</span>
-            <ArrowUpRight size={13} />
-          </Link>
-        )}
-      </div>
-
-      {loading ? (
-        <LoadingSpinner size="sm" className="py-4" />
-      ) : (
+    <SectionCard
+      title={t('server_detail.network.title')}
+      icon={Globe}
+      description={t('server_detail.network.subtitle')}
+      actions={user?.role === 'admin' && (
+        <Link href="/admin/network" className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">{t('server_detail.network.manage_admin')} <ArrowUpRight size={16} aria-hidden="true" /></Link>
+      )}
+    >
+      {loading ? <LoadingSpinner size="sm" className="py-4" /> : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3.5 dark:border-dream-border dark:bg-dream-bg">
-            <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-bold text-gray-800 dark:text-gray-200">
-              <input
-                type="checkbox"
-                disabled={!canWriteSettings || syncing}
-                checked={upnpEnabled}
-                onChange={(e) => void handleToggleUpnp(e.target.checked)}
-                className="rounded border-pastel-blue/50 disabled:opacity-50"
-              />
-              <span>{t('server_detail.network.upnp_toggle')}</span>
-            </label>
-
-            {canWriteSettings && (
-              <button
-                type="button"
-                disabled={syncing}
-                onClick={() => void handleSyncNow()}
-                className="btn-puffy flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-50 dark:text-gray-900"
-              >
-                <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-                <span>{t('server_detail.network.sync_btn')}</span>
-              </button>
-            )}
-          </div>
-
-          {statusData && statusData.mappings.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-black text-gray-700 dark:text-gray-300">
-                {t('server_detail.network.mappings_title')}
-              </div>
-              <div className="space-y-1.5">
-                {statusData.mappings.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/20 bg-white/75 px-3 py-2 text-xs font-bold dark:border-dream-border dark:bg-dream-bg"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-gray-800 dark:text-white">
-                        {m.protocol} {m.internal_port} → {m.external_ip ? `${m.external_ip}:` : ''}
-                        {m.external_port}
-                      </span>
-                      <span className="text-[11px] uppercase text-gray-400">
-                        ({m.mechanism})
-                      </span>
-                    </div>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        m.status === 'active'
-                          ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
-                          : m.status === 'failed'
-                            ? 'bg-pastel-pink/40 text-rose-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
-                            : 'bg-pastel-blue/20 text-gray-600 dark:bg-dream-surface dark:text-gray-300'
-                      }`}
-                    >
-                      {t(`server_detail.network.status_${m.status}`)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+          <Switch checked={upnpEnabled} onChange={(enabled) => void handleToggleUpnp(enabled)} disabled={!canWriteSettings || syncing} label={t('server_detail.network.upnp_toggle')} description={t('server_detail.network.upnp_hint')} />
+          {rows.length > 0 && (
+            <ul className="space-y-2">
+              {rows.map((row) => (
+                <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl surface-inset px-4 py-3">
+                  <span className="min-w-0 flex-1 basis-56">
+                    <span className="block break-all tabular-nums text-sm font-bold text-gray-800 dark:text-white"><PrivateAddress text={row.title} /></span>
+                    <span className="block text-sm text-gray-600 dark:text-gray-300">{row.detail}</span>
+                  </span>
+                  <span className="text-sm font-bold text-gray-700 dark:text-gray-200">{row.state}</span>
+                </li>
+              ))}
+            </ul>
           )}
-
-          {statusData && statusData.tunnels.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-black text-gray-700 dark:text-gray-300">
-                {t('server_detail.network.linked_tunnels')}
-              </div>
-              <div className="space-y-1.5">
-                {statusData.tunnels.map((tun) => (
-                  <div
-                    key={tun.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/20 bg-white/75 px-3 py-2 text-xs font-bold dark:border-dream-border dark:bg-dream-bg"
-                  >
-                    <span>
-                      {tun.name} ({tun.provider})
-                    </span>
-                    <span className="font-mono text-emerald-700 dark:text-dream-neon-green">
-                      {tun.public_address || t(`network.tunnels.status_${tun.status}`)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {canWriteSettings && (
+            <button type="button" disabled={syncing} onClick={() => void handleSyncNow()} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+              <RefreshCw size={16} aria-hidden="true" className={syncing ? 'animate-spin' : undefined} /> {t('server_detail.network.sync_btn')}
+            </button>
           )}
         </div>
       )}
-    </div>
+    </SectionCard>
   )
 }

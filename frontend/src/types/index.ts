@@ -220,6 +220,7 @@ export interface MinecraftServer {
   java_version?: string | null
   port: number
   port_secondary?: number | null
+  online_players?: number | null
   metrics_retention_days?: number | null
   max_memory: string
   min_memory: string
@@ -263,6 +264,10 @@ export interface MinecraftServer {
   maintenance_mode?: boolean
   upnp_enabled?: boolean
   sort_order?: number
+  /** EN: Server group, if any, and the place in its starting order. JA: 属するサーバーグループと、その中での起動順。 */
+  group_id?: string | null
+  group_name?: string
+  group_position?: number
   tags?: string[]
 }
 
@@ -460,6 +465,7 @@ export interface ServerStatusInfo {
   last_started_at?: string | null
   online_players?: number | null
   max_players?: number | null
+  backup_running?: boolean
   fetchedAt?: number
 }
 
@@ -1337,8 +1343,10 @@ export interface WorldResetOverview {
 
 export type DashboardWidgetId =
   | 'triage'
-  | 'kpi_host'
   | 'live_servers'
+  | 'away_digest'
+  | 'next_steps'
+  | 'kpi_host'
   | 'backup_schedule'
   | 'activity_timeline'
   | 'quick_actions'
@@ -1348,7 +1356,7 @@ export type DashboardWidgetId =
   | 'port_map'
 
 export type DashboardWidgetWidth = 'full' | 'half'
-export type DashboardPresetId = 'cockpit' | 'monitoring' | 'minimal' | 'all'
+export type DashboardPresetId = 'home' | 'cockpit' | 'monitoring' | 'minimal' | 'all'
 
 export interface DashboardLayoutItem {
   id: DashboardWidgetId
@@ -1386,6 +1394,8 @@ export interface DashboardTriageConfirmation {
   profile_name: string
   server_id?: string | null
   server_name: string
+  group_id?: string | null
+  group_name?: string
   requested_at?: string | null
   expires_at?: string | null
   can_decide: boolean
@@ -1450,6 +1460,9 @@ export interface DashboardKpiHostData {
 
 export interface DashboardLiveServerItem {
   id: string
+  group_id?: string | null
+  group_name?: string
+  group_position?: number
   name: string
   display_name: string
   server_type: string
@@ -1502,6 +1515,8 @@ export interface DashboardUpcomingScheduleItem {
   name: string
   server_id?: string | null
   server_name: string
+  group_id?: string | null
+  group_name?: string
   next_run_at: string
 }
 
@@ -1579,12 +1594,36 @@ export interface DashboardPortMapItem {
   duplicate_ports: number[]
 }
 
+/** EN: Figures the user may not read are null. JA: 閲覧権限のない項目は null。 */
+export interface DashboardAwayDigestServer {
+  server_id: string
+  display_name: string
+  played_minutes: number | null
+  peak_players: number | null
+  crashes: number | null
+  backups: number | null
+  failed_backups: number | null
+}
+
+export interface DashboardAwayDigest {
+  since: string
+  servers: DashboardAwayDigestServer[]
+}
+
+export interface DashboardNextStep {
+  kind: 'create_server' | 'start_server' | 'auto_backup' | 'invite_friends'
+  server_id: string | null
+  server_name: string
+}
+
 export interface DashboardOverview {
   generated_at: string
   requested_widgets: DashboardWidgetId[]
   triage?: DashboardTriageData
   kpi_host?: DashboardKpiHostData
   live_servers?: DashboardLiveServerItem[]
+  away_digest?: DashboardAwayDigest
+  next_steps?: DashboardNextStep[]
   online_players?: DashboardOnlinePlayersData
   backup_schedule?: DashboardBackupScheduleData
   activity_timeline?: DashboardActivityTimelineData

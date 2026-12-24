@@ -3,185 +3,112 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Sticky top navigation header providing page titles, notifications, and user settings.
- * JA: ページタイトル、通知センター、およびユーザー設定を提供する固定トップヘッダー。
+ * EN: Sticky top bar. Pages show a title by default; an area such as a server can place its own identity, main
+ *     action, and tabs here instead, so they stay in view while scrolling.
+ * JA: 上部に固定するバー。通常は画面名を表示し、サーバー画面などでは、名前・主な操作・タブを代わりに置いて
+ *     スクロール中も見えるようにする。
  */
-import { Moon, Sun, Bell, UserCog, Search } from 'lucide-react'
-import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { Bell, ChevronLeft, Search } from 'lucide-react'
 import { NotificationCenter, useNotificationPoller } from '@/components/NotificationCenter'
-import UserSettingsModal from '@/components/users/UserSettingsModal'
+import ThemeToggle from '@/components/ThemeToggle'
 import { useI18n } from '@/contexts/I18nContext'
 import { appInfo } from '@/lib/appInfo'
+import { cn } from '@/lib/utils'
 
-/**
- * EN: Props for Header component.
- * JA: Header コンポーネントのプロパティ定義。
- */
-interface HeaderProps {
-  /**
-   * EN: Optional page title overriding default application name.
-   * JA: 既定のアプリ名を上書きする任意のページタイトル。
-   */
-  title?: string
-  /**
-   * EN: Optional callback to trigger user settings modal from parent layout.
-   * JA: 親レイアウトからユーザー設定モーダルを開くための任意コールバック。
-   */
-  onOpenSettings?: () => void
-  /**
-   * EN: Optional callback to open the Cmd+K / Ctrl+K command palette.
-   * JA: Cmd+K / Ctrl+K コマンドパレットを開くための任意コールバック。
-   */
-  onOpenCommandPalette?: () => void
+export interface HeaderBackLink {
+  href: string
+  label: string
 }
 
-export default function Header({ title, onOpenSettings, onOpenCommandPalette }: HeaderProps) {
-  const { t } = useI18n()
-  const [dark, setDark] = useState(false)
-  const [mounted, setMounted] = useState(false)
-  const [taskOpen, setTaskOpen] = useState(false)
-  // EN: Open state of the current user settings modal.
-  // JA: ユーザー自身の設定・パスワード変更モーダルの開閉状態。
-  const [settingsOpen, setSettingsOpen] = useState(false)
+interface HeaderProps {
+  title?: string
+  back?: HeaderBackLink
+  /** EN: Replaces the title. JA: 画面名の代わりに表示する内容。 */
+  leading?: ReactNode
+  actions?: ReactNode
+  /**
+   * EN: Tab row. It stays in view with the bar, except on phones, where two rows of tabs would take too much of the screen.
+   * JA: タブの列。バーと一緒に固定する。スマホでは 2 段になり画面を大きく占めるため、固定せず本文と一緒に動かす。
+   */
+  tabs?: ReactNode
+  onOpenCommandPalette: () => void
+}
 
+const BAR = 'z-30 border-line bg-white/85 backdrop-blur-md dark:bg-dream-surface'
+// EN: On phones the tabs belong to the page: without a layer of their own they scroll under the bar, not over it.
+// JA: スマホではタブを本文の一部として置く。重なり順を持たせないことで、スクロール時にバーの下へ隠れる。
+const TABS = 'px-4 pt-4 sm:sticky sm:top-[calc(3.5rem+env(safe-area-inset-top))] sm:z-30 sm:border-b sm:border-line sm:bg-white/85 sm:pb-2 sm:pt-0 sm:backdrop-blur-md sm:dark:bg-dream-surface lg:top-16 lg:px-6'
+
+export default function Header({ title, back, leading, actions, tabs, onOpenCommandPalette }: HeaderProps) {
+  const { t } = useI18n()
+  const [centerOpen, setCenterOpen] = useState(false)
   const { notifications, runningCount, unreadCount } = useNotificationPoller()
   const attentionCount = runningCount > 0 ? runningCount : unreadCount
 
-  useEffect(() => {
-    const initTimer = window.setTimeout(() => {
-      setMounted(true)
-      const saved = localStorage.getItem('theme')
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      const nextDark = saved === 'dark' || (!saved && prefersDark)
-      document.documentElement.classList.toggle('dark', nextDark)
-      setDark(nextDark)
-    }, 0)
-
-    const handleThemeChange = (e: Event) => {
-      const detail = (e as CustomEvent<{ dark: boolean }>).detail
-      if (detail && typeof detail.dark === 'boolean') {
-        document.documentElement.classList.toggle('dark', detail.dark)
-        setDark(detail.dark)
-      }
-    }
-    window.addEventListener('theme-change', handleThemeChange)
-    return () => {
-      window.clearTimeout(initTimer)
-      window.removeEventListener('theme-change', handleThemeChange)
-    }
-  }, [])
-
-  const toggleTheme = () => {
-    const next = !dark
-    setDark(next)
-    document.documentElement.classList.toggle('dark', next)
-    localStorage.setItem('theme', next ? 'dark' : 'light')
-    window.dispatchEvent(new CustomEvent('theme-change', { detail: { dark: next } }))
-  }
-
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 lg:h-16 items-center justify-between gap-3 px-4 lg:px-6 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-b border-pastel-blue/20 dark:border-dream-border">
-        <h1 className="text-lg lg:text-xl font-black text-gray-800 dark:text-white ml-12 lg:ml-0 truncate">
-          {title !== undefined && title !== '' ? title : title === undefined ? appInfo.name : ''}
-        </h1>
-
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {onOpenCommandPalette && (
-            <button
-              type="button"
-              onClick={onOpenCommandPalette}
-              aria-label={t('command_palette.trigger')}
-              title={t('command_palette.trigger')}
-              className="flex items-center gap-2 px-2.5 py-1.5 lg:min-w-[210px] lg:justify-between lg:px-3.5 lg:py-2 rounded-xl bg-pastel-blue/15 hover:bg-pastel-blue/30 dark:bg-dream-surface dark:hover:bg-dream-border/40 border border-pastel-blue/30 dark:border-dream-border text-xs font-bold text-gray-600 dark:text-gray-200 transition-colors"
+      <header className={cn(BAR, 'sticky top-0 border-b pt-[env(safe-area-inset-top)]', tabs && 'sm:border-b-0')}>
+        <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-6">
+          {back && (
+            <Link
+              href={back.href}
+              aria-label={back.label}
+              title={back.label}
+              className="inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-2xl pl-1 pr-2 text-sm font-bold text-gray-600 transition-colors hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40"
             >
-              <span className="flex items-center gap-2">
-                <Search size={15} className="text-gray-500 dark:text-gray-300" />
-                <span className="hidden md:inline">{t('command_palette.trigger')}</span>
-              </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[10px] font-black bg-white/80 dark:bg-dream-bg text-gray-500 dark:text-gray-300 border border-pastel-blue/20 dark:border-dream-border">
+              <ChevronLeft size={22} aria-hidden="true" />
+              <span className="hidden sm:inline">{back.label}</span>
+            </Link>
+          )}
+          <div className="min-w-0 flex-1">
+            {leading ?? (
+              <h1 className="truncate text-lg font-extrabold text-gray-800 dark:text-white lg:text-xl">{title || appInfo.name}</h1>
+            )}
+          </div>
+          {actions && <div className="hidden shrink-0 items-center gap-2 sm:flex">{actions}</div>}
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label={t('command_palette.trigger')}
+            title={t('command_palette.trigger')}
+            className={cn(
+              'flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-2xl text-sm font-bold text-gray-600 transition-colors hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40',
+              !leading && 'lg:min-w-52 lg:justify-between lg:border lg:border-pastel-blue/40 lg:bg-pastel-blue/10 lg:px-3.5 dark:lg:border-dream-border dark:lg:bg-dream-bg/40',
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <Search size={19} aria-hidden="true" />
+              {!leading && <span className="hidden lg:inline">{t('command_palette.trigger')}</span>}
+            </span>
+            {!leading && (
+              <kbd className="hidden rounded-md border border-line bg-white/80 px-1.5 text-xs font-bold text-gray-500 dark:bg-well dark:text-gray-300 lg:inline">
                 Ctrl K
               </kbd>
-            </button>
-          )}
-          {mounted && (
-            <div className="relative">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setTaskOpen(v => !v)}
-                className={[
-                  'relative flex items-center gap-1.5 px-3 py-2 rounded-xl',
-                  'font-bold text-xs transition-colors',
-                  attentionCount > 0
-                    ? 'bg-gradient-to-r from-pastel-blue/80 to-pastel-pink/80 text-gray-700 shadow-btn'
-                    : 'hover:bg-pastel-blue/20 dark:hover:bg-dream-surface text-gray-500 dark:text-gray-300',
-                ].join(' ')}
-                aria-label={t('notifications.title')}
-                title={t('notifications.title')}
-              >
-                <Bell
-                  size={16}
-                  className={runningCount > 0 ? 'animate-pulse text-blue-600' : unreadCount > 0 ? 'text-pink-500' : ''}
-                />
-                <AnimatePresence>
-                  {attentionCount > 0 && (
-                    <motion.span
-                      key={attentionCount}
-                      initial={{ scale: 0.5, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.5, opacity: 0 }}
-                      transition={{ type: 'spring', damping: 15, stiffness: 400 }}
-                      className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black bg-gradient-to-br from-pastel-blue to-pastel-pink text-gray-700 flex items-center justify-center shadow-btn"
-                    >
-                      {attentionCount > 9 ? '9+' : attentionCount}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </motion.button>
-            </div>
-          )}
-
-          {/* EN: User settings (language and password). JA: ユーザー設定（言語・パスワード）。 */}
-          {mounted && (
-            <button
-              onClick={() => (onOpenSettings ? onOpenSettings() : setSettingsOpen(true))}
-              className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
-              aria-label={t('user_settings')}
-              title={t('user_settings')}
-            >
-              {/* EN: UserCog icon clearly indicating personal settings. JA: ユーザー設定であることが伝わる UserCog アイコン。 */}
-              <UserCog size={18} className="text-gray-500 dark:text-gray-300" />
-            </button>
-          )}
-
-          {!mounted ? (
-            <div className="p-2.5 w-[38px] h-[38px]" aria-hidden />
-          ) : (
-            <button
-              onClick={toggleTheme}
-              className="p-2.5 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
-              aria-label={dark ? t('nav.switch_to_light_mode') : t('nav.switch_to_dark_mode')}
-            >
-              {dark
-                ? <Sun  size={18} className="text-yellow-400" />
-                : <Moon size={18} className="text-gray-500"   />
-              }
-            </button>
-          )}
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCenterOpen((open) => !open)}
+            aria-label={attentionCount > 0 ? t('nav.notifications_with_count', { count: attentionCount }) : t('notifications.title')}
+            title={t('notifications.title')}
+            className="relative hidden min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl text-gray-600 transition-colors hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40 lg:flex"
+          >
+            <Bell size={20} className={runningCount > 0 ? 'animate-pulse' : undefined} aria-hidden="true" />
+            {attentionCount > 0 && (
+              <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-pastel-pink px-1 text-center text-xs font-extrabold leading-5 text-ink">
+                {attentionCount > 9 ? '9+' : attentionCount}
+              </span>
+            )}
+          </button>
+          <ThemeToggle />
         </div>
       </header>
-
-      {!onOpenSettings && (
-        <UserSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {tabs && (
+        <div className={TABS}>{tabs}</div>
       )}
-
-      <NotificationCenter
-        open={taskOpen}
-        onClose={() => setTaskOpen(false)}
-        notifications={notifications}
-      />
+      <NotificationCenter open={centerOpen} onClose={() => setCenterOpen(false)} notifications={notifications} />
     </>
   )
 }

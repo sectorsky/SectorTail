@@ -157,10 +157,10 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
                 <Icon className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] sm:text-xs font-bold text-gray-500 dark:text-gray-400 truncate">
+                <p className="text-xs sm:text-xs font-bold text-gray-500 dark:text-gray-400 truncate">
                   {card.label}
                 </p>
-                <p className="text-lg sm:text-2xl font-black text-gray-800 dark:text-white leading-tight truncate">
+                <p className="text-lg sm:text-2xl font-extrabold text-gray-800 dark:text-white leading-tight truncate">
                   {card.value}
                 </p>
               </div>
@@ -168,7 +168,7 @@ export default function KpiHostWidget({ data, widgetWidth = 'full' }: KpiHostWid
 
             {card.series.length >= 2 && <Sparkline values={card.series} colorClass={card.lineClass} />}
 
-            <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold text-gray-500 dark:text-gray-400 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 text-xs sm:text-xs font-medium text-gray-500 dark:text-gray-400 min-w-0">
               {SubIcon && <SubIcon size={13} className="shrink-0 text-gray-400 dark:text-dream-neon-blue" />}
               <span className="truncate">{card.sub}</span>
             </div>

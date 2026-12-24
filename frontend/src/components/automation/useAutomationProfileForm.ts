@@ -17,6 +17,7 @@ import {
   defaultTrigger,
   FALLBACK_DISCORD_TEMPLATES,
   FALLBACK_TASK_META,
+  GROUP_CATEGORY,
   migrateTaskArray,
   serializeTaskArray,
   validateProfileForm,
@@ -72,7 +73,20 @@ function stateFromAutomation(automation: Automation, serverId?: string): Automat
   }
 }
 
-export function useAutomationProfileForm(automation: Automation | null, serverId?: string) {
+/**
+ * EN: Leave out conditions that only a server group has, and categories that end up empty.
+ * JA: サーバーグループだけの条件と、それによって空になるカテゴリを取り除く。
+ */
+function forScope(definitions: AutomationDefinitions, inGroup: boolean): AutomationDefinitions {
+  if (inGroup) return definitions
+  return {
+    ...definitions,
+    condition_kinds: definitions.condition_kinds.filter((kind) => !kind.group_only),
+    condition_categories: definitions.condition_categories.filter((category) => category.id !== GROUP_CATEGORY),
+  }
+}
+
+export function useAutomationProfileForm(automation: Automation | null, serverId?: string, groupId?: string) {
   const [state, setState] = useState<AutomationFormState>(() =>
     automation ? stateFromAutomation(automation, serverId) : blankFormState('schedule'),
   )
@@ -88,16 +102,17 @@ export function useAutomationProfileForm(automation: Automation | null, serverId
     let active = true
     automationApi
       .definitions()
-      .then((res) => { if (active) setDefinitions(res.data) })
+      .then((res) => { if (active) setDefinitions(forScope(res.data, Boolean(groupId))) })
       .catch(() => { if (active) setDefsError(true) })
     discordCredentialsApi
       .listForTask(serverId ? { server_id: serverId } : {})
       .then((res) => { if (active) setCredentials(Array.isArray(res.data) ? res.data : []) })
       .catch(() => { if (active) setCredentials([]) })
 
-    // EN: Server automations may refer to their own server's and global automations; either list may be forbidden.
-    // JA: サーバー単位では自サーバーと全体の両方を参照できる。権限により片方だけ取得できない場合がある。
-    const scopes = serverId ? [serverId, undefined] : [undefined]
+    // EN: An automation may refer to others of its own scope and to global ones; either list may be forbidden.
+    // JA: 同じ所属先と全体のオートメーションを参照できる。権限により片方だけ取得できない場合がある。
+    const own = groupId ? { groupId } : serverId
+    const scopes = own ? [own, undefined] : [undefined]
     Promise.allSettled(scopes.map((scope) => automationApi.list(scope))).then((results) => {
       if (!active) return
       const items = results.flatMap((r) => (r.status === 'fulfilled' && Array.isArray(r.value.data) ? r.value.data : []))
@@ -106,7 +121,7 @@ export function useAutomationProfileForm(automation: Automation | null, serverId
       )
     })
     return () => { active = false }
-  }, [serverId])
+  }, [serverId, groupId])
 
   const { definition, tasks } = state
   useEffect(() => {
@@ -182,6 +197,7 @@ export function useAutomationProfileForm(automation: Automation | null, serverId
       definitions,
       tasks: state.tasks,
       serverId,
+      groupId,
       taskDefs,
       credentials,
       t,

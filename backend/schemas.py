@@ -528,6 +528,8 @@ class ServerOut(BaseModel):
     jar_file: str
     launch_file: str = ""
     status: str
+    # EN: Known while running and when the user may read the live state. JA: 稼働中で、稼働状態を見る権限がある場合に入る。
+    online_players: Optional[int] = None
     auto_restart: bool
     auto_start_on_boot: bool = False
     auto_restart_on_crash: bool = False
@@ -568,6 +570,11 @@ class ServerOut(BaseModel):
     # EN: Persistent ascending display order index shared across views.
     # JA: 画面全体で共有される永続的な昇順表示順インデックス。
     sort_order: int = 0
+    # EN: Server group shown in lists, and this server's place in its starting order.
+    # JA: 一覧で表示するサーバーグループと、その中での起動順。
+    group_id: Optional[str] = None
+    group_name: str = ""
+    group_position: int = 0
     # EN: User-defined tags attached to this server instance.
     # JA: このサーバーインスタンスに付与されたユーザー定義タグ一覧。
     tags: List[str] = Field(default_factory=list)
@@ -842,6 +849,7 @@ class AutomationOut(AutomationDefinition):
 
     id: str
     server_id: Optional[str]
+    group_id: Optional[str] = None
     name: str
     tasks: List[Dict[str, Any]]
     is_enabled: bool
@@ -936,6 +944,7 @@ class AutomationDraftDryRunRequest(AutomationDefinition):
 
     name: str = "Draft"
     server_id: Optional[str] = None
+    group_id: Optional[str] = None
     tasks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
     is_enabled: bool = True
     dry_run: AutomationDryRunRequest = Field(default_factory=AutomationDryRunRequest)
@@ -951,6 +960,7 @@ class AutomationExecutionLogOut(BaseModel):
     id: int
     profile_id: Optional[str] = None
     server_id: Optional[str] = None
+    group_id: Optional[str] = None
     profile_name: str = ""
     trigger_type: str = "schedule"
     run_mode: str = "normal"

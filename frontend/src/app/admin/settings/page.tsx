@@ -8,7 +8,6 @@
  */
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
 import { Link2, Save, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
@@ -17,6 +16,7 @@ import AdminAdvancedSettingsTab from '@/components/admin/settings/AdminAdvancedS
 import AdminGeneralSettingsTab from '@/components/admin/settings/AdminGeneralSettingsTab'
 import AdminIntegrationsSettingsTab from '@/components/admin/settings/AdminIntegrationsSettingsTab'
 import AppLayout from '@/components/layout/AppLayout'
+import TabNav from '@/components/ui/TabNav'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAdminSettings } from '@/hooks/useAdminSettings'
 
@@ -38,28 +38,8 @@ export default function AdminSettingsPage() {
       {state.loading ? (
         <LoadingSpinner className="py-20" />
       ) : (
-        <div className="space-y-6 pb-20">
-          <div className="flex flex-wrap gap-2">
-            {TABS.map((item) => {
-              const Icon = item.icon
-              const active = tab === item.key
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setTab(item.key)}
-                  className={`flex items-center gap-2 rounded-2xl px-4 py-2 text-sm font-black transition ${
-                    active
-                      ? 'bg-pastel-blue text-gray-800 shadow-btn dark:bg-dream-neon-blue dark:text-gray-900'
-                      : 'bg-white text-gray-600 hover:bg-pastel-blue/15 dark:bg-dream-surface dark:text-gray-300 dark:hover:bg-dream-bg'
-                  }`}
-                >
-                  <Icon size={15} />
-                  <span>{t(item.labelKey)}</span>
-                </button>
-              )
-            })}
-          </div>
+        <div className="space-y-5">
+          <TabNav label={t('settings.title')} active={tab} onSelect={(key) => setTab(key as SettingsTab)} items={TABS.map((item) => ({ key: item.key, label: t(item.labelKey), icon: item.icon }))} />
 
           {tab === 'general' && (
             <AdminGeneralSettingsTab
@@ -105,27 +85,12 @@ export default function AdminSettingsPage() {
           )}
 
           {state.canWriteSettings && state.hasUnsavedChanges && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-none sticky bottom-4 z-30 flex justify-end"
-            >
-              <div className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border-2 border-pastel-pink/55 bg-white/95 px-4 py-2.5 shadow-puffy-pink backdrop-blur-md dark:border-dream-neon-pink/45 dark:bg-dream-surface/95 dark:shadow-puffy-dark">
-                <span className="inline-flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-200">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-pastel-pink dark:bg-dream-neon-pink" />
-                  {t('server_settings.tab_unsaved_badge')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void state.save()}
-                  disabled={state.saving}
-                  className="btn-puffy inline-flex items-center justify-center gap-2 px-5 py-2 text-sm font-black text-gray-800 disabled:opacity-50"
-                >
-                  <Save size={15} />
-                  {state.saving ? t('settings.saving_button') : t('settings.save_button')}
-                </button>
-              </div>
-            </motion.div>
+            <div className="sticky bottom-tabbar z-20 flex flex-wrap items-center justify-end gap-3 rounded-3xl border border-line bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:bg-dream-surface lg:bottom-4">
+              <span role="status" className="text-sm font-bold text-gray-700 dark:text-gray-200">{t('server_settings.tab_unsaved_badge')}</span>
+              <button type="button" onClick={() => void state.save()} disabled={state.saving} className="btn-puffy inline-flex min-h-11 items-center justify-center gap-2 px-6 text-sm disabled:opacity-50">
+                <Save size={17} aria-hidden="true" /> {state.saving ? t('settings.saving_button') : t('settings.save_button')}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -133,7 +98,7 @@ export default function AdminSettingsPage() {
       <ConfirmActionModal
         open={Boolean(state.confirmLangDelete)}
         tone="danger"
-        title={t('common.delete')}
+        title={t('settings.language_delete_title')}
         description={state.confirmLangDelete ? t('common.delete_confirm', { code: state.confirmLangDelete }) : ''}
         confirmLabel={t('common.delete')}
         loading={state.languageBusy}
@@ -144,7 +109,7 @@ export default function AdminSettingsPage() {
       <ConfirmActionModal
         open={Boolean(state.confirmOauthDelete)}
         tone="danger"
-        title={t('settings.oauth_section.delete')}
+        title={t('settings.oauth_section.delete_title')}
         description={state.confirmOauthDelete ? t('settings.oauth_section.delete_confirm', { provider: state.confirmOauthDelete }) : ''}
         confirmLabel={t('settings.oauth_section.delete')}
         loading={Boolean(state.oauthBusy)}

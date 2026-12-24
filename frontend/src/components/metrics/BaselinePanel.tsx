@@ -3,16 +3,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Historical baseline comparison panel calculating metric deltas against previous days, weeks, months, or change events.
- * JA: 前日、前週、前月、および変更イベント前後の指標差分と増減率を比較するベースライン比較パネル。
+ * EN: Compares the chosen period with an earlier one, or with the time before a recorded change.
+ * JA: 選んだ期間を、前の期間や、記録した変更の前と比べる。
  */
-
 import { useEffect, useState } from 'react'
-import { metricsApi } from '@/lib/api'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { metricsApi } from '@/lib/api'
+import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
 import type { BaselineCompare } from '@/types'
 
+const UNITS: Record<string, MetricUnit> = { cpu_percent: 'percent', memory_mb: 'mb', player_count: 'count', tps: 'tps', mspt: 'ms' }
 const BASELINES = ['prev_day', 'prev_week', 'prev_month', 'event'] as const
 const METRICS = ['cpu_percent', 'memory_mb', 'player_count', 'tps', 'mspt'] as const
 
@@ -88,75 +91,44 @@ export default function BaselinePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId, baseline, metric, eventId, rangeKey])
 
-  const fmt = (v: number | null | undefined) => (v == null ? t('analytics.baseline_na') : String(v))
+  const show = (value: number | null | undefined) => (value == null ? t('analytics.baseline_na') : metric === 'player_count' ? String(value) : formatByUnit(value, UNITS[metric]))
+  const change = data?.pct_change
 
   return (
-    <div className="card-puffy min-w-0 p-4 space-y-3">
-      <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.baseline_title')}</h3>
-      <div className="flex flex-wrap gap-2 text-xs">
-        <select
-          value={baseline}
-          onChange={(e) => setBaseline(e.target.value as (typeof BASELINES)[number])}
-          className="px-2 py-1.5 rounded-lg border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-bold"
-        >
-          {BASELINES.map((b) => (
-            <option key={b} value={b}>{t(`analytics.baseline_${b}`)}</option>
-          ))}
-        </select>
-        <select
-          value={metric}
-          onChange={(e) => setMetric(e.target.value as (typeof METRICS)[number])}
-          className="px-2 py-1.5 rounded-lg border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-bold"
-        >
-          {METRICS.map((m) => (
-            <option key={m} value={m}>{t(`analytics.hm_field_${m}`)}</option>
-          ))}
-        </select>
-        {baseline === 'event' && (
-          <select
-            value={eventId}
-            onChange={(e) => setEventId(e.target.value)}
-            disabled={events.length === 0}
-            className="px-2 py-1.5 rounded-lg border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-bold max-w-full disabled:opacity-50"
-          >
-            {events.length === 0 ? (
-              <option value="">{t('analytics.baseline_no_events')}</option>
-            ) : (
-              events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {`${formatDateTZ(ev.occurred_at)} — ${ev.label || ev.event_type}`}
-                </option>
-              ))
-            )}
+    <SectionCard title={t('analytics.baseline_title')} description={t('analytics.baseline_desc')}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label={t('analytics.compare_metric')}>
+          <select value={metric} onChange={(event) => setMetric(event.target.value as (typeof METRICS)[number])} className={INPUT_CLASS}>
+            {METRICS.map((key) => <option key={key} value={key}>{t(`analytics.hm_field_${key}`)}</option>)}
           </select>
+        </Field>
+        <Field label={t('analytics.baseline_against')}>
+          <select value={baseline} onChange={(event) => setBaseline(event.target.value as (typeof BASELINES)[number])} className={INPUT_CLASS}>
+            {BASELINES.map((key) => <option key={key} value={key}>{t(`analytics.baseline_${key}`)}</option>)}
+          </select>
+        </Field>
+        {baseline === 'event' && (
+          <Field label={t('analytics.baseline_which_event')}>
+            <select value={eventId} onChange={(event) => setEventId(event.target.value)} disabled={events.length === 0} className={INPUT_CLASS}>
+              {events.length === 0
+                ? <option value="">{t('analytics.baseline_no_events')}</option>
+                : events.map((event) => <option key={event.id} value={event.id}>{`${formatDateTZ(event.occurred_at)} ${event.label || event.event_type}`}</option>)}
+            </select>
+          </Field>
         )}
       </div>
-      {failed && <p className="text-xs text-red-500 font-semibold">{t('analytics.error_generic')}</p>}
-      {data && data.status === 'insufficient_data' && (
-        <p className="text-xs text-amber-500 font-semibold">{t('analytics.baseline_insufficient')}</p>
-      )}
-      {data && data.status === 'ok' && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-gray-400">
-                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_current')}</th>
-                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_window')}</th>
-                <th className="py-1 pr-2 whitespace-nowrap">{t('analytics.baseline_diff')}</th>
-                <th className="py-1 whitespace-nowrap">{t('analytics.baseline_pct')}</th>
-              </tr>
-            </thead>
-            <tbody className="font-semibold text-gray-700 dark:text-gray-200">
-              <tr>
-                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.current.avg)} ({data.current.measured_count})</td>
-                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.baseline_window.avg)} ({data.baseline_window.measured_count})</td>
-                <td className="py-1 pr-2 whitespace-nowrap">{fmt(data.diff)}</td>
-                <td className="py-1 whitespace-nowrap">{data.pct_change == null ? t('analytics.baseline_na') : `${data.pct_change}%`}</td>
-              </tr>
-            </tbody>
-          </table>
+      {failed && <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300">{t('analytics.error_generic')}</p>}
+      {data?.status === 'insufficient_data' && <p className="text-sm text-gray-600 dark:text-gray-300">{t('analytics.baseline_insufficient')}</p>}
+      {data?.status === 'ok' && (
+        <div role="status" className="space-y-1">
+          <p className="text-lg font-bold text-gray-800 dark:text-white">
+            {change == null ? t('analytics.baseline_na') : t(change > 0 ? 'analytics.baseline_up' : change < 0 ? 'analytics.baseline_down' : 'analytics.baseline_same', { value: Math.abs(change) })}
+          </p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {t('analytics.baseline_detail', { current: show(data.current.avg), currentCount: data.current.measured_count, before: show(data.baseline_window.avg), beforeCount: data.baseline_window.measured_count })}
+          </p>
         </div>
       )}
-    </div>
+    </SectionCard>
   )
 }

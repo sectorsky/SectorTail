@@ -291,14 +291,14 @@ describe('Automation Discord validation, error formatting, RunNowModal and Histo
     }
 
     await act(async () => {
-      root.render(<AutomationRunNowModal profile={profile} onConfirm={onConfirm} onCancel={vi.fn()} />)
+      root.render(<AutomationRunNowModal profile={profile} loading={false} onConfirm={onConfirm} onCancel={vi.fn()} />)
     })
 
-    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement
+    const checkbox = document.body.querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(checkbox).toBeTruthy()
     expect(checkbox.checked).toBe(true)
 
-    const buttons = Array.from(container.querySelectorAll('button'))
+    const buttons = Array.from(document.body.querySelectorAll('button'))
     const runBtn = buttons.find((b) => b.textContent?.includes('Run now'))
     expect(runBtn).toBeTruthy()
 
@@ -338,7 +338,6 @@ describe('Automation Discord validation, error formatting, RunNowModal and Histo
     await act(async () => {
       root.render(
         <AutomationExecutionHistoryDrawer
-          open
           profileId="p1"
           profileName="Discord Alert"
           onClose={vi.fn()}
@@ -346,8 +345,8 @@ describe('Automation Discord validation, error formatting, RunNowModal and Histo
       )
     })
 
-    expect(container.textContent).toContain('0/1 — Discord authentication failed (invalid Bot token).')
-    expect(container.textContent).toContain('HTTP 401')
-    expect(container.textContent).toContain('discord_send')
+    expect(document.body.textContent).toContain('0/1 — Discord authentication failed (invalid Bot token).')
+    expect(document.body.textContent).toContain('HTTP 401')
+    expect(document.body.textContent).toContain('discord_send')
   })
 })

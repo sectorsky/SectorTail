@@ -3,70 +3,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: MFA recovery code status and regeneration panel for personal security management.
- * JA: 個人セキュリティ管理における MFA リカバリーコードの残数確認・再発行パネル。
+ * EN: How many recovery codes are left, and issuing a new set.
+ * JA: リカバリーコードの残りの数と、新しいコードの発行。
  */
-
-import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw, ShieldCheck } from 'lucide-react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-
 import RecoveryCodesModal from '@/components/security/RecoveryCodesModal'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import PasswordInput from '@/components/ui/PasswordInput'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { securityApi } from '@/lib/api'
-import { extractErrorMessage } from '@/lib/utils'
+import { cn, extractErrorMessage } from '@/lib/utils'
+
+const FEW_LEFT = 2
 
 export default function RecoveryCodesSection() {
   const { t } = useI18n()
   const { user, refreshUser } = useAuth()
-  const [remaining, setRemaining] = useState<number>(
-    typeof user?.mfa_recovery_codes_remaining === 'number'
-      ? user.mfa_recovery_codes_remaining
-      : 0,
-  )
-  const [regenOpen, setRegenOpen] = useState(false)
+  const formId = useId()
+  const [remaining, setRemaining] = useState(user?.mfa_recovery_codes_remaining ?? 0)
+  const [asking, setAsking] = useState(false)
   const [password, setPassword] = useState('')
-  const [totpCode, setTotpCode] = useState('')
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [issuedCodes, setIssuedCodes] = useState<string[] | null>(null)
-
-  const fetchStatus = useCallback(async () => {
-    try {
-      const res = await securityApi.recoveryCodesStatus()
-      if (typeof res.data?.remaining === 'number') {
-        setRemaining(res.data.remaining)
-      }
-    } catch {
-      /* noop */
-    }
-  }, [])
+  const [issued, setIssued] = useState<string[] | null>(null)
 
   useEffect(() => {
-    if (user?.mfa_enabled) {
-      void fetchStatus()
-    }
-  }, [user?.mfa_enabled, fetchStatus])
+    let active = true
+    securityApi.recoveryCodesStatus()
+      .then(({ data }) => { if (active && typeof data?.remaining === 'number') setRemaining(data.remaining) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
-  if (!user?.mfa_enabled) return null
-
-  const submitRegenerate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (busy || !password) return
+  const close = () => { setAsking(false); setPassword(''); setCode('') }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
     setBusy(true)
     try {
-      const res = await securityApi.regenerateRecoveryCodes(password, totpCode.trim() || undefined)
-      const codes = Array.isArray(res.data?.recovery_codes) ? res.data.recovery_codes : []
-      if (typeof res.data?.remaining === 'number') {
-        setRemaining(res.data.remaining)
-      }
-      setIssuedCodes(codes)
-      setRegenOpen(false)
-      setPassword('')
-      setTotpCode('')
-      toast.success(t('mfa.recovery_regenerated'))
+      const { data } = await securityApi.regenerateRecoveryCodes(password, code.trim() || undefined)
+      if (typeof data?.remaining === 'number') setRemaining(data.remaining)
+      setIssued(Array.isArray(data?.recovery_codes) ? data.recovery_codes : [])
+      close()
       void refreshUser()
-    } catch (err: any) {
+    } catch (err) {
       toast.error(extractErrorMessage(err, t('mfa.recovery_regenerate_error'), t))
     } finally {
       setBusy(false)
@@ -74,93 +56,37 @@ export default function RecoveryCodesSection() {
   }
 
   return (
-    <div className="mt-4 space-y-3 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 p-4 dark:border-dream-border dark:bg-dream-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={16} className="text-pastel-blue" />
-          <span className="text-sm font-black text-gray-800 dark:text-white">
-            {t('mfa.recovery_title')}
-          </span>
-        </div>
-        <span
-          className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
-            remaining > 2
-              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-              : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-          }`}
-        >
-          {t('mfa.recovery_remaining', { count: remaining })}
-        </span>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-4">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="text-sm font-extrabold text-gray-800 dark:text-white">{t('mfa.recovery_title')}</p>
+        <p className={cn('text-sm', remaining > FEW_LEFT ? 'text-gray-600 dark:text-gray-300' : 'font-bold text-amber-800 dark:text-amber-200')}>{t('mfa.recovery_remaining', { count: remaining })}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('mfa.recovery_desc')}</p>
       </div>
-
-      <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-        {t('mfa.recovery_desc')}
-      </p>
-
-      {!regenOpen ? (
-        <button
-          type="button"
-          onClick={() => {
-            setRegenOpen(true)
-            setPassword('')
-            setTotpCode('')
-          }}
-          className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 bg-white/80 px-3.5 py-2 text-xs font-bold text-gray-700 transition-colors hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-        >
-          <RefreshCw size={13} />
-          {t('mfa.recovery_regenerate_btn')}
-        </button>
-      ) : (
-        <form onSubmit={submitRegenerate} className="space-y-3 pt-1">
-          <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">
-            {t('mfa.recovery_regenerate_warn')}
-          </p>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete="current-password"
-            placeholder={t('mfa.disable_password_label')}
-            className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white/90 px-4 py-2 text-sm font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white"
-          />
-          <input
-            type="text"
-            value={totpCode}
-            onChange={(e) => setTotpCode(e.target.value)}
-            required
-            autoComplete="one-time-code"
-            placeholder={t('mfa.recovery_verify_placeholder')}
-            className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white/90 px-4 py-2 font-mono text-sm font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white"
-          />
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={busy || !password || !totpCode}
-              className="btn-puffy rounded-2xl px-4 py-2 text-xs font-black text-gray-700 disabled:opacity-50 dark:text-gray-900"
-            >
-              {busy ? t('common.saving') : t('mfa.recovery_regenerate_confirm')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRegenOpen(false)
-                setPassword('')
-                setTotpCode('')
-              }}
-              className="rounded-2xl px-3 py-2 text-xs font-bold text-gray-500 hover:bg-pastel-blue/15 dark:text-gray-300"
-            >
-              {t('common.cancel')}
-            </button>
-          </div>
+      <button type="button" onClick={() => setAsking(true)} className="btn-plain min-h-11 px-4 text-sm">{t('mfa.recovery_regenerate_btn')}</button>
+      <Dialog
+        open={asking}
+        onClose={close}
+        size="sm"
+        closeOnBackdrop={false}
+        title={t('mfa.recovery_regenerate_btn')}
+        description={t('mfa.recovery_regenerate_warn')}
+        footer={(
+          <>
+            <button type="button" onClick={close} disabled={busy} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+            <button type="submit" form={formId} disabled={busy || !password || !code} className="btn-puffy min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('mfa.recovery_regenerate_confirm')}</button>
+          </>
+        )}
+      >
+        <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-4">
+          <Field label={t('mfa.disable_password_label')}>
+            <PasswordInput required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </Field>
+          <Field label={t('mfa.confirm_code_label')}>
+            <input required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value)} className={INPUT_CLASS} />
+          </Field>
         </form>
-      )}
-
-      <RecoveryCodesModal
-        open={Boolean(issuedCodes)}
-        codes={issuedCodes || []}
-        onClose={() => setIssuedCodes(null)}
-      />
+      </Dialog>
+      <RecoveryCodesModal open={issued !== null} codes={issued ?? []} onClose={() => setIssued(null)} />
     </div>
   )
 }

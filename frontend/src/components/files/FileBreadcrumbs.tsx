@@ -3,63 +3,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Breadcrumb navigation bar for filesystem hierarchy navigation in file manager.
- * JA: ファイル管理画面でディレクトリ階層をナビゲーションするためのパンくずリストコンポーネント。
+ * EN: Path from the server folder down to the folder being shown. Every step can be clicked.
+ * JA: サーバーのフォルダから、表示中のフォルダまでの道のり。どの階層にも戻れる。
  */
-import { motion } from 'framer-motion'
-import { Server, ChevronRight } from 'lucide-react'
+import { ChevronRight, Server } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
-/**
- * EN: Props for FileBreadcrumbs component.
- * JA: FileBreadcrumbs コンポーネントのプロパティ定義。
- */
 interface Props {
   serverName: string
   currentPath: string
+  label: string
   onNavigate: (path: string) => void
 }
 
-export default function FileBreadcrumbs({ serverName, currentPath, onNavigate }: Props) {
+export default function FileBreadcrumbs({ serverName, currentPath, label, onNavigate }: Props) {
   const parts = currentPath.split('/').filter(Boolean)
-
+  const steps = [{ name: serverName, path: '' }, ...parts.map((name, index) => ({ name, path: parts.slice(0, index + 1).join('/') }))]
   return (
-    <div className="flex items-center gap-1.5 flex-wrap text-sm">
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => onNavigate('')}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full font-bold transition-all ${
-          parts.length === 0
-            ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn'
-            : 'bg-white dark:bg-dream-surface border-2 border-pastel-blue/30 text-gray-500 hover:bg-pastel-blue/10'
-        }`}
-      >
-        <Server size={14} className={parts.length === 0 ? 'text-blue-700' : 'text-gray-400'} />
-        {serverName}
-      </motion.button>
-
-      {parts.map((part, idx) => {
-        const path = parts.slice(0, idx + 1).join('/')
-        const isLast = idx === parts.length - 1
-
-        return (
-          <div key={path} className="flex items-center gap-1.5">
-            <ChevronRight size={14} className="text-gray-300" />
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => onNavigate(path)}
-              className={`px-3 py-1.5 rounded-full font-bold transition-all ${
-                isLast
-                  ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn'
-                  : 'bg-white dark:bg-dream-surface border-2 border-pastel-blue/30 text-gray-500 hover:bg-pastel-blue/10'
-              }`}
-            >
-              {part}
-            </motion.button>
-          </div>
-        )
-      })}
-    </div>
+    <nav aria-label={label}>
+      <ol className="flex flex-wrap items-center gap-x-1 text-sm font-bold">
+        {steps.map((step, index) => {
+          const current = index === steps.length - 1
+          return (
+            <li key={step.path || 'root'} className="flex min-w-0 items-center gap-1">
+              {index > 0 && <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-gray-400" />}
+              <button
+                type="button"
+                aria-current={current ? 'location' : undefined}
+                onClick={() => onNavigate(step.path)}
+                className={cn('inline-flex min-h-10 min-w-0 items-center gap-1.5 break-all rounded-xl px-2 text-left hover:bg-pastel-blue/20 dark:hover:bg-dream-border/50', current ? 'text-gray-800 dark:text-white' : 'text-blue-600 dark:text-dream-neon-blue')}
+              >
+                {index === 0 && <Server size={16} aria-hidden="true" className="shrink-0" />} {step.name}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
   )
 }

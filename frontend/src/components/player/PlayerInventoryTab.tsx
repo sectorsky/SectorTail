@@ -70,7 +70,7 @@ export default function PlayerInventoryTab({
     <div className="space-y-4">
       {/* EN: Armor & Offhand Grid / JA: 防具およびオフハンド */}
       <div>
-        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1 mb-1.5">
+        <span className="text-xs font-bold text-gray-600 dark:text-gray-300 flex items-center gap-1 mb-1.5">
           <Shield size={14} /> {t('player_detail.armor')} & {t('player_detail.offhand')}
         </span>
         <PlayerItemSlotGrid
@@ -85,7 +85,7 @@ export default function PlayerInventoryTab({
 
       {/* EN: Main 27-slot Inventory / JA: メイン27スロットインベントリ */}
       <div>
-        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
+        <span className="text-xs font-bold text-gray-600 dark:text-gray-300 block mb-1.5">
           {t('player_detail.main_inventory')}
         </span>
         <PlayerItemSlotGrid
@@ -100,7 +100,7 @@ export default function PlayerInventoryTab({
 
       {/* EN: Hotbar 9-slot Grid / JA: ホットバー9スロット */}
       <div>
-        <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
+        <span className="text-xs font-bold text-gray-600 dark:text-gray-300 block mb-1.5">
           {t('player_detail.hotbar')}
         </span>
         <PlayerItemSlotGrid
@@ -116,7 +116,7 @@ export default function PlayerInventoryTab({
       {/* EN: Dynamic Mod / Extended Slots / JA: Mod拡張スロット */}
       {inventory.extended_slots && inventory.extended_slots.length > 0 && (
         <div>
-          <span className="text-xs font-bold text-gray-500 dark:text-gray-400 block mb-1.5">
+          <span className="text-xs font-bold text-gray-600 dark:text-gray-300 block mb-1.5">
             {t('player_detail.extended_slots')}
           </span>
           <PlayerItemSlotGrid

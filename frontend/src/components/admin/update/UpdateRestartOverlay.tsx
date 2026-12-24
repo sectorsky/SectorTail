@@ -103,24 +103,24 @@ export default function UpdateRestartOverlay({
                     <AlertTriangle size={22} className="text-red-500 dark:text-red-400" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-gray-800 dark:text-white">
+                    <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">
                       {t('update.progress.failed_title')}
                     </h3>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
                       {t('update.progress.failed_subtitle')}
                     </p>
                   </div>
                 </div>
 
                 {job?.rolled_back && (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-green/60 dark:border-dream-neon-green/40 bg-pastel-green/25 dark:bg-dream-neon-green/10 p-3.5 text-xs font-bold text-emerald-800 dark:text-dream-neon-green">
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-pastel-green/60 dark:border-dream-neon-green/40 bg-pastel-green/25 dark:bg-dream-neon-green/10 p-3.5 text-sm font-bold text-emerald-800 dark:text-dream-neon-green">
                     <ShieldCheck size={16} className="flex-shrink-0 mt-0.5" />
                     <span>{t('update.progress.auto_rolled_back_notice')}</span>
                   </div>
                 )}
 
                 {job?.error && (
-                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-dream-bg p-3.5 font-mono text-xs text-red-300">
+                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-well p-3.5 tabular-nums text-xs text-red-300">
                     {translateI18nText(job.error, t)}
                   </pre>
                 )}
@@ -129,7 +129,7 @@ export default function UpdateRestartOverlay({
                   <button
                     type="button"
                     onClick={onDismissFailed}
-                    className="btn-puffy px-6 py-2.5 text-sm font-black text-gray-800"
+                    className="btn-puffy px-6 py-2.5 text-sm font-extrabold text-gray-800"
                   >
                     {t('common.close')}
                   </button>
@@ -142,7 +142,7 @@ export default function UpdateRestartOverlay({
                   <PuffySpinnerVisual sizeClass="w-14 h-14" />
 
                   <div className="space-y-1">
-                    <h3 className="text-lg font-black text-gray-800 dark:text-white">
+                    <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">
                       {phase === 'reloading'
                         ? t('update.progress.reloading_title')
                         : isRestarting
@@ -151,7 +151,7 @@ export default function UpdateRestartOverlay({
                             ? t('update.progress.running_rollback_title')
                             : t('update.progress.running_update_title')}
                     </h3>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-300">
+                    <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
                       {isRestarting
                         ? t('update.progress.restarting_submessage')
                         : t('update.progress.do_not_close_notice')}
@@ -168,13 +168,13 @@ export default function UpdateRestartOverlay({
 
                 {/* EN: Progress bar and task identifier. JA: プログレスバーおよびタスク識別子。 */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-gray-400">
+                  <div className="flex items-center justify-between text-sm font-bold text-gray-700 dark:text-gray-100">
                     <span>
                       {job?.target_version ? `→ v${job.target_version}` : ''}
                     </span>
                     <span>{progressPercent}%</span>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-pastel-blue/25 dark:bg-dream-bg">
+                  <div className="h-3 w-full overflow-hidden rounded-full surface-groove">
                     <motion.div
                       className="progress-bar"
                       initial={{ width: '5%' }}
@@ -185,19 +185,19 @@ export default function UpdateRestartOverlay({
                 </div>
 
                 {/* 5段階ステップインジケータ */}
-                <ol className="space-y-2 rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 p-4">
+                <ol className="space-y-2 rounded-2xl surface-inset p-4">
                   {stageKeys.map((key, idx) => {
                     const done = idx < activeStage || phase === 'reloading'
                     const current = idx === activeStage && phase !== 'reloading'
                     return (
                       <li
                         key={key}
-                        className={`flex items-center gap-2.5 text-xs font-bold transition-colors ${
+                        className={`flex items-center gap-2.5 text-sm font-bold transition-colors ${
                           done
                             ? 'text-emerald-600 dark:text-dream-neon-green'
                             : current
-                              ? 'text-blue-600 dark:text-dream-neon-blue font-black'
-                              : 'text-gray-400 dark:text-gray-500'
+                              ? 'text-blue-600 dark:text-dream-neon-blue font-extrabold'
+                              : 'text-gray-600 dark:text-gray-300'
                         }`}
                       >
                         {done ? (
@@ -214,23 +214,23 @@ export default function UpdateRestartOverlay({
                 </ol>
 
                 {!isRestarting && job?.step === 'auto_rollback' && (
-                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/70 dark:border-dream-neon-yellow/40 bg-pastel-yellow/50 dark:bg-dream-neon-yellow/10 p-3.5 text-xs font-bold text-amber-900 dark:text-dream-neon-yellow">
+                  <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300/70 dark:border-dream-neon-yellow/40 bg-pastel-yellow/50 dark:bg-dream-neon-yellow/10 p-3.5 text-sm font-bold text-amber-900 dark:text-dream-neon-yellow">
                     <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" />
                     <span>{t('update.progress.auto_rolling_back_notice')}</span>
                   </div>
                 )}
 
                 {isRestarting && restartElapsedSec >= 45 && (
-                  <div className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface p-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  <div className="rounded-2xl border border-line bg-white/80 dark:bg-dream-surface p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
                       {t('update.progress.long_wait_hint')}
                     </p>
                     <button
                       type="button"
                       onClick={onManualReload}
-                      className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black text-gray-800"
+                      className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-extrabold text-gray-800"
                     >
-                      <RefreshCw size={13} />
+                      <RefreshCw size={16} />
                       <span>{t('update.progress.manual_reload_btn')}</span>
                     </button>
                   </div>

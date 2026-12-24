@@ -7,6 +7,7 @@
  * JA: オートメーションプロファイル間で排他制御を行う同時実行ロックグループを選択または入力するピッカー。
  */
 
+import { INPUT_CLASS as SELECT_CLS } from '@/components/ui/Field'
 import { useMemo, useState } from 'react'
 
 interface Props {
@@ -33,8 +34,6 @@ interface Props {
 const SENTINEL_NONE = '__none__'
 const SENTINEL_CUSTOM = '__custom__'
 
-const SELECT_CLS =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 export default function ExclusiveGroupPicker({
   value,

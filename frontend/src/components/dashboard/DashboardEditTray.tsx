@@ -32,7 +32,7 @@ export default function DashboardEditTray({
 
   return (
     <div className="rounded-2xl p-4 bg-pastel-purple/15 dark:bg-dream-surface/70 border border-pastel-purple/40 dark:border-dream-border shadow-xs space-y-2.5">
-      <p className="text-xs font-black text-gray-600 dark:text-gray-300">
+      <p className="text-xs font-extrabold text-gray-600 dark:text-gray-300">
         {t('dashboard.tray_title')}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -42,7 +42,7 @@ export default function DashboardEditTray({
             type="button"
             disabled={disabled}
             onClick={() => onAddWidget(item.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-purple/50 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-purple/25 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-well border border-pastel-purple/50 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-purple/25 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-50"
           >
             <Plus size={13} className="text-gray-500 dark:text-dream-neon-purple" />
             <span>{t(`dashboard.widget_${item.id}`)}</span>

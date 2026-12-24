@@ -22,7 +22,7 @@ import type { MinecraftServer, ServerCrashOverview } from '@/types'
 const RECENT_CRASH_MS = 24 * 60 * 60 * 1000
 
 const LINK_CLS =
-  'inline-flex items-center gap-1.5 rounded-2xl border border-pastel-blue/50 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200'
+  'inline-flex items-center gap-1.5 rounded-2xl border border-line bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-200'
 
 interface ServerCrashCardProps {
   server: MinecraftServer
@@ -42,7 +42,7 @@ function GuardNotice({ guard }: { guard: ServerCrashOverview['guard'] }) {
   const open = guard.state === 'open'
   return (
     <div className="rounded-2xl border border-amber-200 bg-pastel-yellow/35 p-3 text-sm text-gray-700 shadow-xs dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-gray-200">
-      <p className="font-black text-amber-800 dark:text-dream-neon-yellow">
+      <p className="font-extrabold text-amber-800 dark:text-dream-neon-yellow">
         {t(open ? 'crash.guard.open_title' : 'crash.guard.half_open_title')}
       </p>
       {open && guard.reason && (
@@ -94,7 +94,7 @@ export default function ServerCrashCard({
       className="card-puffy space-y-4 border-2 border-red-200 p-6 dark:border-red-900/50"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
+        <h3 className="flex items-center gap-2 text-lg font-extrabold text-gray-800 dark:text-white">
           <ServerCrash size={20} className="text-red-500 dark:text-red-400" />
           {t('crash.title')}
         </h3>
@@ -114,9 +114,9 @@ export default function ServerCrashCard({
             type="button"
             onClick={onStart}
             disabled={busy || resetting || !launchable}
-            className="btn-puffy btn-puffy-green inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:opacity-50"
+            className="btn-puffy btn-puffy-green inline-flex min-h-11 items-center gap-1.5 px-5 text-sm"
           >
-            <Play size={13} /> {t('crash.start_server')}
+            <Play size={16} /> {t('crash.start_server')}
           </button>
         )}
         <Link
@@ -143,7 +143,7 @@ export default function ServerCrashCard({
           <ul className="mt-2 space-y-1">
             {earlier.map((item) => (
               <li key={item.id} className="flex flex-wrap gap-x-2">
-                <span className="font-semibold">{formatDate(item.occurred_at, timezone, locale)}</span>
+                <span className="font-medium">{formatDate(item.occurred_at, timezone, locale)}</span>
                 <span>{t(`crash.category.${item.category}`)}</span>
                 <span className="break-all text-gray-500 dark:text-gray-400">
                   {item.suspects.map((suspect) => suspect.name).join(', ')}

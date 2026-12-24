@@ -65,16 +65,13 @@ const mockTranslateMap: Record<string, string> = {
   'server_upgrade.reinstall_btn': 'Reinstall (Repair)',
   'server_upgrade.reinstalling': 'Reinstalling...',
   'server_upgrade.already_latest_notice': 'Already running version {version}. Running this action will reinstall and repair the server binary.',
-  'server_upgrade.cancel': 'Cancel',
   'server_upgrade.preview_not_ready': 'Waiting for a valid download URL preview before upgrading.',
   'server_upgrade.success': 'Upgraded ({backup})',
   'server.category.official': 'Official',
   'server.type.bedrock': 'Bedrock',
   'server.description.bedrock': 'Official Bedrock Dedicated Server',
   'server_settings.basic_title': 'Basic Settings',
-  'server_settings.application_readonly_title': 'Server Application',
   'server_settings.application_manage_in_maintenance_btn': 'Manage in Maintenance',
-  'server_settings.application_readonly_hint': 'Change version in Maintenance tab.',
   'server_settings.display_name': 'Display Name',
   'server_settings.port_ipv4': 'Port (IPv4)',
   'server_settings.port': 'Port',
@@ -221,7 +218,6 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
     await act(async () => {
       root.render(
         <ServerVersionUpgradeModal
-          isOpen
           onClose={vi.fn()}
           serverId="bds-1"
           currentVersion="1.26.70.1"
@@ -236,18 +232,18 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       await vi.advanceTimersByTimeAsync(300)
     })
 
-    expect(container.textContent).toContain('1.26.71.1')
-    expect(container.textContent).not.toContain('26.4.1')
+    expect(document.body.textContent).toContain('1.26.71.1')
+    expect(document.body.textContent).not.toContain('26.4.1')
 
-    const previewBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Preview')
+    const previewBtn = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Preview')
     expect(previewBtn).toBeTruthy()
     await act(async () => {
       previewBtn!.click()
       await vi.advanceTimersByTimeAsync(300)
     })
 
-    expect(container.textContent).toContain('1.27.0.22')
-    const submitBtn = container.querySelector('button[type="submit"]') as HTMLButtonElement
+    expect(document.body.textContent).toContain('1.27.0.22')
+    const submitBtn = document.body.querySelector('button[type="submit"]') as HTMLButtonElement
     expect(submitBtn.disabled).toBe(false)
 
     await act(async () => {
@@ -261,7 +257,7 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
 
     // Preview error disables submit button cleanly.
     mockGetDownloadPreview.mockRejectedValueOnce(new Error('Upstream error'))
-    const stableBtn = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Stable')
+    const stableBtn = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Stable')
     await act(async () => {
       stableBtn!.click()
       await vi.advanceTimersByTimeAsync(300)
@@ -291,8 +287,10 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       )
     })
 
-    const selects = Array.from(container.querySelectorAll('select'))
-    const modeSelect = selects.find((s) => s.value === 'auto') as HTMLSelectElement
+    // EN: The monitoring method is folded away among the advanced settings. JA: 監視の方法は「くわしい設定」に入っている。
+    const section = Array.from(container.querySelectorAll('section')).find((el) => el.querySelector('button')?.textContent?.includes('Console probe interval'))
+    await act(async () => { section!.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!.click() })
+    const modeSelect = Array.from(container.querySelectorAll('select')).find((s) => s.value === 'auto')!
     expect(modeSelect).toBeTruthy()
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
@@ -303,7 +301,7 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
     expect(container.textContent).toContain('Console probe interval (seconds)')
   })
 
-  it('shows already-latest notice with Reinstall (Repair) action and resyncs targetCore when props change', async () => {
+  it('shows already-latest notice with Reinstall (Repair) action and starts from the type of the server', async () => {
     mockGetMcVersions.mockResolvedValue({
       data: { latest_release: '26.4.1', versions: [{ id: '26.4.1', type: 'release' }] },
     })
@@ -329,7 +327,6 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
     await act(async () => {
       root.render(
         <ServerVersionUpgradeModal
-          isOpen
           onClose={vi.fn()}
           serverId="bds-latest"
           currentVersion="1.26.71.1"
@@ -343,8 +340,8 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       await vi.advanceTimersByTimeAsync(300)
     })
 
-    expect(container.textContent).toContain('Already running version 1.26.71.1.')
-    const submitBtn = container.querySelector('button[type="submit"]') as HTMLButtonElement
+    expect(document.body.textContent).toContain('Already running version 1.26.71.1.')
+    const submitBtn = document.body.querySelector('button[type="submit"]') as HTMLButtonElement
     expect(submitBtn.textContent).toContain('Reinstall (Repair)')
     expect(submitBtn.disabled).toBe(false)
 
@@ -357,24 +354,12 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       bedrock_channel: 'stable',
     })
 
-    // EN: Verify reopening with a different server type resyncs targetCore cleanly.
-    // JA: 別のサーバー種別でモーダルを再表示した際に targetCore が再同期されることを確認する。
+    // EN: The page mounts the dialog each time it opens, so another server starts from its own type.
+    // JA: 画面は開くたびにダイアログを新しく作るため、別のサーバーでは、そのサーバーの種類から始まる。
     await act(async () => {
       root.render(
         <ServerVersionUpgradeModal
-          isOpen={false}
-          onClose={vi.fn()}
-          serverId="van-1"
-          currentVersion="1.21.4"
-          currentServerType="vanilla"
-          serverStatus="stopped"
-        />,
-      )
-    })
-    await act(async () => {
-      root.render(
-        <ServerVersionUpgradeModal
-          isOpen
+          key="van-1"
           onClose={vi.fn()}
           serverId="van-1"
           currentVersion="1.21.4"
@@ -384,7 +369,7 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       )
       await Promise.resolve()
     })
-    expect(container.textContent).toContain('VANILLA')
+    expect(document.body.textContent).toContain('server.type.vanilla')
   })
 
   it('displays Bedrock version fallback and server.description.bedrock in ServerGeneralSettingsTab', async () => {
@@ -432,7 +417,7 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       )
     })
 
-    expect(container.textContent).toContain('v1.26.71.1')
+    expect(container.textContent).toContain('Bedrock 1.26.71.1')
     expect(container.textContent).toContain('Official Bedrock Dedicated Server')
     expect(container.textContent).not.toContain('server.type_desc.bedrock')
   })

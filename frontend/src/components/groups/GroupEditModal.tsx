@@ -3,35 +3,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Atomic multi-tab group editor modal supporting basic metadata, members, roles, and individual grants.
- * JA: 基本情報・メンバー・ロール・個別権限を単一トランザクションとして編集保存できるグループ編集モーダル。
+ * EN: Creates or edits a group: who is in it, and which roles everyone in it gets.
+ * JA: グループを作成・編集する。だれが入るかと、全員に付けるロールを決める。
  */
-import { useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
-import { X } from 'lucide-react'
-import { useI18n } from '@/contexts/I18nContext'
+import { useId, useState } from 'react'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
-import GroupMembersRolesTab from '@/components/groups/GroupMembersRolesTab'
-import GroupGrantsTab from '@/components/groups/GroupGrantsTab'
 import { useGroupEditForm } from '@/components/groups/useGroupEditForm'
+import GrantEditor from '@/components/rbac/GrantEditor'
+import type { ServerOption } from '@/components/rbac/grantTypes'
+import PermissionResultList from '@/components/rbac/PermissionResultList'
+import { roleDescription } from '@/components/rbac/roleDescription'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import CheckList from '@/components/ui/CheckList'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import { useI18n } from '@/contexts/I18nContext'
 import type { Group, Permission, Role, User } from '@/types'
-
-export type GroupTab = 'basic' | 'members' | 'roles' | 'grants'
-
-interface ServerOption {
-  id: string
-  name: string
-  display_name?: string
-}
 
 interface GroupEditModalProps {
   group: Group | null
   users: User[]
   roles: Role[]
-  permMaster: Permission[]
+  permissions: Permission[]
   servers: ServerOption[]
-  activeTab: GroupTab
-  setActiveTab: (t: GroupTab) => void
   canUpdate: boolean
   canManageMembers: boolean
   canGrant: boolean
@@ -39,214 +33,78 @@ interface GroupEditModalProps {
   onSaved: () => void
 }
 
-const INPUT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-  'dark:bg-dream-surface dark:text-white font-semibold focus:outline-none disabled:opacity-50'
-
-/**
- * EN: Renders 4-tab group creation/edit dialog with unsaved-changes confirmation and batched submission.
- * JA: 未保存変更の確認モーダルと一括保存を備えた 4 タブ式グループ編集ダイアログを描画。
- */
-export default function GroupEditModal({
-  group,
-  users,
-  roles,
-  permMaster,
-  servers,
-  activeTab,
-  setActiveTab,
-  canUpdate,
-  canManageMembers,
-  canGrant,
-  onClose,
-  onSaved,
-}: GroupEditModalProps) {
+export default function GroupEditModal({ group, users, roles, permissions, servers, canUpdate, canManageMembers, canGrant, onClose, onSaved }: GroupEditModalProps) {
   const { t } = useI18n()
-  const [removeGrantTarget, setRemoveGrantTarget] = useState<string | null>(null)
-  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
-
+  const formId = useId()
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const form = useGroupEditForm({ group, roles, canUpdate, onSaved })
-  const canEditGrants = form.isCreateMode || canGrant
-  const canEditMembers = form.isCreateMode || canManageMembers
-  const canEditRoles = form.isCreateMode || canGrant
-
-  const serverNameMap = useMemo(() => {
-    const m: Record<string, string> = {}
-    for (const s of servers) m[s.id] = s.display_name || s.name || s.id
-    return m
-  }, [servers])
-
-  const handleRequestClose = () => {
-    if (form.dirty) {
-      setDiscardConfirmOpen(true)
-      return
-    }
-    onClose()
-  }
-
-  const tabs: { key: GroupTab; label: string }[] = [
-    { key: 'basic', label: t('groups.tab_basic') },
-    { key: 'members', label: t('groups.tab_members') },
-    { key: 'roles', label: t('groups.tab_roles') },
-    { key: 'grants', label: t('groups.tab_grants') },
-  ]
+  const canEdit = { basic: !group || canUpdate, members: !group || canManageMembers, grants: !group || canGrant }
+  const close = () => (form.dirty ? setConfirmDiscard(true) : onClose())
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && handleRequestClose()}
-    >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy w-full max-w-2xl p-6 relative max-h-[90vh] flex flex-col"
+    <>
+      <Dialog
+        open
+        onClose={close}
+        closeOnBackdrop={false}
+        title={t(group ? 'groups.edit_modal_title' : 'groups.create_modal_title')}
+        footer={(
+          <>
+            <button type="button" onClick={close} disabled={form.submitting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+            <button type="submit" form={formId} disabled={form.submitting || !form.name.trim()} className="btn-puffy min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t(form.submitting ? 'common.saving' : 'groups.save_btn')}</button>
+          </>
+        )}
       >
-        <button
-          type="button"
-          onClick={handleRequestClose}
-          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"
-          aria-label={t('common.cancel')}
-        >
-          <X size={18} />
-        </button>
-
-        <h2 className="text-xl font-black text-gray-800 dark:text-white mb-3 flex-shrink-0 pr-8">
-          {group ? t('groups.edit_modal_title') : t('groups.create_modal_title')}
-        </h2>
-
-        <div className="flex flex-wrap gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
-          {tabs.map(tab => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`px-4 py-2 text-sm font-bold rounded-t-xl transition-colors ${
-                activeTab === tab.key
-                  ? 'bg-pastel-blue/20 dark:bg-dream-surface text-gray-800 dark:text-white border-b-2 border-pastel-blue'
-                  : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={form.submitAll} className="flex-1 flex flex-col min-h-0">
-          <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'basic' ? '' : 'hidden'}`}>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">
-                  {t('groups.name')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={1}
-                  maxLength={64}
-                  value={form.name}
-                  disabled={!form.canEditBasic}
-                  onChange={e => form.setName(e.target.value)}
-                  className={`${INPUT_CLS} disabled:opacity-60`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">
-                  {t('groups.description_field')}
-                </label>
-                <input
-                  type="text"
-                  maxLength={256}
-                  value={form.description}
-                  disabled={!form.canEditBasic}
-                  onChange={e => form.setDescription(e.target.value)}
-                  className={`${INPUT_CLS} disabled:opacity-60`}
-                />
-              </div>
+        <form id={formId} onSubmit={form.submit} className="space-y-6">
+          <Field label={t('groups.name')}>
+            <input required minLength={1} maxLength={64} value={form.name} disabled={!canEdit.basic} onChange={(event) => form.setName(event.target.value)} className={INPUT_CLASS} />
+          </Field>
+          <Field label={t('groups.description_field')}>
+            <input maxLength={256} value={form.description} disabled={!canEdit.basic} onChange={(event) => form.setDescription(event.target.value)} className={INPUT_CLASS} />
+          </Field>
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('groups.members')}</p>
+            <CheckList
+              label={t('groups.members')}
+              items={users.map((user) => ({ id: user.id, label: user.display_name || user.username, detail: `@${user.username}` }))}
+              selected={form.members}
+              onToggle={form.toggleMember}
+              emptyText={t('groups.no_members')}
+              disabled={!canEdit.members}
+            />
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('groups.roles')}</p>
+            <CheckList
+              label={t('groups.roles')}
+              items={roles.map((role) => ({ id: role.id, label: role.name, detail: roleDescription(role, t), disabled: role.is_system_role && role.name === 'admin' }))}
+              selected={form.roleIds}
+              onToggle={form.toggleRole}
+              emptyText={t('roles.no_roles')}
+              disabled={!canEdit.grants}
+            />
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('groups.roles_hint')}</p>
+          </div>
+          <AdvancedSection title={t('grants.title')} contents={[t('grants.group_desc'), t('groups.what_they_can_do')]}>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('grants.saved_together')}</p>
+            <GrantEditor permissions={permissions} servers={servers} canManage={canEdit.grants} {...form.grants} />
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('groups.what_they_can_do')}</p>
+              <PermissionResultList results={form.results.map((item) => ({ ...item, description: permissions.find((entry) => entry.key === item.key)?.description }))} className="max-h-96" />
             </div>
-          </div>
-
-          <GroupMembersRolesTab
-            activeTab={activeTab}
-            isCreateMode={form.isCreateMode}
-            users={users}
-            roles={roles}
-            permMaster={permMaster}
-            selectedMembers={form.selectedMembers}
-            setSelectedMembers={form.setSelectedMembers}
-            selectedRoles={form.selectedRoles}
-            setSelectedRoles={form.setSelectedRoles}
-            canEditMembers={canEditMembers}
-            canEditRoles={canEditRoles}
-          />
-
-          <GroupGrantsTab
-            visible={activeTab === 'grants'}
-            isCreateMode={form.isCreateMode}
-            canEditGrants={canEditGrants}
-            submitting={form.submitting}
-            permMaster={permMaster}
-            servers={servers}
-            serverNameMap={serverNameMap}
-            visibleGrants={form.visibleGrants}
-            pendingAdds={form.pendingAdds}
-            effectivePreview={form.effectivePreview}
-            onStageAdd={form.stageAdd}
-            onRequestStageRemove={grantId => setRemoveGrantTarget(grantId)}
-            onUnstageAdd={form.unstageAdd}
-          />
-
-          <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">
-            <button
-              type="button"
-              onClick={handleRequestClose}
-              disabled={form.submitting}
-              className="flex-1 py-3 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 font-black hover:bg-pastel-blue/10 dark:hover:bg-dream-surface disabled:opacity-60"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={form.submitting || !form.name}
-              className="flex-1 btn-puffy py-3 text-gray-700 font-black disabled:opacity-60"
-            >
-              {form.submitting ? t('common.saving') : t('groups.save_btn')}
-            </button>
-          </div>
+          </AdvancedSection>
         </form>
-      </motion.div>
-
+      </Dialog>
       <ConfirmActionModal
-        open={Boolean(removeGrantTarget)}
-        title={t('common.delete')}
-        description={t('groups.grant_delete_confirm')}
-        confirmLabel={t('common.delete')}
-        tone="danger"
-        zIndexClass="z-[60]"
-        onConfirm={() => {
-          if (removeGrantTarget) form.markDelete(removeGrantTarget)
-          setRemoveGrantTarget(null)
-        }}
-        onCancel={() => setRemoveGrantTarget(null)}
-      />
-
-      <ConfirmActionModal
-        open={discardConfirmOpen}
+        open={confirmDiscard}
         title={t('common.discard_title')}
         description={t('common.discard_confirm')}
         confirmLabel={t('common.discard_btn')}
         tone="warning"
         zIndexClass="z-[60]"
-        onConfirm={() => {
-          setDiscardConfirmOpen(false)
-          onClose()
-        }}
-        onCancel={() => setDiscardConfirmOpen(false)}
+        onConfirm={onClose}
+        onCancel={() => setConfirmDiscard(false)}
       />
-    </motion.div>
+    </>
   )
 }

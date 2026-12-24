@@ -7,7 +7,7 @@
  * JA: 副作用のないオートメーション検証画面。全体とサーバー別のテストページで共用する。
  */
 
-import { ChevronLeft, FlaskConical } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useCallback } from 'react'
@@ -16,12 +16,11 @@ import toast from 'react-hot-toast'
 import AutomationDryRunSimulator from '@/components/automation/AutomationDryRunSimulator'
 import AutomationDryRunTracePanel from '@/components/automation/AutomationDryRunTracePanel'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import Tooltip from '@/components/Tooltip'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAutomationDryRun } from '@/hooks/useAutomationDryRun'
 import { extractErrorMessage } from '@/lib/utils'
 
-export default function AutomationTestView({ serverId, backHref }: { serverId?: string; backHref: string }) {
+export default function AutomationTestView({ serverId, groupId, backHref }: { serverId?: string; groupId?: string; backHref: string }) {
   const { t } = useI18n()
   const searchParams = useSearchParams()
   const onLoadError = useCallback(() => { toast.error(t('automation.load_error')) }, [t])
@@ -29,27 +28,20 @@ export default function AutomationTestView({ serverId, backHref }: { serverId?: 
     (err: unknown) => { toast.error(extractErrorMessage(err, t('automation.test_console.run_failed'), t)) },
     [t],
   )
-  const sim = useAutomationDryRun({ serverId, initialProfileId: searchParams.get('profileId'), onLoadError, onRunError })
+  const sim = useAutomationDryRun({ serverId, groupId, initialProfileId: searchParams.get('profileId'), onLoadError, onRunError })
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <FlaskConical size={22} className="text-violet-500 dark:text-violet-300" />
-          <h2 className="font-black text-gray-800 dark:text-white">
-            {t('automation.test_console.page_title')}
-            {!serverId && <span className="ml-1.5 text-sm text-gray-400">{t('automation.scope_global')}</span>}
-          </h2>
-          <Tooltip text={t('automation.test_console.page_title_tip')} ariaLabel={t('automation.test_console.page_title')} />
-        </div>
-        <Link
-          href={backHref}
-          className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-bold text-gray-700 shadow-btn transition hover:-translate-y-0.5 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
-        >
-          <ChevronLeft size={14} className="text-blue-400" />
-          {t('automation.test_console.back_to_automation')}
+      <header className="space-y-2">
+        <Link href={backHref} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-blue-600 hover:underline dark:text-dream-neon-blue">
+          <ChevronLeft size={18} aria-hidden="true" /> {t('automation.test_console.back_to_automation')}
         </Link>
-      </div>
+        <h2 className="text-xl font-extrabold text-gray-800 dark:text-white">
+          {t('automation.test_console.page_title')}
+          {!serverId && !groupId && t('automation.scope_global')}
+        </h2>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.page_title_tip')}</p>
+      </header>
 
       {sim.loading ? (
         <LoadingSpinner className="py-12" />

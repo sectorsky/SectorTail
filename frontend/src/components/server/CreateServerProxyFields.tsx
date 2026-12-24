@@ -44,7 +44,7 @@ export default function CreateServerProxyFields({
         ))}
       </select>
     ) : (
-      <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+      <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
         {loading ? t('servers.version_loading') : t(hintKey)}
       </div>
     )
@@ -70,7 +70,7 @@ export default function CreateServerProxyFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {proxy.velocity.buildsLoading ? t('servers.version_loading') : t('servers.velocity_hint')}
             </div>
           )}
@@ -88,7 +88,7 @@ export default function CreateServerProxyFields({
           'servers.bungeecord_hint',
           (b) => (b === 'latest' ? t('servers.bungeecord_latest') : `#${b}`),
         )}
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.bungeecord_hint')}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('servers.bungeecord_hint')}</p>
       </div>
     )
   }
@@ -114,7 +114,7 @@ export default function CreateServerProxyFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {proxy.geyser.buildsLoading ? t('servers.version_loading') : t('servers.geyser_hint')}
             </div>
           )}
@@ -127,7 +127,7 @@ export default function CreateServerProxyFields({
     return (
       <div>
         {renderSelect(proxy.bedrockConnect.versions, proxy.bedrockConnect.versionsLoading, 'servers.bedrock_connect_hint')}
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.bedrock_connect_hint')}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('servers.bedrock_connect_hint')}</p>
       </div>
     )
   }
@@ -136,7 +136,7 @@ export default function CreateServerProxyFields({
     return (
       <div>
         {renderSelect(proxy.mcXboxBroadcast.versions, proxy.mcXboxBroadcast.versionsLoading, 'servers.mc_xbox_broadcast_hint')}
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.mc_xbox_broadcast_hint')}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('servers.mc_xbox_broadcast_hint')}</p>
       </div>
     )
   }
@@ -145,7 +145,7 @@ export default function CreateServerProxyFields({
     return (
       <div>
         {renderSelect(proxy.waterdogpe.versions, proxy.waterdogpe.versionsLoading, 'servers.waterdogpe_hint')}
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.waterdogpe_hint')}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('servers.waterdogpe_hint')}</p>
       </div>
     )
   }
@@ -154,7 +154,7 @@ export default function CreateServerProxyFields({
     return (
       <div>
         {renderSelect(proxy.viaproxy.versions, proxy.viaproxy.versionsLoading, 'servers.viaproxy_hint')}
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">{t('servers.viaproxy_hint')}</p>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{t('servers.viaproxy_hint')}</p>
       </div>
     )
   }

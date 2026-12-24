@@ -7,15 +7,16 @@
  * JA: server.properties のカスタム項目（未知のキーと値）の編集・削除を行うタブコンポーネント。
  */
 
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
+import { cn } from '@/lib/utils'
 
 interface Props {
   customKeys: Record<string, string>
   onAdd: (key: string, value: string) => void
   onDelete: (key: string) => void
-  inputCls: string
   disabled?: boolean
 }
 
@@ -31,7 +32,6 @@ export default function ServerPropertiesCustomKeysTab({
   customKeys,
   onAdd,
   onDelete,
-  inputCls,
   disabled = false,
 }: Props) {
   const { t } = useI18n()
@@ -48,11 +48,9 @@ export default function ServerPropertiesCustomKeysTab({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
-          {t('server_properties.common_keys_label')}
-        </span>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('server_properties.common_keys_label')}</span>
         {COMMON_CUSTOM_KEYS.map((item) => (
           <button
             key={item.key}
@@ -62,64 +60,37 @@ export default function ServerPropertiesCustomKeysTab({
               setNewKey(item.key)
               if (!newVal.trim() && item.defaultVal) setNewVal(item.defaultVal)
             }}
-            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:bg-dream-surface dark:text-dream-neon-blue"
+            className="btn-plain min-h-10 px-3 font-mono text-sm disabled:opacity-50"
           >
             {item.key}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
-        <input
-          type="text"
-          placeholder={t('server_properties.custom_key_name')}
-          value={newKey}
-          onChange={(e) => setNewKey(e.target.value)}
-          disabled={disabled}
-          className={`sm:col-span-2 disabled:opacity-50 ${inputCls}`}
-        />
-        <input
-          type="text"
-          placeholder={t('server_properties.custom_key_val')}
-          value={newVal}
-          onChange={(e) => setNewVal(e.target.value)}
-          disabled={disabled}
-          className={`sm:col-span-2 disabled:opacity-50 ${inputCls}`}
-        />
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={disabled}
-          className="btn-puffy px-3 py-2 text-xs font-bold text-gray-700 dark:text-white flex items-center justify-center gap-1 disabled:opacity-40"
-        >
-          <Plus size={14} />
-          {t('server_properties.add_custom_key')}
+      <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <Field label={t('server_properties.custom_key_name')}>
+          <input value={newKey} onChange={(e) => setNewKey(e.target.value)} disabled={disabled} className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+        </Field>
+        <Field label={t('server_properties.custom_key_val')}>
+          <input value={newVal} onChange={(e) => setNewVal(e.target.value)} disabled={disabled} className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+        </Field>
+        <button type="button" onClick={handleAdd} disabled={disabled || !newKey.trim()} className="btn-plain inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm disabled:opacity-50">
+          <Plus size={17} aria-hidden="true" /> {t('server_properties.add_custom_key')}
         </button>
       </div>
-
-      <div className="divide-y divide-pastel-blue/10 dark:divide-dream-border/30">
-        {Object.keys(customKeys).length === 0 ? (
-          <p className="text-xs text-gray-400 dark:text-gray-500 py-4 text-center">
-            {t('server_properties.empty_custom')}
-          </p>
-        ) : (
-          Object.entries(customKeys).map(([k, val]) => (
-            <div key={k} className="py-2.5 flex items-center justify-between gap-3">
-              <div className="flex-1 font-mono text-xs text-gray-700 dark:text-gray-300 truncate">
-                <span className="font-bold">{k}</span> = <span>{val}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDelete(k)}
-                disabled={disabled}
-                className="p-1.5 text-pastel-pink hover:bg-pastel-pink/10 rounded-lg transition disabled:opacity-40"
-                title={t('server_properties.delete_custom_key')}
-              >
-                <Trash2 size={15} />
+      {Object.keys(customKeys).length === 0 ? (
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('server_properties.empty_custom')}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {Object.entries(customKeys).map(([key, value]) => (
+            <li key={key} className="flex items-center gap-3 rounded-2xl bg-white/70 py-1 pl-4 pr-1 dark:bg-dream-surface">
+              <code className="min-w-0 flex-1 break-all text-sm text-gray-800 dark:text-gray-100"><b>{key}</b> = {value}</code>
+              <button type="button" onClick={() => onDelete(key)} disabled={disabled} aria-label={`${key}: ${t('common.delete')}`} title={t('common.delete')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-red-600 hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10">
+                <Trash2 size={17} aria-hidden="true" />
               </button>
-            </div>
-          ))
-        )}
-      </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

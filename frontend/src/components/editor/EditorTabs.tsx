@@ -9,16 +9,18 @@
 
 import { ArrowLeft, FileText, Menu, Moon, Sun, X } from 'lucide-react'
 
+import ActionMenu from '@/components/ui/ActionMenu'
 import { useI18n } from '@/contexts/I18nContext'
 import { EditorTab } from '@/hooks/useEditorState'
+import { cn } from '@/lib/utils'
 
 interface Props {
   tabs: EditorTab[]
   activePath: string | null
   onSelect: (path: string) => void
   onCloseRequest: (path: string) => void
-  onCloseOthers?: () => void
-  onCloseAll?: () => void
+  onCloseOthers: () => void
+  onCloseAll: () => void
   onToggleSidebar: () => void
   onExit: () => void
   onToggleTheme: () => void
@@ -32,12 +34,13 @@ export default function EditorTabs({
   const { t } = useI18n()
 
   return (
-    <div className="flex items-center overflow-x-auto border-b border-pastel-blue/20 bg-gray-50 no-scrollbar dark:border-dream-border dark:bg-dream-bg">
+    <div className="flex items-center overflow-x-auto border-b border-pastel-blue/20 bg-panel no-scrollbar dark:border-dream-border">
       <div className="flex flex-shrink-0 items-center border-r border-pastel-blue/20 dark:border-dream-border">
         <button
           type="button"
           onClick={onExit}
-          className="p-2.5 text-gray-500 transition-colors hover:bg-gray-200 dark:hover:bg-dream-surface"
+          aria-label={t('editor.close_editor')}
+          className="flex h-11 w-11 items-center justify-center text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-100 dark:hover:bg-dream-surface"
           title={t('editor.close_editor')}
         >
           <ArrowLeft size={18} />
@@ -45,74 +48,54 @@ export default function EditorTabs({
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="p-2.5 text-gray-500 transition-colors hover:bg-gray-200 dark:hover:bg-dream-surface"
+          aria-label={t('editor.toggle_sidebar')}
+          className="flex h-11 w-11 items-center justify-center text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-100 dark:hover:bg-dream-surface"
           title={t('editor.toggle_sidebar')}
         >
           <Menu size={18} />
         </button>
       </div>
 
-      <div className="flex flex-1 overflow-x-auto no-scrollbar">
+      <div role="tablist" aria-label={t('editor.open_files')} className="flex flex-1 overflow-x-auto no-scrollbar">
         {tabs.map((tab) => {
           const isActive = tab.path === activePath
           return (
             <div
               key={tab.path}
-              onClick={() => onSelect(tab.path)}
-              className={`group flex min-w-[120px] max-w-[200px] cursor-pointer select-none items-center gap-2 border-r border-pastel-blue/20 px-4 py-2.5 transition-colors dark:border-dream-border ${
-                isActive
-                  ? 'border-t-2 border-t-pastel-pink bg-white dark:bg-dream-surface'
-                  : 'border-t-2 border-t-transparent bg-gray-50 hover:bg-gray-100 dark:bg-dream-bg dark:hover:bg-dream-surface/50'
-              }`}
+              className={cn('flex shrink-0 items-center border-r border-pastel-blue/30 pr-1 dark:border-dream-border', isActive ? 'bg-white dark:bg-dream-surface' : 'hover:bg-white/60 dark:hover:bg-dream-surface/50')}
             >
-              <FileText size={14} className={`flex-shrink-0 ${isActive ? 'text-blue-500' : 'text-gray-400'}`} />
-              <span className={`min-w-0 flex-1 truncate text-xs font-bold ${isActive ? 'text-gray-800 dark:text-white' : 'text-gray-500'}`}>
-                {tab.name}
-              </span>
-              <div className="flex h-5 w-5 flex-shrink-0 items-center justify-center">
-                {tab.isDirty ? <div className="h-2 w-2 rounded-full bg-pastel-pink group-hover:hidden" /> : null}
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); onCloseRequest(tab.path) }}
-                  aria-label={t('common.close')}
-                  className={`rounded-md p-0.5 text-gray-400 transition-colors hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-700 dark:hover:text-white ${
-                    tab.isDirty ? 'hidden group-hover:block' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
-                  }`}
-                >
-                  <X size={12} />
-                </button>
-              </div>
+              <button type="button" role="tab" aria-selected={isActive} title={tab.path} onClick={() => onSelect(tab.path)} className="flex min-h-11 max-w-52 items-center gap-2 pl-3.5 pr-1 text-sm font-bold">
+                <FileText size={16} aria-hidden="true" className={cn('shrink-0', isActive ? 'text-blue-600 dark:text-dream-neon-blue' : 'text-gray-500 dark:text-gray-300')} />
+                <span className={cn('truncate', isActive ? 'text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-300')}>{tab.name}</span>
+                {tab.isDirty && <span title={t('editor.unsaved')} className="h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500"><span className="sr-only">{t('editor.unsaved')}</span></span>}
+              </button>
+              <button type="button" onClick={() => onCloseRequest(tab.path)} aria-label={t('editor.close_named', { name: tab.name })} className="flex h-9 w-8 items-center justify-center rounded-xl text-gray-500 hover:bg-pastel-blue/25 dark:text-gray-300 dark:hover:bg-dream-border">
+                <X size={15} aria-hidden="true" />
+              </button>
             </div>
           )
         })}
       </div>
 
       <div className="flex flex-shrink-0 items-center gap-1 border-l border-pastel-blue/20 px-1.5 dark:border-dream-border">
-        {tabs.length > 1 && onCloseOthers && (
-          <button
-            type="button"
-            onClick={onCloseOthers}
-            className="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
-          >
-            {t('editor.close_others')}
-          </button>
-        )}
-        {tabs.length > 0 && onCloseAll && (
-          <button
-            type="button"
-            onClick={onCloseAll}
-            className="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
-          >
-            {t('editor.close_all')}
-          </button>
+        {tabs.length > 0 && (
+          <ActionMenu
+            label={t('editor.tabs_menu')}
+            className="border-transparent bg-transparent shadow-none"
+            items={[
+              { key: 'others', label: t('editor.close_others'), icon: X, onSelect: onCloseOthers, hidden: tabs.length < 2 },
+              { key: 'all', label: t('editor.close_all'), icon: X, onSelect: onCloseAll },
+            ]}
+          />
         )}
         <button
           type="button"
           onClick={onToggleTheme}
-          className="rounded-xl p-2.5 text-gray-500 transition-colors hover:bg-gray-200 dark:hover:bg-dream-surface"
+          aria-label={isDark ? t('nav.light_mode') : t('nav.dark_mode')}
+          className="flex h-11 w-11 items-center justify-center rounded-2xl text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-100 dark:hover:bg-dream-surface"
           title={isDark ? t('nav.light_mode') : t('nav.dark_mode')}
         >
-          {isDark ? <Sun size={16} className="text-yellow-400" /> : <Moon size={16} className="text-blue-400" />}
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
       </div>
     </div>

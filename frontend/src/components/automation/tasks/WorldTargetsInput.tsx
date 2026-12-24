@@ -40,14 +40,14 @@ export default function WorldTargetsInput({ value, info, onChange, disabled }: P
   const option = (id: string, label: string, unclear = false) => (
     <label
       key={id}
-      className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+      className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 px-3 py-2 text-sm text-gray-600 dark:bg-dream-surface dark:text-gray-200"
     >
       <input
         type="checkbox"
         checked={selected.includes(id)}
         onChange={() => toggle(id)}
         disabled={disabled}
-        className="h-4 w-4 shrink-0 accent-pink-500 disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-5 w-5 shrink-0 accent-pink-500 disabled:cursor-not-allowed disabled:opacity-50"
       />
       <span className="min-w-0 break-words">
         {unclear ? t('automation.world_reset.ambiguous_target', { name: label }) : label}
@@ -64,17 +64,17 @@ export default function WorldTargetsInput({ value, info, onChange, disabled }: P
       </div>
       {info?.status === 'loading' && <LoadingSpinner className="py-2" />}
       {info?.status === 'no_server' && (
-        <p className="text-[11px] text-gray-500 dark:text-gray-400">{t('automation.world_reset.select_server')}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.world_reset.select_server')}</p>
       )}
       {info?.status === 'error' && (
-        <p className="text-[11px] text-red-500 dark:text-red-300">{t('automation.world_reset.load_error')}</p>
+        <p className="text-sm text-red-500 dark:text-red-300">{t('automation.world_reset.load_error')}</p>
       )}
       {info?.problem && (
-        <p className="text-[11px] text-red-500 dark:text-red-300">{translateI18nText(info.problem, t)}</p>
+        <p className="text-sm text-red-500 dark:text-red-300">{translateI18nText(info.problem, t)}</p>
       )}
       {extras.length + missing.length > 0 && (
         <fieldset className="space-y-1.5">
-          <legend className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <legend className="text-sm font-bold text-gray-700 dark:text-gray-100">
             {t('automation.world_reset.extra_worlds')}
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

@@ -4,7 +4,7 @@
 
 /**
  * EN: Shared Bot token source selector toggling between managed Bot credential sets and legacy direct token input.
- * JA: Bot 資格情報セット参照と従来の個別トークン直接入力を切り替える共通 Discord Bot トークン設定コンポーネント。
+ * JA: Bot 接続情報参照と従来の個別トークン直接入力を切り替える共通 Discord Bot トークン設定コンポーネント。
  */
 
 import Link from 'next/link'
@@ -71,14 +71,14 @@ export default function DiscordBotTokenSourceField({
           <Tooltip text={t('server_settings.discord_bot_token_tip')} />
         </label>
         {mode === 'direct' && directTokenConfigured && !clearDirectToken && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-            <ShieldCheck size={11} />
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+            <ShieldCheck size={16} />
             <span>{t('server_settings.discord_token_configured')}</span>
           </span>
         )}
         {mode === 'credential' && selectedCred && selectedCred.is_enabled && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-            <ShieldCheck size={11} />
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+            <ShieldCheck size={16} />
             <span>{selectedCred.name}</span>
           </span>
         )}
@@ -87,7 +87,7 @@ export default function DiscordBotTokenSourceField({
       <div
         role="tablist"
         aria-label={t('server_settings.discord_bot_token')}
-        className="inline-flex w-full flex-col gap-1 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/15 p-1 sm:w-auto sm:flex-row dark:border-dream-border dark:bg-dream-bg"
+        className="inline-flex w-full flex-col gap-1 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/15 p-1 sm:w-auto sm:flex-row dark:border-dream-border dark:bg-well"
       >
         {(['credential', 'direct'] as const).map((tab) => {
           const active = mode === tab
@@ -99,7 +99,7 @@ export default function DiscordBotTokenSourceField({
               aria-selected={active}
               disabled={disabled}
               onClick={() => onChangeMode(tab)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`rounded-xl min-h-9 px-3 py-1 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 active
                   ? 'bg-white text-gray-800 shadow-soft dark:bg-dream-surface dark:text-white'
                   : 'text-gray-600 hover:bg-white/60 dark:text-gray-300 dark:hover:bg-dream-surface/50'
@@ -116,14 +116,14 @@ export default function DiscordBotTokenSourceField({
       {mode === 'credential' ? (
         <div className="space-y-2">
           {loadingOptions ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-pastel-pink/30 bg-white/70 px-3 py-2 text-xs text-gray-500 dark:border-dream-border dark:bg-dream-surface/60 dark:text-gray-300">
+            <div className="flex items-center gap-2 rounded-2xl border border-pastel-pink/30 bg-white/70 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300">
               <LoadingSpinner size="sm" />
               <span>{t('common.loading')}</span>
             </div>
           ) : options.length === 0 ? (
-            <div className="space-y-2 rounded-2xl border border-dashed border-pastel-pink/50 bg-pastel-pink/10 p-3 text-xs text-gray-700 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-200">
+            <div className="space-y-2 rounded-2xl border border-dashed border-pastel-pink/50 bg-pastel-pink/10 p-3 text-sm text-gray-700 dark:border-dream-border dark:bg-well dark:text-gray-200">
               <div className="flex items-start gap-2">
-                <Info size={14} className="mt-0.5 shrink-0 text-pastel-pink dark:text-dream-neon-pink" />
+                <Info size={16} className="mt-0.5 shrink-0 text-pink-600 dark:text-dream-neon-pink" />
                 <p className="leading-relaxed">
                   {showServerPanelShortcut
                     ? t('server_settings.discord_bot_cred_empty_hint')
@@ -136,17 +136,17 @@ export default function DiscordBotTokenSourceField({
                     type="button"
                     disabled={disabled}
                     onClick={onOpenCredentialsPanel}
-                    className="btn-puffy btn-puffy-pink inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:text-dream-bg"
+                    className="btn-puffy inline-flex min-h-10 items-center gap-1.5 px-3.5 text-sm"
                   >
-                    <KeyRound size={12} />
+                    <KeyRound size={16} />
                     <span>{t('server_settings.discord_bot_cred_open_panel_btn')}</span>
                   </button>
                 )}
                 <Link
-                  href="/settings"
-                  className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-gray-700 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
+                  href="/admin/settings"
+                  className="inline-flex items-center gap-1 btn-plain min-h-10 px-3.5 text-sm"
                 >
-                  <ExternalLink size={11} />
+                  <ExternalLink size={16} />
                   <span>{t('nav.settings')}</span>
                 </Link>
               </div>
@@ -157,7 +157,7 @@ export default function DiscordBotTokenSourceField({
                 value={credentialId}
                 disabled={disabled}
                 onChange={(e) => onChangeCredentialId(e.target.value)}
-                className={`${inputClassName} text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60`}
+                className={`${inputClassName} text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60`}
               >
                 <option value="">{t('server_settings.discord_bot_cred_select_ph')}</option>
                 {options.map((cred) => {
@@ -175,7 +175,7 @@ export default function DiscordBotTokenSourceField({
                 })}
               </select>
               {selectedCred?.default_channel_id && (
-                <p className="text-xs text-gray-500 dark:text-gray-400">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
                   {t('server_settings.discord_bot_cred_channel_fallback_hint', {
                     channelId: selectedCred.default_channel_id,
                   })}
@@ -186,23 +186,23 @@ export default function DiscordBotTokenSourceField({
                   type="button"
                   disabled={disabled}
                   onClick={onOpenCredentialsPanel}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-pastel-blue transition hover:underline disabled:opacity-50 dark:text-dream-neon-blue"
+                  className="inline-flex items-center gap-1 text-sm font-bold text-pastel-blue transition hover:underline disabled:opacity-50 dark:text-dream-neon-blue"
                 >
-                  <KeyRound size={12} />
+                  <KeyRound size={16} />
                   <span>{t('server_settings.discord_bot_cred_open_panel_btn')}</span>
                 </button>
               )}
             </>
           )}
           {!loadingOptions && isSelectedDisabled && !isMissingSelected && (
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-300/70 bg-pastel-yellow/35 p-2.5 text-xs font-semibold text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-200">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-300/70 bg-pastel-yellow/35 p-2.5 text-sm font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-200">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <span>{t('server_settings.discord_bot_cred_disabled_warn')}</span>
             </div>
           )}
           {isMissingSelected && (
-            <div className="flex items-start gap-2 rounded-2xl border border-red-300/70 bg-red-50 p-2.5 text-xs font-semibold text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-2xl border border-red-300/70 bg-red-50 p-2.5 text-sm font-medium text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <span>{t('server_settings.discord_bot_cred_missing_warn')}</span>
             </div>
           )}
@@ -223,7 +223,7 @@ export default function DiscordBotTokenSourceField({
             className={`${inputClassName} text-sm disabled:cursor-not-allowed disabled:opacity-60`}
           />
           {directTokenConfigured && onChangeClearDirectToken && (
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
+            <label className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
               <input
                 type="checkbox"
                 checked={clearDirectToken}

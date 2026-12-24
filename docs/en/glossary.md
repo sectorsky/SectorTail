@@ -12,12 +12,14 @@ This glossary standardizes English and Japanese terminology across documentation
 |---|---|---|
 | **Server Instance** | サーバーインスタンス | Managed Minecraft runtime registered in `minecraft_servers` under `SERVERS_DIR` |
 | **Orphan Server** | 孤立サーバー / 未管理サーバー | Existing directory inside `SERVERS_DIR` without an active DB record, re-adoptable via `orphan` import |
+| **Server Group** | サーバーグループ | Servers kept together in one starting order (`server_groups`). A server belongs to one at most. Not to be confused with a user group, which grants permissions |
 | **Single Source of Truth (SSOT)** | 単一情報源 (正本 / SSOT) | Authoritative origin files (`data/app-info.json` for metadata, `globals.css` + `DESIGN.{md,ja.md}` for tokens) |
 | **Health Gate** | ヘルスゲート | Supervisor poll of `/api/system/health` (`status=ok` and `ready=true`) before routing production traffic (distinct from Docker's lightweight `/api/health`) |
 | **Step-Up Re-Authentication** | ステップアップ再認証 (高危険操作再認証) | Temporary password/MFA proof required (`X-Reauth-Token`) before sensitive actions |
 | **Scoped RBAC** | サーバースコープ付 RBAC | Role/group permissions restricted to specific `RoleServerScope` targets |
 | **Delegation Rule** | 権限委任ルール | Upper-bounded administrative delegation governing assignable roles/grants (`DelegationRule`) |
-| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs) |
+| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs). Shown as "Backup settings" in the UI |
+| **Discord Connection** | Discord の接続情報 | A webhook URL or bot token saved under a name (`DiscordCredentialSet`) |
 | **Automation** | オートメーション | Unit of automatic work made of a trigger, conditions, and actions, started by a schedule or an event (called Scheduler up to v0.0.9) |
 | **World Reset Reservation** | ワールドリセットの予約 | A reset to run right before the next start (`pending` in `WorldResetJob`). One per server |
 | **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for automations or alert rules |

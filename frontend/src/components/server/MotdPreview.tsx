@@ -3,104 +3,68 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Minecraft server list MOTD preview renderer simulating in-game formatting and colors.
- * JA: ゲーム内サーバーリスト同等の書式・配色および難読化を再現描画する MOTD プレビューコンポーネント。
+ * EN: Shows a MOTD with its formatting. In light mode the text sits on the page's own pastel surface, with colors
+ *     darkened to stay readable. The editor instead uses the "game" look, the dark background players actually see.
+ * JA: 書式を反映して MOTD を表示する。ライトモードでは画面になじむ淡い背景に置き、文字色を読める濃さに変える。
+ *     編集画面では、プレイヤーが実際に見る暗い背景の「game」を使う。
  */
-
-import React, { useMemo } from 'react'
-import { parseMotdToLines, MotdSegment, MOTD_MAX_LINES } from '@/lib/motd'
+import { useMemo, type CSSProperties } from 'react'
+import { MOTD_MAX_LINES, motdColorOnLight, parseMotdToLines, type MotdSegment } from '@/lib/motd'
+import { cn } from '@/lib/utils'
 
 interface MotdPreviewProps {
-  /**
-   * EN: MOTD string in internal format (§ notation + real line breaks).
-   * JA: 内部表現形式の MOTD 文字列（§ 記法 + 実改行）。
-   */
+  /** EN: MOTD in internal format (§ notation and real line breaks). JA: 内部表現の MOTD（§ 記法と実際の改行）。 */
   text: string
-  /**
-   * EN: Additional CSS classes for outer container styling.
-   * JA: 外枠コンテナに追加適用するスタイルクラス名。
-   */
-  className?: string
-  /**
-   * EN: Placeholder text displayed when MOTD is empty.
-   * JA: MOTD が空の際に表示する多言語化プレースホルダー文字列。
-   */
+  /** EN: Shown while the MOTD is empty. JA: MOTD が空のときに表示する文言。 */
   placeholder?: string
-  /**
-   * EN: Visual variant: 'card' for settings preview or 'inline' for header badge.
-   * JA: 表示バリアント: 設定画面用の 'card' またはヘッダー用の 'inline'。
-   */
-  variant?: 'card' | 'inline'
+  variant?: 'plain' | 'game'
+  className?: string
 }
 
-/**
- * EN: Builds React inline styles and class names for a parsed MOTD segment.
- * JA: パースされた MOTD セグメントのインラインスタイルおよびクラス名を構築する。
- */
-function segmentStyle(seg: MotdSegment): React.CSSProperties {
-  const decorations: string[] = []
-  if (seg.underline) decorations.push('underline')
-  if (seg.strikethrough) decorations.push('line-through')
+const SURFACES = {
+  plain: 'border-line bg-panel',
+  game: 'border-dream-border bg-gradient-to-b from-dream-surface to-dream-bg text-white',
+} as const
+
+function segmentStyle(segment: MotdSegment): CSSProperties {
+  const lines = [segment.underline && 'underline', segment.strikethrough && 'line-through'].filter(Boolean)
   return {
-    color: seg.color,
-    fontWeight: seg.bold ? 700 : 400,
-    fontStyle: seg.italic ? 'italic' : 'normal',
-    textDecoration: decorations.length ? decorations.join(' ') : 'none',
-  }
+    '--motd': segment.color,
+    '--motd-light': motdColorOnLight(segment.color),
+    fontWeight: segment.bold ? 700 : 400,
+    fontStyle: segment.italic ? 'italic' : 'normal',
+    textDecoration: lines.join(' ') || 'none',
+  } as CSSProperties
 }
 
-/**
- * EN: Replaces glyphs in obfuscated (§k) text segments simulating Minecraft obfuscation.
- * JA: Minecraft の難読化効果 (§k) を再現するために文字列グリフを置換する。
- */
-function obfuscateChar(ch: string): string {
-  if (ch === ' ') return ' '
-  return '▒'
-}
+/** EN: Stand-in for the scrambled text (§k) of the game. JA: ゲーム内で文字が変わり続ける表示（§k）の代わり。 */
+const scrambled = (char: string) => (char === ' ' ? ' ' : '▒')
 
-export default function MotdPreview({
-  text, className, placeholder, variant = 'card',
-}: MotdPreviewProps) {
+export default function MotdPreview({ text, placeholder, variant = 'plain', className }: MotdPreviewProps) {
   const lines = useMemo(() => parseMotdToLines(text || ''), [text])
   const isEmpty = !text || text.replace(/§[0-9a-fk-or]/gi, '').trim() === ''
-
-  // MOTD 背景色を UI 全体に馴染むスレート系に設定し、
-  // Minecraft カラーコードの可読性を確保しつつ周囲の面と調和させる。
-  // inline はヘッダー用に薄く・コンパクトにし、モバイル時の縦占有を抑える。
-  const wrapperCls =
-    variant === 'inline'
-      ? 'rounded-xl px-3 py-1.5 font-mono text-[13px] leading-5 ' +
-        'bg-slate-800/85 text-white border border-slate-700/70 ' +
-        'dark:bg-slate-700/45 dark:border-slate-500/35 ' +
-        'whitespace-pre-wrap break-words select-text'
-      : 'rounded-2xl px-4 py-3 font-mono text-sm leading-6 ' +
-        'bg-slate-800/90 text-white border border-slate-700/80 ' +
-        'dark:bg-slate-700/50 dark:border-slate-500/40 ' +
-        'shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ' +
-        'whitespace-pre-wrap break-words select-text'
-
-  const lineCls = variant === 'inline' ? 'min-h-[1.25rem]' : 'min-h-[1.5rem]'
+  const game = variant === 'game'
 
   return (
-    <div
-      className={wrapperCls + (className ? ' ' + className : '')}
-      // Minecraft の MOTD 表示に倣い文字影を付けて可読性を確保
-      style={{ textShadow: '1px 1px 0 rgba(0,0,0,0.75)' }}
-    >
+    <div className={cn('select-text whitespace-pre-wrap break-words rounded-2xl border-2 px-4 py-2.5 tabular-nums text-sm leading-6', SURFACES[variant], className)}>
       {isEmpty ? (
-        <span className="text-slate-300/75 dark:text-slate-300/65" style={{ textShadow: 'none' }}>
-          {placeholder || ''}
-        </span>
+        <span className={game ? 'text-gray-300' : 'text-gray-600 dark:text-gray-300'}>{placeholder}</span>
       ) : (
-        lines.slice(0, MOTD_MAX_LINES).map((segs, li) => (
-          <div key={li} className={lineCls}>
-            {segs.length === 0
-              ? ' '
-              : segs.map((seg, si) => (
-                  <span key={si} style={segmentStyle(seg)}>
-                    {seg.obfuscated ? obfuscateChar(seg.char) : seg.char}
-                  </span>
-                ))}
+        lines.slice(0, MOTD_MAX_LINES).map((segments, row) => (
+          <div key={row} className="min-h-6">
+            {segments.map((segment, index) => (
+              <span
+                key={index}
+                style={segmentStyle(segment)}
+                className={cn(
+                  // EN: The game draws a hard shadow, which keeps dark colors visible on its dark background.
+                  // JA: ゲームは文字にくっきりした影を付けており、暗い背景でも濃い色の文字が見えるようになっている。
+                  game ? 'text-[color:var(--motd)] [text-shadow:1px_1px_0_rgba(0,0,0,0.75)]' : 'text-[color:var(--motd-light)] dark:text-[color:var(--motd)]',
+                )}
+              >
+                {segment.obfuscated ? scrambled(segment.char) : segment.char}
+              </span>
+            ))}
           </div>
         ))
       )}

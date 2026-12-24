@@ -7,10 +7,10 @@
  * JA: 承認・有効期間・遅延・同時実行と、折りたたみ式の回数制限を編集する実行制御エディター。
  */
 
-import { ChevronDown, ChevronRight, SlidersHorizontal } from 'lucide-react'
-import { useState } from 'react'
-
 import Tooltip from '@/components/Tooltip'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { datetimeLocalToIso, isoToDatetimeLocal, type ExecutionControl } from '@/lib/automation'
 import { useExecutionCandidates } from './execution/useExecutionCandidates'
@@ -25,8 +25,6 @@ interface Props {
   onChange: (next: ExecutionControl) => void
 }
 
-const INPUT_CLS =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 /**
  * EN: Renders form field label accompanied by an interactive contextual tooltip.
@@ -34,7 +32,7 @@ const INPUT_CLS =
  */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
-    <label className="mb-1 flex flex-wrap items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+    <label className="mb-1 flex flex-wrap items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
       <span className="break-words">{text}</span>
       <Tooltip text={tip || ''} />
     </label>
@@ -45,28 +43,13 @@ export default function ExecutionControlEditor({ value, servers, timezone, onCha
   const { t } = useI18n()
   const { exclusiveGroups } = useExecutionCandidates(servers)
   const set = (patch: Partial<ExecutionControl>) => onChange({ ...value, ...patch })
-  const [showAdvancedControls, setShowAdvancedControls] = useState<boolean>(() =>
-    Boolean(value.exclusive_group || value.max_runs_per_period > 0 || value.period_seconds > 0),
-  )
   const setBound = (key: 'start_at' | 'end_at', local: string) =>
     set({ [key]: local ? datetimeLocalToIso(local, timezone) : '' })
 
   return (
-    <div className="space-y-4">
-      <label className="flex min-w-0 cursor-pointer items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-        <input
-          type="checkbox"
-          checked={value.require_confirmation}
-          onChange={(e) => set({ require_confirmation: e.target.checked })}
-          className="h-4 w-4 shrink-0 accent-pink-500"
-        />
-        <span className="min-w-0 break-words">{t('automation.exec.require_confirmation')}</span>
-        <span className="ml-auto shrink-0">
-          <Tooltip text={t('automation.exec.require_confirmation_help')} />
-        </span>
-      </label>
-
-      <div className="grid gap-2 sm:grid-cols-2">
+    <div className="space-y-5">
+      <Switch checked={value.require_confirmation} onChange={(require_confirmation) => set({ require_confirmation })} label={t('automation.exec.require_confirmation')} description={t('automation.exec.require_confirmation_help')} />
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <FieldLabel text={t('automation.start_at')} tip={t('automation.start_at_help')} />
           <input type="datetime-local" value={isoToDatetimeLocal(value.start_at, timezone)} onChange={(e) => setBound('start_at', e.target.value)} aria-label={t('automation.start_at')} className={INPUT_CLS} />
@@ -94,23 +77,11 @@ export default function ExecutionControlEditor({ value, servers, timezone, onCha
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-pastel-blue/30 bg-white/60 dark:border-dream-border dark:bg-dream-surface/40">
-        <button
-          type="button"
-          onClick={() => setShowAdvancedControls((v) => !v)}
-          aria-expanded={showAdvancedControls}
-          className="flex w-full items-center justify-between px-4 py-2.5 text-xs font-black text-gray-600 transition-colors hover:bg-pastel-blue/10 dark:text-gray-200"
-        >
-          <span className="flex items-center gap-1.5">
-            <SlidersHorizontal size={13} className="text-pastel-blue dark:text-dream-neon-blue" />
-            <span>{t('automation.exec.advanced_toggle')}</span>
-          </span>
-          {showAdvancedControls ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-        </button>
-
-        {showAdvancedControls && (
-          <div className="space-y-3 border-t border-pastel-blue/20 p-3.5 pt-2.5 dark:border-dream-border">
-            <div className="grid gap-2 md:grid-cols-3">
+      <AdvancedSection
+        contents={[t('automation.exec.exclusive_group'), t('automation.exec.max_runs_per_period')]}
+        forceOpen={Boolean(value.exclusive_group || value.max_runs_per_period > 0 || value.period_seconds > 0)}
+      >
+            <div className="grid gap-2 md:grid-cols-3 md:gap-4">
               <div className="min-w-0">
                 <FieldLabel
                   text={t('automation.exec.exclusive_group')}
@@ -154,9 +125,7 @@ export default function ExecutionControlEditor({ value, servers, timezone, onCha
                 />
               </div>
             </div>
-          </div>
-        )}
-      </div>
+      </AdvancedSection>
     </div>
   )
 }

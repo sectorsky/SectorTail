@@ -58,7 +58,7 @@ export default function PlayerItemSlotGrid({
 }: Props) {
   if (items.length === 0) {
     return (
-      <div className="py-6 text-center text-xs text-gray-400 dark:text-gray-500">
+      <div className="py-6 text-center text-xs text-gray-600 dark:text-gray-300">
         {emptyLabel}
       </div>
     )
@@ -95,7 +95,7 @@ export default function PlayerItemSlotGrid({
             className={`aspect-square rounded-xl border p-1 relative flex items-center justify-center transition cursor-pointer select-none group ${
               isSelected
                 ? 'border-pastel-blue ring-2 ring-pastel-blue/60 bg-pastel-blue/20 dark:bg-pastel-blue/30 shadow-md scale-[1.03]'
-                : 'border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-surface hover:border-pastel-blue hover:scale-105'
+                : 'border-line bg-panel hover:border-pastel-blue hover:scale-105'
             }`}
           >
             {/* EN: Item Icon / JA: アイテムアイコン */}
@@ -131,7 +131,7 @@ export default function PlayerItemSlotGrid({
 
             {/* EN: Stack Count Badge / JA: スタック数バッジ */}
             {item.count > 1 && (
-              <span className="absolute bottom-0.5 right-1 text-[10px] font-mono font-black text-pastel-pink dark:text-pastel-pink bg-black/40 px-1 rounded-md leading-tight">
+              <span className="absolute bottom-0.5 right-1 text-xs tabular-nums font-extrabold text-white bg-black/60 px-1 rounded-md leading-tight">
                 {item.count}
               </span>
             )}

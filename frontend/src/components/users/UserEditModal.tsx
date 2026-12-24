@@ -3,288 +3,169 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Modal dialog for editing user profiles, language preferences, roles, and granular permissions.
- * JA: ユーザー基本情報、表示言語、ロール割り当て、および個別権限を編集するモーダルダイアログ。
+ * EN: Edits an account. Only values that changed are sent, and individual permissions are saved first so a failure there
+ *     leaves the dialog open with everything still in place.
+ * JA: アカウントを編集する。変えた値だけを送信する。個別の権限を先に保存し、失敗した場合は入力を残したまま
+ *     ダイアログを開いておく。
  */
-
-import { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
-import { X, Lock } from 'lucide-react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { roleApi, userApi } from '@/lib/api'
-import { useI18n } from '@/contexts/I18nContext'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import GrantEditor from '@/components/rbac/GrantEditor'
+import PermissionResultList from '@/components/rbac/PermissionResultList'
+import { roleDescription } from '@/components/rbac/roleDescription'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import CheckList from '@/components/ui/CheckList'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS, NumberInput } from '@/components/ui/Field'
+import Switch from '@/components/ui/Switch'
+import UserMfaPanel from '@/components/users/UserMfaPanel'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
+import { useUserGrants } from '@/hooks/useUserGrants'
+import { roleApi, userApi } from '@/lib/api'
+import { sameSet, toggled } from '@/lib/toggleSet'
 import { extractErrorMessage } from '@/lib/utils'
 import type { Role, User } from '@/types'
-import UserRoleSelector from './UserRoleSelector'
-import UserPermissionPanel from './UserPermissionPanel'
-// EN: MFA management tab for admin controls. JA: 管理者用 MFA 運用区分・解除管理タブ。
-import UserMfaPanel from './UserMfaPanel'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
-import ConfirmActionModal from '@/components/ConfirmActionModal'
 
-interface Props {
-  user: User
-  onClose: () => void
-  onSaved: () => void
-}
-
-/**
- * EN: User edit modal coordinating basic info, role selection, MFA policy, and permission grant tabs.
- * JA: 基本情報、ロール選択、MFA 運用区分、および個別権限タブを統括するユーザー編集モーダル。
- */
-export default function UserEditModal({ user, onClose, onSaved }: Props) {
+export default function UserEditModal({ user, onClose, onSaved }: { user: User; onClose: () => void; onSaved: () => void }) {
   const { t, availableLanguages } = useI18n()
   const { hasPermission } = useAuth()
-  const [form, setForm] = useState({
+  const formId = useId()
+  const canReadRoles = hasPermission('role.read')
+  const initial = {
     display_name: user.display_name || '',
-    // NOTE: `role` は API 互換のため名称維持 (UI 表示上は「アカウント種別」)
     role: user.role as string,
-    status: (user.is_active ? 'active' : 'disabled') as string,
+    is_active: user.is_active,
     permission_level: user.permission_level ?? 100,
     language_preference: user.language_preference || 'en_US',
-    new_password: '',
-  })
+  }
+  const [form, setForm] = useState(initial)
+  const [password, setPassword] = useState('')
+  const [roles, setRoles] = useState<Role[] | null>(canReadRoles ? null : [])
+  const [roleIds, setRoleIds] = useState<Set<string>>(new Set((user.roles || []).map((role) => role.id)))
   const [submitting, setSubmitting] = useState(false)
-  // アカウント種別が admin の場合はロール/スコープを操作不可にする。
-  // フォーム上で種別を切り替えた場合にも即時反映されるよう state から導出する。
-  const isAdminUser = form.role === 'admin'
-
-  const canReadRoles = hasPermission('role.read')
-  // EN: Show the MFA tab only when holding `mfa.policy.change` or `mfa.force_reset` (level constraints apply on the backend).
-  // JA: MFA 管理タブの表示可否 (`mfa.policy.change` / `mfa.force_reset` 保持時に表示し、対象レベル制限はバックエンドで強制)。
-  const canSeeMfaTab = hasPermission('mfa.policy.change') || hasPermission('mfa.force_reset')
-  // 「基本情報」「個別権限」に加えて「MFA」タブを追加 (権限保持者のみ表示)。
-  const [activeTab, setActiveTab] = useState<'basic' | 'grants' | 'mfa'>('basic')
-
-  const [allRoles, setAllRoles] = useState<Role[]>([])
-  const [selectedRoleIds, setSelectedRoleIds] = useState<Set<string>>(
-    new Set((user.roles || []).map(r => r.id))
-  )
-  const [rolesLoaded, setRolesLoaded] = useState(false)
-
-  const grantsSaveRef = useRef<(() => Promise<boolean>) | null>(null)
-  const [grantsDirty, setGrantsDirty] = useState(false)
-  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const isAdmin = form.role === 'admin'
+  const grants = useUserGrants(user.id, isAdmin)
+  const canSeeMfa = hasPermission('mfa.policy.change') || hasPermission('mfa.force_reset')
 
   useEffect(() => {
-    if (!canReadRoles) {
-      const doneTimer = window.setTimeout(() => setRolesLoaded(true), 0)
-      return () => window.clearTimeout(doneTimer)
-    }
-    let alive = true
-    ;(async () => {
-      try {
-        const [rolesRes, userRolesRes] = await Promise.all([
-          roleApi.list(),
-          userApi.getRoles(user.id),
-        ])
-        if (!alive) return
-        setAllRoles(rolesRes.data as Role[])
-        const uroles = userRolesRes.data as { id: string }[]
-        setSelectedRoleIds(new Set(uroles.map(r => r.id)))
-      } catch {}
-      if (alive) setRolesLoaded(true)
-    })()
-    return () => { alive = false }
-  }, [user.id, canReadRoles])
+    if (!canReadRoles) return
+    let active = true
+    Promise.all([roleApi.list(), userApi.getRoles(user.id)])
+      .then(([all, own]) => {
+        if (!active) return
+        setRoles(all.data)
+        setRoleIds(new Set((own.data as { id: string }[]).map((role) => role.id)))
+      })
+      .catch(() => { if (active) setRoles([]) })
+    return () => { active = false }
+  }, [canReadRoles, user.id])
 
-  const toggleRole = (roleId: string) => {
-    setSelectedRoleIds(prev => {
-      const n = new Set(prev)
-      if (n.has(roleId)) n.delete(roleId)
-      else n.add(roleId)
-      return n
-    })
-  }
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
     setSubmitting(true)
-    const payload: any = {}
-    if (form.display_name !== (user.display_name || '')) payload.display_name = form.display_name
-    if (form.role !== user.role) payload.role = form.role
-    if ((form.status === 'active') !== user.is_active) payload.is_active = form.status === 'active'
-    if (!isAdminUser && Number(form.permission_level) !== user.permission_level) {
-      payload.permission_level = Number(form.permission_level)
+    const payload: Record<string, unknown> = {}
+    for (const key of ['display_name', 'role', 'is_active', 'permission_level', 'language_preference'] as const) {
+      if (form[key] !== initial[key] && !(key === 'permission_level' && isAdmin)) payload[key] = form[key]
     }
-    // EN: Include `language_preference` in the PATCH payload when changed so user locale edits persist.
-    // JA: 言語設定が変更された場合のみ PATCH ペイロードに含めて対象ユーザーの言語設定を保存する。
-    if (form.language_preference !== (user.language_preference || 'en_US')) {
-      payload.language_preference = form.language_preference
-    }
-    if (form.new_password) payload.password = form.new_password
+    if (password) payload.password = password
     try {
-      // 個別権限タブで保留された付与 / 削除を先に保存する。
-      // 失敗時はモーダルを閉じずに留まる (エラートーストは Panel 側で表示済み)。
-      if (grantsSaveRef.current) {
-        const grantsOk = await grantsSaveRef.current()
-        if (!grantsOk) return
-      }
+      if (!(await grants.persist())) return
       if (Object.keys(payload).length > 0) await userApi.update(user.id, payload)
-
-      // EN: Admin accounts inherently hold all permissions; server scopes are managed through assigned roles.
-      // JA: admin は常に全権限を持つためロール割り当て変更を行わず、サーバーアクセス範囲もロール単位で管理する。
-      if (!isAdminUser) {
-        const currentIds = new Set((user.roles || []).map(r => r.id))
-        const changed =
-          currentIds.size !== selectedRoleIds.size ||
-          Array.from(selectedRoleIds).some(id => !currentIds.has(id))
-        if (changed) {
-          await userApi.assignRoles(user.id, Array.from(selectedRoleIds))
-        }
-      }
+      // EN: Administrators hold every permission, so their roles are left alone.
+      // JA: 管理者は常にすべての権限を持つため、ロールは変更しない。
+      if (!isAdmin && !sameSet(roleIds, new Set((user.roles || []).map((role) => role.id)))) await userApi.assignRoles(user.id, [...roleIds])
       toast.success(t('users.update_success'))
       onSaved()
       onClose()
-    } catch (err: any) {
+    } catch (err) {
       toast.error(extractErrorMessage(err, t('users.update_error'), t))
     } finally {
       setSubmitting(false)
     }
   }
-
-  /**
-   * EN: Cancel handler prompting for discard confirmation if unsaved permission grants exist.
-   * JA: 個別権限の未保存変更が存在する場合に破棄確認を表示するキャンセルハンドラー。
-   */
-  const handleCancel = () => {
-    if (grantsDirty) {
-      setDiscardConfirmOpen(true)
-      return
-    }
-    onClose()
-  }
-
-  const inputCls =
-    'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-    'dark:bg-dream-surface dark:text-white font-semibold focus:outline-none disabled:opacity-50'
+  const close = () => (grants.dirty ? setConfirmDiscard(true) : onClose())
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={e => e.target === e.currentTarget && handleCancel()}
-    >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] flex flex-col"
+    <>
+      <Dialog
+        open
+        onClose={close}
+        closeOnBackdrop={false}
+        title={t('users.edit_modal_title')}
+        description={`@${user.username}`}
+        footer={(
+          <>
+            <button type="button" onClick={close} disabled={submitting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+            <button type="submit" form={formId} disabled={submitting} className="btn-puffy min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t(submitting ? 'common.saving' : 'users.save_btn')}</button>
+          </>
+        )}
       >
-        <button
-          type="button"
-          onClick={handleCancel}
-          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"
-          aria-label={t('common.cancel')}
-        >
-          <X size={18} />
-        </button>
-        <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white mb-1 flex-shrink-0"><YumekawaIcon name="edit" tone="blue" size={20} />{t('users.edit_modal_title')}</h2>
-        <p className="text-xs text-gray-400 mb-3 font-bold flex-shrink-0">@{user.username}</p>
-
-        {/* EN: Modal section tabs (Basic Info, Permission Grants, MFA). JA: モーダル内タブ (基本情報 / 個別権限 / MFA)。 */}
-        <div className="flex gap-1 mb-4 flex-shrink-0 border-b border-pastel-blue/20 dark:border-dream-border">
-          {(['basic', 'grants', 'mfa'] as const).filter(tab => tab !== 'mfa' || canSeeMfaTab).map(tab => (
-            <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-bold rounded-t-xl transition-colors ${
-                activeTab === tab
-                  ? 'bg-pastel-blue/20 dark:bg-dream-surface text-gray-800 dark:text-white border-b-2 border-pastel-blue'
-                  : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-              }`}>
-              {tab === 'basic' ? t('users.tab_basic') : tab === 'grants' ? t('users.tab_grants') : t('users.tab_mfa')}
-            </button>
-          ))}
-        </div>
-
-        {/* EN: Grants, MFA, and Basic Info tabs share one submit flow via CSS hidden state.
-            JA: 個別権限・MFA・基本情報タブの状態を保持するため hidden 切替で単一保存フォームへ集約。 */}
-        <form onSubmit={submit} className="flex-1 flex flex-col min-h-0">
-          <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'grants' ? '' : 'hidden'}`}>
-            <UserPermissionPanel
-              user={user}
-              isAdminUser={isAdminUser}
-              onDirtyChange={setGrantsDirty}
-              onRegisterSave={fn => { grantsSaveRef.current = fn }}
-            />
-          </div>
-          <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'mfa' ? '' : 'hidden'}`}>
-            {canSeeMfaTab && <UserMfaPanel user={user} />}
-          </div>
-          <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'basic' ? '' : 'hidden'}`}>
-          <div className="space-y-4">
-          <div><label className="block text-xs font-bold text-gray-500 mb-1">{t('language.language')}</label><select value={form.language_preference} onChange={e => setForm({ ...form, language_preference: e.target.value })} className={inputCls}>{availableLanguages.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.display_name')}</label>
-            <input type="text" value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} className={inputCls} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.account_type')}</label>
-              <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className={inputCls}>
-                <option value="user">{t('users.account_type_user')}</option>
-                <option value="admin">{t('users.account_type_admin')}</option>
-              </select>
+        <form id={formId} onSubmit={submit} className="space-y-5">
+          <Field label={t('users.display_name')}>
+            <input value={form.display_name} onChange={(event) => setForm({ ...form, display_name: event.target.value })} className={INPUT_CLASS} />
+          </Field>
+          <Switch checked={form.is_active} onChange={(checked) => setForm({ ...form, is_active: checked })} label={t('users.can_sign_in')} description={t('users.can_sign_in_desc')} />
+          <Field label={t('users.account_type')} hint={t(isAdmin ? 'users.account_type_hint_admin' : 'users.account_type_hint_user')}>
+            <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })} className={INPUT_CLASS}>
+              <option value="user">{t('users.account_type_user')}</option>
+              <option value="admin">{t('users.account_type_admin')}</option>
+            </select>
+          </Field>
+          {!isAdmin && (
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('users.roles_section_label')}</p>
+              {!roles ? <LoadingSpinner size="sm" className="py-3" /> : <CheckList label={t('users.roles_section_label')} items={roles.map((role) => ({ id: role.id, label: role.name, detail: roleDescription(role, t) }))} selected={roleIds} onToggle={(id) => setRoleIds((current) => toggled(current, id))} emptyText={t('roles.no_roles')} />}
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t('users.roles_section_hint')}</p>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.status')}</label>
-              <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className={inputCls}>
-                <option value="active">{t('users.active')}</option>
-                <option value="disabled">{t('users.inactive')}</option>
+          )}
+          <AdvancedSection title={t('users.new_password')} contents={[t('users.new_password_desc')]}>
+            <Field label={t('users.new_password')} hint={t('users.password_rules_hint')}>
+              <input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={INPUT_CLASS} />
+            </Field>
+          </AdvancedSection>
+          <AdvancedSection title={t('grants.title')} contents={[t('grants.user_desc'), t('users.what_they_can_do')]}>
+            {isAdmin ? <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('users.admin_can_all')}</p> : !grants.loaded ? <LoadingSpinner size="sm" className="py-4" /> : (
+              <>
+                <p className="text-sm text-gray-600 dark:text-gray-300">{t('grants.saved_together')}</p>
+                <GrantEditor {...grants.editor} canManage={hasPermission('user.update')} />
+                <div className="space-y-2">
+                  <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('users.what_they_can_do')}</p>
+                  <PermissionResultList results={grants.results} className="max-h-96" />
+                </div>
+              </>
+            )}
+          </AdvancedSection>
+          {canSeeMfa && (
+            <AdvancedSection title={t('mfa.manage_title')} contents={[t('mfa.policy'), t('mfa.force_reset_btn')]}>
+              <UserMfaPanel user={user} />
+            </AdvancedSection>
+          )}
+          <AdvancedSection contents={[t('users.permission_level'), t('language.language')]}>
+            <Field label={t('users.permission_level')} hint={t(isAdmin ? 'users.permission_admin' : 'users.permission_hint')}>
+              <NumberInput value={form.permission_level} min={1} max={100} fallback={100} disabled={isAdmin} onCommit={(value) => setForm((current) => ({ ...current, permission_level: value }))} />
+            </Field>
+            <Field label={t('language.language')}>
+              <select value={form.language_preference} onChange={(event) => setForm({ ...form, language_preference: event.target.value })} className={INPUT_CLASS}>
+                {availableLanguages.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
               </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.permission_level')}</label>
-            <input type="number" min={1} max={100} disabled={isAdminUser} value={form.permission_level} onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })} className={inputCls} />
-            <p className="text-[11px] text-gray-400 mt-1">{isAdminUser ? t('users.permission_admin') : t('users.permission_hint')}</p>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
-            <UserRoleSelector allRoles={allRoles} selectedRoleIds={selectedRoleIds} onToggleRole={toggleRole} loaded={rolesLoaded} disabled={isAdminUser} />
-            <p className="text-[11px] text-gray-400 mt-1">
-              {isAdminUser ? (
-                <span className="inline-flex items-center gap-1 text-amber-600 dark:text-dream-neon-yellow font-bold"><Lock size={11} /> {t('users.admin_roles_locked_hint')}</span>
-              ) : t('users.roles_section_hint')}
-            </p>
-          </div>
-          <p className="text-[11px] text-gray-400">{t('users.scope_managed_by_role_hint')}</p>
-          <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.new_password_optional')}</label>
-            <input type="password" autoComplete="new-password" value={form.new_password} onChange={e => setForm({ ...form, new_password: e.target.value })} className={inputCls} />
-            <p className="text-[11px] text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
-          </div>
-          </div>
-          </div>
-
-          <div className="pt-3 mt-2 flex-shrink-0 border-t border-pastel-blue/20 dark:border-dream-border flex gap-2">
-            <button type="button" onClick={handleCancel} disabled={submitting}
-              className="flex-1 py-3 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-300 font-black hover:bg-pastel-blue/10 dark:hover:bg-dream-surface disabled:opacity-60">
-              {t('common.cancel')}
-            </button>
-            <button type="submit" disabled={submitting} className="flex-1 btn-puffy py-3 text-gray-700 font-black disabled:opacity-70">
-              {submitting ? t('common.saving') : t('users.save_btn')}
-            </button>
-          </div>
+            </Field>
+          </AdvancedSection>
         </form>
-      </motion.div>
-
+      </Dialog>
       <ConfirmActionModal
-        open={discardConfirmOpen}
+        open={confirmDiscard}
         title={t('common.discard_title')}
         description={t('common.discard_confirm')}
         confirmLabel={t('common.discard_btn')}
         tone="warning"
         zIndexClass="z-[60]"
-        onConfirm={() => {
-          setDiscardConfirmOpen(false)
-          onClose()
-        }}
-        onCancel={() => setDiscardConfirmOpen(false)}
+        onConfirm={onClose}
+        onCancel={() => setConfirmDiscard(false)}
       />
-    </motion.div>
+    </>
   )
 }

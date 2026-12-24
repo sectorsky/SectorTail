@@ -52,6 +52,8 @@ def test_app_info_constants():
     assert APP_INFO["legal"]["disclaimer"]["en"]
     assert APP_INFO["legal"]["trademarks"]["ja"]
     assert APP_INFO["legal"]["trademarks"]["en"]
+    assert APP_INFO["legal"]["artwork"]["ja"]
+    assert APP_INFO["legal"]["artwork"]["en"]
 
 
 def test_app_info_pydantic_schema_validation():

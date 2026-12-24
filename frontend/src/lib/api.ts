@@ -25,6 +25,7 @@ import type {
   AutomationPreview,
 } from '@/lib/automation/types'
 import type { AutomationTaskItem } from '@/lib/automation/taskTypes'
+import type { UiPreferences } from '@/contexts/AuthContext'
 import type {
   DashboardLayoutItem,
   DashboardLayoutResponse,
@@ -1045,6 +1046,7 @@ export const userApi = {
   //  ユーザー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string) => withReauth(() => api.delete(`/users/${id}`)),
   updateMyLanguage: (language_preference: string) => api.patch('/users/me/language', { language_preference }),
+  updateMyUiPreferences: (data: Partial<UiPreferences>) => api.patch<UiPreferences>('/users/me/ui-preferences', data),
   changeMyPassword: (data: { current_password: string; new_password: string }) =>
     api.post('/users/me/password', data),
   resetPassword: (id: string, new_password: string) =>
@@ -1262,6 +1264,7 @@ export interface AutomationDryRunResponse {
   profile_name: string
   server_id: string | null
   server_name: string | null
+  group_name?: string | null
   is_enabled: boolean
   bypass_conditions: boolean
   effective_now: string
@@ -1291,22 +1294,30 @@ export interface AutomationDryRunResponse {
   task_steps: AutomationDryRunTaskStep[]
 }
 
-const serverScope = (serverId?: string) => ({ params: serverId ? { server_id: serverId } : {} })
+/**
+ * EN: Where automations belong: a server by its ID, a server group, or SectorTail as a whole when left out.
+ * JA: オートメーションの所属先。サーバーは ID、サーバーグループは { groupId } で指定し、省略すると SectorTail 全体を表す。
+ */
+export type AutomationScope = string | { groupId: string } | undefined
+
+const scopeParams = (scope: AutomationScope) =>
+  typeof scope === 'string' ? { server_id: scope } : scope ? { group_id: scope.groupId } : {}
+const inScope = (scope: AutomationScope) => ({ params: scopeParams(scope) })
 
 export const automationApi = {
-  list: (serverId?: string) => api.get<Automation[]>('/automations', serverScope(serverId)),
+  list: (scope?: AutomationScope) => api.get<Automation[]>('/automations', inScope(scope)),
   // EN: Requests that let an automation erase a world are answered with a reauthentication challenge.
   // JA: オートメーションによるワールドの消去につながる要求には、再認証が求められる。
-  create: (data: AutomationPayload, serverId?: string) =>
-    withReauth(() => api.post<Automation>('/automations', data, serverScope(serverId))),
+  create: (data: AutomationPayload, scope?: AutomationScope) =>
+    withReauth(() => api.post<Automation>('/automations', data, inScope(scope))),
   update: (id: string, data: AutomationPayload) =>
     withReauth(() => api.patch<Automation>(`/automations/${id}`, data)),
   remove: (id: string) => api.delete(`/automations/${id}`),
   toggle: (id: string) => withReauth(() => api.patch(`/automations/${id}/toggle`)),
   duplicate: (id: string) => withReauth(() => api.post<Automation>(`/automations/${id}/duplicate`)),
   exportJson: (id: string) => api.get(`/automations/${id}/export`),
-  importJson: (data: Record<string, unknown>, serverId?: string) =>
-    withReauth(() => api.post<Automation>('/automations/import', data, serverScope(serverId))),
+  importJson: (data: Record<string, unknown>, scope?: AutomationScope) =>
+    withReauth(() => api.post<Automation>('/automations/import', data, inScope(scope))),
   runNow: (
     id: string,
     options: { run_mode?: 'normal' | 'manual' | 'test_safe'; bypass_conditions?: boolean } = {},
@@ -1322,6 +1333,7 @@ export const automationApi = {
   dryRunDraft: (
     payload: Omit<AutomationPayload, 'notification_center_mode'> & {
       server_id: string | null
+      group_id: string | null
       dry_run: AutomationDryRunPayload
     },
   ) => api.post<AutomationDryRunResponse>('/automations/dry-run/draft', payload),
@@ -1337,12 +1349,12 @@ export const automationApi = {
   preview: (
     payload: AutomationDefinition & { tasks?: Partial<AutomationTaskItem>[]; server_id?: string | null; count?: number },
   ) => api.post<AutomationPreview>('/automations/preview', payload),
-  executions: (params?: { server_id?: string; limit?: number }) =>
-    api.get('/automations/executions', { params }),
+  executions: (scope?: AutomationScope, limit = 50) =>
+    api.get('/automations/executions', { params: { ...scopeParams(scope), limit } }),
   automationExecutions: (id: string, limit = 50) =>
     api.get(`/automations/${id}/executions`, { params: { limit } }),
-  listConfirmations: (params?: { server_id?: string; status?: string }) =>
-    api.get('/automations/confirmations', { params }),
+  listConfirmations: (scope?: AutomationScope, status?: string) =>
+    api.get('/automations/confirmations', { params: { ...scopeParams(scope), status } }),
   approveConfirmation: (confirmationId: string) =>
     withReauth(() => api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/approve`)),
   rejectConfirmation: (confirmationId: string) =>
@@ -1652,9 +1664,12 @@ export const dashboardApi = {
   getLayout: () => api.get<DashboardLayoutResponse>('/dashboard/layout'),
   saveLayout: (payload: { items?: DashboardLayoutItem[]; preset?: DashboardPresetId }) =>
     api.put<DashboardLayoutResponse>('/dashboard/layout', payload),
-  overview: (widgets?: string[]) =>
+  overview: (widgets?: string[], digestSince?: string) =>
     api.get<DashboardOverview>('/dashboard/overview', {
-      params: widgets && widgets.length > 0 ? { widgets: widgets.join(',') } : undefined,
+      params: {
+        ...(widgets && widgets.length > 0 && { widgets: widgets.join(',') }),
+        ...(digestSince && { digest_since: digestSince }),
+      },
     }),
 }
 

@@ -8,12 +8,11 @@
  */
 
 import { useMemo } from 'react'
-import { RotateCcw } from 'lucide-react'
 
 import DiscordMessageEditorFields from '@/components/discord/DiscordMessageEditorFields'
 import DiscordResponsiveWorkspace from '@/components/discord/DiscordResponsiveWorkspace'
 import DiscordTemplateBar from '@/components/discord/DiscordTemplateBar'
-import Tooltip from '@/components/Tooltip'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { createDefaultDiscordTemplate } from '@/lib/discordHelpers'
 import type { DiscordMessageTemplatePayload } from '@/types'
@@ -75,36 +74,15 @@ export default function AlertDiscordChannelSection({
   }
 
   return (
-    <div className="mt-4 space-y-3 border-t border-pastel-blue/25 pt-4 dark:border-dream-border">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-2 text-xs font-black text-gray-700 dark:text-gray-200">
-          <input
-            type="checkbox"
-            disabled={disabled}
-            checked={isCustom}
-            onChange={(e) => handleToggleCustom(e.target.checked)}
-          />
-          <span>{t('alerts.discord_template_custom_toggle')}</span>
-          <Tooltip text={t('alerts.discord_template_custom_tip')} />
-        </label>
-        {isCustom && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => writeTemplate(null)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 px-2.5 py-1 text-[11px] font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-300"
-          >
-            <RotateCcw size={11} />
-            <span>{t('alerts.discord_template_reset')}</span>
-          </button>
-        )}
-      </div>
-
-      {!isCustom ? (
-        <p className="rounded-xl bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-600 dark:bg-dream-bg/50 dark:text-gray-300">
-          {t('alerts.discord_template_default_hint')}
-        </p>
-      ) : (
+    <div className="space-y-4">
+      <Switch
+        checked={isCustom}
+        disabled={disabled}
+        onChange={handleToggleCustom}
+        label={t('alerts.discord_template_custom_toggle')}
+        description={isCustom ? t('alerts.discord_template_custom_tip') : t('alerts.discord_template_default_hint')}
+      />
+      {isCustom && (
         <DiscordResponsiveWorkspace
           editor={
             <div className="space-y-3">

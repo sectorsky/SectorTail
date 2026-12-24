@@ -9,19 +9,22 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, Coffee, Cpu, Info, SlidersHorizontal } from 'lucide-react'
-
+import { AlertTriangle, Cpu, Info } from 'lucide-react'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import { parseJvmMemoryMb } from '@/components/server/createServerPresets'
+import { evaluateHeapVsRssSafety, JVM_GC_PRESETS } from '@/components/server/runtimePresets'
 import ServerLifecycleSettingsCard from '@/components/server/ServerLifecycleSettingsCard'
 import ServerResourceLimitsCard from '@/components/server/ServerResourceLimitsCard'
-import { parseJvmMemoryMb } from '@/components/server/createServerPresets'
-import { evaluateHeapVsRssSafety } from '@/components/server/runtimePresets'
 import RuntimePresetsSection from '@/components/server/settings/RuntimePresetsSection'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
-import Tooltip from '@/components/Tooltip'
+import { AdvancedSettings, Setting } from '@/components/server/settings/SettingFocus'
+import ChoiceCard from '@/components/ui/ChoiceCard'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
-import { ServerSettingsForm, SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
-import { JavaRuntime } from '@/types'
+import type { ServerSettingsForm } from '@/lib/serverSettings'
+import { cn } from '@/lib/utils'
+import type { JavaRuntime } from '@/types'
 
 interface Props {
   form: ServerSettingsForm
@@ -61,9 +64,6 @@ export default function ServerRuntimeSettingsTab({
   const maxMb = parseJvmMemoryMb(form.max_memory)
   const memoryRangeInvalid = !isBedrockType && minMb !== null && maxMb !== null && minMb > maxMb
 
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(
-    () => Boolean(form.memory_max_mb || form.cpu_quota_percent || safety.isUnsafe),
-  )
   const [confirmUnsafeSave, setConfirmUnsafeSave] = useState(false)
 
   const isCustomJavaMissing = Boolean(
@@ -79,170 +79,133 @@ export default function ServerRuntimeSettingsTab({
     onSave()
   }
 
+  const launchFileMissing = !launchFileExists && t('server_settings.launch_file_missing_warning', { file: (form.launch_file || '').trim() })
+  const gcPreset = JVM_GC_PRESETS.find((preset) => preset.args.trim() === (form.jvm_args || '').trim())?.id
+
   return (
     <div className="space-y-6">
       {hasPendingTypeChange && (
-        <div className="flex items-start gap-2 rounded-2xl border border-amber-300/60 bg-amber-50 p-3.5 text-xs font-semibold text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
-          <Info size={15} className="mt-0.5 shrink-0" />
-          <span>{t('server_settings.runtime_server_type_pending_note')}</span>
-        </div>
+        <p className="flex items-start gap-2.5 rounded-3xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+          <Info size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('server_settings.runtime_server_type_pending_note')}
+        </p>
       )}
 
-      <div className="card-puffy space-y-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <Cpu size={20} className="text-pastel-blue" /> {t('server_settings.runtime_section_title')}
-          </h2>
-          {hostMemoryTotalMb !== null && (
-            <span className="rounded-full border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-1 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
-              {t('servers.host_ram_label', { gb: (hostMemoryTotalMb / 1024).toFixed(1) })}
-            </span>
-          )}
-        </div>
-
-        <div className="space-y-4">
-          {!isBedrockType && (
-            <>
-              <RuntimePresetsSection form={form} canUpdateServer={canUpdateServer} memoryRangeInvalid={memoryRangeInvalid} onChangeForm={onChangeForm} />
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-                  <Coffee size={16} className="text-pastel-pink" />
-                  <span>{t('server_settings.java_version')}</span>
-                </label>
-                <select value={form.java_version} onChange={(e) => onChangeForm({ java_version: e.target.value })} disabled={!canUpdateServer} className={SETTINGS_INPUT_CLS + ' font-medium disabled:opacity-60'}>
-                  <option value="">
-                    {recommendedMajor ? t('server_settings.java_version_auto', { major: recommendedMajor }) : t('server_settings.java_version_auto_plain')}
-                  </option>
-                  {javaSelectOptions.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
-                  {isCustomJavaMissing && !javaSelectOptions.some((o) => o.value === form.java_version) && (
+      <SectionCard title={t('server_settings.runtime_section_title')} icon={Cpu}>
+        {!isBedrockType && (
+          <>
+            <Setting id="memory">
+              <RuntimePresetsSection form={form} canUpdateServer={canUpdateServer} memoryRangeInvalid={memoryRangeInvalid} hostMemoryTotalMb={hostMemoryTotalMb} onChangeForm={onChangeForm} />
+            </Setting>
+            <Setting id="java">
+              <Field label={t('server_settings.java_version')} hint={t('server_settings.java_version_hint')}>
+                <select value={form.java_version} onChange={(e) => onChangeForm({ java_version: e.target.value })} disabled={!canUpdateServer} className={INPUT_CLASS}>
+                  <option value="">{recommendedMajor ? t('server_settings.java_version_auto', { major: recommendedMajor }) : t('server_settings.java_version_auto_plain')}</option>
+                  {javaSelectOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  {isCustomJavaMissing && !javaSelectOptions.some((option) => option.value === form.java_version) && (
                     <option value={form.java_version}>Java {form.java_version} ({t('common.unknown')})</option>
                   )}
                 </select>
-                {isCustomJavaMissing && (
-                  <div className="mt-2 space-y-1 rounded-xl border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300">
-                    <div className="flex items-start gap-1.5 font-semibold">
-                      <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-                      <span>{t('server_settings.java_version_missing_warning', { version: form.java_version })}</span>
-                    </div>
-                    <Link href="/admin/java" className="inline-block underline hover:text-amber-800 dark:hover:text-amber-200">{t('server_settings.java_manage_link')} →</Link>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+              </Field>
+              {isCustomJavaMissing && (
+                <p className="mt-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+                  {t('server_settings.java_version_missing_warning', { version: form.java_version })}{' '}
+                  <Link href="/admin/java" className="font-bold underline">{t('server_settings.java_manage_link')}</Link>
+                </p>
+              )}
+            </Setting>
+          </>
+        )}
+        {launchFileMissing && <p role="alert" className="text-sm font-bold text-red-600 dark:text-red-300">{launchFileMissing}</p>}
 
-          <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('server_settings.launch_preview_title')}</label>
-            <div className="w-full select-all break-all rounded-2xl border-2 border-gray-200 bg-gray-50 px-4 py-2.5 font-mono text-xs text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200">
-              {launchPreview || '…'}
-            </div>
-            {!launchFileExists && (
-              <p className="mt-1 text-xs font-semibold text-red-500">
-                {t('server_settings.launch_file_missing_warning', { file: (form.launch_file || '').trim() })}
+        <AdvancedSettings
+          ids={['gc', 'jvm_args', 'launch_file', 'limits']}
+          contents={[
+            ...(isBedrockType ? [] : [t('server_settings.gc_presets_label'), t('server_settings.jvm_args')]),
+            ...(isModdedLauncher ? [] : [t('server_settings.launch_file')]),
+            t('resource_limits.title'),
+            t('server_settings.launch_preview_title'),
+          ]}
+          forceOpen={safety.isUnsafe || !launchFileExists}
+        >
+          {!isBedrockType && (
+            <Setting id="gc">
+              <section role="radiogroup" aria-label={t('server_settings.gc_presets_label')} className="space-y-2.5">
+                <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('server_settings.gc_presets_label')}</h3>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {JVM_GC_PRESETS.map((preset) => (
+                    <ChoiceCard
+                      key={preset.id}
+                      selected={gcPreset === preset.id}
+                      disabled={!canUpdateServer}
+                      onSelect={() => onChangeForm({ jvm_args: preset.args })}
+                      title={t(preset.labelKey)}
+                      description={[t(preset.descKey), preset.noteKey && t(preset.noteKey)].filter(Boolean).join(t('ui.list_separator'))}
+                    />
+                  ))}
+                </div>
+              </section>
+            </Setting>
+          )}
+          {!isBedrockType && (
+            <Setting id="jvm_args">
+              <Field label={t('server_settings.jvm_args')} hint={t('server_settings.jvm_args_tip')}>
+                <input value={form.jvm_args} onChange={(e) => onChangeForm({ jvm_args: e.target.value })} disabled={!canUpdateServer} placeholder={t('server_settings.jvm_placeholder')} className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+              </Field>
+            </Setting>
+          )}
+          {!isModdedLauncher && (
+            <Setting id="launch_file">
+              <Field label={t('server_settings.launch_file')} hint={t('server_settings.launch_file_tip')}>
+                <input value={form.launch_file} onChange={(e) => onChangeForm({ launch_file: e.target.value })} disabled={!canUpdateServer} placeholder={t(isBedrockType ? 'server_settings.launch_file_placeholder_bedrock' : 'server_settings.launch_file_placeholder_java')} className={cn(INPUT_CLASS, 'tabular-nums text-sm')} />
+              </Field>
+            </Setting>
+          )}
+          <Setting id="limits">
+            <ServerResourceLimitsCard
+              memoryMaxMb={form.memory_max_mb}
+              cpuQuotaPercent={form.cpu_quota_percent}
+              cpuQuotaMode={cpuQuotaMode}
+              recommendedRssMb={safety.recommendedRssMb}
+              disabled={!canUpdateServer}
+              onChangeMemoryMaxMb={(memory_max_mb) => onChangeForm({ memory_max_mb })}
+              onChangeCpuQuotaPercent={(cpu_quota_percent) => onChangeForm({ cpu_quota_percent })}
+            />
+          </Setting>
+          {safety.isUnsafe && safety.effectiveXmxMb !== null && safety.recommendedRssMb !== null && (
+            <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-amber-50 p-4 dark:bg-amber-500/10">
+              <AlertTriangle size={20} aria-hidden="true" className="shrink-0 text-amber-700 dark:text-amber-200" />
+              <p className="min-w-0 flex-1 basis-64 text-sm font-medium text-amber-900 dark:text-amber-100">
+                {t('server_settings.rss_below_xmx_warning', { rss: safety.configuredRssMb ?? 0, xmx: safety.effectiveXmxMb, recommended: safety.recommendedRssMb })}
               </p>
-            )}
-          </div>
-        </div>
-      </div>
+              {canUpdateServer && (
+                <button type="button" onClick={() => onChangeForm({ memory_max_mb: String(safety.recommendedRssMb) })} className="btn-plain min-h-11 px-4 text-sm">{t('server_settings.apply_recommended_rss_btn', { recommended: safety.recommendedRssMb })}</button>
+              )}
+            </div>
+          )}
+          <section className="space-y-1.5">
+            <h3 className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('server_settings.launch_preview_title')}</h3>
+            <code className="block select-all break-all rounded-2xl bg-white/80 px-4 py-3 font-mono text-sm text-gray-700 dark:bg-dream-surface dark:text-gray-200">{launchPreview || '…'}</code>
+          </section>
+        </AdvancedSettings>
+      </SectionCard>
 
       <ServerLifecycleSettingsCard
         autoStartOnBoot={form.auto_start_on_boot}
         autoRestartOnCrash={form.auto_restart_on_crash}
         maxCrashRestarts={form.max_crash_restarts}
         crashRestartDelaySec={form.crash_restart_delay_sec}
-        onChangeAutoStartOnBoot={(val) => onChangeForm({ auto_start_on_boot: val })}
-        onChangeAutoRestartOnCrash={(val) => onChangeForm({ auto_restart_on_crash: val })}
-        onChangeMaxCrashRestarts={(val) => onChangeForm({ max_crash_restarts: val })}
-        onChangeCrashRestartDelaySec={(val) => onChangeForm({ crash_restart_delay_sec: val })}
+        onChangeAutoStartOnBoot={(auto_start_on_boot) => onChangeForm({ auto_start_on_boot })}
+        onChangeAutoRestartOnCrash={(auto_restart_on_crash) => onChangeForm({ auto_restart_on_crash })}
+        onChangeMaxCrashRestarts={(max_crash_restarts) => onChangeForm({ max_crash_restarts })}
+        onChangeCrashRestartDelaySec={(crash_restart_delay_sec) => onChangeForm({ crash_restart_delay_sec })}
         disabled={!canUpdateServer}
       />
-
-      <div className="card-puffy overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="flex w-full items-center justify-between px-6 py-4 text-sm font-black text-gray-800 transition-colors hover:bg-pastel-blue/10 dark:text-white dark:hover:bg-dream-bg/40"
-        >
-          <span className="flex items-center gap-2">
-            <SlidersHorizontal size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
-            <span>{t('server_settings.advanced_runtime_toggle')}</span>
-          </span>
-          {showAdvanced ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-        </button>
-        {showAdvanced && (
-          <div className="space-y-5 border-t border-pastel-blue/25 p-6 pt-2 dark:border-dream-border">
-            {!isModdedLauncher && (
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-                  <span>{t('server_settings.launch_file')}</span>
-                  <Tooltip text={t('server_settings.launch_file_tip')} />
-                </label>
-                <input
-                  value={form.launch_file}
-                  onChange={(e) => onChangeForm({ launch_file: e.target.value })}
-                  disabled={!canUpdateServer}
-                  placeholder={isBedrockType ? t('server_settings.launch_file_placeholder_bedrock') : t('server_settings.launch_file_placeholder_java')}
-                  className={SETTINGS_INPUT_CLS + ' font-mono text-sm disabled:opacity-60'}
-                />
-              </div>
-            )}
-            {!isBedrockType && (
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-                  <span>{t('server_settings.jvm_args')}</span>
-                  <Tooltip text={t('server_settings.jvm_args_tip')} />
-                </label>
-                <input
-                  value={form.jvm_args}
-                  onChange={(e) => onChangeForm({ jvm_args: e.target.value })}
-                  disabled={!canUpdateServer}
-                  placeholder={t('server_settings.jvm_placeholder')}
-                  className={SETTINGS_INPUT_CLS + ' font-mono text-sm disabled:opacity-60'}
-                />
-              </div>
-            )}
-            <ServerResourceLimitsCard
-              memoryMaxMb={form.memory_max_mb}
-              cpuQuotaPercent={form.cpu_quota_percent}
-              cpuQuotaMode={cpuQuotaMode}
-              hostMemoryTotalMb={hostMemoryTotalMb}
-              recommendedRssMb={safety.recommendedRssMb}
-              disabled={!canUpdateServer}
-              onChangeMemoryMaxMb={(val) => onChangeForm({ memory_max_mb: val })}
-              onChangeCpuQuotaPercent={(val) => onChangeForm({ cpu_quota_percent: val })}
-            />
-          </div>
-        )}
-      </div>
-
-      {safety.isUnsafe && safety.effectiveXmxMb !== null && safety.recommendedRssMb !== null && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300/70 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/25 dark:text-amber-200">
-          <div className="flex max-w-2xl items-start gap-2.5">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
-            <span>
-              {t('server_settings.rss_below_xmx_warning', {
-                rss: safety.configuredRssMb ?? 0,
-                xmx: safety.effectiveXmxMb,
-                recommended: safety.recommendedRssMb,
-              })}
-            </span>
-          </div>
-          {canUpdateServer && (
-            <button
-              type="button"
-              onClick={() => onChangeForm({ memory_max_mb: String(safety.recommendedRssMb) })}
-              className="rounded-xl border border-amber-500/40 bg-amber-500/20 px-3.5 py-1.5 font-black text-amber-900 transition-colors hover:bg-amber-500/30 dark:text-amber-100"
-            >
-              {t('server_settings.apply_recommended_rss_btn', { recommended: safety.recommendedRssMb })}
-            </button>
-          )}
-        </div>
-      )}
 
       <ServerSettingsTabFooter
         isDirty={isDirty}
         saving={saving}
-        canSave={canUpdateServer && !memoryRangeInvalid}
+        canSave={canUpdateServer}
+        invalid={memoryRangeInvalid}
         saveLabel={t('server_settings.save_changes_btn')}
         onSave={handleSaveClick}
         onDiscard={onDiscard}

@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { mockT, mockListMine, mockGetMyLinks, mockListPublicProviders } = vi.hoisted(() => ({
-  mockT: (k: string) => k,
+  mockT: (k: string, params?: Record<string, unknown>) => (params ? `${k} ${Object.values(params).join(' ')}` : k),
   mockListMine: vi.fn(),
   mockGetMyLinks: vi.fn(),
   mockListPublicProviders: vi.fn(),
@@ -27,6 +27,8 @@ vi.mock('@/contexts/AuthContext', () => ({
     refreshUser: vi.fn().mockResolvedValue(null),
   }),
 }))
+
+vi.mock('@/contexts/SettingsContext', () => ({ useAppSettings: () => ({ formatDateTZ: (iso: string) => iso }) }))
 
 vi.mock('@/lib/api/passkeys', () => ({
   passkeysApi: {

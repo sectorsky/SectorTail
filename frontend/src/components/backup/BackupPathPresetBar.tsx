@@ -8,7 +8,6 @@
  */
 
 import { useState } from 'react'
-import { Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
@@ -77,15 +76,11 @@ export default function BackupPathPresetBar({
     toast.success(t('backup.target_preset_applied', { count: matched.length }))
   }
 
-  const chipCls =
-    'rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-45 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200'
+  const chipCls = 'btn-plain min-h-10 px-3.5 text-sm disabled:opacity-50'
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2 dark:border-dream-border dark:bg-dream-bg/40">
-      <span className="inline-flex items-center gap-1 px-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
-        <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
-        <span>{t('backup.target_presets_label')}</span>
-      </span>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('backup.target_presets_label')}</span>
       <button
         type="button"
         disabled={disabled || loadingRec}

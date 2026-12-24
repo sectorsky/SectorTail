@@ -149,7 +149,7 @@ function OAuthCallbackInner() {
       <div className="card-puffy w-full max-w-[520px] px-5 py-6 sm:px-7 sm:py-8">
         {status === 'success' && (
           <>
-            <h1 className="m-0 text-[22px] font-black text-gray-800 dark:text-white">
+            <h1 className="m-0 text-xl font-extrabold text-gray-800 dark:text-white">
               {t('oauth_callback.success_title')}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-300">
@@ -160,21 +160,21 @@ function OAuthCallbackInner() {
 
             {!hasOpener && (
               <div className="mt-4 rounded-2xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200 space-y-1">
-                <p className="font-black">{t('oauth_callback.no_opener_title')}</p>
-                <p className="font-semibold leading-relaxed">{t('oauth_callback.no_opener_desc')}</p>
+                <p className="font-extrabold">{t('oauth_callback.no_opener_title')}</p>
+                <p className="font-medium leading-relaxed">{t('oauth_callback.no_opener_desc')}</p>
               </div>
             )}
 
-            <div className="mt-5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-3.5 py-3 dark:border-dream-border dark:bg-dream-surface">
-              <div className="text-[11px] font-bold tracking-wide text-gray-400 dark:text-gray-400">
+            <div className="mt-5 rounded-2xl surface-inset px-3.5 py-3">
+              <div className="text-xs font-bold tracking-wide text-gray-400 dark:text-gray-400">
                 {t('oauth_callback.authorization_code')}
               </div>
-              <code className="mt-1.5 block break-all select-all text-[13px] text-gray-800 dark:text-gray-100">
+              <code className="mt-1.5 block break-all select-all text-xs text-gray-800 dark:text-gray-100">
                 {code}
               </code>
               {state ? (
                 <>
-                  <div className="mt-2.5 text-[11px] font-bold tracking-wide text-gray-400 dark:text-gray-400">
+                  <div className="mt-2.5 text-xs font-bold tracking-wide text-gray-400 dark:text-gray-400">
                     {t('oauth_callback.state')}
                   </div>
                   <code className="mt-1 block break-all select-all text-xs text-gray-500 dark:text-gray-300">
@@ -191,7 +191,7 @@ function OAuthCallbackInner() {
                 className={`flex-1 cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 text-sm font-extrabold transition-colors ${
                   copied
                     ? 'border-pastel-green bg-pastel-green/40 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/30 dark:text-emerald-300'
-                    : 'border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-bg'
+                    : 'border-line bg-white text-gray-700 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-bg'
                 }`}
               >
                 {copied ? t('oauth_callback.copied') : t('oauth_callback.copy_code')}
@@ -205,7 +205,7 @@ function OAuthCallbackInner() {
               </button>
             </div>
 
-            <p className={`mt-4 text-center text-[11px] font-bold ${posted || bridgeSaved ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
+            <p className={`mt-4 text-center text-xs font-bold ${posted || bridgeSaved ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
               {posted
                 ? t('oauth_callback.sent')
                 : bridgeSaved
@@ -217,13 +217,13 @@ function OAuthCallbackInner() {
 
         {status === 'error' && (
           <>
-            <h1 className="m-0 text-[22px] font-black text-red-600 dark:text-red-400">
+            <h1 className="m-0 text-xl font-extrabold text-red-600 dark:text-red-400">
               {t('oauth_callback.error_title')}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-300">
               {t('oauth_callback.error_description')}
             </p>
-            <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-700 dark:border-red-700/40 dark:bg-red-900/20 dark:text-red-300">
+            <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-700 dark:border-red-700/40 dark:bg-red-900/20 dark:text-red-300">
               <div>
                 <b>{t('oauth_callback.error_label')}:</b> {error}
               </div>
@@ -245,7 +245,7 @@ function OAuthCallbackInner() {
 
         {status === 'pending' && (
           <div className="space-y-4 text-center">
-            <h1 className="m-0 text-xl font-black text-gray-800 dark:text-white">
+            <h1 className="m-0 text-xl font-extrabold text-gray-800 dark:text-white">
               {t('oauth_callback.pending_title')}
             </h1>
             <LoadingSpinner size="md" message={t('oauth_callback.pending_description')} className="py-4" />

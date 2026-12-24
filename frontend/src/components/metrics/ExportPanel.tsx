@@ -3,15 +3,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Export panel downloading metrics data in CSV, JSON, Excel, and PDF with selectable telemetry columns.
- * JA: 出力列（fields）のカスタマイズに対応した CSV・JSON・Excel・PDF 形式のメトリクスエクスポートパネル。
+ * EN: Saves the chosen period as a file for a spreadsheet, a script, or a printed report.
+ * JA: 選んだ期間の記録を、表計算ソフト・プログラム・印刷用のファイルとして保存する。
  */
-
 import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { metricsApi } from '@/lib/api'
-import { useI18n } from '@/contexts/I18nContext'
+import { Download } from 'lucide-react'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
+import { useI18n } from '@/contexts/I18nContext'
+import { metricsApi } from '@/lib/api'
+import { translateKeySafe } from '@/lib/utils'
 
 type ExportFormat = 'csv' | 'json' | 'xlsx' | 'pdf'
 type ExportState = 'idle' | 'downloading' | 'done' | 'error' | 'forbidden' | 'rate_limited' | 'expired'
@@ -53,7 +56,6 @@ export default function ExportPanel({
   const [agg, setAgg] = useState<'raw' | 'mean'>('raw')
   const [reportKind, setReportKind] = useState<'daily' | 'weekly'>('daily')
   const [selectedFields, setSelectedFields] = useState<string[]>([...ALL_EXPORT_FIELDS])
-  const [showFields, setShowFields] = useState(false)
   const [state, setState] = useState<ExportState>('idle')
   const [message, setMessage] = useState('')
 
@@ -121,123 +123,70 @@ export default function ExportPanel({
     }
   }
 
-  return (
-    <div className="card-puffy min-w-0 p-4 space-y-3">
-      <h3 className="font-bold text-sm text-gray-700 dark:text-white">{t('analytics.export_title')}</h3>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.export_format')}</label>
-        <select
-          value={format}
-          onChange={(e) => setFormat(e.target.value as ExportFormat)}
-          className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
-        >
-          <option value="csv">CSV</option>
-          <option value="json">JSON</option>
-          <option value="xlsx">{t('analytics.export_format_xlsx')}</option>
-          <option value="pdf">{t('analytics.export_format_pdf')}</option>
-        </select>
+  const tabular = format === 'csv' || format === 'json'
 
-        {format === 'pdf' ? (
-          <>
-            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.report_title')}</label>
-            <select
-              value={reportKind}
-              onChange={(e) => setReportKind(e.target.value as 'daily' | 'weekly')}
-              className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
-            >
+  return (
+    <SectionCard title={t('analytics.export_title')} description={t('analytics.export_desc')}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('analytics.export_format')} hint={format === 'xlsx' ? t('analytics.export_sheets', { sheets: ['summary', 'raw', 'incidents', 'events'].map((sheet) => t(`export.sheet_${sheet}`)).join(t('ui.list_separator')) }) : undefined}>
+          <select value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)} className={INPUT_CLASS}>
+            <option value="csv">CSV</option>
+            <option value="xlsx">{t('analytics.export_format_xlsx')}</option>
+            <option value="json">JSON</option>
+            <option value="pdf">{t('analytics.export_format_pdf')}</option>
+          </select>
+        </Field>
+        {format === 'pdf' && (
+          <Field label={t('analytics.report_title')}>
+            <select value={reportKind} onChange={(event) => setReportKind(event.target.value as 'daily' | 'weekly')} className={INPUT_CLASS}>
               <option value="daily">{t('analytics.report_daily')}</option>
               <option value="weekly">{t('analytics.report_weekly')}</option>
             </select>
-          </>
-        ) : format === 'xlsx' ? (
-          <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
-            ({t('export.sheet_summary')} / {t('export.sheet_raw')} / {t('export.sheet_incidents')} / {t('export.sheet_events')})
-          </span>
-        ) : (
-          <>
-            <label className="text-xs font-semibold text-gray-500 dark:text-gray-400">{t('analytics.export_granularity')}</label>
-            <select
-              value={granularity}
-              onChange={(e) => setGranularity(e.target.value as any)}
-              className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
-            >
-              <option value="raw">{t('analytics.granularity_raw')}</option>
-              <option value="5m">{t('analytics.granularity_5m')}</option>
-              <option value="1h">{t('analytics.granularity_1h')}</option>
-              <option value="1d">{t('analytics.granularity_1d')}</option>
-            </select>
-            <select
-              value={agg}
-              onChange={(e) => setAgg(e.target.value as 'raw' | 'mean')}
-              className="px-2 py-1.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white text-xs font-bold"
-            >
-              <option value="raw">raw</option>
-              <option value="mean">mean</option>
-            </select>
-          </>
+          </Field>
         )}
-
-        <button
-          type="button"
-          onClick={() => void run()}
-          disabled={state === 'downloading' || (format !== 'pdf' && selectedFields.length === 0)}
-          className="px-4 py-1.5 rounded-xl bg-pastel-blue text-gray-700 dark:text-gray-900 text-xs font-bold shadow-btn hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 transition-all"
-        >
+        {tabular && (
+          <Field label={t('analytics.export_granularity')}>
+            <select value={granularity} onChange={(event) => setGranularity(event.target.value as 'raw' | '5m' | '1h' | '1d')} className={INPUT_CLASS}>
+              {(['raw', '5m', '1h', '1d'] as const).map((step) => <option key={step} value={step}>{t(`analytics.granularity_${step}`)}</option>)}
+            </select>
+          </Field>
+        )}
+      </div>
+      {format !== 'pdf' && (
+        <AdvancedSection title={t('analytics.export_fields_toggle', { count: selectedFields.length, total: ALL_EXPORT_FIELDS.length })} contents={[]}>
+          {tabular && (
+            <Field label={t('analytics.export_agg')}>
+              <select value={agg} onChange={(event) => setAgg(event.target.value as 'raw' | 'mean')} className={INPUT_CLASS}>
+                <option value="raw">{t('analytics.export_agg_raw')}</option>
+                <option value="mean">{t('analytics.export_agg_mean')}</option>
+              </select>
+            </Field>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setSelectedFields([...ALL_EXPORT_FIELDS])} className="btn-plain min-h-9 px-3.5 text-xs">{t('common.select_all')}</button>
+            <button type="button" onClick={() => setSelectedFields([...ESSENTIAL_FIELDS])} className="btn-plain min-h-9 px-3.5 text-xs">{t('analytics.export_fields_essential')}</button>
+          </div>
+          <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2">
+            {ALL_EXPORT_FIELDS.map((field) => (
+              <label key={field} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm text-gray-700 dark:text-gray-200">
+                <input type="checkbox" checked={selectedFields.includes(field)} onChange={() => toggleField(field)} className="h-5 w-5 shrink-0 accent-blue-500" />
+                <span className="min-w-0">{translateKeySafe(t, `analytics.hm_field_${field}`, translateKeySafe(t, `export.col.${field}`, field))}</span>
+              </label>
+            ))}
+          </div>
+        </AdvancedSection>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void run()} disabled={state === 'downloading' || (format !== 'pdf' && selectedFields.length === 0)} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-6 text-sm disabled:opacity-50">
+          {state === 'downloading' ? <LoadingSpinner size="sm" hideText className="py-0" /> : <Download size={17} aria-hidden="true" />}
           {t('analytics.export_download')}
         </button>
-      </div>
-
-      {format !== 'pdf' && (
-        <div className="rounded-xl border border-pastel-blue/30 dark:border-dream-border/60 bg-white/50 dark:bg-dream-bg/40 p-2.5">
-          <button
-            type="button"
-            onClick={() => setShowFields((v) => !v)}
-            className="flex w-full items-center justify-between text-xs font-bold text-gray-600 dark:text-gray-300"
-          >
-            <span>{t('analytics.export_fields_toggle', { count: selectedFields.length, total: ALL_EXPORT_FIELDS.length })}</span>
-            {showFields ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </button>
-          {showFields && (
-            <div className="mt-2.5 space-y-2">
-              <div className="flex flex-wrap gap-2 text-[11px]">
-                <button type="button" onClick={() => setSelectedFields([...ALL_EXPORT_FIELDS])} className="px-2 py-0.5 rounded-lg bg-pastel-blue/30 font-bold text-gray-700 dark:text-white">
-                  {t('common.select_all')}
-                </button>
-                <button type="button" onClick={() => setSelectedFields([...ESSENTIAL_FIELDS])} className="px-2 py-0.5 rounded-lg bg-pastel-purple/30 font-bold text-gray-700 dark:text-white">
-                  {t('analytics.export_fields_essential')}
-                </button>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
-                {ALL_EXPORT_FIELDS.map((field) => {
-                  const labelKey = `analytics.hm_field_${field}`
-                  const lbl = t(labelKey)
-                  return (
-                    <label key={field} className="flex items-center gap-1.5 text-gray-600 dark:text-gray-300 cursor-pointer truncate">
-                      <input
-                        type="checkbox"
-                        checked={selectedFields.includes(field)}
-                        onChange={() => toggleField(field)}
-                        className="rounded accent-pastel-blue"
-                      />
-                      <span className="truncate">{lbl !== labelKey ? lbl : field}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {state !== 'idle' && (
-        <div role="status" aria-live="polite" className="flex items-center gap-2 pt-1">
-          {state === 'downloading' && <LoadingSpinner hideText className="py-0 inline-block" />}
-          <p className={`text-xs font-semibold ${state === 'done' ? 'text-green-600 dark:text-dream-neon-green' : state === 'downloading' ? 'text-gray-500 dark:text-gray-400' : 'text-red-500 dark:text-dream-neon-pink'}`}>
-            {stateText[state]}
-            {message ? ` (${message})` : ''}
+        {state !== 'idle' && (
+          <p role="status" className={state === 'done' ? 'text-sm font-bold text-green-700 dark:text-green-300' : state === 'downloading' ? 'text-sm text-gray-600 dark:text-gray-300' : 'text-sm font-bold text-red-600 dark:text-red-300'}>
+            {stateText[state]}{message ? ` (${message})` : ''}
           </p>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </SectionCard>
   )
 }

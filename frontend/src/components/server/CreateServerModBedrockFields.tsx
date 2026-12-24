@@ -33,17 +33,17 @@ export default function CreateServerModBedrockFields({
           <div className="flex items-start gap-2 px-3 py-2 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200/60 dark:border-red-700/40">
             <YumekawaIcon name="warning" tone="danger" size={16} className="mt-0.5" />
             <div>
-              <p className="text-xs font-black text-red-600 dark:text-red-400">
+              <p className="text-xs font-extrabold text-red-600 dark:text-red-400">
                 {t('servers.bedrock_fetch_failed')}
               </p>
-              <p className="text-[10px] text-red-400 dark:text-red-500 mt-0.5">
+              <p className="text-xs text-red-400 dark:text-red-500 mt-0.5">
                 {t('servers.bedrock_fetch_retry')}
               </p>
             </div>
           </div>
         )}
         <div>
-          <p className="font-black text-sm text-gray-800 dark:text-white">
+          <p className="font-extrabold text-sm text-gray-800 dark:text-white">
             {t('servers.bedrock_manual_title')}
           </p>
           <p className="text-xs text-gray-400 dark:text-gray-500">{t('servers.bedrock_manual_hint')}</p>
@@ -53,9 +53,9 @@ export default function CreateServerModBedrockFields({
           value={verState.bedrockManualUrl}
           onChange={(e) => verState.setBedrockManualUrl(e.target.value)}
           placeholder={t('servers.bedrock_manual_placeholder')}
-          className="w-full px-4 py-2.5 rounded-2xl border-2 font-mono text-xs font-semibold border-pastel-pink/50 dark:border-dream-neon-pink/30 bg-white dark:bg-dream-bg text-gray-700 dark:text-gray-100 focus:outline-none focus:border-pastel-pink"
+          className="w-full px-4 py-2.5 rounded-2xl border-2 tabular-nums text-xs font-medium border-pastel-pink/50 dark:border-dream-neon-pink/30 bg-white dark:bg-well text-gray-700 dark:text-gray-100 focus:outline-none focus:border-pastel-pink"
         />
-        <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">
+        <p className="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
           {t('servers.bedrock_manual_example')}
         </p>
         <a
@@ -77,7 +77,7 @@ export default function CreateServerModBedrockFields({
     return (
       <div className="space-y-2 p-3 rounded-2xl bg-orange-50/40 dark:bg-orange-900/10 border-2 border-orange-300/40 dark:border-orange-700/30">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-black text-orange-500 dark:text-orange-300">
+          <span className="text-xs font-extrabold text-orange-500 dark:text-orange-300">
             {t('servers.neoforge_version')}
           </span>
           <label className="flex items-center gap-1 cursor-pointer">
@@ -87,7 +87,7 @@ export default function CreateServerModBedrockFields({
               onChange={(e) => verState.setShowNeoforgeUnstable(e.target.checked)}
               className="w-3 h-3 rounded accent-pastel-pink"
             />
-            <span className="text-[10px] text-gray-400">{t('servers.show_unstable')}</span>
+            <span className="text-xs text-gray-400">{t('servers.show_unstable')}</span>
           </label>
         </div>
         {visible.length > 0 ? (
@@ -105,7 +105,7 @@ export default function CreateServerModBedrockFields({
             ))}
           </select>
         ) : (
-          <div className="px-3 py-2 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+          <div className="px-3 py-2 rounded-xl surface-inset text-gray-400 text-sm">
             {verState.neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
           </div>
         )}
@@ -136,7 +136,7 @@ export default function CreateServerModBedrockFields({
             ))}
           </select>
         ) : (
-          <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+          <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
             {verState.forgeLoading ? t('servers.version_loading') : t('servers.forge_hint')}
           </div>
         )}
@@ -146,9 +146,9 @@ export default function CreateServerModBedrockFields({
 
   if (serverType === 'fabric') {
     return (
-      <div className="space-y-3 p-3 rounded-2xl bg-pastel-blue/5 dark:bg-dream-surface/40 border-2 border-pastel-blue/20 dark:border-dream-border">
+      <div className="space-y-3 p-3 rounded-2xl surface-inset">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-black text-pastel-blue uppercase tracking-wide">Fabric</span>
+          <span className="text-xs font-extrabold text-pastel-blue uppercase tracking-wide">Fabric</span>
           {verState.fabricLoading && (
             <span className="text-xs text-gray-400 flex items-center gap-1">
               <RefreshCw size={10} className="animate-spin" /> {t('servers.version_loading')}
@@ -165,7 +165,7 @@ export default function CreateServerModBedrockFields({
                 onChange={(e) => verState.setShowFabricUnstable(e.target.checked)}
                 className="w-3 h-3 rounded accent-pastel-pink"
               />
-              <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_unstable')}</span>
+              <span className="text-xs text-gray-400 font-medium">{t('servers.show_unstable')}</span>
             </label>
           </label>
           {verState.fabricLoaders.length > 0 ? (
@@ -183,7 +183,7 @@ export default function CreateServerModBedrockFields({
                 ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {verState.fabricLoading ? t('servers.version_loading') : t('servers.fabric_loader_hint')}
             </div>
           )}
@@ -205,7 +205,7 @@ export default function CreateServerModBedrockFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {verState.fabricLoading ? t('servers.version_loading') : t('servers.fabric_installer_hint')}
             </div>
           )}

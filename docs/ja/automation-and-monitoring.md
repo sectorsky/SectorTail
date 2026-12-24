@@ -13,13 +13,14 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 | 要素 | 役割 | 設定できる内容 |
 |---|---|---|
 | **トリガー** | 実行のきっかけ | **スケジュール**（`cron` / `interval` / `once` / 手動のみの `manual`）、または **イベント**（最大 20 件。いずれかが発生するたびに 1 回実行） |
-| **条件** | 発火時点の確認（任意） | プレイヤー数、サーバーの稼働状態、メンテナンスモード、時間帯、CPU・TPS などの状態と、「直近 N 秒以内にイベントが発生した／していない」の AND / OR / 否定の組み合わせ |
+| **条件** | 発火時点の確認（任意） | プレイヤー数、前回の成功から遊ばれた時間、サーバーの稼働状態、メンテナンスモード、時間帯、CPU・TPS などの状態と、「直近 N 秒以内にイベントが発生した／していない」の AND / OR / 否定の組み合わせ |
 | **アクション** | 順番に実行するアクション | `server_{start,stop,restart,force_stop,force_restart}`, `world_reset`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
 
 ### イベントの扱い
 
 - 1 件の発生につき 1 回だけ実行します。保存または有効化より前のイベントでは実行しません。
 - **状態の変化 (`state.changed`)** は、「CPU が 90% 以上」などの条件が成立へ変わったときに 1 回実行します。保存や起動の時点ですでに成立している場合は実行しません。成立中に繰り返す場合は、再発火間隔を指定します。
+- **前回の成功から遊ばれた時間 (`player.played_minutes`)** は、そのオートメーションが前回成功してから、だれかが参加していた時間の合計（分）です。保存済みの人数の記録（`server_metrics`）から数えるため、再起動しても失われず、実行に失敗した分は成功するまで残ります。テンプレート「遊び終わったらバックアップ」で使っています。
 - 「イベント A と B がそろったとき」は、A と B の両方をトリガーに登録し、条件に「直近 N 秒以内に A が発生」「直近 N 秒以内に B が発生」を追加します。
 - オートメーション同士も連鎖できます。無限に続かないよう、連鎖が 8 回を超えると停止します。
 - 外部からは `POST /api/automations/events` でイベントを送信できます（例: `{"kind": "webhook", "value": "ci-passed"}`）。
@@ -28,7 +29,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 
 `{player}` やバックアップ名などの変数は、選んだきっかけから値を得られる場合だけ選択できます。複数のイベントのうち一部でしか得られない変数には「イベントによっては空」と表示します。
 
-### 通知センターへの表示
+### お知らせへの表示
 
 オートメーションごとに `notification_center_mode` を選べます。
 
@@ -38,11 +39,11 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 | `on_error`（失敗時のみ） | 失敗のみ | イベントの新規作成 |
 | `none`（表示しない） | なし | - |
 
-- 変わるのは通知センターの表示だけです。実行履歴（`AutomationExecutionLog`）、ログ、Discord などの送信には影響しません。
+- 変わるのはお知らせの表示だけです。実行履歴（`AutomationExecutionLog`）、ログ、Discord などの送信には影響しません。
 - 実行前の承認依頼と、アプリ内通知（`notify`）アクションの通知は、設定にかかわらず表示します。
 - イベントで発火したものの条件を満たさなかった場合は、実行履歴にだけ残ります。
-- `on_error` と `none` ではバックアップの進捗も表示しないため、実行中に通知センターからキャンセルできません。
-- ダッシュボードの「対応が必要な項目」も通知を参照するため、`none` にした失敗は表示されません。
+- `on_error` と `none` ではバックアップの進捗も表示しないため、実行中にお知らせからキャンセルできません。
+- ホームの「確認すること」も通知を参照するため、`none` にした失敗は表示されません。
 
 ### 自動ワールドリセット（`world_reset`）
 
@@ -68,7 +69,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 - 同じサーバーの自動リセットは、前回の成功から 1 時間以内なら見送ります。「今すぐ実行」はこの制限を受けません。
 - 消去する地形データがない場合は、何も変更せずに完了とします。サーバーの起動は妨げません。
 - リセット中は、起動、バックアップ、手動リセット、ワールドの取り込みと復元を受け付けません。
-- 失敗と見送りは、通知センターの表示設定にかかわらず通知します。
+- 失敗と見送りは、お知らせの表示設定にかかわらず通知します。
 - 設定の作成、変更、複製、取り込み、有効化、即時実行、承認には、`server.settings.write` 権限と再認証が必要です。
 
 **エディションごとの違い**
@@ -85,6 +86,34 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 - **今すぐ実行 (`POST /api/automations/{automation_id}/run-now`)**: `bypass_conditions=true` を指定すると条件を無視します。承認と排他グループは適用されます。
 - **実行前の承認 (`AutomationConfirmation`)**: 影響の大きい処理は、管理者の承認後に実行できます（`/api/automations/confirmations`）。30 分で期限切れになります。
 - **複製・JSON 入出力・テンプレート**: 種別ごとのテンプレートから作成できます。JSON の形式バージョンは 2 で、v0.0.9 以前のファイル（形式バージョン 1）は取り込めません。
+
+### サーバーグループのオートメーション
+
+`/server-groups/[groupId]/automation` では、グループ全体に働くオートメーションを作れます。使うエンジン、条件、承認、実行履歴、テスト画面（`/server-groups/[groupId]/automation/test`）は、ほかのオートメーションと同じです。個別のサーバーや全体用の一覧・履歴・承認には混ざりません。
+
+| 項目 | 内容 |
+|---|---|
+| **追加のアクション** | グループの起動 (`group_start`)、停止 (`group_stop`)、再起動 (`group_restart`)。順番と失敗時の扱いは、画面の「まとめて起動」などと同じ |
+| **一緒に使えるアクション** | メンバーへのコマンド、メンバーのバックアップ、待機、通知、Webhook・HTTP、Discord |
+| **追加の条件** | グループの参加人数の合計 (`server_group.player_count`) と、動いている台数 (`server_group.running_count`)。プロキシを通る人は、遊んでいるサーバーで 1 回だけ数える。人数の分からないサーバーがあるときは、条件を満たさない |
+| **テンプレート** | 毎朝まとめて再起動（5 分前に告知）、決まった時刻にまとめて起動、だれもいなければまとめて停止（30 分） |
+| **必要な権限** | 閲覧は全メンバーの `server.automation.read`。変更は全メンバーの `server.automation.write` と、使うアクションの権限。実行と承認には、さらに全メンバーの `server.automation.execute` |
+
+- グループのアクションが失敗して再試行するときは、残っているサーバーから続けます。
+- 指定していたサーバーがグループから外れると、そのオートメーションをオフにして、理由をお知らせに表示します。
+- グループを解除すると、オートメーションも削除されます。確認画面に名前が並び、先に JSON で保存できます。実行履歴は残り、管理者の全体の履歴に表示されます。
+
+### 起動・停止が重なったとき
+
+同じサーバーへの起動・停止は、手動、オートメーション、Discord、サーバーグループのどれから始まっても 1 つずつ行います。
+
+| 先に進んでいる操作 | 後から来た操作の扱い |
+|---|---|
+| 手動の起動・停止、グループの操作 | オートメーションの起動・停止・再起動とワールドのリセットは、最大 10 分待つ。空かなければ見送り（ワールドのリセットは失敗）として記録する |
+| グループの操作 | 属するサーバーの手動の起動・停止は断る。強制停止だけは受け付け、グループの操作はそこで終わる |
+| サーバーのバックアップ、ワールドのリセット | グループの操作は最大 10 分待つ。終わらなければ、そのサーバーは失敗とする |
+
+グループの操作では、クラッシュによる遮断中のサーバーも、手動の起動と同じく起動できます。停止するときは、クラッシュ後に予約された自動再起動を取り消します。SectorTail を更新するときは、グループの操作を中止してからサーバーを停止します。
 
 ---
 
@@ -105,7 +134,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 
 `/alerts` および `/alerts/incidents` から異常監視を行います:
 
-- **柔軟なルール定義 (`AlertRule`)**: 7 種のワンクリックプリセット（`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`）や指標・詳細項目のツールチップ付きで閾値条件と推奨是正アクションを定義でき、一時サイレンス設定（`/rules/{id}/silence`）および Dry-run 検証（`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`）を備えます。
+- **柔軟なルール定義 (`AlertRule`)**: 7 種のワンクリックプリセット（`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`）や指標・詳細項目のツールチップ付きで閾値条件と推奨是正アクションを定義でき、一時サイレンス設定（`/rules/{id}/silence`）および Dry-run 検証（`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`）を備えます。画面では内容を 1 文で表示します。「知らせる時間帯」は表示中のタイムゾーンで入力し、API には UTC の分（`start_minute` / `end_minute`）で保存します。
 - **インシデントライフサイクル (`AlertIncident` / `AlertIncidentEntry`)**: 検知時にインシデントが起票され、時系列メモ・確認状態・解決履歴を一元管理できます。
 - **再認証・承認付き是正アクション**: インシデント画面からの自動／手動復旧アクションは承認フロー（`/incidents/{id}/approve`）および直接実行（`/incidents/{id}/execute`）の両方で `X-Reauth-Token` 再認証と監査ログ記録を伴って安全に実行されます。
 
@@ -137,5 +166,5 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 ## 4. アプリ内通知・Discord 連携・SMTP メール通知
 
 - **アプリ内通知 (`/notifications`)**: バックアップ完了、期限付き権限の失効予告（`GRANT_EXPIRY_NOTIFY_MINUTES=60`）、MFA リカバリーコード使用などのセキュリティ警告、アラート通知の既読／未読を一元管理します。
-- **Discord Bot・Webhook 連携 (`/api/discord/...`, `/api/discord/credentials`, `/api/discord/placeholders`, `/api/discord/templates`, `/api/servers/{server_id}/discord/...`)**: `SECRET_KEY` で暗号化保管される資格情報セット（`DiscordCredentialSet`）を用い、サーバー別 Discord Bot を管理対象の Bot 資格情報セット（`minecraft_servers.discord_bot_credential_id`・`default_channel_id` フォールバック・削除時 HTTP `409 Conflict` ガード・無効化時自動停止・トークン更新時の稼働中 Bot 限定再起動）または従来の個別トークンへ紐づけて起動／停止できます。あわせてカスタマイズ可能な双方向チャット中継（`plain` / `embed` / `webhook_persona` の MC→Discord 方式・`2d`/`3d` アバター、Discord→MC 書式／色／Bedrock `tellraw|say`・`clean_content`/カスタム絵文字整形）および 6 イベント別通知制御（`start`, `stop`, `crash`, `restart`, `force_kill`, `backup`。`minecraft_servers.discord_config_json` に保存）、スラッシュコマンド応答（`/status`, `/players`, `/server`）、従来型 Webhook 通知疎通（`/webhook-test`）、および資格情報セット単位の直接テスト送信（`POST .../credentials/{credential_id}/test`）を行えます。サーバーイベント・チャット中継・オートメーションの `discord_send`・アラート通知のすべてで単一パス 42 変数エンジン・安全既定の `allowed_mentions`（`{"parse": []}`）・イベント固有 `trigger_meta` 伝播（連続参加イベントは FIFO 直列実行）・多段 2D/3D アバター解決（揮発性プレイヤー識別キャッシュ・Floodgate UUID→XUID・Mojang／GeyserMC／`mcprofile.io`／HTTP 検証済み `mc-api.io`・`MHF_Steve` フォールバック、TTL キャッシュ付き）・空 Markdown 装飾 Embed フィールド除外・ローカル `server-icon.png` の `attachment://server-icon.png` multipart 添付・組み込み 17 プリセット・DB 保存型カスタムテンプレート（`DiscordMessageTemplate`）・項目別検索＆URL 自動絞り込み対応 `+ 変数` ピッカー（PC ポップオーバー／スマホ ボトムシート）・レスポンシブライブプレビュー（`DiscordResponsiveWorkspace`: PC 2 カラム追従、スマホ編集／プレビュータブ切替、全画面モーダル）を共有します。オートメーションの `discord_send` Bot タスクは Discord REST API v10（`POST /channels/{channel_id}/messages`）へ直接送信し、タスク側の `channel_id` 指定で資格情報セットの既定チャンネル ID を上書きできるほか、HTTP `401` / `403` / `404` / `429` 等の詳細な失敗理由を `AutomationExecutionLog` 実行履歴へ記録します（Web UI と異なり Discord 向けメッセージテンプレートでは Unicode 絵文字を使用可能）。
+- **Discord Bot・Webhook 連携 (`/api/discord/...`, `/api/discord/credentials`, `/api/discord/placeholders`, `/api/discord/templates`, `/api/servers/{server_id}/discord/...`)**: `SECRET_KEY` で暗号化保管される接続情報（`DiscordCredentialSet`）を用い、サーバー別 Discord Bot を登録済みの Bot の接続情報（`minecraft_servers.discord_bot_credential_id`・`default_channel_id` フォールバック・削除時 HTTP `409 Conflict` ガード・無効化時自動停止・トークン更新時の稼働中 Bot 限定再起動）または従来の個別トークンへ紐づけて起動／停止できます。あわせてカスタマイズ可能な双方向チャット中継（`plain` / `embed` / `webhook_persona` の MC→Discord 方式・`2d`/`3d` アバター、Discord→MC 書式／色／Bedrock `tellraw|say`・`clean_content`/カスタム絵文字整形）および 6 イベント別通知制御（`start`, `stop`, `crash`, `restart`, `force_kill`, `backup`。`minecraft_servers.discord_config_json` に保存）、スラッシュコマンド応答（`/status`, `/players`, `/server`）、従来型 Webhook 通知疎通（`/webhook-test`）、および接続情報ごとのテスト送信（`POST .../credentials/{credential_id}/test`）を行えます。サーバーイベント・チャット中継・オートメーションの `discord_send`・アラート通知のすべてで単一パス 42 変数エンジン・安全既定の `allowed_mentions`（`{"parse": []}`）・イベント固有 `trigger_meta` 伝播（連続参加イベントは FIFO 直列実行）・多段 2D/3D アバター解決（揮発性プレイヤー識別キャッシュ・Floodgate UUID→XUID・Mojang／GeyserMC／`mcprofile.io`／HTTP 検証済み `mc-api.io`・`MHF_Steve` フォールバック、TTL キャッシュ付き）・空 Markdown 装飾 Embed フィールド除外・ローカル `server-icon.png` の `attachment://server-icon.png` multipart 添付・組み込み 17 プリセット・DB 保存型カスタムテンプレート（`DiscordMessageTemplate`）・項目別検索＆URL 自動絞り込み対応 `+ 変数` ピッカー（PC ポップオーバー／スマホ ボトムシート）・レスポンシブライブプレビュー（`DiscordResponsiveWorkspace`: PC 2 カラム追従、スマホ編集／プレビュータブ切替、全画面モーダル）を共有します。オートメーションの `discord_send` Bot タスクは Discord REST API v10（`POST /channels/{channel_id}/messages`）へ直接送信し、タスク側の `channel_id` 指定で接続情報に登録したチャンネル ID を上書きできるほか、HTTP `401` / `403` / `404` / `429` 等の詳細な失敗理由を `AutomationExecutionLog` 実行履歴へ記録します（Web UI と異なり Discord 向けメッセージテンプレートでは Unicode 絵文字を使用可能）。
 - **SMTP メール・アラート Discord Embed・チャネルテスト (`/api/alerts/channels/test`, `/alerts`)**: `/alerts` 画面内のチャネル設定パネルから SMTP 設定（プリセット付き）および重要度色付きアラート Discord Embed テンプレート（`alert_discord_template_json`）を保存（`PATCH /api/settings`）し、`"email"` / `"webhook"` / `"discord"` のテスト送信を実行できます。

@@ -73,12 +73,15 @@ class LicenseConfig(BaseModel):
 
 class LegalConfig(BaseModel):
     """
-    EN: Schema for localized disclaimer and trademark notices in data/app-info.json.
-    JA: data/app-info.json 内の免責事項および商標表示（日英）スキーマ。
+    EN: Schema for localized disclaimer, trademark, and artwork notices in data/app-info.json.
+        The artwork notice is optional because modified distributions ship without the artwork.
+    JA: data/app-info.json 内の免責事項・商標・画像の利用条件（日英）のスキーマ。
+        改変版には画像が含まれないため、画像の利用条件は省略できる。
     """
 
     disclaimer: LocalizedText
     trademarks: LocalizedText
+    artwork: Optional[LocalizedText] = None
 
 
 class AppInfoConfig(BaseModel):

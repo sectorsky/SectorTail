@@ -3,25 +3,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Alert incidents history page displaying fired alert states, multi-axis filters, pagination, and severity badges.
- * JA: 発火したアラート状態、多軸フィルタ、ページング、および重要度バッジを表示するインシデント履歴ページ。
+ * EN: Trouble log: everything that matched a notification rule, newest first.
+ * JA: トラブルの記録。通知ルールに当てはまった出来事を、新しい順に表示する。
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, BellRing, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
+import NoticeTabs from '@/components/layout/NoticeTabs'
+import { SEVERITY_TONES } from '@/components/alerts/AlertRuleCard'
+import EmptyState from '@/components/ui/EmptyState'
+import { INPUT_CLASS } from '@/components/ui/Field'
+import PageIntro from '@/components/ui/PageIntro'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { ALERT_METRICS, ALERT_SEVERITIES, resolveAlertUnit } from '@/lib/alertRules'
 import { alertApi, serverApi } from '@/lib/api'
 import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
 
 const STATUSES = ['', 'open', 'acknowledged', 'in_progress', 'resolved', 'suppressed'] as const
-const SEVERITIES = ['', 'info', 'warning', 'critical'] as const
-const METRICS = ['', 'cpu_percent', 'memory_mb', 'tps', 'mspt', 'player_count', 'disk_free_mb', 'uptime_percent', 'collection_delay_ms', 'missing_rate_percent'] as const
 const PAGE_SIZE = 25
+const STATUS_TONES: Record<string, string> = {
+  open: 'text-red-600 dark:text-red-300',
+  acknowledged: 'text-amber-700 dark:text-dream-neon-yellow',
+  in_progress: 'text-blue-700 dark:text-dream-neon-blue',
+  resolved: 'text-green-700 dark:text-green-300',
+  suppressed: 'text-gray-600 dark:text-gray-300',
+}
 
 export default function AlertIncidentsPage() {
   const { t, lang } = useI18n()
@@ -37,6 +48,7 @@ export default function AlertIncidentsPage() {
   const [total, setTotal] = useState(0)
   const [view, setView] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading')
   const [error, setError] = useState('')
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
     serverApi.list().then((r) => setServers(Array.isArray(r.data) ? r.data : [])).catch(() => {})
@@ -47,7 +59,7 @@ export default function AlertIncidentsPage() {
     try {
       return new Intl.DateTimeFormat(locale, {
         timeZone: timezone, month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour: '2-digit', minute: '2-digit',
       }).format(new Date(iso))
     } catch { return iso }
   }
@@ -75,140 +87,86 @@ export default function AlertIncidentsPage() {
 
   useEffect(() => { void load() }, [load])
 
-  const sevColor: Record<string, string> = {
-    info: 'bg-pastel-blue/35 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
-    warning: 'bg-pastel-yellow/55 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
-    critical: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200',
-  }
-  const statusColor: Record<string, string> = {
-    open: 'text-red-500 dark:text-rose-300',
-    acknowledged: 'text-amber-500 dark:text-amber-300',
-    in_progress: 'text-blue-500 dark:text-sky-300',
-    resolved: 'text-green-600 dark:text-emerald-300',
-    suppressed: 'text-gray-400',
-  }
-  const selectCls =
-    'rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs font-bold text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-bg dark:text-white'
+  const filterCount = [severity, metric, serverId].filter(Boolean).length
+  const changeFilter = (apply: () => void) => { apply(); setOffset(0) }
 
   return (
-    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_incidents')} maxWidth="standard">
+    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_incidents')} maxWidth="narrow">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <AlertTriangle size={22} /> {t('alerts.title_incidents')}
-            <span className="text-sm font-bold text-gray-400">({total})</span>
-          </h1>
-          <Link href="/alerts" className="ml-auto flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-sm font-bold text-gray-600 shadow-btn dark:bg-dream-surface dark:text-gray-300">
-            <BellRing size={16} /> {t('alerts.title_rules')}
-          </Link>
+        <NoticeTabs active="incidents" />
+        <PageIntro description={t('alerts.incidents_description')} />
+
+        <div className="space-y-3">
+          <div className="flex gap-2.5">
+            <select value={status} onChange={(event) => changeFilter(() => setStatus(event.target.value))} aria-label={t('alerts.status_filter')} className={`${INPUT_CLASS} min-w-0 flex-1`}>
+              {STATUSES.map((item) => <option key={item || 'all'} value={item}>{item ? t(`alerts.status_${item}`) : t('alerts.all_statuses')}</option>)}
+            </select>
+            <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm">
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              {t('notifications.filters')}{filterCount > 0 && ` (${filterCount})`}
+            </button>
+          </div>
+          {filtersOpen && (
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              <select value={severity} onChange={(event) => changeFilter(() => setSeverity(event.target.value))} aria-label={t('alerts.severity')} className={INPUT_CLASS}>
+                <option value="">{t('alerts.all_severities')}</option>
+                {ALERT_SEVERITIES.map((item) => <option key={item} value={item}>{t(`alerts.severity_${item}`)}</option>)}
+              </select>
+              <select value={metric} onChange={(event) => changeFilter(() => setMetric(event.target.value))} aria-label={t('alerts.metric')} className={INPUT_CLASS}>
+                <option value="">{t('alerts.all_metrics')}</option>
+                {ALERT_METRICS.map((item) => <option key={item} value={item}>{t(`alerts.metric_${item}`)}</option>)}
+              </select>
+              <select value={serverId} onChange={(event) => changeFilter(() => setServerId(event.target.value))} aria-label={t('alerts.server')} className={INPUT_CLASS}>
+                <option value="">{t('alerts.server_all')}</option>
+                {servers.map((server) => <option key={server.id} value={server.id}>{server.display_name || server.name}</option>)}
+              </select>
+            </div>
+          )}
         </div>
 
-        <div className="card-puffy flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('alerts.status_filter')}>
-            {STATUSES.map((s) => (
-              <button
-                key={s || 'all'}
-                type="button"
-                onClick={() => { setStatus(s); setOffset(0) }}
-                aria-pressed={status === s}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  status === s
-                    ? 'bg-pastel-blue text-gray-800 shadow-sm dark:bg-dream-neon-blue dark:text-gray-900'
-                    : 'border border-pastel-blue/30 bg-white text-gray-500 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
-                }`}
-              >
-                {s === '' ? t('alerts.all_statuses') : t(`alerts.status_${s}`)}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2 lg:shrink-0">
-            <select aria-label={t('alerts.all_severities')} value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0) }} className={selectCls}>
-              {SEVERITIES.map((sv) => (
-                <option key={sv || 'all'} value={sv}>{sv === '' ? t('alerts.all_severities') : t(`alerts.severity_${sv}`)}</option>
-              ))}
-            </select>
-            <select aria-label={t('alerts.all_metrics')} value={metric} onChange={(e) => { setMetric(e.target.value); setOffset(0) }} className={selectCls}>
-              {METRICS.map((mt) => (
-                <option key={mt || 'all'} value={mt}>{mt === '' ? t('alerts.all_metrics') : t(`alerts.metric_${mt}`)}</option>
-              ))}
-            </select>
-            <select aria-label={t('alerts.server_all')} value={serverId} onChange={(e) => { setServerId(e.target.value); setOffset(0) }} className={selectCls}>
-              <option value="">{t('alerts.server_all')}</option>
-              {servers.map((srv) => (
-                <option key={srv.id} value={srv.id}>{srv.display_name || srv.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {view === 'loading' && <LoadingSpinner className="py-10" />}
-        {view === 'error' && <div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div>}
+        {view === 'loading' && items.length === 0 && <LoadingSpinner className="py-12" />}
+        {view === 'error' && <p role="alert" className="card-puffy px-6 py-8 text-center text-sm font-bold text-red-600 dark:text-red-300">{error}</p>}
         {view === 'empty' && (
-          <div className="card-puffy p-10 text-center">
-            <p className="font-black text-gray-500 dark:text-gray-300">{t('alerts.empty_incidents')}</p>
-            <p className="mt-1 text-sm text-gray-400">{t('alerts.empty_incidents_desc')}</p>
-          </div>
+          status || filterCount > 0
+            ? <p className="card-puffy px-6 py-12 text-center text-sm text-gray-600 dark:text-gray-300">{t('alerts.no_match')}</p>
+            : <EmptyState pose="wave" title={t('alerts.empty_incidents')} description={t('alerts.empty_incidents_desc')} />
         )}
-        {view === 'ready' && (
-          <div className="space-y-3">
-            {items.map((inc) => (
-              <Link key={inc.id} href={`/alerts/incidents/${inc.id}`} className="card-puffy grid grid-cols-1 gap-2 p-4 transition-shadow hover:shadow-lg lg:grid-cols-12 lg:items-center lg:gap-3">
-                <div className="flex items-center justify-between lg:col-span-2">
-                  <span className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevColor[inc.severity] || sevColor.warning}`}>
-                    {t(`alerts.severity_${inc.severity}`)}
-                  </span>
-                  <span className={`text-xs font-black lg:hidden ${statusColor[inc.status] || ''}`}>
-                    {t(`alerts.status_${inc.status}`)}
-                  </span>
-                </div>
-                <div className="min-w-0 lg:col-span-4">
-                  <p className="truncate font-black text-gray-800 dark:text-white">
-                    {inc.server_name || inc.server_id} — {t(`alerts.metric_${inc.metric}`)}
-                  </p>
-                  <p className="text-xs font-semibold text-gray-400 lg:hidden">
-                    {t('alerts.fired_at')}: {fmt(inc.fired_at)}
-                    {inc.resolved_at && ` / ${t('alerts.resolved_at')}: ${fmt(inc.resolved_at)}`}
-                    {inc.fire_value != null && ` / ${t('alerts.value')}: ${inc.fire_value}`}
-                  </p>
-                </div>
-                <div className="hidden text-xs font-bold text-gray-600 dark:text-gray-300 lg:col-span-1 lg:block" title={t('alerts.value')}>
-                  {inc.fire_value != null ? inc.fire_value : '—'}
-                </div>
-                <div className="hidden flex-col text-xs font-semibold text-gray-500 dark:text-gray-400 lg:col-span-3 lg:flex">
-                  <span className="truncate">{t('alerts.fired_at')}: {fmt(inc.fired_at)}</span>
-                  {inc.resolved_at && <span className="truncate">{t('alerts.resolved_at')}: {fmt(inc.resolved_at)}</span>}
-                </div>
-                <span className={`hidden text-right text-xs font-black lg:col-span-2 lg:block ${statusColor[inc.status] || ''}`}>
-                  {t(`alerts.status_${inc.status}`)}
-                </span>
-              </Link>
+        {(view === 'ready' || view === 'loading') && items.length > 0 && (
+          <ul className="card-puffy divide-y divide-pastel-blue/25 overflow-hidden dark:divide-dream-border">
+            {items.map((incident) => (
+              <li key={incident.id}>
+                <Link href={`/alerts/incidents/${incident.id}`} className="flex items-center gap-3 px-4 py-4 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-bg/50 sm:px-5">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="flex flex-wrap items-center gap-2 text-base font-bold text-gray-800 dark:text-white">
+                      <span className="min-w-0 break-words">{incident.server_name || incident.server_id}: {t(`alerts.metric_${incident.metric}`)}</span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${SEVERITY_TONES[incident.severity] ?? SEVERITY_TONES.warning}`}>{t(`alerts.severity_${incident.severity}`)}</span>
+                    </p>
+                    <p className="text-sm text-gray-600 dark:text-gray-300">
+                      {[
+                        t('alerts.started_at', { time: fmt(incident.fired_at) }),
+                        incident.resolved_at && t('alerts.ended_at', { time: fmt(incident.resolved_at) }),
+                        incident.fire_value != null && t('alerts.value_was', { value: `${incident.fire_value}${resolveAlertUnit(incident.metric, 'ge')}` }),
+                      ].filter(Boolean).join(' ・ ')}
+                    </p>
+                  </div>
+                  <span className={`shrink-0 text-sm font-bold ${STATUS_TONES[incident.status] ?? ''}`}>{t(`alerts.status_${incident.status}`)}</span>
+                  <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-gray-400" />
+                </Link>
+              </li>
             ))}
-
-            {total > PAGE_SIZE && (
-              <div className="flex items-center justify-between pt-2 text-xs font-bold text-gray-500 dark:text-gray-400">
-                <span>
-                  {offset + 1}–{Math.min(offset + items.length, total)} / {total}
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={offset === 0}
-                    onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-                    className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-3 py-1.5 disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-                  >
-                    <ChevronLeft size={14} /> {t('common.prev')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={offset + PAGE_SIZE >= total}
-                    onClick={() => setOffset((o) => o + PAGE_SIZE)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-3 py-1.5 disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-                  >
-                    {t('common.next')} <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-            )}
+          </ul>
+        )}
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-between gap-3 text-sm font-bold text-gray-600 dark:text-gray-300">
+            <span className="tabular-nums">{offset + 1}–{Math.min(offset + items.length, total)} / {total}</span>
+            <div className="flex gap-2">
+              <button type="button" disabled={offset === 0} onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))} className="btn-plain inline-flex min-h-10 items-center gap-1 px-4 text-sm disabled:opacity-40">
+                <ChevronLeft size={16} aria-hidden="true" /> {t('common.prev')}
+              </button>
+              <button type="button" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset((value) => value + PAGE_SIZE)} className="btn-plain inline-flex min-h-10 items-center gap-1 px-4 text-sm disabled:opacity-40">
+                {t('common.next')} <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
       </div>

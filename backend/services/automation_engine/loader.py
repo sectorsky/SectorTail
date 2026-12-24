@@ -9,6 +9,7 @@ JA: オートメーション定義の読み込み・対象範囲の固定・検�
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from typing import Any, Optional
 
 from .cron_utils import parse_hhmm, parse_schedule_bound, validate_cron
@@ -101,9 +102,17 @@ def foreign_server_ids(definition: AutomationDefinition, server_id: str) -> set[
     EN: Return explicitly referenced server IDs that differ from the owning server.
     JA: 所属サーバー以外に明示的に参照されているサーバー ID を返す。
     """
+    return referenced_server_ids(definition) - {server_id}
+
+
+def referenced_server_ids(definition: AutomationDefinition) -> set[str]:
+    """
+    EN: Server IDs that the trigger and the conditions name.
+    JA: トリガーと条件が指定しているサーバー ID を返す。
+    """
     refs = {spec.target_server_id for spec in _event_specs(definition)}
     refs |= {leaf.target_server_id for leaf in all_condition_leaves(definition)}
-    return {ref for ref in refs if ref and ref != server_id}
+    return refs - {""}
 
 
 def collect_referenced_server_ids(definition: AutomationDefinition, profile: Any) -> list[str]:
@@ -156,7 +165,7 @@ def _validate_filter(kind: str, event_filter: Optional[EventFilter]) -> None:
         raise AutomationValidationError("api.automation.unsafe_regex")
 
 
-def _validate_leaf(leaf: ConditionLeaf, *, server_scoped: bool, allow_edge: bool) -> None:
+def _validate_leaf(leaf: ConditionLeaf, *, server_scoped: bool, allow_edge: bool, in_group: bool) -> None:
     if leaf.category == RECENT_EVENT_CATEGORY:
         entry = EVENT_KINDS_BY_ID.get(leaf.kind)
         if entry is None or leaf.kind == STATE_CHANGED:
@@ -167,6 +176,8 @@ def _validate_leaf(leaf: ConditionLeaf, *, server_scoped: bool, allow_edge: bool
         entry = CONDITION_KINDS_BY_ID.get((leaf.category, leaf.kind))
         if entry is None:
             raise AutomationValidationError("api.automation.unknown_condition")
+        if entry["group_only"] and not in_group:
+            raise AutomationValidationError("api.automation.group_condition_only")
         _validate_operator(leaf.operator)
         needs_server = entry["server_scoped"]
         if entry["value_type"] == "time_range" and (parse_hhmm(leaf.value) is None or parse_hhmm(leaf.value2) is None):
@@ -181,12 +192,24 @@ def _validate_leaf(leaf: ConditionLeaf, *, server_scoped: bool, allow_edge: bool
         raise AutomationValidationError("api.automation.edge_only_in_trigger")
 
 
-def validate_definition(definition: AutomationDefinition, server_id: Optional[str] = None) -> None:
+def validate_definition(
+    definition: AutomationDefinition,
+    server_id: Optional[str] = None,
+    member_ids: Optional[Collection[str]] = None,
+) -> None:
     """
     EN: Reject definitions that could never fire or evaluate as configured, raising AutomationValidationError.
+        `member_ids` is given for an automation of a server group, whose references must stay inside the group.
     JA: 設定どおりに発火・評価できない定義を AutomationValidationError で拒否する。
+        `member_ids` はサーバーグループのオートメーションで指定し、参照先をグループ内に限る。
     """
     scoped = bool(server_id)
+    in_group = member_ids is not None
+    if member_ids is not None:
+        if referenced_server_ids(definition) - set(member_ids):
+            raise AutomationValidationError("api.automation.outside_group")
+        if definition.execution.include_tags or definition.execution.exclude_tags:
+            raise AutomationValidationError("api.automation.group_tags_unsupported")
     trigger = definition.trigger
     if isinstance(trigger, EventTrigger):
         if len({spec.id for spec in trigger.events}) != len(trigger.events):
@@ -200,12 +223,15 @@ def validate_definition(definition: AutomationDefinition, server_id: Optional[st
                 if not leaves:
                     raise AutomationValidationError("api.automation.state_condition_required")
                 for leaf in leaves:
-                    _validate_leaf(leaf, server_scoped=scoped, allow_edge=True)
+                    _validate_leaf(leaf, server_scoped=scoped, allow_edge=True, in_group=in_group)
                 continue
             if spec.condition is not None or spec.repeat_interval_seconds:
                 raise AutomationValidationError("api.automation.state_condition_unsupported")
             _validate_filter(spec.kind, spec.filter)
-            if entry["scope"] == "server" and not scoped and not spec.target_server_id:
+            # EN: An external event may name no server, but a group must not react to servers outside it.
+            # JA: 外部イベントはサーバーを省略できるが、グループがグループ外のサーバーに反応することは防ぐ。
+            bound = entry["scope"] == "server" or (in_group and entry["scope"] == "any")
+            if bound and not scoped and not spec.target_server_id:
                 raise AutomationValidationError("api.automation.event_server_required")
     elif trigger.kind == "cron":
         if not validate_cron(trigger.cron)[0]:
@@ -216,7 +242,7 @@ def validate_definition(definition: AutomationDefinition, server_id: Optional[st
         raise AutomationValidationError("api.automation.run_at_required")
 
     for leaf in iter_leaves(definition.conditions):
-        _validate_leaf(leaf, server_scoped=scoped, allow_edge=False)
+        _validate_leaf(leaf, server_scoped=scoped, allow_edge=False, in_group=in_group)
 
 
 # ---------------------------------------------------------------------------

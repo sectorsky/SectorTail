@@ -18,6 +18,8 @@ import {
   type AdminLogTailResponse,
 } from '@/lib/api'
 
+import { getStatedLogLevel } from '@/lib/logClassifier'
+
 export const ADMIN_LOG_CATEGORIES = ['all', 'app', 'client', 'tasks', 'audit', 'server', 'instances', 'archive'] as const
 export type LogCategoryFilter = (typeof ADMIN_LOG_CATEGORIES)[number]
 export type AdminLogSeverityFilter = 'ALL' | 'ERROR' | 'WARN' | 'INFO' | 'DEBUG'
@@ -28,8 +30,10 @@ export interface FilteredLogLine {
   line: string
 }
 
-function matchesAdminLogLevel(line: string, level: AdminLogSeverityFilter): boolean {
+export function matchesAdminLogLevel(line: string, level: AdminLogSeverityFilter): boolean {
   if (level === 'ALL') return true
+  const stated = getStatedLogLevel(line)
+  if (stated) return stated === level
   if (level === 'ERROR') return /\b(?:ERROR|FATAL|SEVERE|CRITICAL)\b|\[(?:ERROR|FATAL|SEVERE)\]/i.test(line)
   if (level === 'WARN') return /\bWARN(?:ING)?\b|\[WARN(?:ING)?\]/i.test(line)
   if (level === 'INFO') return /\bINFO\b|\[INFO\]/i.test(line)

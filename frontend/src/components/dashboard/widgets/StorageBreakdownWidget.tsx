@@ -45,12 +45,12 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <HardDrive size={18} className="text-emerald-500 dark:text-dream-neon-green" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_storage_breakdown')}
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-black text-gray-600 dark:text-gray-300">
+          <span className="text-xs font-extrabold text-gray-600 dark:text-gray-300">
             {formatGbMb(data?.total_bytes ?? 0)}
           </span>
           <Link
@@ -68,7 +68,7 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
       </p>
 
       <div className="space-y-2">
-        <div className="h-3 w-full rounded-full overflow-hidden flex bg-gray-100 dark:bg-dream-bg">
+        <div className="h-3 w-full rounded-full overflow-hidden flex bg-panel">
           <div
             style={{ width: `${serverPct}%` }}
             className="h-full bg-pastel-blue dark:bg-dream-neon-blue transition-all"
@@ -112,18 +112,18 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
           {t('dashboard.storage_top_servers')}
         </p>
         {topServers.length === 0 ? (
-          <p className="text-xs font-semibold text-gray-400 py-2">{t('dashboard.storage_empty')}</p>
+          <p className="text-xs font-medium text-gray-400 py-2">{t('dashboard.storage_empty')}</p>
         ) : (
           topServers.map((srv) => (
             <Link
               key={srv.server_id}
               href={`/servers/${srv.server_id}/files`}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-pastel-green/10 dark:bg-dream-bg/60 border border-pastel-green/30 dark:border-dream-border hover:bg-pastel-green/20 dark:hover:bg-dream-surface transition-colors text-xs"
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-pastel-green/10 dark:bg-well border border-pastel-green/30 dark:border-dream-border hover:bg-pastel-green/20 dark:hover:bg-dream-surface transition-colors text-xs"
             >
               <span className="font-bold text-gray-700 dark:text-gray-200 truncate">
                 {srv.display_name || srv.name}
               </span>
-              <span className="font-black text-gray-600 dark:text-dream-neon-green shrink-0">
+              <span className="font-extrabold text-gray-600 dark:text-dream-neon-green shrink-0">
                 {formatGbMb(srv.size_bytes)}
               </span>
             </Link>

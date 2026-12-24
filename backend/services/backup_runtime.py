@@ -1430,6 +1430,25 @@ async def _start_is_guarded(proc) -> bool:
     return await blocks_unattended_start(str(getattr(proc, "server_id", "") or ""))
 
 
+_WORLD_SAVE_COMMANDS = frozenset({"save-off", "save-on", "save-all", "save-all flush"})
+
+
+async def _run_command_task(proc, command: str) -> None:
+    """
+    EN: Run a hook command on the host. Minecraft's own commands do not exist there: announcements go to the server
+        console, and save commands are skipped because the snapshot step already pauses and resumes world saving.
+    JA: フックのコマンドをホスト上で実行する。Minecraft のコマンドはホストには存在しないため、参加者への案内は
+        サーバーのコンソールへ送り、保存のコマンドは、スナップショットの処理が停止と再開を行うため実行しない。
+    """
+    if command in _WORLD_SAVE_COMMANDS:
+        return
+    if command.startswith("say "):
+        if proc and proc.status == "running":
+            await proc.send_command(command)
+        return
+    await run_shell_command(command)
+
+
 async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
     for task in tasks:
         task_type = task.get("type")
@@ -1456,7 +1475,7 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
             else:
                 await proc.start()
         elif task_type == "command" and task.get("command"):
-            await run_shell_command(task["command"])
+            await _run_command_task(proc, task["command"].strip())
         refused = getattr(proc, "last_start_error", "") if task_type in ("start_server", "restart_server") else ""
         if isinstance(refused, str) and refused:
             logger.warning(
@@ -1656,11 +1675,10 @@ async def create_with_verification(
 async def cleanup_old_backups(db, server_id: str, profile) -> None:
     from models import Backup
 
-    # 保持数上限の実効値を決定する。
-    # プロファイルに個別設定 (max_keep_count > 0) があればそれを優先し、
-    # 未設定 (0) の場合は全体設定のバックアップ保持数 (app_settings.backup_max_count) を適用する。
+    # EN: 0 follows the app-wide count; a negative value means no limit by count, so it must not fall back to it.
+    # JA: 0 は全体設定の保持数に従う。負の値は「回数では制限しない」を表すため、全体設定を適用しない。
     keep_count = int(getattr(profile, "max_keep_count", 0) or 0)
-    if keep_count <= 0:
+    if keep_count == 0:
         from services.app_settings_helper import get_app_setting_int
 
         keep_count = await get_app_setting_int("backup_max_count", 10)

@@ -4,10 +4,9 @@
 
 /**
  * EN: Management panel listing, toggling, editing, and safely deleting Discord credential sets.
- * JA: Discord 資格情報セットの一覧表示、有効無効切替、編集、および安全な確認付き削除を担う管理パネル。
+ * JA: Discord 接続情報の一覧表示、有効無効切替、編集、および安全な確認付き削除を担う管理パネル。
  */
 
-import { useEffect } from 'react'
 import { AnimatePresence } from 'framer-motion'
 import { Copy, Edit, Plus, Send, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react'
 
@@ -25,33 +24,26 @@ const ICON_BUTTON =
 interface Props {
   scope: 'global' | 'server'
   serverId?: string | null
-  onLoadedCount?: (count: number) => void
   onMutated?: () => void
 }
 
 /**
  * EN: Render scoped Discord credential sets with tab filtering and modal confirmations.
- * JA: スコープ別の Discord 資格情報セット一覧、種別タブ切替、および安全確認モーダルを描画する。
+ * JA: スコープ別の Discord 接続情報一覧、種別タブ切替、および安全確認モーダルを描画する。
  */
-export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount, onMutated }: Props) {
+export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: Props) {
   const { t } = useI18n()
   const state = useDiscordCredentials(scope, serverId, onMutated)
-
-  useEffect(() => {
-    if (!state.loading) {
-      onLoadedCount?.(state.items.length)
-    }
-  }, [state.loading, state.items.length, onLoadedCount])
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="text-base font-black text-gray-800 dark:text-white">
+          <h3 className="text-base font-extrabold text-gray-800 dark:text-white">
             {t('discord_cred.panel_title')}
           </h3>
           <Tooltip text={t('discord_cred.panel_tip')} />
-          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-[10.5px] font-bold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+          <span className="rounded-full surface-inset px-2 py-0.5 text-xs font-bold text-gray-500 dark:text-gray-300">
             {scope === 'global'
               ? t('automation.discord_cred.scope_global')
               : t('automation.discord_cred.scope_server')}
@@ -63,16 +55,16 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
               type="button"
               onClick={() => state.setShowInherit(true)}
               disabled={state.inheritSources.length === 0}
-              className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 px-3 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-dream-border dark:text-gray-200"
+              className="flex items-center gap-1 rounded-2xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:text-gray-200"
             >
-              <Copy size={12} /> {t('discord_cred.inherit_btn')}
+              <Copy size={16} /> {t('discord_cred.inherit_btn')}
             </button>
             <button
               type="button"
               onClick={state.openCreate}
-              className="btn-puffy flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-gray-700"
+              className="btn-puffy flex items-center gap-1 min-h-9 px-3 py-1 text-sm font-bold text-gray-700"
             >
-              <Plus size={12} /> {t('discord_cred.create_btn')}
+              <Plus size={16} /> {t('discord_cred.create_btn')}
             </button>
           </div>
         )}
@@ -84,7 +76,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
             key={k}
             type="button"
             onClick={() => state.setKindTab(k)}
-            className={`rounded-2xl px-3 py-1.5 text-xs font-black transition ${
+            className={`rounded-2xl min-h-9 px-3 py-1 text-sm font-bold transition ${
               state.kindTab === k
                 ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn dark:text-white'
                 : 'bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
@@ -98,7 +90,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
       {state.loading ? (
         <LoadingSpinner className="py-6" />
       ) : state.filtered.length === 0 ? (
-        <div className="rounded-3xl border-2 border-dashed border-pastel-blue/30 px-4 py-6 text-center text-xs text-gray-400 dark:border-dream-border">
+        <div className="rounded-3xl border-2 border-dashed border-line px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-300">
           {t('discord_cred.empty')}
         </div>
       ) : (
@@ -106,14 +98,14 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
           {state.filtered.map((cred) => (
             <li
               key={cred.id}
-              className={`flex flex-wrap items-center gap-3 rounded-2xl border border-pastel-blue/20 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-surface ${
+              className={`flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white/70 p-3 dark:bg-dream-surface ${
                 cred.is_enabled ? '' : 'opacity-60'
               }`}
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-gray-800 dark:text-white">{cred.name}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-gray-500 dark:text-gray-300">
-                  <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 dark:bg-dream-bg">
+                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
+                  <span className="rounded-full surface-inset px-2 py-0.5">
                     {cred.kind === 'webhook' ? t('discord_cred.kind_webhook') : t('discord_cred.kind_bot')}
                   </span>
                   <span
@@ -130,7 +122,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
                       className={`rounded-full px-2 py-0.5 ${
                         cred.has_default_channel_id
                           ? 'bg-pastel-yellow/40 text-amber-700 dark:bg-amber-500/20 dark:text-amber-100'
-                          : 'bg-gray-100 text-gray-500 dark:bg-dream-bg dark:text-gray-300'
+                          : 'bg-gray-100 text-gray-500 dark:bg-well dark:text-gray-300'
                       }`}
                     >
                       {cred.has_default_channel_id ? t('discord_cred.channel_set') : t('discord_cred.channel_unset')}

@@ -148,9 +148,14 @@ export interface AutomationPayload extends AutomationDefinition {
 }
 
 /** EN: Automation returned by the API. / JA: API が返すオートメーション。 */
+/** EN: Condition category about a server group as a whole. JA: サーバーグループ全体を見る条件カテゴリ。 */
+export const GROUP_CATEGORY = 'server_group'
+
 export interface Automation extends AutomationPayload {
   id: string
   server_id: string | null
+  /** EN: Server group it belongs to; server_id is null then. JA: 所属するサーバーグループ。この場合 server_id は null になる。 */
+  group_id?: string | null
   last_run: string | null
   created_at: string
 }
@@ -192,6 +197,7 @@ export interface ConditionKindDef {
   value_type: ConditionValueType
   default_op: string
   server_scoped: boolean
+  group_only?: boolean
   unit?: string
   value_choices?: string[]
 }

@@ -33,7 +33,7 @@ from models import (
     UserPermissionGrant,
     WorldResetJob,
 )
-from services import backup_runtime, backup_state, mfa_service, world_manager
+from services import backup_runtime, backup_state, lifecycle_guard, mfa_service, world_manager
 from services.automation_engine.dry_run_simulator import _simulate_world_reset
 from services.automation_engine.task_normalize import normalize_task, validate_task
 from services.automation_service import AutomationService
@@ -817,7 +817,7 @@ async def test_manual_start_with_reservation_continues_in_the_background(world, 
     assert (await api.client.post(f"/api/servers/{SERVER_ID}/start")).status_code in (200, 409)
     await asyncio.gather(*servers._BACKGROUND_LAUNCHES)
     launched.assert_awaited()
-    assert SERVER_ID not in servers._IN_FLIGHT_LIFECYCLE
+    lifecycle_guard.release(lifecycle_guard.claim(SERVER_ID, lifecycle_guard.STARTING))
 
 
 @pytest.mark.asyncio

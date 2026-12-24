@@ -2,23 +2,25 @@
 
 > **Language / 言語**: [English](../en/api-and-websocket.md) | **日本語**
 
-SectorTail のバックエンドは、FastAPI 製の **50 ルーターモジュール**（`backend/routers/` 配下の `49` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **58 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
+SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュール**（`backend/routers/` 配下の `50` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **59 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
 
 ---
 
-## 1. 登録ルーター構成一覧（58 マウント）
+## 1. 登録ルーター構成一覧（59 マウント）
 
 | 機能領域 | プレフィックス | ルーターモジュール |
 |---|---|---|
 | **認証・Passkeys・SSO・個人セキュリティ** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys`（3 マウント）, `sso`（3 マウント）, `users_me`, `users`, `security` |
 | **RBAC・グループ・権限委任** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **サーバー・Mod・データパック・ワールド** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
+| **サーバー・Mod・データパック・ワールド** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **ネットワーク・UPnP・トンネリング** | `/api/network`, `/api/servers` | `network`（`network_router` ＋ `server_network_router`） |
 | **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント。CRUD ＋ `POST .../credentials/{credential_id}/test`）, `discord_templates`（2 マウント。`/placeholders` ＋ グローバル／サーバー別 `/templates` CRUD） |
 | **オートメーション・指標・レポート・アラート** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
 | **システム・ログ・監査・メタ情報** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
+
+**サーバーグループ API（`server_groups`）**: `GET /api/server-groups` は、見られるサーバーが 1 台以上あるグループを返します。`POST /api/server-groups` と `PUT /api/server-groups/{id}` は、`name`、起動する順の `server_ids`、`ready_timeout_seconds`（30〜3600）を受け取ります。`PUT` には現在の `revision` も必要で、ほかの人が先に変更していた場合は `409` を返します。`DELETE /api/server-groups/{id}` はグループを削除し、サーバーは残します。変更には、変更前と変更後の全サーバー、および移動元のグループの全サーバーに対する `server.update` が必要です。`POST /api/server-groups/{id}/{start|stop|restart}` は操作をバックグラウンドで始め、`202` を返します。`/resume` は、失敗または中止した起動の残りを起動し、`/cancel` は次のサーバーへ進む前に終わらせます。`server.lifecycle.{start,stop,restart}` のないサーバーは対象から外れます。進み具合は、グループの `run` に見られるサーバーの分だけ含まれます。別の操作が使用中のサーバーを起動・停止しようとすると `409` を返します。`GET` の `automations` には、グループのオートメーションの件数が入ります（閲覧できない場合は `null`）。`DELETE` はそのオートメーションも削除するため、確認した件数を `?automations=N` で指定し、実際と異なる場合は `409` を返します。オートメーションのあるグループへサーバーを加えるには、そのサーバーに対する `server.automation.write` と、使われているアクションの権限も必要です。`/api/automations` の一覧・作成・取り込み・`/executions`・`/confirmations` は、`server_id` の代わりに `group_id` を受け取ります。
 
 **クラッシュ解析 API（`servers`）**:
 
@@ -35,6 +37,12 @@ SectorTail のバックエンドは、FastAPI 製の **50 ルーターモジュ�
 - 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。
 - `world_reset` を含むオートメーションの作成、更新、複製、取り込み、有効化、即時実行、承認には `X-Reauth-Token` が必要です。即時実行は `{"status": "queued"}` を返します。
 
+**画面表示用の値**:
+
+- `GET /api/servers` の `online_players`: 稼働中のサーバーの参加人数。収集済みの値を返し、`server.lifecycle.read` がない場合や不明な場合は `null` です。
+- `GET /api/servers/{server_id}/status` の `backup_running`: バックアップの実行中は `true`（`server.lifecycle.read`）。
+- `GET /api/dashboard/overview?widgets=...&digest_since=...`: `away_digest`（指定時刻からの記録。過去 7 日以内、省略時は 24 時間前から）と `next_steps`（次にするとよいこと）を含みます。閲覧権限のない項目は `null` になるか、含まれません。
+
 ---
 
 ## 2. 認証方式・CSRF 防御・高権限再認証 (`X-Reauth-Token`)
@@ -44,6 +52,7 @@ SectorTail はブラウザ向けの Cookie＋CSRF 認証と非ブラウザ向け
 - **`HttpOnly` Cookie ＋ Double-Submit CSRF**:
   - `POST /api/auth/login`（フォーム形式 `OAuth2PasswordRequestForm`。TOTP／Passkey／SSO 時は `/api/auth/mfa/verify`・`/api/auth/mfa/bootstrap`・`/api/auth/passkeys/{login,mfa}/*`・`/api/auth/sso/{slug}/authorize` ＋ `/api/auth/sso/exchange`）は `st_access_token`（`HttpOnly`, `SameSite=Lax`, 条件付き `Secure`）と JavaScript から読取可能な `st_csrf_token` Cookie を発行します。
   - Cookie で認証された状態変更リクエスト（`POST`, `PUT`, `PATCH`, `DELETE` のうちログイン等 CSRF 除外ルート以外）は、`CSRFMiddleware` によりヘッダー `X-CSRF-Token` と `st_csrf_token` の定数時間一致検証、および `Origin`/`Referer` 検証を受けます。
+- **表示設定**: `/api/auth/me` は `ui_preferences` を返し、`PATCH /api/users/me/ui-preferences` で `advanced_open`・`dismissed_guides`・`home_seen_at` を個別に更新できます。アカウントに保存するため、すべての端末で共有されます。
 - **初回パスワード強制変更ゲート**: `must_change_password=true` のアカウントはパスワード変更（`POST /api/users/me/password`、および `/api/auth/me`・`/api/auth/logout`）以外の通常管理 API を利用できません。
 - **ステップアップ再認証 (`X-Reauth-Token`)**: 重要エンドポイント（`POST/DELETE /api/settings/oauth-clients`, `POST/PUT/DELETE /api/admin/sso/providers*`, `POST /api/network/binaries/{provider}/install`, `POST/PUT/DELETE /api/network/tunnels*`, `POST /api/system/update/{apply,apply-zip,rollback}`, `DELETE /api/servers/{id}`, `POST /api/servers/{id}/{rcon/regenerate,force-kill}`, `DELETE /api/users/{id}`, `POST /api/users/{id}/mfa/force-reset`, コマンドhooks付バックアッププロファイル操作, アラートインシデントの `execute`/`approve`, `POST /api/security/sessions/revoke-all`）では `POST /api/security/reauth` または `POST /api/security/passkeys/reauth/verify` が発行する短命トークン（`REAUTH_TOKEN_TTL_MINUTES=5`）を要求します。（※ユーザー自身の `POST /api/security/mfa/disable` は `X-Reauth-Token` ではなく JSON ボディ内のパスワード＋TOTP コードを直接検証します。）
 

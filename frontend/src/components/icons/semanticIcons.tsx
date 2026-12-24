@@ -78,34 +78,3 @@ export function AuditActionIcon({ action, size = 15 }: { action: string; size?: 
   const spec = AUDIT_ACTION_ICON_MAP[norm] ?? { name: 'info', tone: 'neutral' }
   return <YumekawaIcon name={spec.name} tone={spec.tone} size={size} />
 }
-
-const ANALYTICS_ICON_MAP: Record<string, IconSpec> = {
-  'analytics.cpu': { name: 'cpu', tone: 'blue' },
-  'analytics.memory': { name: 'memory', tone: 'pink' },
-  'analytics.players': { name: 'users', tone: 'purple' },
-  'analytics.tps': { name: 'clock', tone: 'green' },
-  'analytics.tps_short': { name: 'clock', tone: 'green' },
-  'analytics.mspt': { name: 'hourglass', tone: 'yellow' },
-  'analytics.mspt_short': { name: 'hourglass', tone: 'yellow' },
-  'analytics.tick_lag': { name: 'warning', tone: 'yellow' },
-  'analytics.host_cpu': { name: 'cpu', tone: 'blue' },
-  'analytics.host_memory': { name: 'cpu', tone: 'purple' },
-  'analytics.disk_used': { name: 'disk', tone: 'yellow' },
-  'analytics.dq_title': { name: 'chart', tone: 'blue' },
-  'analytics.uptime_title': { name: 'clock', tone: 'green' },
-  'analytics.jvm_heap_title': { name: 'cpu', tone: 'purple' },
-  'analytics.jvm_gc_title': { name: 'refresh', tone: 'yellow' },
-  'analytics.world_advanced_title': { name: 'package', tone: 'green' },
-  'analytics.heatmap_title': { name: 'heatmap', tone: 'pink' },
-  'analytics.summary_title': { name: 'chart', tone: 'blue' },
-  'analytics.compare_title': { name: 'compare', tone: 'blue' },
-}
-
-/**
- * EN: Render a pastel vector icon matched to an analytics metric or panel i18n key.
- * JA: アナリティクス指標またはパネルキーに対応するパステルベクターアイコンを描画します。
- */
-export function MetricFieldIcon({ i18nKey, size = 15 }: { i18nKey: string; size?: number }) {
-  const spec = ANALYTICS_ICON_MAP[i18nKey] ?? { name: 'chart', tone: 'blue' }
-  return <YumekawaIcon name={spec.name} tone={spec.tone} size={size} />
-}

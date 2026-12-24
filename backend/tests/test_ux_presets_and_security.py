@@ -452,7 +452,10 @@ async def test_localized_alerts_and_notification_csv_export_security(tmp_path: P
     assert "cpu_percent" not in text_ja["title"]
     assert "CPU 使用率" in text_ja["title"]
     assert "重大" in text_ja["title"]
-    assert "以上 (>=)" in text_ja["body"]
+    assert "条件: 85.0% 以上" in text_ja["body"]
+    # EN: The recipient reads the time on the clock of the application, not in UTC.
+    # JA: 受け取った人が、UTC ではなくアプリケーションの時刻で読めることを確認する。
+    assert "2026-01-01 09:00" in text_ja["body"]
 
     async with _isolated_db(tmp_path, monkeypatch) as session_maker:
         async with session_maker() as db:
@@ -488,7 +491,7 @@ async def test_localized_alerts_and_notification_csv_export_security(tmp_path: P
             assert "'@danger" in csv_text
             assert "Main Srv" in csv_text
             assert "i18n:" not in csv_text
-            assert "アラート" in csv_text
+            assert "通知ルール" in csv_text
             assert "完了" in csv_text
 
 

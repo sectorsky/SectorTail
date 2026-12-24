@@ -162,7 +162,9 @@ export function useConsoleConnection(
         serverStoppedRef.current = true
         setServerStatus('stopped')
         setConnected(false)
-        toast(t('console.server_stopped_notice'))
+        // EN: Show how the last run ended, which explains a crash without opening another page.
+        // JA: 前回の終わり方を表示し、別の画面を開かなくてもクラッシュの様子が分かるようにする。
+        void refreshLogsHttp()
         return
       }
       if (unmountedRef.current) return
@@ -206,7 +208,7 @@ export function useConsoleConnection(
         clearTimeoutRef(reconnectTimer)
       }
     }
-  }, [enterHttpFallback, resetWsFallback, serverId, t])
+  }, [enterHttpFallback, refreshLogsHttp, resetWsFallback, serverId, t])
 
   const tryReconnectWs = useCallback(() => {
     if (unmountedRef.current || !wsFallbackRef.current || serverStoppedRef.current) return
@@ -231,7 +233,14 @@ export function useConsoleConnection(
 
       const isStopped = isStoppedServerStatus(meta.status)
       serverStoppedRef.current = isStopped
-      if (prevStatusRef.current && prevStatusRef.current !== 'starting' && meta.status === 'starting') {
+      // EN: The server is started from the page header, so detect a launch here even when it finishes between two polls.
+      // JA: 起動はページ上部のボタンから行われるため、確認の合間に起動が終わった場合もここで検知する。
+      const previous = prevStatusRef.current
+      const launched = previous !== null && !isStopped
+        && (isStoppedServerStatus(previous) || (previous !== 'starting' && meta.status === 'starting'))
+      const socketState = wsRef.current?.readyState
+      const socketAlive = socketState === WebSocket.OPEN || socketState === WebSocket.CONNECTING
+      if (launched || (previous !== null && !isStopped && !socketAlive && !wsFallbackRef.current)) {
         historyLoadedRef.current = false
         setLogs([])
         wsRef.current?.close()
@@ -293,14 +302,6 @@ export function useConsoleConnection(
     t,
     logs,
     setLogs,
-    setServerStatus,
-    setConnected,
-    serverStoppedRef,
-    historyLoadedRef,
-    wsRef,
-    resetWsFallback,
-    connect,
-    pollStatus,
   })
 
   return {

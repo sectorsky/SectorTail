@@ -9,7 +9,6 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AppLayout from '@/components/layout/AppLayout'
 import ServerCloneModal from '@/components/server/ServerCloneModal'
@@ -22,6 +21,8 @@ import ServerMaintenanceSettingsTab from '@/components/server/settings/ServerMai
 import ServerNetworkExposureCard from '@/components/server/ServerNetworkExposureCard'
 import ServerRuntimeSettingsTab from '@/components/server/settings/ServerRuntimeSettingsTab'
 import ServerSettingsTabBar from '@/components/server/settings/ServerSettingsTabBar'
+import { Setting, SettingFocusProvider } from '@/components/server/settings/SettingFocus'
+import SettingsSearch from '@/components/server/settings/SettingsSearch'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerSettings } from '@/hooks/useServerSettings'
 import { isProxyServerType } from '@/lib/serverTypes'
@@ -66,7 +67,7 @@ function ServerSettingsContent() {
   if (!server || !form) {
     return (
       <AppLayout requiredPermission="server.settings.read" title={t('server_settings.title')} maxWidth="form">
-        <div className="text-center py-20 text-red-400">{t('server_settings.not_found')}</div>
+        <p className="py-20 text-center text-base font-bold text-gray-700 dark:text-gray-100">{t('server_settings.not_found')}</p>
       </AppLayout>
     )
   }
@@ -76,13 +77,10 @@ function ServerSettingsContent() {
   return (
     <AppLayout requiredPermission="server.settings.read" title={pageTitle} maxWidth="form">
       <div className="space-y-6">
-        <BackButton serverId={serverId} />
-
+        <SettingsSearch serverType={settings.savedServerType} onOpenTab={settings.setActiveTab} />
         <ServerSettingsTabBar
-          server={server}
           activeTab={activeTab}
           dirtyMap={settings.dirtyMap}
-          iconRefreshKey={settings.iconRefreshKey}
           onSelectTab={settings.setActiveTab}
         />
 
@@ -132,7 +130,6 @@ function ServerSettingsContent() {
               <ServerGamePropertiesCard
                 key={`props-${upgradeEpoch}`}
                 serverId={serverId}
-                serverType={settings.savedServerType}
                 isProxy={isSavedProxy}
                 disabled={!settings.canWriteSettings}
                 onDirtyChange={settings.setPropertiesDirty}
@@ -142,13 +139,15 @@ function ServerSettingsContent() {
 
           {mountedWorld && (
             <div className={activeTab === 'world' ? '' : 'hidden'} aria-hidden={activeTab !== 'world'}>
-              <ServerWorldManagementCard
-                key={`world-${upgradeEpoch}`}
-                serverId={serverId}
-                serverStatus={server.status}
-                isProxy={isSavedProxy}
-                canWrite={settings.canWriteSettings}
-              />
+              <Setting id="world">
+                <ServerWorldManagementCard
+                  key={`world-${upgradeEpoch}`}
+                  serverId={serverId}
+                  serverStatus={server.status}
+                  isProxy={isSavedProxy}
+                  canWrite={settings.canWriteSettings}
+                />
+              </Setting>
             </div>
           )}
 
@@ -172,11 +171,9 @@ function ServerSettingsContent() {
                 onDiscard={() => settings.discardTab('integrations')}
                 onCredentialsMutated={() => void settings.reloadAfterExternalAction()}
               />
-              <ServerNetworkExposureCard
-                serverId={serverId}
-                server={server}
-                canWriteSettings={settings.canWriteSettings}
-              />
+              <Setting id="network">
+                <ServerNetworkExposureCard serverId={serverId} server={server} canWriteSettings={settings.canWriteSettings} />
+              </Setting>
             </>
           )}
 
@@ -207,7 +204,6 @@ function ServerSettingsContent() {
 
       {showUpgradeModal && (
         <ServerVersionUpgradeModal
-          isOpen={showUpgradeModal}
           onClose={() => setShowUpgradeModal(false)}
           serverId={serverId}
           currentVersion={
@@ -239,7 +235,9 @@ export default function ServerSettingsPage() {
         </AppLayout>
       }
     >
-      <ServerSettingsContent />
+      <SettingFocusProvider>
+        <ServerSettingsContent />
+      </SettingFocusProvider>
     </Suspense>
   )
 }

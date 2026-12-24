@@ -8,6 +8,7 @@
  */
 
 import Tooltip from '@/components/Tooltip'
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AutomationTaskItem } from '@/lib/automation/taskTypes'
 
@@ -18,8 +19,6 @@ interface Props {
   onChange: (patch: Partial<AutomationTaskItem>) => void
 }
 
-const INPUT_CLS =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 export default function TaskCommonMetaEditor({ task, onChange }: Props) {
   const { t } = useI18n()
@@ -30,12 +29,12 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.enabled}
             onChange={(e) => onChange({ enabled: e.target.checked })}
-            className="h-4 w-4 shrink-0 accent-pink-500"
+            className="h-5 w-5 shrink-0 accent-pink-500"
           />
           <span className="truncate">{t('automation.task_enabled')}</span>
           <span className="ml-auto shrink-0">
@@ -43,12 +42,12 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
           </span>
         </label>
 
-        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.continue_on_failure}
             onChange={(e) => onChange({ continue_on_failure: e.target.checked })}
-            className="h-4 w-4 shrink-0 accent-pink-500"
+            className="h-5 w-5 shrink-0 accent-pink-500"
           />
           <span className="truncate">{t('automation.task_continue_on_failure')}</span>
           <span className="ml-auto shrink-0">
@@ -59,7 +58,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
             <span className="truncate">{t('automation.task_label_field')}</span>
             <Tooltip text={t('automation.task_label_field_tip')} />
           </label>
@@ -74,7 +73,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
 
         {allowsRetry && (<>
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
             <span className="truncate">{t('automation.task_retry_count')}</span>
             <Tooltip text={t('automation.task_retry_count_tip')} />
           </label>
@@ -89,7 +88,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
             <span className="truncate">{t('automation.task_retry_interval_seconds')}</span>
             <Tooltip text={t('automation.task_retry_interval_seconds_tip')} />
           </label>
@@ -104,7 +103,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
             <span className="truncate">{t('automation.task_timeout_seconds')}</span>
             <Tooltip text={t('automation.task_timeout_seconds_tip')} />
           </label>

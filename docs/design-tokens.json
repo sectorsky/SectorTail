@@ -31,6 +31,31 @@
       "yk-neutral": { "light": ["#E2E8F0", "#94A3B8"], "dark": ["#94A3B8", "#64748B"] },
       "yk-gloss":   { "light": "rgba(255, 255, 255, 0.72)", "dark": "rgba(255, 255, 255, 0.45)" }
     },
+    "surfaces": {
+      "panel":        { "light": "#EEF5FE", "dark": "#2A2C41", "description": "Panel inside a card" },
+      "well":         { "light": "#DDE9F8", "dark": "#1F2033", "description": "Groove for tabs and progress bars, and dark inputs" },
+      "selected":     { "light": "#FFFFFF", "dark": "#4A4D6F", "description": "Selected item inside a groove" },
+      "selected-ink": { "light": "#1D4ED8", "dark": "#A8D4FF", "description": "Text of the selected item" },
+      "line":         { "light": "#98BFE8", "dark": "#676A8C", "description": "Edge that separates surfaces" }
+    },
+    "text": {
+      "ink":      { "value": "#2B2D42", "description": "Text on pastel buttons in both modes" },
+      "gray-400": { "light": "#6E7687", "dark": "#B8BDD6", "description": "Supporting text" },
+      "gray-500": { "dark": "#A5ABC6", "description": "Muted text in dark mode (Tailwind default in light mode)" },
+      "focus":    { "light": "#6A8DFF", "dark": "#85C1FF", "description": "Keyboard focus ring" }
+    },
+    "chart": {
+      "chart-line": { "light": "#257DE0", "dark": "#85C1FF", "description": "Line of a chart that shows one series" },
+      "chart-grid": { "light": "#E3E8F0", "dark": "#565876", "description": "Grid lines" },
+      "chart-1":    { "light": "#257DE0", "dark": "#338CED" },
+      "chart-2":    { "light": "#F47230", "dark": "#E76624" },
+      "chart-3":    { "light": "#00B894", "dark": "#00A888" },
+      "chart-4":    { "light": "#F2A600", "dark": "#D28E05" },
+      "chart-5":    { "light": "#EE7FAC", "dark": "#E24D8B" },
+      "chart-6":    { "light": "#008A17", "dark": "#0AAC23" },
+      "chart-7":    { "light": "#6A4CE2", "dark": "#9887EF" },
+      "chart-8":    { "light": "#EC4647", "dark": "#EB6263" }
+    },
     "statusDotStates": ["running", "stopped", "starting", "stopping", "crashed"],
     "badgeOnlyStates": ["lost", "installing"]
   },
@@ -50,8 +75,16 @@
     "shadow-btn-dark":   { "value": "0 4px 0 rgba(0,0,0,.5), 0 8px 20px rgba(132,193,255,.2)" }
   },
   "typography": {
-    "font-family": { "value": "Nunito, sans-serif" },
-    "weights":     { "value": [400, 500, 600, 700, 800, 900] }
+    "font-family": { "value": "Nunito, Rounded M+ 1c, sans-serif" },
+    "scale": {
+      "text-xs":   { "value": "0.8125rem", "description": "13px, smallest size allowed" },
+      "text-sm":   { "value": "0.9375rem", "description": "15px, standard body" },
+      "text-base": { "value": "1.0625rem", "description": "17px" },
+      "text-lg":   { "value": "1.1875rem", "description": "19px" },
+      "text-xl":   { "value": "1.375rem",  "description": "22px" },
+      "text-2xl":  { "value": "1.625rem",  "description": "26px" }
+    },
+    "weights":     { "value": [500, 700, 800] }
   },
   "motion": {
     "fade-duration": { "value": 0.2, "unit": "s" },
@@ -69,6 +102,20 @@
       "selector": "@utility bg-gradient-dark",
       "value": "linear-gradient(135deg, #2B2D42 0%, #3D3F5A 100%)",
       "description": "Twilight dark background gradient utility."
+    },
+    "bg-sky-light": {
+      "selector": "@utility bg-sky-light",
+      "value": "linear-gradient(180deg, #B9DCFF 0%, #DFEAFF 55%, #FFE3ED 100%)",
+      "description": "Daytime sky of the official website for login, first-run, and home greeting areas."
+    },
+    "bg-sky-dark": {
+      "selector": "@utility bg-sky-dark",
+      "value": "linear-gradient(180deg, #1E2040 0%, #353866 60%, #6B4D7E 100%)",
+      "description": "Night sky counterpart of bg-sky-light."
+    },
+    "btn-plain": {
+      "selector": ".btn-plain",
+      "description": "Secondary button placed beside the single primary button of an area."
     },
     "loading-dot": {
       "selector": ".loading-dot",

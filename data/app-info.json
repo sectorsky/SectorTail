@@ -1,6 +1,6 @@
 {
   "name": "SectorTail",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "logo": "/images/icon-pwa.svg",
   "copyright": {
     "holder": "SectorSky",
@@ -32,6 +32,10 @@
     "trademarks": {
       "ja": "Minecraft は Mojang Synergies AB / Microsoft Corporation の商標です。Java および OpenJDK は Oracle およびその関連会社の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。",
       "en": "Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Java and OpenJDK are trademarks of Oracle and/or its affiliates. All other product names, server software names, and trademarks belong to their respective owners."
+    },
+    "artwork": {
+      "ja": "キャラクター画像 © 2026 SectorSky。画像は GPL の対象外です。SectorTail を改変せずに使用・再配布する範囲で利用できます。画像の改変、抜き出し、別の製品や作品での使用は許可しません。改変版を配布する場合は、画像を削除するか、差し替えてください。",
+      "en": "Mascot artwork © 2026 SectorSky. The artwork is not covered by the GPL. It may be used and redistributed only as part of an unmodified copy of SectorTail. Modifying or extracting it, or using it in another product or work, is not permitted. Remove or replace it when distributing a modified version."
     }
   }
 }

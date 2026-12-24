@@ -12,12 +12,14 @@ from typing import Annotated
 
 from core.dependencies import AdminUser, DbSession, ReauthDep
 from core.security import require_server_permission
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from models import MinecraftServer, ServerPortMapping, TunnelEndpoint, User
 from schemas_network import (
     GatewayDiagnosticsOut,
     NetworkSettingsOut,
     NetworkSettingsUpdate,
+    PublicAddressOut,
+    PublicAddressRequest,
     ServerNetworkStatusOut,
     ServerPortMappingOut,
     ServerTunnelSummaryOut,
@@ -26,7 +28,13 @@ from schemas_network import (
     TunnelEndpointOut,
     TunnelEndpointUpdate,
 )
-from services import audit_service, port_mapping_manager, tunnel_binary_service, tunnel_manager
+from services import (
+    audit_service,
+    port_mapping_manager,
+    public_ip_service,
+    tunnel_binary_service,
+    tunnel_manager,
+)
 from services.audit_service import AuditAction
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,6 +84,7 @@ async def update_network_settings(
         db,
         panel_upnp_enabled=payload.panel_upnp_enabled,
         lease_seconds=payload.lease_seconds,
+        public_ip_lookup_enabled=payload.public_ip_lookup_enabled,
     )
     audit_service.record(
         db,
@@ -86,8 +95,28 @@ async def update_network_settings(
         detail=updated,
     )
     await db.commit()
+    if not updated["public_ip_lookup_enabled"]:
+        public_ip_service.clear_cache()
     await port_mapping_manager.sync_panel_upnp(db=db)
     return updated
+
+
+@router.post("/public-address", response_model=PublicAddressOut)
+async def find_public_address(payload: PublicAddressRequest, response: Response, db: DbSession, _admin: AdminUser):
+    """
+    EN: Ask an outside service for the home's global IPv4 address, unless an administrator turned lookups off.
+    JA: 自宅のグローバル IPv4 アドレスを外部サービスに問い合わせる。管理者がオフにしている場合は通信しない。
+    """
+    response.headers["Cache-Control"] = "no-store"
+    if not (await port_mapping_manager.get_network_settings(db))["public_ip_lookup_enabled"]:
+        return PublicAddressOut(status="disabled")
+    found = await public_ip_service.lookup_public_address(refresh=payload.refresh)
+    return PublicAddressOut(
+        status="found" if found.address else "failed",
+        address=found.address,
+        provider=found.provider,
+        checked_at=found.checked_at,
+    )
 
 
 @router.get("/binaries", response_model=list[TunnelBinaryStatusOut])

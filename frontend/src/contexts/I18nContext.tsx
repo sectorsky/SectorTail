@@ -99,6 +99,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const langRef = useRef(lang)
   useEffect(() => {
     langRef.current = lang
+    // EN: Screen readers choose their voice, and browsers their line breaks, from this attribute.
+    // JA: 読み上げの声や改行位置は、この属性をもとに決まる。
+    document.documentElement.lang = lang.replace('_', '-')
   }, [lang])
 
   //  ウォッチドッグとのレースを避けるため、ref と state を同時に立てる。

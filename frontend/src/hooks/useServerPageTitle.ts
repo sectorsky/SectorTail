@@ -7,29 +7,15 @@
  * JA: サーバー管理ページ群の動的ドキュメントタイトルおよびパンくずリストを管理するカスタムフック。
  */
 
-import { useEffect, useState } from 'react'
-import { serverApi } from '@/lib/api'
+import { useEffect } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerSummary } from '@/hooks/useServerSummary'
 import { appInfo } from '@/lib/appInfo'
 
 export function useServerPageTitle(serverId: string, pageTitleKey: string) {
   const { t } = useI18n()
-  const [serverName, setServerName] = useState('')
-
-  useEffect(() => {
-    if (!serverId) return
-    let cancelled = false
-    serverApi.get(serverId)
-      .then((res) => {
-        if (cancelled) return
-        setServerName(res.data?.display_name || res.data?.name || '')
-      })
-      .catch(() => {
-        // EN: Display only the page title when server details cannot be loaded.
-        // JA: サーバー名取得失敗時はページ名のみを表示する。
-      })
-    return () => { cancelled = true }
-  }, [serverId])
+  const server = useServerSummary(serverId)
+  const serverName = server?.display_name || server?.name || ''
 
   const title = serverName
     ? t('common.server_page_title', { server: serverName, page: t(pageTitleKey) })

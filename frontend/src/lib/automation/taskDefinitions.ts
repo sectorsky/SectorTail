@@ -211,7 +211,7 @@ export function visibleFields(
 ): TaskFieldDef[] {
   if (!schema) return []
   return schema.filter((f) => {
-    if (f.server_scope_only && context === 'global') return false
+    if (f.server_scope_only && context !== 'server') return false
     if (f.global_scope_only && context === 'server') return false
     return true
   })

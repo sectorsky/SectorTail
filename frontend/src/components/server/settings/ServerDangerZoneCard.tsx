@@ -11,11 +11,14 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
 import { isReauthCancelled } from '@/lib/reauth'
 import { MinecraftServer } from '@/types'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 
 interface Props {
   server: MinecraftServer
@@ -48,72 +51,38 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
     }
   }
 
-  return (
-    <div className="card-puffy p-6 border-2 border-red-200 dark:border-red-900 space-y-4">
-      <h2 className="font-black text-red-500 text-xl flex items-center gap-2">
-        <Trash2 size={20} /> {t('server_settings.danger_title')}
-      </h2>
+  const close = () => {
+    if (deleting) return
+    setShowDelete(false)
+    setDeleteConfirm('')
+  }
 
-      {!canDeleteServer ? (
-        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-          {t('server_settings.permission_delete_required')}
-        </p>
-      ) : !showDelete ? (
-        <button
-          type="button"
-          onClick={() => setShowDelete(true)}
-          className="btn-puffy btn-puffy-danger px-6 py-3 text-white font-bold rounded-2xl"
-        >
-          {t('server_settings.danger_delete_btn')}
-        </button>
-      ) : (
-        <div className="space-y-4">
-          <p className="flex items-center gap-2 text-sm text-red-500 font-semibold"><YumekawaIcon name="warning" tone="danger" size={16} />{t('server_settings.danger_warning')}</p>
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="delete-files"
-              checked={deleteFiles}
-              onChange={(e) => setDeleteFiles(e.target.checked)}
-              className="w-4 h-4 accent-red-400 cursor-pointer"
-            />
-            <label htmlFor="delete-files" className="text-sm font-bold text-red-500 cursor-pointer">
-              {t('server_settings.danger_delete_files')}
-            </label>
-          </div>
-          <div>
-            <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-              {t('server_settings.danger_confirm_label', { name: server.name })}
-            </label>
-            <input
-              value={deleteConfirm}
-              onChange={(e) => setDeleteConfirm(e.target.value)}
-              placeholder={server.name}
-              className="w-full px-4 py-2.5 rounded-2xl border-2 border-red-300 dark:border-red-800 dark:bg-dream-surface dark:text-white focus:outline-none focus:border-red-500 bg-white"
-            />
-          </div>
-          <div className="flex gap-3 flex-wrap">
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleteConfirm !== server.name || deleting}
-              className="btn-puffy btn-puffy-danger px-6 py-3 text-white font-bold rounded-2xl disabled:opacity-50"
-            >
-              {t('server_settings.danger_execute')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowDelete(false)
-                setDeleteConfirm('')
-              }}
-              className="px-6 py-3 rounded-2xl border-2 border-gray-300 dark:border-dream-border text-gray-600 dark:text-gray-300 font-bold hover:bg-gray-50 dark:hover:bg-dream-surface transition"
-            >
-              {t('server_settings.danger_cancel')}
-            </button>
-          </div>
-        </div>
+  return (
+    <SectionCard title={t('server_settings.danger_title')} icon={Trash2} description={t(canDeleteServer ? 'server_settings.danger_desc' : 'server_settings.permission_delete_required')} className="border-2 border-red-200 dark:border-red-500/40">
+      {canDeleteServer && (
+        <button type="button" onClick={() => setShowDelete(true)} className="btn-puffy btn-puffy-danger min-h-11 px-5 text-sm">{t('server_settings.danger_delete_btn')}</button>
       )}
-    </div>
+      <Dialog
+        open={showDelete}
+        onClose={close}
+        closeOnBackdrop={false}
+        size="sm"
+        title={t('server_settings.danger_dialog_title', { name: server.display_name || server.name })}
+        description={t('server_settings.danger_warning')}
+        footer={(
+          <>
+            <button type="button" onClick={close} disabled={deleting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+            <button type="button" onClick={() => void handleDelete()} disabled={deleteConfirm !== server.name || deleting} className="btn-puffy btn-puffy-danger min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('server_settings.danger_execute')}</button>
+          </>
+        )}
+      >
+        <div className="space-y-5">
+          <Switch checked={deleteFiles} onChange={setDeleteFiles} disabled={deleting} label={t('server_settings.danger_delete_files')} description={t(deleteFiles ? 'server_settings.danger_delete_files_on' : 'server_settings.danger_delete_files_off')} />
+          <Field label={t('server_settings.danger_confirm_label', { name: server.name })}>
+            <input value={deleteConfirm} onChange={(e) => setDeleteConfirm(e.target.value)} placeholder={server.name} autoComplete="off" className={INPUT_CLASS} />
+          </Field>
+        </div>
+      </Dialog>
+    </SectionCard>
   )
 }

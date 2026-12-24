@@ -3,166 +3,56 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Tunnel binary discovery and SHA-256 verified installation card for playit, cloudflared, and frpc.
- * JA: playit・cloudflared・frpc トンネルバイナリの検出状況確認および SHA-256 検証付き導入カード。
+ * EN: Programs that run the tunnels, with where each one was found and how to install or update it.
+ * JA: トンネルを動かすプログラムの一覧。どこで見つかったかと、導入・更新の操作を示す。
  */
-
-import React, { useCallback, useEffect, useState } from 'react'
-import { Download, ExternalLink, PackageCheck, RefreshCw } from 'lucide-react'
-import toast from 'react-hot-toast'
-
-import LoadingSpinner from '@/components/LoadingSpinner'
+import { Download, ExternalLink, RefreshCw } from 'lucide-react'
+import AdvancedSection from '@/components/ui/AdvancedSection'
 import { useI18n } from '@/contexts/I18nContext'
-import {
-  networkApi,
-  type TunnelBinaryStatus,
-  type TunnelProvider,
-} from '@/lib/api/network'
-import { isReauthCancelled } from '@/lib/reauth'
-import { extractErrorMessage } from '@/lib/utils'
+import type { TunnelBinaryStatus, TunnelProvider } from '@/lib/api/network'
 
 interface TunnelBinaryManagerCardProps {
-  onBinariesChanged?: () => void
+  programs: TunnelBinaryStatus[]
+  installing: TunnelProvider | null
+  onInstall: (provider: TunnelProvider) => void
+  onRefresh: () => void
 }
 
-export default function TunnelBinaryManagerCard({ onBinariesChanged }: TunnelBinaryManagerCardProps) {
+export default function TunnelBinaryManagerCard({ programs, installing, onInstall, onRefresh }: TunnelBinaryManagerCardProps) {
   const { t } = useI18n()
-  const [binaries, setBinaries] = useState<TunnelBinaryStatus[]>([])
-  const [loading, setLoading] = useState(true)
-  const [installingProvider, setInstallingProvider] = useState<TunnelProvider | null>(null)
-
-  const loadBinaries = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await networkApi.listBinaries()
-      setBinaries(res.data || [])
-    } catch (err) {
-      if (isReauthCancelled(err)) return
-      toast.error(extractErrorMessage(err, t('common.error'), t))
-    } finally {
-      setLoading(false)
-    }
-  }, [t])
-
-  useEffect(() => {
-    void loadBinaries()
-  }, [loadBinaries])
-
-  const handleInstall = async (provider: TunnelProvider) => {
-    setInstallingProvider(provider)
-    try {
-      await networkApi.installBinary(provider)
-      toast.success(t('network.tunnels.binary_installed', { provider }))
-      await loadBinaries()
-      onBinariesChanged?.()
-    } catch (err) {
-      if (isReauthCancelled(err)) return
-      toast.error(extractErrorMessage(err, t('common.error'), t))
-    } finally {
-      setInstallingProvider(null)
-    }
-  }
-
   return (
-    <div className="card-puffy space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="rounded-xl bg-pastel-pink/30 p-2 text-rose-600 dark:bg-dream-surface dark:text-dream-neon-pink">
-            <PackageCheck size={20} />
-          </div>
-          <div>
-            <h3 className="text-base font-black text-gray-800 dark:text-white">
-              {t('network.tunnels.binaries_title')}
-            </h3>
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-              {t('network.tunnels.binaries_desc')}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadBinaries()}
-          disabled={loading}
-          className="btn-puffy flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-50 dark:text-gray-900"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          <span>{t('common.refresh')}</span>
+    <AdvancedSection title={t('network.tunnels.binaries_title')} contents={programs.map((item) => item.provider)}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-60 text-sm text-gray-600 dark:text-gray-300">{t('network.tunnels.binaries_desc')}</p>
+        <button type="button" onClick={onRefresh} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+          <RefreshCw size={16} aria-hidden="true" /> {t('common.refresh')}
         </button>
       </div>
-
-      {loading ? (
-        <LoadingSpinner size="sm" className="py-6" />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {binaries.map((item) => (
-            <div
-              key={item.provider}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3.5 dark:border-dream-border dark:bg-dream-bg"
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-black uppercase text-gray-800 dark:text-white">
-                    {item.provider}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      item.installed
-                        ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
-                        : 'bg-pastel-pink/40 text-rose-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
-                    }`}
-                  >
-                    {t(`network.tunnels.source_${item.source}`)}
-                  </span>
-                </div>
-                {item.path && (
-                  <p className="truncate font-mono text-[11px] font-semibold text-gray-500 dark:text-gray-400" title={item.path}>
-                    {item.path}
-                  </p>
-                )}
-                {item.platform_note && (
-                  <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                    {t(item.platform_note)}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                {/^https?:\/\//i.test(item.official_url) && (
-                  <a
-                    href={item.official_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"
-                  >
-                    <span>{t('network.tunnels.official_docs')}</span>
-                    <ExternalLink size={12} />
-                  </a>
-                )}
-
-                {item.installable && item.source !== 'system_path' && (
-                  <button
-                    type="button"
-                    disabled={installingProvider !== null}
-                    onClick={() => void handleInstall(item.provider)}
-                    className="btn-puffy flex items-center gap-1.5 px-3 py-1.5 text-xs font-black text-gray-800 disabled:opacity-50 dark:text-gray-900"
-                  >
-                    {installingProvider === item.provider ? (
-                      <LoadingSpinner size="sm" />
-                    ) : (
-                      <Download size={13} />
-                    )}
-                    <span>
-                      {item.installed
-                        ? t('network.tunnels.reinstall_binary')
-                        : t('network.tunnels.install_binary')}
-                    </span>
-                  </button>
-                )}
-              </div>
+      <ul className="space-y-2.5">
+        {programs.map((item) => (
+          <li key={item.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 dark:bg-dream-surface">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-base font-extrabold text-gray-800 dark:text-white">{item.provider}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t(`network.tunnels.source_${item.source}`)}</p>
+              {item.path && <p className="break-all tabular-nums text-xs text-gray-600 dark:text-gray-300">{item.path}</p>}
+              {item.platform_note && <p className="text-sm font-bold text-amber-800 dark:text-amber-200">{t(item.platform_note)}</p>}
             </div>
-          ))}
-        </div>
-      )}
-    </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {/^https?:\/\//i.test(item.official_url) && (
+                <a href={item.official_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-blue-600 underline-offset-4 hover:underline dark:text-dream-neon-blue">
+                  {t('network.tunnels.official_docs')} <ExternalLink size={16} aria-hidden="true" />
+                </a>
+              )}
+              {item.installable && item.source !== 'system_path' && (
+                <button type="button" disabled={installing !== null} onClick={() => onInstall(item.provider)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+                  {installing === item.provider ? <RefreshCw size={16} aria-hidden="true" className="animate-spin" /> : <Download size={16} aria-hidden="true" />}
+                  {t(item.installed ? 'network.tunnels.reinstall_binary' : 'network.tunnels.install_binary')}
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </AdvancedSection>
   )
 }

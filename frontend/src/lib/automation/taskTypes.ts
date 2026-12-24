@@ -10,7 +10,7 @@
  * EN: Applicable context scope (server management screen or system admin console).
  * JA: 利用可能な画面コンテキスト（サーバー個別画面またはシステム全体管理画面）。
  */
-export type TaskContext = 'server' | 'global'
+export type TaskContext = 'server' | 'global' | 'group'
 
 /**
  * EN: Task danger severity level controlling UI badge colors and confirmation dialogs.

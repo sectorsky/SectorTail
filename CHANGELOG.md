@@ -13,6 +13,107 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 
 ---
 
+## [0.0.12] - 2026-12-25
+
+### Added
+- **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
+- **Rounded Japanese typeface (`frontend/src/app/fonts/`)**: Japanese text uses Rounded M+ 1c, the same typeface as the official website. It is bundled, so it also works offline.
+- **Settings hub (`/settings`)**: Every setting is reached from one page, grouped by purpose in its own color, explained in plain words, and searchable. Only items the user may open are shown.
+- **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary. On phones, every destination is shown as a tile with an icon, and "Close menu" hides them.
+- **Creating a server in three questions (`CreateServerModal.tsx`)**: Choose how to play, then the name and version, then what to leave to SectorTail. A single page with every field is available too.
+- **Looked after for you (`autoBackup.ts`, `ServerCareCard.tsx`)**: Creating a server offers restarting after an error and automatic backups, both already selected. Existing servers can turn them on from the overview. API defaults are unchanged.
+- **Back up after playing (`play_time.py`)**: An automation template for machines that are switched off when not in use. It uses the new condition "play time since the last success", and catches up at the next start if the power went off right after playing.
+- **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else. For friends elsewhere, it explains port forwarding (automatic or by hand) and tunnels.
+- **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
+- **Arranging the overview (`OverviewEditor.tsx`)**: The order and width of the 13 cards of a server's overview can be changed on the page itself, just like the home screen. Start from the "…" menu beside the start/stop button. Choose from five ready-made layouts, or name and keep up to five of your own. The layout is saved with your account.
+- **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
+- **Search in server settings (`SettingsSearch.tsx`)**: Search by name or by `server.properties` key to open the right tab and see where the setting is.
+- **Install the recommended version (`ModDetailView.tsx`)**: The details of a mod or plugin offer the release that fits the server in one click. Every other version is still listed.
+- **Choosing what to restore (`RestoreModal.tsx`)**: Restoring first asks whether to bring back only the world, everything, or selected files.
+- **Bottom tab bar on phones (`BottomNav.tsx`)**: The main destinations are always within reach of the thumb, replacing the slide-out menu.
+- **Notifications by day (`/notifications`)**: Notifications are grouped by date and can be filtered by kind and state.
+- **Notification rules as sentences (`alertRules.ts`)**: While you create a rule, it reads as a sentence, such as "Notifies you when CPU usage is 90% or more for 5 min."
+- **Summary in analytics (`useAnalytics.ts`)**: The chosen period starts with its conclusion in words, and the chart colors stay distinguishable with color vision deficiencies.
+- **Java finder (`JavaFinderCard.tsx`)**: Choose a Minecraft version to see which Java it needs and whether it is installed.
+- **Port forwarding check (`GatewayDiagnosticsCard.tsx`)**: Checks your connection and says whether a port can be opened automatically, has to be opened by hand, or needs a tunnel.
+- **Finding your home IP address (`public_ip_service.py`)**: Opening the port forwarding guide finds the address to share. An outside service is asked only when the router cannot tell, and you can turn this off. Your home IP address stays covered until you press "Show".
+- **Server groups (`server_group_service.py`)**: Servers that work together can be kept in one group, in the order in which they start. The server list, the sidebar, and the home page show them together.
+- **Start, stop, and restart a whole group (`server_group_runner.py`)**: Servers start one at a time, each once the previous one is ready, and stop in the reverse order. When one fails, the list says why and lets you start the rest from there.
+- **Automations of a server group (`automation_scope.py`)**: Starting, stopping, and restarting a whole group can follow a schedule or an event, and the number of players in the whole group can be a condition. They are kept on their own page, apart from those of single servers and of SectorTail as a whole.
+
+### Changed
+- **Readable text and buttons (`globals.css`)**: Text is larger throughout, with a minimum of 13px. Buttons use dark text; they previously showed white text on pastel blue, whichever color a screen asked for.
+- **Keyboard focus (`globals.css`)**: Every control shows a clear outline when reached with the keyboard.
+- **Five destinations (`navConfig.ts`)**: The menu is reduced from 20 entries to Home, Servers, Notifications, Analytics, and Settings. All URLs stay the same, and the former page names still work in the Ctrl+K search.
+- **Clearer names**: Dashboard is now Home, alert rules are Notification rules, incident history is the Trouble log, and Access Control (RBAC) is Users & permissions.
+- **One main button per server (`ServerPowerControls.tsx`)**: Start or stop is shown as the main action. Restart, force stop, the map, and analytics are in the "…" menu.
+- **Search and bulk actions in the server list (`ServerFilterBar.tsx`, `ServerBulkBar.tsx`)**: Search, filters, and actions on several servers open from the "…" menu. If you leave search and filters open, they are open the next time as well.
+- **Switching between mods and datapacks (`SegmentedTabs.tsx`)**: The switch no longer looks like the action buttons, and only the main action, finding and adding, has a strong color.
+- **Main actions first, details below on every server page**: The console, players, mods and plugins, backups, automation, files, and settings show the common actions first. No option was removed.
+- **Backup page (`BackupStatusCard.tsx`)**: It starts with when the last backup was made and whether automatic backups are on, and lets you back up or restore right there.
+- **Automation list and editor (`describe.ts`)**: Each automation reads as a sentence: when something happens, do something. A trial run tells you first whether it would run.
+- **Player page (`PlayerRow.tsx`)**: People who are playing come first, and the actions for each person are under "…".
+- **File list and editor (`FileRow.tsx`, `EditorToolbar.tsx`)**: Besides right-clicking, every row has a "…" menu. The editor shows only the four most used buttons.
+- **Server settings (`ServerSettingsTabs`)**: `server.properties` entries have explanations and named choices. The save button stays at the bottom of the screen only while there are unsaved changes.
+- **Discord connections**: What was called a "credential set" is now called a "connection".
+- **Default Home layout**: Home shows what needs attention, the servers, what happened while you were away, and what to do next. The former layout is available as "Cockpit", and layouts you have changed stay as they are.
+- **Server overview**: The current state comes first in one sentence, followed by inviting friends and what is looked after automatically. Figures, graphs, and the MOTD are under "Show more".
+- **Cards in the server list (`ServerCard.tsx`)**: Cards show the number of players and one main button. Everything else is in the "…" menu.
+- **Importing a server (`ImportModal.tsx`)**: It asks where the files are first, and keeps settings that rarely need changing under "Advanced settings".
+- **Starting during a backup (`useServerCardActions.ts`)**: Starting a stopped server while it is being backed up asks for confirmation first.
+- **Page changes (`NavigationProgress.tsx`)**: A thin bar at the top shows progress instead of covering the whole screen.
+- **Administration pages (`/admin/*`)**: Updates, Java, networking, users and permissions, sign-in security, the audit log, system logs, and shared settings show the conclusion and the common actions first. How updates, rollbacks, permissions, and re-authentication work is unchanged.
+- **Shared automation (`/admin/automation`)**: It now says that this page is for work spanning several servers, and links to the automation of each server.
+- **Users & permissions (`PermissionPicker.tsx`, `GrantForm.tsx`)**: Permissions are chosen by a readable name instead of a key, can be searched by name, and can be limited to a server.
+- **Your sign-in security (`/security`)**: Two-step sign-in, passkeys, signed-in devices, and other sign-in services are explained together on one page.
+- **Sign-in page (`app/page.tsx`)**: Fields and buttons are larger, and other ways to sign in are kept apart from the help for people who cannot sign in.
+- **MOTD preview (`MotdPreview.tsx`)**: Its colors match the light theme. While you edit, it uses the dark background of the game.
+- **About SectorTail (`AboutAppModal.tsx`)**: App information and the licenses of the software it uses are shown separately.
+- **Text weight and typeface (`globals.css`, `frontend/src/app/fonts/`)**: Text uses three weights throughout, so it no longer looks heavier or different from page to page. The monospaced font in address and description fields is now limited to consoles, logs, and code.
+- **Clear edges (`globals.css`)**: Tabs, switches, panels, and inputs no longer blend into the background. Surface colors and edges have fixed roles in both themes and apply to every page, and only buttons that perform an action look raised.
+
+### Fixed
+- **Typeface (`layout.tsx`)**: The app's own typeface was never applied and the device's default font was shown instead.
+- **Broken link in Discord Bot settings**: The link to the settings page led to a 404 page.
+- **Console of a stopped server**: Opening it no longer shows the same pop-up every time. The explanation appears only inside the console.
+- **Address to share with friends**: When SectorTail was opened as `localhost`, it showed an address that other people could not use.
+- **Setup guide that never opened**: After a standard installation, the guide did not appear at all.
+- **Console after a quick start (`useConsoleConnection.ts`)**: The console now reconnects even when a server finishes starting between two status checks.
+- **"Unlimited" backup count (`backup_runtime.py`)**: Older backups were deleted beyond 10 even when the number to keep was set to unlimited.
+- **Backups failing because of a hook (`backup_runtime.py`)**: The safe flush preset ran server commands on the host computer, which made the backup fail. `say` is now sent to the server console.
+- **Deleting backup settings (`backup.py`)**: Deleting settings that had been used caused an internal error (HTTP 500). Existing backups are kept.
+- **Stopping the server for a restore (`RestoreModal.tsx`)**: "Stop automatically" did not stop the server, so the restore was refused. The message shown when a restore starts no longer says that it has finished.
+- **"Outdated" backup warning (`dashboard_widget_builders.py`)**: Home kept calling backups outdated even after a successful one.
+- **Version filter for mods and datapacks (`useModVersions.ts`)**: Searching right after opening the page ignored the server's version.
+- **Changing the catalogue (`useModSearch.ts`)**: Switching catalogues with an item open tried to install it as if it came from the new catalogue.
+- **Leaving the file list (`useFileManager.ts`)**: Going to another page at the moment the list finished loading cancelled the page change.
+- **Wrong messages while loading**: "No permission" and "nobody is playing" no longer appear for a moment while the page is loading.
+- **Memory settings (`ServerResourceLimitsCard.tsx`)**: A minimum above the maximum showed a misleading message about permissions.
+- **Sideways scrolling on phones**: Long text no longer pushes the notifications and security pages wider than the screen.
+- **Logo on the startup page (`SystemStatusScreen.tsx`, `startup_gate_template.py`)**: The page shown while SectorTail starts used a logo that is not the app's. Its text now follows the chosen language, including languages you have added.
+- **Times and names in the audit log (`audit.py`)**: Times were off by the time zone, the person was often shown as unknown, and many actions appeared under internal names. Filtering by date now follows the displayed clock as well.
+- **Severity in system logs (`logClassifier.ts`)**: Lines were colored and filtered as errors merely because a logger's name contained `error`.
+- **Active hours of notification rules (`alertRules.ts`)**: The hours you entered were treated as UTC instead of your own time.
+- **Times and normal ranges in analytics (`ComparePanel.tsx`, `MetricChart.tsx`)**: Busy hours and events were shown in UTC, the usual range was drawn incorrectly, and the number of missing samples was wrong.
+- **Server names in notifications**: Notifications showed the internal name instead of the display name.
+- **Language of dates (`datetimeTz.ts`)**: Some dates appeared in a language other than the chosen one, and the browser was always told that the page was in Japanese.
+- **Text of rule notifications (`alert_notify.py`)**: The time of the event was written in UTC. Warnings sent to the game now say what reached which value.
+- **Pages without permission (`PermissionGate.tsx`)**: Opening users, roles, or delegation without permission showed "nothing here yet" instead of explaining why.
+- **Errors about permissions**: Some errors for roles, groups, and delegation were shown as untranslated internal text.
+- **Adding a tunnel (`TunnelFormModal.tsx`)**: The port shown first did not belong to the selected server.
+- **Message after changing a password (`PasswordChangeForm.tsx`)**: It asked you to sign in again even when that was not necessary.
+- **Players right after a start (`servers.py`)**: Until the first measurement was in, asking the server how many people are playing always failed.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.8`–`v0.0.11` to `v0.0.12`**: Update directly from the Web UI **`/admin/update`** (Online or Manual ZIP). From `v0.0.9`–`v0.0.11`, Python and Node.js dependencies are unchanged, so offline hosts need no extra preparation. From `v0.0.8`, `npm ci --include=dev` runs automatically, so offline hosts should prepare their npm cache first.
+- **Names and places of pages**: The menu and pages are arranged differently, but no feature or URL was removed. The former page names still work in the Ctrl+K search. The [User Guide](docs/en/user-guide.md) lists the former and current names.
+- **Requests to an outside service**: When you open "Set it up myself" in the port forwarding guide and the router cannot tell your home IP address, SectorTail asks `api.ipify.org` or `checkip.amazonaws.com`. To avoid this, turn it off under **Settings → Network & Tunnels → Advanced settings**.
+- **Upgrading from `v0.0.10` or earlier**: Review your local backup destinations and delegation rules. See the Upgrade Notice of `[0.0.11]`.
+- **Returning to `v0.0.11` or earlier**: Choose code + DB. After a code-only rollback, automations of a server group are read as global ones and their actions fail, and automations that use the condition "play time since the last success" (such as automatic backups set up with "No, only while we play") do not run. If you have to roll back the code only, first turn off the former and switch the latter to a fixed time.
+- **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.12`**: To avoid the former `apply_clean_sync()` exclusion defect in `v0.0.7` and earlier, perform a one-time update through the CLI, installer, or Docker (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, or `docker compose up -d --build`).
+
+---
+
 ## [0.0.11] - 2026-12-24
 
 ### Added

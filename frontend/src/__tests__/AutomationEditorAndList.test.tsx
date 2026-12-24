@@ -53,6 +53,7 @@ vi.mock('@/lib/api', () => ({
   serverApi: { list: vi.fn().mockResolvedValue({ data: [{ id: 'srv-1', name: 'Main' }] }) },
   serverTagApi: { listAll: vi.fn().mockResolvedValue({ data: [] }) },
   discordCredentialsApi: { listForTask: vi.fn().mockResolvedValue({ data: [] }) },
+  settingsApi: { timezones: vi.fn().mockResolvedValue({ data: { timezones: [] } }) },
   discordTemplatesApi: { listPlaceholders: vi.fn().mockResolvedValue({ data: [] }) },
 }))
 
@@ -110,16 +111,18 @@ const automation = (id: string, type: TriggerType): Automation => ({
 
 describe('Automation editor and list', () => {
   let container: HTMLDivElement
+  // EN: Dialogs render into the document body, outside the mounted container. JA: ダイアログは、描画先の外にある document.body に表示される。
+  const view = () => document.body
   let root: Root
 
   const render = async (node: React.ReactNode) => { await act(async () => { root.render(node) }) }
   const button = (text: string) => {
-    const found = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(text))
+    const found = [...view().querySelectorAll('button')].find((b) => b.textContent?.includes(text))
     if (!found) throw new Error(`Button "${text}" not found`)
     return found
   }
   const click = async (text: string) => { await act(async () => { button(text).click() }) }
-  const selectedMode = () => container.querySelector<HTMLInputElement>('input[name="notification-center-mode"]:checked')?.value
+  const selectedMode = () => view().querySelector('[role="radio"][aria-checked="true"]')?.textContent
 
   beforeEach(() => {
     ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -143,7 +146,7 @@ describe('Automation editor and list', () => {
     await render(
       <AutomationProfileModal profile={null} serverId="srv-1" servers={[]} backupProfiles={[]} onSave={vi.fn()} onClose={vi.fn()} />,
     )
-    await click(`automation.type.${type}`)
+    await click(`automation.type_picker.${type}_title`)
     await click('automation.templates.blank_custom_title')
   }
 
@@ -151,81 +154,81 @@ describe('Automation editor and list', () => {
     await render(
       <AutomationProfileModal profile={null} serverId="srv-1" servers={[]} backupProfiles={[]} onSave={vi.fn()} onClose={vi.fn()} />,
     )
-    expect(container.textContent).not.toContain('automation.templates')
-    await click('automation.type.event')
-    expect(container.textContent).toContain('automation.templates.player_join_discord_welcome_title')
-    expect(container.textContent).not.toContain('automation.templates.nightly_backup_title')
+    expect(view().textContent).not.toContain('automation.templates')
+    await click('automation.type_picker.event_title')
+    expect(view().textContent).toContain('automation.templates.player_join_discord_welcome_title')
+    expect(view().textContent).not.toContain('automation.templates.nightly_backup_title')
 
     await click('automation.templates.blank_custom_title')
     await click('automation.tab_trigger')
-    expect(container.textContent).toContain('automation.trigger.add_event')
-    expect(container.textContent).not.toContain('automation.schedule_kind')
+    expect(view().textContent).toContain('automation.trigger.add_event')
+    expect(view().textContent).not.toContain('automation.schedule_kind')
   })
 
   it('links the notification default to the trigger type until the user picks one', async () => {
     await openEditor('event')
-    expect(selectedMode()).toBe('on_error')
+    expect(selectedMode()).toContain('automation.notify_mode.on_error')
     await click('automation.tab_trigger')
     await click('automation.type.schedule')
     await click('automation.tab_basic')
-    expect(selectedMode()).toBe('always')
+    expect(selectedMode()).toContain('automation.notify_mode.always')
 
-    await act(async () => { container.querySelector<HTMLInputElement>('input[value="none"]')!.click() })
+    await click('automation.notify_mode.none')
     await click('automation.tab_trigger')
     await click('automation.type.event')
     await click('automation.tab_basic')
-    expect(selectedMode()).toBe('none')
+    expect(selectedMode()).toContain('automation.notify_mode.none')
   })
 
   it('keeps the entered trigger when switching the type back and forth', async () => {
     await openEditor('event')
     await click('automation.tab_trigger')
     await click('automation.trigger.add_event')
-    expect(container.querySelectorAll('section select').length).toBeGreaterThan(1)
-    const eventCount = container.querySelectorAll('[aria-label="automation.trigger.remove_event"]').length
+    expect(view().querySelectorAll('form select').length).toBeGreaterThan(1)
+    const eventCount = view().querySelectorAll('[aria-label="automation.trigger.remove_event"]').length
     await click('automation.type.schedule')
     await click('automation.type.event')
-    expect(container.querySelectorAll('[aria-label="automation.trigger.remove_event"]').length).toBe(eventCount)
+    expect(view().querySelectorAll('[aria-label="automation.trigger.remove_event"]').length).toBe(eventCount)
   })
 
   it('explains the trigger, conditions, and actions tabs in plain words', async () => {
     await openEditor('event')
-    expect(container.textContent).not.toContain('automation.tab_help.')
+    expect(view().textContent).not.toContain('automation.tab_help.')
     for (const tab of ['trigger', 'conditions', 'tasks']) {
       await click(`automation.tab_${tab}`)
-      expect(container.textContent).toContain(`automation.tab_help.${tab}_title`)
-      expect(container.textContent).toContain(`automation.tab_help.${tab}_desc`)
+      expect(view().textContent).toContain(`automation.tab_help.${tab}_title`)
+      expect(view().textContent).toContain(`automation.tab_help.${tab}_desc`)
     }
   })
 
   it('gives the actions tab the full width by hiding the summary panel', async () => {
     await openEditor('schedule')
-    expect(container.textContent).toContain('automation.next_runs')
+    expect(view().textContent).toContain('automation.next_runs')
     await click('automation.tab_tasks')
-    expect(container.textContent).not.toContain('automation.next_runs')
+    expect(view().textContent).not.toContain('automation.next_runs')
   })
 
   it('filters the list by type and keeps the choice in the URL', async () => {
     await render(<AutomationListView canWrite canExecute />)
-    const tab = (name: string) => [...container.querySelectorAll('[role="tab"]')].find((el) => el.textContent?.includes(name))!
+    const tab = (name: string) => [...view().querySelectorAll('[role="tab"]')].find((el) => el.textContent?.includes(name))!
     expect(tab('automation.filter.all').textContent).toContain('3')
     expect(tab('automation.type.event').textContent).toContain('2')
-    expect(container.textContent).toContain('Automation s1')
+    expect(view().textContent).toContain('Automation s1')
 
     await act(async () => { (tab('automation.type.event') as HTMLButtonElement).click() })
     expect(nav.replace).toHaveBeenCalledWith('/admin/automation?type=event', { scroll: false })
 
     nav.search = 'type=event'
     await render(<AutomationListView canWrite canExecute key="reloaded" />)
-    expect(container.textContent).not.toContain('Automation s1')
-    expect(container.textContent).toContain('Automation e2')
+    expect(view().textContent).not.toContain('Automation s1')
+    expect(view().textContent).toContain('Automation e2')
   })
 
   it('hides editing actions from read-only users', async () => {
     await render(<AutomationListView canWrite={false} canExecute={false} />)
-    expect(container.textContent).not.toContain('automation.create_profile')
-    expect(container.textContent).not.toContain('automation.card.edit_btn')
-    expect(container.textContent).not.toContain('automation.card.run_now_btn')
+    expect(view().textContent).not.toContain('automation.create_profile')
+    expect(view().textContent).not.toContain('automation.card.edit_btn')
+    expect(view().textContent).not.toContain('automation.card.run_now_btn')
   })
 
   it('blocks placeholders the trigger can never fill and marks occasional ones', async () => {

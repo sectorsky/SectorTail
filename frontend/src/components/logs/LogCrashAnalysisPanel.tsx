@@ -51,7 +51,7 @@ export default function LogCrashAnalysisPanel({ serverId, logId }: { serverId: s
 
   return (
     <details open className="card-puffy max-h-72 shrink-0 overflow-y-auto p-4">
-      <summary className="flex cursor-pointer items-center gap-2 text-sm font-black text-gray-800 dark:text-white">
+      <summary className="flex cursor-pointer items-center gap-2 text-sm font-extrabold text-gray-800 dark:text-white">
         <Stethoscope size={16} className="text-blue-500 dark:text-blue-400" />
         {t('crash.analysis_title')}
       </summary>

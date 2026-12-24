@@ -27,6 +27,7 @@ import {
   ServerSettingsTabId,
 } from '@/lib/serverSettings'
 import { buildPayloadForTab, findConflictingPortServerNames } from '@/lib/serverSettingsPayloads'
+import { notifyServerIconChanged, refreshServerList } from '@/lib/serverListStore'
 import { extractErrorMessage } from '@/lib/utils'
 import { MinecraftServer } from '@/types'
 
@@ -57,7 +58,6 @@ export function useServerSettings(serverId: string) {
   const [savedForm, setSavedForm] = useState<ServerSettingsForm | null>(null)
   const [propertiesDirty, setPropertiesDirty] = useState(false)
   const [hasCustomIcon, setHasCustomIcon] = useState(false)
-  const [iconRefreshKey, setIconRefreshKey] = useState(0)
   const [rconPasswordSet, setRconPasswordSet] = useState(false)
   const [rconRegenerating, setRconRegenerating] = useState(false)
   const [webhookTesting, setWebhookTesting] = useState(false)
@@ -176,6 +176,7 @@ export function useServerSettings(serverId: string) {
         const updated = res.data as MinecraftServer
         const freshBaseline = createInitialServerSettingsForm(updated)
         setServer(updated)
+        void refreshServerList({ force: true })
         setAllServers((prev) =>
           prev.some((s) => s.id === updated.id)
             ? prev.map((s) => (s.id === updated.id ? updated : s))
@@ -236,9 +237,10 @@ export function useServerSettings(serverId: string) {
 
   const handleIconChanged = useCallback((hasCustom: boolean) => {
     setHasCustomIcon(hasCustom)
-    setIconRefreshKey((k) => k + 1)
+    notifyServerIconChanged(serverId)
+    void refreshServerList({ force: true })
     setServer((prev) => (prev ? { ...prev, has_custom_icon: hasCustom } : prev))
-  }, [])
+  }, [serverId])
 
   const savedServerType = (server?.server_type || 'vanilla').toLowerCase()
   const effectiveServerType = (form?.server_type || savedServerType).toLowerCase()
@@ -260,7 +262,6 @@ export function useServerSettings(serverId: string) {
     ...runtimePreview,
     conflictingPortServerNames,
     hasCustomIcon,
-    iconRefreshKey,
     rconPasswordSet,
     rconRegenerating,
     webhookTesting,

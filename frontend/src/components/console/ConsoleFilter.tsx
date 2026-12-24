@@ -69,14 +69,16 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 transition-colors ${
+        aria-expanded={isOpen}
+        aria-label={t('console.filter')}
+        className={`flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-2xl border-2 px-3 transition-colors ${
           selectedCategories.length > 0
-            ? 'border-pastel-blue bg-pastel-blue/20 text-blue-700 dark:text-blue-300'
-            : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
+            ? 'border-blue-400 bg-pastel-blue/20 text-blue-700 dark:border-dream-neon-blue dark:text-blue-200'
+            : 'border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
         }`}
       >
-        <Filter size={14} />
-        <span className="text-sm font-bold">{t('console.filter')}</span>
+        <Filter size={16} aria-hidden="true" />
+        <span className="hidden text-sm font-bold sm:inline">{t('console.filter')}</span>
         {selectedCategories.length > 0 && (
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-xs text-white">
             {selectedCategories.length}
@@ -85,7 +87,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-pastel-blue/30 bg-white p-4 shadow-puffy dark:border-dream-border dark:bg-dream-surface sm:w-96">
+        <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-line bg-white p-4 shadow-puffy dark:bg-dream-surface sm:w-96">
           <div className="mb-2 flex items-center justify-between">
             <h4 className="font-bold text-gray-800 dark:text-white">{t('console.filter_categories')}</h4>
             <div className="flex gap-2">
@@ -100,7 +102,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
             </div>
           </div>
 
-          <p className="mb-3 text-[11px] font-medium text-gray-400 dark:text-gray-400">
+          <p className="mb-3 text-xs font-medium text-gray-400 dark:text-gray-400">
             {t('console.filter_and_hint')}
           </p>
 
@@ -113,7 +115,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                     key={lvl}
                     type="button"
                     onClick={() => toggleCategory(lvl)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                       selectedCategories.includes(lvl)
                         ? 'bg-pink-500 text-white'
                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
@@ -133,7 +135,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                     key={cat}
                     type="button"
                     onClick={() => toggleCategory(cat)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                       selectedCategories.includes(cat)
                         ? 'bg-blue-500 text-white'
                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
@@ -154,7 +156,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                       key={cat}
                       type="button"
                       onClick={() => toggleCategory(cat)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         selectedCategories.includes(cat)
                           ? 'bg-purple-500 text-white'
                           : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'

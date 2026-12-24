@@ -13,6 +13,9 @@ from typing import Any
 # 利用可能コンテキスト
 CTX_SERVER = "server"  # サーバー単位画面でも全体管理画面でも使える
 CTX_GLOBAL = "global"  # 全体管理画面でしか意味を持たない
+# EN: Offered to automations of a server group. Any server it names has to be a member.
+# JA: サーバーグループのオートメーションで使える。指定できるサーバーはメンバーに限る。
+CTX_GROUP = "group"
 
 # 危険度
 DANGER_NORMAL = "normal"
@@ -665,6 +668,33 @@ _SCHEDULE_DISABLE_SCHEMA = [
 ALL_TASKS: list[dict[str, Any]] = [
     # ────── サーバー制御 ──────────────────────────────────────────
     _task(
+        "group_start",
+        "server_control",
+        contexts=[CTX_GROUP],
+        danger=DANGER_NORMAL,
+        handler="group_start",
+        implemented=True,
+        schema=[],
+    ),
+    _task(
+        "group_stop",
+        "server_control",
+        contexts=[CTX_GROUP],
+        danger=DANGER_CAUTION,
+        handler="group_stop",
+        implemented=True,
+        schema=[],
+    ),
+    _task(
+        "group_restart",
+        "server_control",
+        contexts=[CTX_GROUP],
+        danger=DANGER_CAUTION,
+        handler="group_restart",
+        implemented=True,
+        schema=[],
+    ),
+    _task(
         "server_start",
         "server_control",
         contexts=[CTX_SERVER, CTX_GLOBAL],
@@ -716,7 +746,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "backup_run_profile",
         "backup",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_NORMAL,
         handler="backup_run_profile",
         schema=[
@@ -777,7 +807,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "command",
         "custom",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_CAUTION,
         handler="command",
         schema=[
@@ -827,7 +857,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "wait",
         "execution_control",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_NORMAL,
         handler="wait",
         implemented=True,
@@ -837,7 +867,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "notify",
         "notification",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_NORMAL,
         handler="notify",
         implemented=True,
@@ -846,7 +876,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "webhook",
         "notification",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_CAUTION,
         handler="webhook",
         implemented=True,
@@ -856,7 +886,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "http_request",
         "notification",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_CAUTION,
         handler="http_request",
         implemented=True,
@@ -867,7 +897,7 @@ ALL_TASKS: list[dict[str, Any]] = [
     _task(
         "discord_send",
         "notification",
-        contexts=[CTX_SERVER, CTX_GLOBAL],
+        contexts=[CTX_SERVER, CTX_GLOBAL, CTX_GROUP],
         danger=DANGER_CAUTION,
         handler="discord_send",
         implemented=True,

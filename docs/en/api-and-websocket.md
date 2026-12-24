@@ -2,23 +2,25 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **50 router modules** (`49` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **58 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **51 router modules** (`50` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **59 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (58 Mounts)
+## 1. Router Mount Inventory (59 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
 | **Auth, Passkeys, SSO & Security** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys` (3 mounts), `sso` (3 mounts), `users_me`, `users`, `security` |
 | **RBAC, Groups & Delegation** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **Servers, Mods, Datapacks & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
+| **Servers, Mods, Datapacks & Worlds** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
 | **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`), `discord_templates` (2 mounts; `/placeholders` + global/server `/templates` CRUD) |
 | **Automation, Metrics, Reports & Alerts** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
 | **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
+
+**Server group API (`server_groups`)**: `GET /api/server-groups` lists the groups with at least one visible server. `POST /api/server-groups` and `PUT /api/server-groups/{id}` take `name`, `server_ids` in starting order, and `ready_timeout_seconds` (30–3600); `PUT` also needs the current `revision` and answers `409` when someone else has changed the group. `DELETE /api/server-groups/{id}` removes the group and keeps its servers. Every change needs `server.update` on each server of the group before and after it, and on each server of a group that a server is taken from. `POST /api/server-groups/{id}/{start|stop|restart}` begins an operation in the background and answers `202`; `/resume` starts the servers a failed or cancelled start left out, and `/cancel` ends it before the next server. Servers without `server.lifecycle.{start,stop,restart}` are left out. `run` in the group carries the progress, limited to visible servers. Starting or stopping a server that another operation has answers `409`. `automations` in the answer to `GET` counts the automations of the group (`null` when they may not be read). Because `DELETE` removes them too, it takes the confirmed number as `?automations=N` and answers `409` when the real number differs. Adding a server to a group with automations also needs `server.automation.write` on that server and the permissions of the actions in use. The list, creation, import, `/executions`, and `/confirmations` of `/api/automations` accept `group_id` instead of `server_id`.
 
 **Crash analysis API (`servers`)**:
 
@@ -35,6 +37,12 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 - `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification.
 - Creating, updating, duplicating, importing, enabling, running, and approving an automation that contains `world_reset` requires `X-Reauth-Token`. Running it returns `{"status": "queued"}`.
 
+**Values for display**:
+
+- `online_players` in `GET /api/servers`: Players on a running server, taken from the values already collected. It is `null` when unknown or without `server.lifecycle.read`.
+- `backup_running` in `GET /api/servers/{server_id}/status`: `true` while a backup is in progress (`server.lifecycle.read`).
+- `GET /api/dashboard/overview?widgets=...&digest_since=...`: Includes `away_digest` (events since the given time, up to seven days back, or the last 24 hours by default) and `next_steps` (suggested next actions). Figures the user may not read are `null` or left out.
+
 ---
 
 ## 2. Authentication, CSRF & Step-Up Re-Authentication
@@ -44,6 +52,7 @@ SectorTail supports dual-mode authentication (`HttpOnly` cookies for browsers an
 - **Browser Cookie + Double-Submit CSRF**:
   - `POST /api/auth/login` (`OAuth2PasswordRequestForm` form-encoded; `/api/auth/mfa/verify`, `/api/auth/mfa/bootstrap`, `/api/auth/passkeys/{login,mfa}/*`, and `/api/auth/sso/{slug}/authorize` + `/api/auth/sso/exchange`) sets `st_access_token` (`HttpOnly`, `SameSite=Lax`, conditional `Secure`) and JS-readable `st_csrf_token`.
   - Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) authenticated via cookies (except CSRF-exempt login/auth/error-log endpoints) requires a matching `X-CSRF-Token` header checked with constant-time comparison (`CSRFMiddleware`), plus Origin/Referer checks against trusted hosts and `CORS_ORIGINS`.
+- **Display Preferences**: `/api/auth/me` returns `ui_preferences`, and `PATCH /api/users/me/ui-preferences` updates any of `advanced_open`, `dismissed_guides`, and `home_seen_at`. They are stored with the account, so every device shares them.
 - **Mandatory Initial Rotation Gate**: Accounts with `must_change_password=true` (created on bootstrap) are blocked from general management APIs until password change completes (`POST /api/users/me/password`, `/api/auth/me`, and `/api/auth/logout` remain accessible).
 - **Step-Up Re-Authentication (`X-Reauth-Token`)**: High-privilege endpoints (`POST/DELETE /api/settings/oauth-clients`, `POST/PUT/DELETE /api/admin/sso/providers*`, `POST /api/network/binaries/{provider}/install`, `POST/PUT/DELETE /api/network/tunnels*`, `POST /api/system/update/{apply,apply-zip,rollback}`, `DELETE /api/servers/{id}`, `POST /api/servers/{id}/{rcon/regenerate,force-kill}`, `DELETE /api/users/{id}`, `POST /api/users/{id}/mfa/force-reset`, backup profile command hooks, alert incident `execute`/`approve`, and `POST /api/security/sessions/revoke-all`) issue short-lived tokens (`REAUTH_TOKEN_TTL_MINUTES=5`) via `POST /api/security/reauth` or `POST /api/security/passkeys/reauth/verify` and verify `X-Reauth-Token` on retry. *(Self-service `POST /api/security/mfa/disable` verifies password + TOTP code directly in the request body instead of `X-Reauth-Token`.)*
 

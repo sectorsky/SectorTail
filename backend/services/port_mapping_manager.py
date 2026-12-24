@@ -28,6 +28,7 @@ logger = get_logger(__name__)
 _PANEL_SERVER_ID = "__panel__"
 _KEY_PANEL_UPNP_ENABLED = "network_panel_upnp_enabled"
 _KEY_UPNP_LEASE_SECONDS = "network_upnp_lease_seconds"
+_KEY_PUBLIC_IP_LOOKUP = "network_public_ip_lookup_enabled"
 _DEFAULT_LEASE_SECONDS = 3600
 _MAPPING_OP_TIMEOUT = 5.0
 
@@ -92,7 +93,9 @@ async def get_network_settings(db: Optional[AsyncSession] = None) -> dict[str, A
     """
     async def _load(session: AsyncSession) -> dict[str, Any]:
         res = await session.execute(
-            select(AppSetting).where(AppSetting.key.in_([_KEY_PANEL_UPNP_ENABLED, _KEY_UPNP_LEASE_SECONDS]))
+            select(AppSetting).where(
+                AppSetting.key.in_([_KEY_PANEL_UPNP_ENABLED, _KEY_UPNP_LEASE_SECONDS, _KEY_PUBLIC_IP_LOOKUP])
+            )
         )
         rows = {row.key: row.value for row in res.scalars().all()}
         enabled = str(rows.get(_KEY_PANEL_UPNP_ENABLED, "false")).strip().lower() in {"1", "true", "yes", "on"}
@@ -101,7 +104,8 @@ async def get_network_settings(db: Optional[AsyncSession] = None) -> dict[str, A
         except (TypeError, ValueError):
             lease = _DEFAULT_LEASE_SECONDS
         lease = max(300, min(lease, 86400))
-        return {"panel_upnp_enabled": enabled, "lease_seconds": lease}
+        lookup = str(rows.get(_KEY_PUBLIC_IP_LOOKUP, "true")).strip().lower() in {"1", "true", "yes", "on"}
+        return {"panel_upnp_enabled": enabled, "lease_seconds": lease, "public_ip_lookup_enabled": lookup}
 
     if db is not None:
         return await _load(db)
@@ -114,16 +118,19 @@ async def save_network_settings(
     *,
     panel_upnp_enabled: bool,
     lease_seconds: int,
+    public_ip_lookup_enabled: Optional[bool] = None,
 ) -> dict[str, Any]:
     """
-    EN: Persist global panel UPnP exposure setting and bounded lease duration into AppSetting.
-    JA: Web パネル用 UPnP 有効化設定およびリース秒数を AppSetting へ永続保存する。
+    EN: Persist the panel UPnP setting, the bounded lease duration, and whether global address lookups are allowed.
+    JA: Web パネル用 UPnP の設定、リース秒数、グローバル IP アドレスの問い合わせを許可するかを保存する。
     """
     clamped_lease = max(300, min(int(lease_seconds), 86400))
     updates = {
         _KEY_PANEL_UPNP_ENABLED: "true" if panel_upnp_enabled else "false",
         _KEY_UPNP_LEASE_SECONDS: str(clamped_lease),
     }
+    if public_ip_lookup_enabled is not None:
+        updates[_KEY_PUBLIC_IP_LOOKUP] = "true" if public_ip_lookup_enabled else "false"
     for k, v in updates.items():
         res = await db.execute(select(AppSetting).where(AppSetting.key == k))
         row = res.scalar_one_or_none()
@@ -132,7 +139,7 @@ async def save_network_settings(
         else:
             row.value = v
     await db.flush()
-    return {"panel_upnp_enabled": bool(panel_upnp_enabled), "lease_seconds": clamped_lease}
+    return await get_network_settings(db)
 
 
 async def _map_single_port(

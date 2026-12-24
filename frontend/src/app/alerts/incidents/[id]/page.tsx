@@ -3,20 +3,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Alert incident detail page showing triggering metric snapshots, comments, and resolution actions.
- * JA: トリガー時のメトリクススナップショット、コメント、および解決操作を提供するインシデント詳細ページ。
+ * EN: One entry of the trouble log: what happened, what has been done, and what can be done now.
+ * JA: トラブルの記録 1 件の詳細。起きたこと、これまでの対応、いまできることを表示する。
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowLeft } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import { SEVERITY_TONES } from '@/components/alerts/AlertRuleCard'
 import IncidentTimelineList from '@/components/alerts/IncidentTimelineList'
 import IncidentTriagePanel from '@/components/alerts/IncidentTriagePanel'
+import SectionCard from '@/components/ui/SectionCard'
+import { resolveAlertUnit } from '@/lib/alertRules'
 import { alertApi, userApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -140,83 +143,76 @@ export default function AlertIncidentDetailPage() {
     return proposed === 'backup' || proposed === 'restart' ? proposed : null
   })()
 
-  if (view === 'loading') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><LoadingSpinner className="py-12" /></AppLayout>
-  }
+  const frame = { requiredPermission: 'menu.alerts.read', title: t('alerts.detail_title'), back: { href: '/alerts/incidents', label: t('alerts.title_incidents') }, maxWidth: 'standard' } as const
+  if (view === 'loading') return <AppLayout {...frame}><LoadingSpinner className="py-12" /></AppLayout>
   if (view === 'error') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div></AppLayout>
+    return <AppLayout {...frame}><p role="alert" className="card-puffy px-6 py-8 text-center text-sm font-bold text-red-600 dark:text-red-300">{error}</p></AppLayout>
   }
 
   const isOpen = ['open', 'acknowledged', 'in_progress'].includes(incident.status)
   const hasRightRail = canUpdate || (canApprove && isOpen && Boolean(pendingProposal)) || (canExecute && isOpen)
-  const sevTone: Record<string, string> = {
-    info: 'bg-pastel-blue/35 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200',
-    warning: 'bg-pastel-yellow/55 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
-    critical: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200',
-  }
+  const facts: [label: string, value: ReactNode][] = [
+    [t('alerts.fired_at'), fmt(incident.fired_at)],
+    [t('alerts.resolved_at'), incident.resolved_at ? fmt(incident.resolved_at) : t('alerts.still_going')],
+    [t('alerts.value'), incident.fire_value != null ? `${incident.fire_value}${resolveAlertUnit(incident.metric, 'ge')}` : '—'],
+    [t('alerts.rule_label'), incident.rule_name || incident.rule_id || '—'],
+    [t('alerts.notify_count'), incident.notify_count],
+    [t('alerts.eval_status'), incident.detail?.eval_status ? translateKeySafe(t, `alerts.eval_${incident.detail.eval_status}`, String(incident.detail.eval_status)) : '—'],
+  ]
 
   return (
-    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard">
-      <div className="space-y-6">
-        <Link href="/alerts/incidents" className="inline-flex items-center gap-1 text-sm font-bold text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white">
-          <ArrowLeft size={16} /> {t('alerts.title_incidents')}
-        </Link>
-
-        <div className={hasRightRail ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : 'space-y-6'}>
-          <div className={hasRightRail ? 'min-w-0 space-y-6 xl:col-span-8' : 'space-y-6'}>
-            <div className="card-puffy p-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-lg font-black text-gray-800 dark:text-white">
-                  {incident.server_name || incident.server_id} — {t(`alerts.metric_${incident.metric}`)}
-                </h1>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevTone[incident.severity] || sevTone.warning}`}>
-                  {t(`alerts.severity_${incident.severity}`)}
-                </span>
-                <span className="text-sm font-black text-gray-500 dark:text-gray-300">{t(`alerts.status_${incident.status}`)}</span>
-              </div>
-              <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.fired_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.fired_at)}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.resolved_at')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{fmt(incident.resolved_at)}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.value')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.fire_value ?? '—'}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.notify_count')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.notify_count}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.rule_label')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.rule_name || incident.rule_id || '—'}</dd></div>
-                <div><dt className="text-xs font-black text-gray-400">{t('alerts.eval_status')}</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{incident.detail?.eval_status ? translateKeySafe(t, `alerts.eval_${incident.detail.eval_status}`, String(incident.detail.eval_status)) : '—'}</dd></div>
-              </dl>
-              {incident.server_id && (
-                <Link href={`/analytics?server=${incident.server_id}`} className="mt-3 inline-block text-sm font-bold text-blue-500 hover:underline dark:text-dream-neon-blue">
-                  {t('alerts.open_analytics')}
-                </Link>
-              )}
+    <AppLayout {...frame}>
+      <div className={hasRightRail ? 'grid grid-cols-1 items-start gap-5 xl:grid-cols-12' : 'space-y-5'}>
+        <div className={hasRightRail ? 'min-w-0 space-y-5 xl:col-span-7' : 'space-y-5'}>
+          <section className="card-puffy space-y-4 p-5 sm:p-6">
+            <div>
+              <h2 className="flex flex-wrap items-center gap-2.5 text-xl font-extrabold text-gray-800 dark:text-white">
+                <span className="min-w-0 break-words">{incident.server_name || incident.server_id}: {t(`alerts.metric_${incident.metric}`)}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${SEVERITY_TONES[incident.severity] ?? SEVERITY_TONES.warning}`}>{t(`alerts.severity_${incident.severity}`)}</span>
+              </h2>
+              <p className="mt-1 text-base font-bold text-gray-700 dark:text-gray-200">{t(`alerts.status_${incident.status}`)}</p>
             </div>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+              {facts.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs font-bold text-gray-600 dark:text-gray-300">{label}</dt>
+                  <dd className="break-words text-sm font-medium text-gray-800 dark:text-white">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {incident.server_id && (
+              <Link href={`/analytics?server=${incident.server_id}`} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+                <BarChart3 size={17} aria-hidden="true" /> {t('alerts.open_analytics')}
+              </Link>
+            )}
+          </section>
 
-            <div className="card-puffy p-6">
-              <h2 className="mb-3 font-black text-gray-800 dark:text-white">{t('alerts.timeline')}</h2>
-              <IncidentTimelineList entries={entries} formatTimestamp={fmt} />
-            </div>
-          </div>
-
-          {hasRightRail && (
-            <div className="min-w-0 xl:sticky xl:top-20 xl:col-span-4">
-              <IncidentTriagePanel
-                status={incident.status}
-                isOpen={isOpen}
-                busy={busy}
-                canUpdate={canUpdate}
-                canApprove={canApprove}
-                canExecute={canExecute}
-                pendingProposal={pendingProposal}
-                assignee={assignee}
-                onChangeAssignee={setAssignee}
-                users={users}
-                comment={comment}
-                onChangeComment={setComment}
-                onUpdate={doUpdate}
-                onProposalDecision={doProposalDecision}
-                onSelectExecuteAction={setPendingAction}
-              />
-            </div>
-          )}
+          <SectionCard title={t('alerts.timeline')}>
+            <IncidentTimelineList entries={entries} users={users} formatTimestamp={fmt} />
+          </SectionCard>
         </div>
+
+        {hasRightRail && (
+          <div className="min-w-0 xl:col-span-5">
+            <IncidentTriagePanel
+              status={incident.status}
+              isOpen={isOpen}
+              busy={busy}
+              canUpdate={canUpdate}
+              canApprove={canApprove}
+              canExecute={canExecute}
+              pendingProposal={pendingProposal}
+              assignee={assignee}
+              onChangeAssignee={setAssignee}
+              users={users}
+              comment={comment}
+              onChangeComment={setComment}
+              onUpdate={doUpdate}
+              onProposalDecision={doProposalDecision}
+              onSelectExecuteAction={setPendingAction}
+            />
+          </div>
+        )}
       </div>
 
       <ConfirmActionModal

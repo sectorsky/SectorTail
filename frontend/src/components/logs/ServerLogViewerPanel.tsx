@@ -157,7 +157,7 @@ export default function ServerLogViewerPanel({
             <AlertCircle size={18} className="mt-0.5 shrink-0 text-yellow-700 dark:text-yellow-300" />
             <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
               <p>{t('server_logs.truncated_title', { shown: displayedLines.length, total: logData.total_lines })}</p>
-              <p className="mt-0.5 font-semibold text-gray-600 dark:text-gray-300">{t('server_logs.truncated_desc')}</p>
+              <p className="mt-0.5 font-medium text-gray-600 dark:text-gray-300">{t('server_logs.truncated_desc')}</p>
             </div>
           </div>
           <button
@@ -178,18 +178,18 @@ export default function ServerLogViewerPanel({
         <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5', CONSOLE_HEADER_BG_CLS)}>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
             <FileCode size={15} className="text-blue-500 dark:text-blue-400" />
-            <span className="font-black text-gray-800 dark:text-white">{displayName}</span>
+            <span className="font-extrabold text-gray-800 dark:text-white">{displayName}</span>
             {logData && (
               <>
-                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-[11px] font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300">
+                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-300">
                   {formatBytes(logData.size_bytes)}
                 </span>
                 {logData.encoding && (
-                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-600 dark:bg-dream-bg dark:text-gray-400">
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold uppercase text-gray-600 dark:bg-well dark:text-gray-400">
                     {logData.encoding}
                   </span>
                 )}
-                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                <span className="text-xs text-gray-500 dark:text-gray-400">
                   {t('server_logs.lines_summary', { shown: displayedLines.length, total: logData.total_lines })}
                 </span>
               </>
@@ -201,7 +201,7 @@ export default function ServerLogViewerPanel({
               type="button"
               onClick={scrollToTop}
               disabled={displayedLines.length === 0}
-              className="flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300"
+              className="flex items-center gap-1 rounded-xl border border-line bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:bg-well dark:text-gray-300"
             >
               <ArrowUpToLine size={12} />
               <span>{t('server_logs.jump_top')}</span>
@@ -210,7 +210,7 @@ export default function ServerLogViewerPanel({
               type="button"
               onClick={scrollToBottom}
               disabled={displayedLines.length === 0}
-              className="flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300"
+              className="flex items-center gap-1 rounded-xl border border-line bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:bg-well dark:text-gray-300"
             >
               <ArrowDownToLine size={12} />
               <span>{t('server_logs.jump_bottom')}</span>
@@ -261,12 +261,12 @@ export default function ServerLogViewerPanel({
                     dimmedInContext && 'opacity-45',
                   )}
                 >
-                  <span className="w-12 shrink-0 select-none text-right text-[11px] text-gray-400 dark:text-gray-500">
+                  <span className="w-12 shrink-0 select-none text-right text-xs text-gray-400 dark:text-gray-500">
                     {line.line_number}
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 w-12 shrink-0 select-none rounded border px-1 text-center text-[10px] font-bold leading-tight',
+                      'mt-0.5 w-12 shrink-0 select-none rounded border px-1 text-center text-xs font-bold leading-tight',
                       LOG_LEVEL_BADGE_CLS[line.level],
                     )}
                   >

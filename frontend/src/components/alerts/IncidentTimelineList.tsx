@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Human-readable alert incident timeline cards with localized detail pills and collapsible raw JSON.
- * JA: 状態遷移・自動対応結果をわかりやすく表示し生 JSON を折りたたみ確認できるインシデントタイムラインカード。
+ * EN: What happened with an incident, in order: notices sent, status changes, comments, and actions.
+ * JA: トラブルの経過を順に表示する。送ったお知らせ、状態の変化、コメント、行った対応を含む。
  */
-
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Code2 } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { translateKeySafe } from '@/lib/utils'
 
 export interface IncidentTimelineEntry {
   id: string
@@ -22,94 +22,67 @@ export interface IncidentTimelineEntry {
 
 interface Props {
   entries: IncidentTimelineEntry[]
+  users: { id: string; username: string; display_name?: string }[]
   formatTimestamp: (iso: string | null) => string
 }
 
-export default function IncidentTimelineList({ entries, formatTimestamp }: Props) {
+export default function IncidentTimelineList({ entries, users, formatTimestamp }: Props) {
   const { t } = useI18n()
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  if (entries.length === 0) return <p className="text-sm text-gray-600 dark:text-gray-300">{t('alerts.timeline_empty')}</p>
 
-  if (entries.length === 0) {
-    return <p className="text-sm text-gray-400 dark:text-gray-500">{t('alerts.timeline_empty')}</p>
+  const userName = (id: string) => {
+    const user = users.find((item) => item.id === id)
+    return user?.display_name || user?.username || id
+  }
+  const factsOf = (detail: Record<string, any>): string[] => {
+    const facts: string[] = []
+    if (detail.from && detail.to) facts.push(`${t(`alerts.status_${detail.from}`)} → ${t(`alerts.status_${detail.to}`)}`)
+    if (detail.action) {
+      const action = translateKeySafe(t, `alerts.action_${detail.action}`, String(detail.action))
+      facts.push(detail.result ? `${action}: ${translateKeySafe(t, `alerts.result_${detail.result}`, String(detail.result))}` : action)
+    }
+    if (detail.decision) facts.push(t(detail.decision === 'approved' ? 'alerts.decided_approved' : 'alerts.decided_rejected'))
+    if (detail.assignee_id !== undefined) facts.push(`${t('alerts.assignee')}: ${detail.assignee_id ? userName(String(detail.assignee_id)) : t('alerts.assignee_none')}`)
+    if (detail.reason) facts.push(String(detail.reason))
+    return facts
   }
 
   return (
-    <ul className="space-y-3">
-      {entries.map((e) => {
-        const d = e.detail || {}
-        const hasDetail = Object.keys(d).length > 0
-        const isOpen = Boolean(expandedIds[e.id])
-        const chips: string[] = []
-        if (d.from && d.to) {
-          chips.push(`${t(`alerts.status_${d.from}`)} → ${t(`alerts.status_${d.to}`)}`)
-        }
-        if (d.action) {
-          const actKey = `alerts.action_${d.action}`
-          const actLabel = t(actKey) !== actKey ? t(actKey) : String(d.action)
-          chips.push(d.result ? `${actLabel}: ${String(d.result)}` : actLabel)
-        }
-        if (d.decision) {
-          chips.push(d.decision === 'approved' ? t('alerts.proposal_approve_btn') : t('alerts.proposal_reject_btn'))
-        }
-        if (d.assignee_id !== undefined) {
-          chips.push(`${t('alerts.assignee')}: ${d.assignee_id || t('alerts.assignee_none')}`)
-        }
-        if (d.reason) {
-          chips.push(String(d.reason))
-        }
-
+    <ol className="space-y-4 border-l-2 border-pastel-blue/50 pl-5 dark:border-dream-border">
+      {entries.map((entry) => {
+        const detail = entry.detail || {}
+        const facts = factsOf(detail)
+        const expanded = Boolean(expandedIds[entry.id])
         return (
-          <li
-            key={e.id}
-            className="rounded-2xl border border-pastel-blue/25 bg-white/75 p-3 dark:border-dream-border dark:bg-dream-bg/50"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-pastel-blue/20 px-2.5 py-0.5 text-[11px] font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-gray-100">
-                  {t(`alerts.entry_${e.entry_type}`)}
-                </span>
-                {e.actor && (
-                  <span className="text-xs font-bold text-gray-500 dark:text-gray-300">{e.actor}</span>
-                )}
-              </div>
-              <span className="text-[11px] text-gray-400 dark:text-gray-400">{formatTimestamp(e.created_at)}</span>
-            </div>
-
-            {e.body && (
-              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm font-semibold text-gray-700 dark:text-gray-200">{e.body}</p>
-            )}
-
-            {chips.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {chips.map((chip, idx) => (
-                  <span key={idx} className="rounded-lg bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {hasDetail && (
-              <div className="mt-2">
+          <li key={entry.id} className="relative space-y-1">
+            <span aria-hidden="true" className="absolute -left-[1.72rem] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-blue-400 dark:border-dream-surface dark:bg-dream-neon-blue" />
+            <p className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
+              <span className="font-bold text-gray-800 dark:text-white">{t(`alerts.entry_${entry.entry_type}`)}</span>
+              {entry.actor && <span className="text-gray-700 dark:text-gray-200">{entry.actor}</span>}
+              <time className="text-xs tabular-nums text-gray-600 dark:text-gray-300">{formatTimestamp(entry.created_at)}</time>
+            </p>
+            {entry.body && <p className="whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200">{entry.body}</p>}
+            {facts.length > 0 && <p className="break-words text-sm text-gray-700 dark:text-gray-200">{facts.join(' ・ ')}</p>}
+            {Object.keys(detail).length > 0 && (
+              <>
                 <button
                   type="button"
-                  onClick={() => setExpandedIds((prev) => ({ ...prev, [e.id]: !prev[e.id] }))}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"
+                  aria-expanded={expanded}
+                  onClick={() => setExpandedIds((current) => ({ ...current, [entry.id]: !current[entry.id] }))}
+                  className="inline-flex min-h-8 items-center gap-1 text-xs font-bold text-blue-700 hover:underline dark:text-dream-neon-blue"
                 >
-                  <Code2 size={12} />
-                  <span>{t('alerts.timeline_raw_json')}</span>
-                  {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                  {t('alerts.timeline_raw_json')}
                 </button>
-                {isOpen && (
-                  <pre className="mt-1.5 max-h-40 overflow-auto rounded-xl bg-gray-900/90 p-2 text-[11px] text-gray-100">
-                    {JSON.stringify(d, null, 2)}
-                  </pre>
+                {expanded && (
+                  <pre className="max-h-48 overflow-auto rounded-2xl surface-inset p-3 font-mono text-xs text-gray-700 dark:text-gray-200">{JSON.stringify(detail, null, 2)}</pre>
                 )}
-              </div>
+              </>
             )}
           </li>
         )
       })}
-    </ul>
+    </ol>
   )
 }

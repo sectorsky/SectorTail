@@ -8,6 +8,7 @@ JA: ユーザー別ウィジェット配置の永続化および権限に応じ�
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Optional
 
 from core.dependencies import CurrentUser, DbSession
@@ -93,6 +94,9 @@ async def get_dashboard_overview(
         default=None,
         description="Comma-separated widget identifiers to collect",
     ),
+    digest_since: Annotated[
+        Optional[datetime], Query(description="Start of the period covered by the away_digest widget")
+    ] = None,
 ):
     """
     EN: Collect and return permission-filtered dashboard data strictly for requested active widgets.
@@ -103,4 +107,4 @@ async def get_dashboard_overview(
     if widgets is not None:
         parsed = {part.strip() for part in widgets.split(",") if part.strip()}
         requested_set = parsed
-    return await build_dashboard_overview(db, current_user, request, requested_set)
+    return await build_dashboard_overview(db, current_user, request, requested_set, digest_since)

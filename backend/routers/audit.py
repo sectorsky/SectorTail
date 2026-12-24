@@ -96,20 +96,36 @@ def _apply_audit_filters(
     return stmt
 
 
+def _actor_from_detail(detail: Optional[str]) -> str:
+    """
+    EN: Name recorded inside the details, for events that are not tied to a user row.
+    JA: ユーザーの行と結び付いていない記録について、詳細に残された名前を返す。
+    """
+    try:
+        parsed = json.loads(detail or "")
+    except ValueError:
+        return ""
+    actor = parsed.get("actor") if isinstance(parsed, dict) else None
+    return actor if isinstance(actor, str) else ""
+
+
 def _serialize_audit_row(log: AuditLog, username: Optional[str]) -> dict[str, Any]:
     """
-    EN: Serialize a single AuditLog row joined with optional actor username.
-    JA: 任意の実行ユーザー名を結合した監査ログ 1 行をシリアライズする。
+    EN: Serialize one audit log row. SQLite drops the time zone, so it is restored for the reader's clock to be right.
+    JA: 監査ログの 1 行を変換する。SQLite ではタイムゾーンが失われるため、表示時刻がずれないように UTC を補う。
     """
+    timestamp = log.timestamp
+    if timestamp is not None and timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
     return {
         "id": log.id,
         "user_id": log.user_id,
-        "actor_name": username or "",
+        "actor_name": username or _actor_from_detail(log.detail),
         "action": log.action,
         "target": log.target,
         "detail": log.detail,
         "ip_address": log.ip_address,
-        "timestamp": log.timestamp,
+        "timestamp": timestamp,
         "server_id": log.server_id,
     }
 

@@ -90,7 +90,7 @@ export default function ServerDeleteModal({
               <Trash2 size={22} className="text-red-500" />
             </div>
             <div className="min-w-0">
-              <h2 id="server-delete-modal-title" className="text-xl font-black text-gray-800 dark:text-white">
+              <h2 id="server-delete-modal-title" className="text-xl font-extrabold text-gray-800 dark:text-white">
                 {t('servers.delete_modal_title')}
               </h2>
               <p className="text-sm font-bold text-gray-500 dark:text-gray-300 truncate">{targetName}</p>
@@ -137,7 +137,7 @@ export default function ServerDeleteModal({
               disabled={loading}
               onChange={(e) => setConfirmName(e.target.value)}
               placeholder={targetName}
-              className="w-full rounded-2xl border-2 border-red-300/70 dark:border-red-700/60 bg-white dark:bg-dream-bg px-3.5 py-2 text-sm font-bold text-gray-800 dark:text-white focus:outline-none focus:border-red-400"
+              className="w-full rounded-2xl border-2 border-red-300/70 dark:border-red-700/60 bg-white dark:bg-well px-3.5 py-2 text-sm font-bold text-gray-800 dark:text-white focus:outline-none focus:border-red-400"
             />
           </div>
         )}
@@ -156,7 +156,7 @@ export default function ServerDeleteModal({
             whileTap={{ scale: canSubmit ? 0.98 : 1 }}
             onClick={() => void handleDelete()}
             disabled={!canSubmit}
-            className="flex-1 py-2.5 btn-puffy btn-puffy-danger text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 btn-puffy btn-puffy-danger font-bold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
           >
             {loading && <LoadingSpinner size="sm" hideText />}
             <span>{loading ? t('common.deleting') : t('servers.delete_btn')}</span>

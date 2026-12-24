@@ -3,16 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: General tab for Admin Settings covering language selection, language packs, timezone, and runtime defaults.
- * JA: 管理者設定の「基本」タブ（言語・言語パック・タイムゾーン・バックアップ/メトリクス基本設定）。
+ * EN: Basic shared settings: language, time zone, recovery after a crash, backups, and records. Language files and
+ *     the monitoring method are folded away.
+ * JA: 全体の基本設定。言語、時刻、クラッシュ後の再起動、バックアップ、記録を扱う。言語ファイルと監視の方式は折りたたむ。
  */
-
-import { AnimatePresence, motion } from 'framer-motion'
-import { Check, Clock, Globe, RefreshCw } from 'lucide-react'
-
+import { Check, Download, RefreshCw, Trash2, Upload } from 'lucide-react'
 import LanguageSelector from '@/components/LanguageSelector'
 import TimezonePicker from '@/components/TimezonePicker'
-import Tooltip from '@/components/Tooltip'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AdminSettingsValues } from '@/hooks/useAdminSettings'
 
@@ -33,182 +34,87 @@ interface Props {
 }
 
 export default function AdminGeneralSettingsTab({
-  canWriteSettings,
-  settings,
-  onChangeField,
-  pendingLang,
-  appliedLang,
-  langApplying,
-  onSelectLang,
-  onApplyLang,
-  languageFiles,
-  languageBusy,
-  onUploadLanguage,
-  onDownloadLanguage,
-  onRequestDeleteLanguage,
+  canWriteSettings, settings, onChangeField, pendingLang, appliedLang, langApplying, onSelectLang, onApplyLang,
+  languageFiles, languageBusy, onUploadLanguage, onDownloadLanguage, onRequestDeleteLanguage,
 }: Props) {
-  const { t, availableLanguages } = useI18n()
-  const selectedLangCode = pendingLang ?? settings.language
-  const hasPending = pendingLang !== null && pendingLang !== appliedLang
+  const { t } = useI18n()
+  const selectedLang = pendingLang ?? settings.language
+  const canApply = canWriteSettings && selectedLang !== appliedLang
+  const number = (key: keyof AdminSettingsValues, min: number, max: number) => (
+    <input type="number" min={min} max={max} disabled={!canWriteSettings} value={settings[key]} onChange={(event) => onChangeField(key, event.target.value)} className={INPUT_CLASS} />
+  )
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-      <div className="card-puffy min-w-0 p-6">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <Globe size={22} className="text-pastel-pink" />
-            {t('settings.language_section')}
-          </h2>
-          {hasPending && (
-            <span className="rounded-full bg-pastel-pink/25 px-2.5 py-0.5 text-xs font-bold text-pink-600 dark:text-pink-300">
-              {t('settings.language_pending')}
-            </span>
-          )}
-        </div>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('settings.language_desc')}</p>
-
-        <LanguageSelector
-          value={selectedLangCode}
-          onChange={onSelectLang}
-          fullWidth
-          disabled={!canWriteSettings}
-        />
-
-        <AnimatePresence>
-          {canWriteSettings && (hasPending || settings.language !== appliedLang) && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
-            >
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-pink/25 bg-pastel-pink/10 p-3 dark:border-dream-border dark:bg-dream-bg/60">
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {t('settings.language_label')}:{' '}
-                  <span className="font-mono font-bold text-gray-700 dark:text-white">{selectedLangCode}</span>
-                </p>
-                <button
-                  type="button" onClick={() => void onApplyLang()} disabled={langApplying || !canWriteSettings}
-                  className="btn-puffy flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-50"
-                >
-                  {langApplying
-                    ? <><RefreshCw size={11} className="animate-spin" /> {t('settings.applying_lang_btn')}</>
-                    : <><Check size={11} /> {t('settings.apply_lang_btn')}</>}
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <p className="mt-2 text-right text-xs text-gray-400 dark:text-gray-400">
-          {t('common.supported_count', { count: availableLanguages.length })}
-        </p>
-      </div>
-
-      <div className="card-puffy min-w-0 p-6">
-        <h2 className="mb-1 flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-          <Clock size={22} className="text-pastel-blue" />
-          {t('settings.timezone_section')}
-        </h2>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('settings.timezone_desc')}</p>
-        <TimezonePicker
-          value={settings.timezone}
-          onChange={(iana) => onChangeField('timezone', iana)}
-          showFollowsGlobalHint={false}
-          disabled={!canWriteSettings}
-        />
-      </div>
-
-      <div className="card-puffy min-w-0 p-6">
-        <h2 className="mb-1 text-xl font-black text-gray-800 dark:text-white">{t('common.language_file')}</h2>
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">{t('common.language_file_desc')}</p>
-        {canWriteSettings && (
-          <label className="btn-puffy inline-flex cursor-pointer items-center px-4 py-2 text-sm font-bold text-gray-800">
-            {t('common.upload')}
-            <input
-              type="file" accept=".json,application/json" className="hidden" disabled={languageBusy}
-              onChange={(e) => { void onUploadLanguage(e.target.files?.[0]); e.currentTarget.value = '' }}
-            />
-          </label>
-        )}
-        <div className="mt-4 space-y-2">
-          {languageFiles.map((file) => (
-            <div key={file.code} className="flex items-center gap-2 rounded-xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
-              <span className="min-w-0 flex-1 truncate font-mono text-sm text-gray-700 dark:text-gray-200">{file.code}</span>
-              <button type="button" onClick={() => void onDownloadLanguage(file.code)} className="text-xs font-bold text-gray-700 hover:underline dark:text-gray-200">
-                {t('common.download')}
+    <div className="space-y-5">
+      <SectionCard title={t('settings.language_time_section')}>
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="space-y-2.5">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('settings.language_label')}</p>
+            <LanguageSelector value={selectedLang} onChange={onSelectLang} fullWidth disabled={!canWriteSettings} />
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.language_desc')}</p>
+            {canApply && (
+              <button type="button" onClick={() => void onApplyLang()} disabled={langApplying} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-5 text-sm disabled:opacity-50">
+                {langApplying ? <RefreshCw size={16} aria-hidden="true" className="animate-spin" /> : <Check size={16} aria-hidden="true" />}
+                {langApplying ? t('settings.applying_lang_btn') : t('settings.apply_lang_btn')}
               </button>
-              {canWriteSettings && !file.is_standard && (
-                <button type="button" disabled={languageBusy} onClick={() => onRequestDeleteLanguage(file.code)} className="text-xs font-bold text-red-500 hover:underline disabled:opacity-50 dark:text-red-300">
-                  {t('common.delete')}
+            )}
+          </div>
+          <TimezonePicker
+            label={t('settings.timezone_section')}
+            helperText={t('settings.timezone_desc')}
+            value={settings.timezone}
+            onChange={(iana) => onChangeField('timezone', iana)}
+            showFollowsGlobalHint={false}
+            disabled={!canWriteSettings}
+          />
+        </div>
+        <AdvancedSection title={t('common.language_file')} contents={languageFiles.map((file) => file.label || file.code)}>
+          <p className="text-sm text-gray-600 dark:text-gray-300">{t('common.language_file_desc')}</p>
+          <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-line bg-white dark:divide-dream-border dark:bg-dream-surface">
+            {languageFiles.map((file) => (
+              <li key={file.code} className="flex items-center gap-2 py-1 pl-4 pr-1.5">
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-gray-800 dark:text-white">{file.label || file.code} <span className="tabular-nums text-xs font-medium text-gray-600 dark:text-gray-300">{file.code}</span></span>
+                <button type="button" onClick={() => void onDownloadLanguage(file.code)} aria-label={`${t('common.download')}: ${file.code}`} title={t('common.download')} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-bg">
+                  <Download size={17} aria-hidden="true" />
                 </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+                {canWriteSettings && !file.is_standard && (
+                  <button type="button" disabled={languageBusy} onClick={() => onRequestDeleteLanguage(file.code)} aria-label={`${t('common.delete')}: ${file.code}`} title={t('common.delete')} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-900/30">
+                    <Trash2 size={17} aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {canWriteSettings && (
+            <label className="btn-plain inline-flex min-h-11 cursor-pointer items-center gap-2 px-5 text-sm">
+              <Upload size={16} aria-hidden="true" /> {t('common.upload')} (.json)
+              <input type="file" accept=".json,application/json" className="sr-only" disabled={languageBusy} onChange={(event) => { void onUploadLanguage(event.target.files?.[0]); event.currentTarget.value = '' }} />
+            </label>
+          )}
+        </AdvancedSection>
+      </SectionCard>
 
-      <div className="card-puffy min-w-0 p-6">
-        <h2 className="mb-4 flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-          <Clock size={22} className="text-pastel-blue" />
-          {t('settings.backup_metrics_section')}
-        </h2>
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-              <span>{t('settings.backup_max_count')}</span>
-              <Tooltip text={t('settings.tip_backup_max_count')} />
-            </label>
-            <input
-              type="number" value={settings.backup_max_count} disabled={!canWriteSettings} min={1} max={1000}
-              onChange={(e) => onChangeField('backup_max_count', e.target.value)}
-              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-white">
-              <span>{t('settings.metrics_interval')}</span>
-              <Tooltip text={t('settings.tip_metrics_interval')} />
-            </label>
-            <input
-              type="number" value={settings.metrics_interval_seconds} disabled={!canWriteSettings} min={5} max={3600}
-              onChange={(e) => onChangeField('metrics_interval_seconds', e.target.value)}
-              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_player_probe_mode')}</label>
-            <select
-              value={settings.metrics_player_probe_mode}
-              disabled={!canWriteSettings}
-              onChange={(e) => onChangeField('metrics_player_probe_mode', e.target.value)}
-              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
-            >
-              <option value="auto">{t('settings.metrics_player_probe_mode_auto')}</option>
-              <option value="log_only">{t('settings.metrics_player_probe_mode_log_only')}</option>
-              <option value="console_list">{t('settings.metrics_player_probe_mode_console_list')}</option>
-            </select>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_player_probe_mode_hint')}</p>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-white">{t('settings.metrics_console_probe_interval')}</label>
-            <input
-              type="number" value={settings.metrics_console_probe_interval_seconds} disabled={!canWriteSettings} min={10} max={3600}
-              onChange={(e) => onChangeField('metrics_console_probe_interval_seconds', e.target.value)}
-              className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
-            />
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('settings.metrics_console_probe_interval_hint')}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox" id="auto-restart" disabled={!canWriteSettings}
-              checked={settings.auto_restart_on_crash === 'true'}
-              onChange={(e) => onChangeField('auto_restart_on_crash', e.target.checked ? 'true' : 'false')}
-              className="h-4 w-4 accent-blue-400 disabled:opacity-50"
-            />
-            <label htmlFor="auto-restart" className="text-sm font-bold text-gray-700 dark:text-white">{t('settings.auto_restart')}</label>
-            <Tooltip text={t('settings.tip_auto_restart')} />
-          </div>
+      <SectionCard title={t('settings.care_section')} description={t('settings.care_desc')}>
+        <Switch
+          checked={settings.auto_restart_on_crash === 'true'}
+          disabled={!canWriteSettings}
+          onChange={(checked) => onChangeField('auto_restart_on_crash', String(checked))}
+          label={t('settings.auto_restart')}
+          description={t('settings.tip_auto_restart')}
+        />
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field label={t('settings.backup_max_count')} hint={t('settings.tip_backup_max_count')}>{number('backup_max_count', 1, 1000)}</Field>
+          <Field label={t('settings.metrics_interval')} hint={t('settings.tip_metrics_interval')}>{number('metrics_interval_seconds', 5, 3600)}</Field>
         </div>
-      </div>
+        <AdvancedSection contents={[t('settings.metrics_player_probe_mode'), t('settings.metrics_console_probe_interval')]}>
+          <Field label={t('settings.metrics_player_probe_mode')} hint={t('settings.metrics_player_probe_mode_hint')}>
+            <select value={settings.metrics_player_probe_mode} disabled={!canWriteSettings} onChange={(event) => onChangeField('metrics_player_probe_mode', event.target.value)} className={INPUT_CLASS}>
+              {['auto', 'log_only', 'console_list'].map((mode) => <option key={mode} value={mode}>{t(`settings.metrics_player_probe_mode_${mode}`)}</option>)}
+            </select>
+          </Field>
+          <Field label={t('settings.metrics_console_probe_interval')} hint={t('settings.metrics_console_probe_interval_hint')}>{number('metrics_console_probe_interval_seconds', 10, 3600)}</Field>
+        </AdvancedSection>
+      </SectionCard>
     </div>
   )
 }

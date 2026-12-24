@@ -7,7 +7,7 @@
  * JA: 承認待ちオートメーション実行リクエストの承認・拒否操作を提供する共通バナーコンポーネント。
  */
 
-import { Check, ShieldAlert, XCircle } from 'lucide-react'
+import { Check, ShieldAlert } from 'lucide-react'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -44,46 +44,27 @@ export default function AutomationConfirmationsBanner({
   if (confirmations.length === 0) return null
 
   return (
-    <div className="card-puffy border-amber-300/60 bg-amber-50/70 p-4 dark:border-amber-700/40 dark:bg-amber-950/20">
-      <div className="mb-3 flex items-center gap-2 text-sm font-black text-amber-800 dark:text-amber-200">
-        <ShieldAlert size={18} />
-        <span>{t('automation.confirmations_pending_title')} ({confirmations.length})</span>
-      </div>
-      <div className="space-y-2">
+    <section aria-label={t('automation.confirmations_pending_title')} className="space-y-3 rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 dark:border-amber-500/40 dark:bg-amber-500/10">
+      <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-amber-900 dark:text-amber-100"><ShieldAlert size={21} aria-hidden="true" /> {t('automation.confirmations_pending_title')}</h2>
+      <ul className="space-y-2.5">
         {confirmations.map((conf) => (
-          <div key={conf.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/80 px-4 py-3 text-xs dark:bg-dream-surface/80">
-            <div>
-              <p className="font-bold text-gray-800 dark:text-white">
+          <li key={conf.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/85 px-4 py-3 dark:bg-dream-surface">
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="break-words text-base font-extrabold text-gray-800 dark:text-white">
                 {conf.profile_name || conf.profile_id}
                 {showServerName && conf.server_name ? ` (${conf.server_name})` : ''}
               </p>
-              <p className="text-gray-500 dark:text-gray-400">
-                {t('automation.confirmation_expires')}: {formatDate(conf.expires_at, timezone, locale)}
-              </p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.confirmation_expires')}: {formatDate(conf.expires_at, timezone, locale)}</p>
             </div>
             {canExecute && (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={actingConfId === conf.id}
-                  onClick={() => onDecision(conf.id, true)}
-                  className="btn-puffy-green flex items-center gap-1 rounded-2xl px-3 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-50"
-                >
-                  <Check size={14} /> {t('automation.confirmation_approve')}
-                </button>
-                <button
-                  type="button"
-                  disabled={actingConfId === conf.id}
-                  onClick={() => onDecision(conf.id, false)}
-                  className="btn-puffy-pink flex items-center gap-1 rounded-2xl px-3 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-50"
-                >
-                  <XCircle size={14} /> {t('automation.confirmation_reject')}
-                </button>
+              <div className="flex gap-2.5">
+                <button type="button" disabled={actingConfId === conf.id} onClick={() => onDecision(conf.id, false)} className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50">{t('automation.confirmation_reject')}</button>
+                <button type="button" disabled={actingConfId === conf.id} onClick={() => onDecision(conf.id, true)} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50"><Check size={17} aria-hidden="true" /> {t('automation.confirmation_approve')}</button>
               </div>
             )}
-          </div>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </section>
   )
 }

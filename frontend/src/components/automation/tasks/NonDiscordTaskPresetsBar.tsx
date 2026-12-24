@@ -31,7 +31,7 @@ export default function NonDiscordTaskPresetsBar({
 }: Props) {
   const { t } = useI18n()
   const chipCls =
-    'rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200'
+    'btn-plain min-h-10 px-3.5 text-sm'
 
   if (task.task_type === 'command') {
     const presets = [
@@ -40,9 +40,9 @@ export default function NonDiscordTaskPresetsBar({
       { id: 'wl', labelKey: 'automation.non_discord_presets.cmd_whitelist', value: 'whitelist reload' },
     ]
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
-          <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+      <div className="rounded-2xl surface-inset p-2.5">
+        <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -58,9 +58,9 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'notify') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
-          <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+      <div className="rounded-2xl surface-inset p-2.5">
+        <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -99,9 +99,9 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'webhook') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
-          <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+      <div className="rounded-2xl surface-inset p-2.5">
+        <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
         </p>
         <button
@@ -124,9 +124,9 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'clone_server') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
-          <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
+      <div className="rounded-2xl surface-inset p-2.5">
+        <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.clone_tokens_label')}</span>
         </p>
         <div className="flex flex-wrap gap-1.5">

@@ -29,6 +29,14 @@ export interface GatewayDiagnostics {
 export interface NetworkSettings {
   panel_upnp_enabled: boolean
   lease_seconds: number
+  public_ip_lookup_enabled: boolean
+}
+
+export interface PublicAddress {
+  status: 'found' | 'failed' | 'disabled'
+  address: string
+  provider: string
+  checked_at: string | null
 }
 
 export interface TunnelBinaryStatus {
@@ -105,6 +113,7 @@ export interface ServerNetworkStatus {
 
 export const networkApi = {
   getDiagnostics: () => api.get<GatewayDiagnostics>('/network/diagnostics'),
+  findPublicAddress: (refresh = false) => api.post<PublicAddress>('/network/public-address', { refresh }),
   getSettings: () => api.get<NetworkSettings>('/network/settings'),
   updateSettings: (payload: NetworkSettings) =>
     withReauth(() => api.put<NetworkSettings>('/network/settings', payload)),

@@ -35,7 +35,7 @@ function renderInline(text: string): ReactNode[] {
     if (!part) return null
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-black text-gray-800 dark:text-white">
+        <strong key={idx} className="font-extrabold text-gray-800 dark:text-white">
           {part.slice(2, -2)}
         </strong>
       )
@@ -44,7 +44,7 @@ function renderInline(text: string): ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded-lg bg-pastel-blue/25 dark:bg-dream-bg px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:text-dream-neon-blue"
+          className="rounded-lg bg-pastel-blue/25 dark:bg-well px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:text-dream-neon-blue"
         >
           {part.slice(1, -1)}
         </code>
@@ -61,7 +61,7 @@ function renderInline(text: string): ReactNode[] {
           className="inline-flex items-center gap-0.5 font-bold text-blue-600 dark:text-dream-neon-blue underline decoration-dotted underline-offset-2 hover:opacity-80"
         >
           <span>{linkMatch[1]}</span>
-          <ExternalLink size={11} className="flex-shrink-0" />
+          <ExternalLink size={16} className="flex-shrink-0" />
         </a>
       )
     }
@@ -73,7 +73,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   const trimmed = (markdown || '').trim()
   if (!trimmed) {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">
+      <div className="rounded-2xl surface-inset px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">
         {emptyLabel}
       </div>
     )
@@ -103,7 +103,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
       blocks.push(
         <pre
           key={`code-${idx}`}
-          className="overflow-x-auto rounded-2xl bg-gray-900 dark:bg-dream-bg p-3 font-mono text-xs text-green-300"
+          className="overflow-x-auto rounded-2xl bg-gray-900 dark:bg-well p-3 font-mono text-xs text-green-300"
         >
           {codeLines.join('\n')}
         </pre>,
@@ -116,7 +116,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
       blocks.push(
         <h4
           key={`h-${idx}`}
-          className="pt-1 text-sm font-black text-gray-800 dark:text-white"
+          className="pt-1 text-sm font-extrabold text-gray-800 dark:text-white"
         >
           {renderInline(headingText)}
         </h4>,
@@ -160,7 +160,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   }
 
   return (
-    <div className="max-h-72 overflow-y-auto rounded-2xl border border-pastel-blue/30 bg-white/80 p-4 space-y-2.5 shadow-inner dark:border-dream-border dark:bg-dream-bg/70 xl:max-h-96">
+    <div className="max-h-72 overflow-y-auto rounded-2xl border border-line bg-white/80 p-4 space-y-2.5 shadow-inner dark:bg-well xl:max-h-96">
       {blocks}
     </div>
   )

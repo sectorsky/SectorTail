@@ -18,14 +18,15 @@ import NotificationModePicker from '@/components/automation/NotificationModePick
 import EventTriggerEditor from '@/components/automation/trigger/EventTriggerEditor'
 import type { AutomationForm } from '@/components/automation/useAutomationProfileForm'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { PlaceholderAvailabilityProvider } from '@/contexts/PlaceholderAvailabilityContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { resolveEffectiveTimezone, type AutomationFormTabId, type TriggerType } from '@/lib/automation'
 import { findUnfillablePlaceholders } from '@/lib/discordHelpers'
 
-const INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 const TRIGGER_TYPES = [
   { type: 'schedule', icon: CalendarClock },
@@ -38,10 +39,11 @@ interface Props {
   servers: any[]
   backupProfiles: any[]
   serverId?: string
+  groupId?: string
   onRequestTypeChange: (type: TriggerType) => void
 }
 
-export default function AutomationProfileFormBody({ tab, form, servers, backupProfiles, serverId, onRequestTypeChange }: Props) {
+export default function AutomationProfileFormBody({ tab, form, servers, backupProfiles, serverId, groupId, onRequestTypeChange }: Props) {
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
   const { state, definitions, preview, update, updateDefinition } = form
@@ -51,30 +53,19 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
 
   return (
     <>
-      <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-4">
         {(tab === 'trigger' || tab === 'conditions' || tab === 'tasks') && (
-          <div className="space-y-0.5">
-            <h3 className="text-sm font-black text-gray-700 dark:text-gray-100">{t(`automation.tab_help.${tab}_title`)}</h3>
-            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-300">{t(`automation.tab_help.${tab}_desc`)}</p>
+          <div className="space-y-1">
+            <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">{t(`automation.tab_help.${tab}_title`)}</h3>
+            <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{t(`automation.tab_help.${tab}_desc`)}</p>
           </div>
         )}
         {tab === 'basic' && (
           <div className="space-y-4">
-            <label className="block">
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('automation.profile_name')} *</span>
-              <input
-                required
-                maxLength={128}
-                value={state.name}
-                onChange={(e) => update({ name: e.target.value })}
-                className={INPUT_CLS}
-                placeholder={t('automation.profile_name_placeholder')}
-              />
-            </label>
-            <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-pastel-blue/30 bg-white/70 px-4 py-3 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-              <input type="checkbox" checked={state.is_enabled} onChange={(e) => update({ is_enabled: e.target.checked })} className="h-5 w-5 accent-pink-500" />
-              <span>{t('automation.enabled')}</span>
-            </label>
+            <Field label={t('automation.profile_name')}>
+              <input required maxLength={128} value={state.name} onChange={(e) => update({ name: e.target.value })} className={INPUT_CLASS} placeholder={t('automation.profile_name_placeholder')} />
+            </Field>
+            <Switch checked={state.is_enabled} onChange={(is_enabled) => update({ is_enabled })} label={t('automation.enabled_label')} description={t('automation.enabled_hint')} />
             <NotificationModePicker
               value={state.notification_center_mode}
               hasBackupTask={state.tasks.some((task) => task.task_type === 'backup_run_profile')}
@@ -85,24 +76,13 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
 
         {tab === 'trigger' && (
           <div className="space-y-3">
-            <div role="radiogroup" aria-label={t('automation.trigger.type_label')} className="grid grid-cols-2 gap-1.5 rounded-2xl bg-pastel-blue/15 p-1 dark:bg-dream-bg/60">
-              {TRIGGER_TYPES.map(({ type, icon: Icon }) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={trigger.type === type}
-                  onClick={() => onRequestTypeChange(type)}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black transition ${
-                    trigger.type === type
-                      ? 'bg-white text-gray-800 shadow-sm dark:bg-dream-surface dark:text-white'
-                      : 'text-gray-500 hover:bg-white/50 dark:text-gray-300 dark:hover:bg-dream-surface/50'
-                  }`}
-                >
-                  <Icon size={14} /> {t(`automation.type.${type}`)}
-                </button>
-              ))}
-            </div>
+            <SegmentedTabs
+              label={t('automation.trigger.type_label')}
+              value={trigger.type}
+              onChange={onRequestTypeChange}
+              options={TRIGGER_TYPES.map(({ type, icon }) => ({ key: type, label: t(`automation.type.${type}`), icon }))}
+              className="w-full"
+            />
             {trigger.type === 'schedule' ? (
               <AutomationScheduleTab
                 schedule={trigger}
@@ -151,7 +131,7 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
         {tab === 'tasks' && (
           <PlaceholderAvailabilityProvider value={preview?.context ?? null}>
             {unfillable.length > 0 && (
-              <p role="alert" className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+              <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                 {t('automation.placeholder_unfillable', { tokens: unfillable.join(' ') })}
               </p>
             )}
@@ -160,6 +140,7 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
               servers={servers}
               backupProfiles={backupProfiles}
               serverId={serverId}
+              groupId={groupId}
               taskDefs={form.taskDefs}
               taskCategories={form.taskCategories}
               taskMeta={form.taskMeta}
@@ -172,7 +153,7 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
         )}
 
         {form.defsError && (
-          <p className="rounded-2xl bg-red-50 px-3 py-2 text-xs text-red-500 dark:bg-red-500/10">{t('automation.definitions_load_error')}</p>
+          <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:text-red-200 dark:bg-red-500/10">{t('automation.definitions_load_error')}</p>
         )}
       </div>
 

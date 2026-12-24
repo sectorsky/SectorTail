@@ -42,7 +42,7 @@ vi.mock('@/contexts/I18nContext', () => ({
   useI18n: () => mockI18nValue,
 }))
 
-import JavaVersionQuickRefCard from '@/components/admin/JavaVersionQuickRefCard'
+import JavaInstallCard from '@/components/admin/JavaInstallCard'
 import { ALERT_RULE_PRESETS } from '@/components/alerts/alertRulePresets'
 import ConditionGroupEditor from '@/components/automation/conditions/ConditionGroupEditor'
 import {
@@ -294,18 +294,22 @@ describe('Non-Discord tips, presets, and starter templates', () => {
     expect(onApply).toHaveBeenCalledTimes(1)
   })
 
-  it('renders Java 25/21/17/8 quick-reference rows and emits selected major version', async () => {
-    const onSelectMajor = vi.fn()
-    await act(async () => {
-      root.render(<JavaVersionQuickRefCard onSelectMajor={onSelectMajor} />)
-    })
-    for (const major of [25, 21, 17, 8]) {
-      expect(container.textContent).toContain(`Java ${major}`)
+  it('offers each Java with the Minecraft versions it runs, and marks the ones already there', async () => {
+    const setDownloadVersion = vi.fn()
+    const java = {
+      javas: [{ version: 'jdk-21', major: 21, installed: true }], downloadVersion: '25', setDownloadVersion,
+      isCustomDownloadVersion: false, setIsCustomDownloadVersion: vi.fn(), activeTask: null, downloading: false, isTermux: false, download: vi.fn(),
     }
-    const buttons = Array.from(container.querySelectorAll('button'))
     await act(async () => {
-      buttons[1].click()
+      root.render(<JavaInstallCard java={java as never} />)
     })
-    expect(onSelectMajor).toHaveBeenCalledWith(21)
+    const choices = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+    for (const major of [25, 21, 17, 8]) {
+      expect(choices.some((el) => el.textContent?.includes(`Java ${major}`) && el.textContent.includes(`java.quick_ref.row_${major}`))).toBe(true)
+    }
+    const java21 = choices.find((el) => el.textContent?.includes('Java 21'))!
+    expect(java21.textContent).toContain('java.download.installed')
+    await act(async () => { java21.click() })
+    expect(setDownloadVersion).toHaveBeenCalledWith('21')
   })
 })

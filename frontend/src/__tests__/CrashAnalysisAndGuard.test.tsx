@@ -24,7 +24,6 @@ vi.mock('next/link', () => ({
 
 import LogCrashAnalysisPanel from '@/components/logs/LogCrashAnalysisPanel'
 import NotificationCrashSummary from '@/components/notifications/NotificationCrashSummary'
-import type { NotificationItem } from '@/components/notifications/notificationHelpers'
 import ServerCrashCard from '@/components/server/detail/ServerCrashCard'
 import type { CrashAnalysis, CrashGuardState, MinecraftServer, ServerCrashOverview } from '@/types'
 
@@ -145,9 +144,8 @@ describe('Crash analysis and guard UI', () => {
   })
 
   it('summarizes the cause in crash notifications and tolerates entries without analysis', async () => {
-    const notif = { type: 'server_crash', server_id: 'srv-1' } as NotificationItem
     const render = (rest: Record<string, unknown>) =>
-      act(async () => root.render(<NotificationCrashSummary notif={notif} rest={rest} t={i18n.t} onClose={vi.fn()} />))
+      act(async () => root.render(<NotificationCrashSummary rest={rest} t={i18n.t} />))
     await render({ category: 'watchdog', suspects: ['Beta'] })
     expect(container.textContent).toContain('crash.category.watchdog')
     expect(container.textContent).toContain('Beta')

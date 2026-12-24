@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
+import { getServerListSnapshot } from '@/lib/serverListStore'
 import { extractErrorMessage, resolveLaunchMessage } from '@/lib/utils'
 import { InstalledMod, ModInstallTask, UpdateInfo } from '@/types/mods'
 import { useServerModTasks } from '@/hooks/useServerModTasks'
@@ -30,7 +31,7 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   const router = useRouter()
   const { t } = useI18n()
 
-  const [server, setServer] = useState<any>(null)
+  const [server, setServer] = useState<any>(() => getServerListSnapshot().servers.find((item) => item.id === serverId) ?? null)
   const [mods, setMods] = useState<InstalledMod[]>([])
   const [updates, setUpdates] = useState<Record<string, UpdateInfo>>({})
   const [loading, setLoading] = useState(true)

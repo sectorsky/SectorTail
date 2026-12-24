@@ -46,7 +46,7 @@ export default function ContributorAvatar({
 
   if (validSrc && !imageError) {
     return (
-      <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl border border-pastel-blue/30 bg-white/80 shadow-btn dark:border-dream-border dark:bg-dream-surface">
+      <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl border border-line bg-white/80 shadow-btn dark:bg-dream-surface">
         <img
           src={validSrc}
           alt={name}
@@ -62,7 +62,7 @@ export default function ContributorAvatar({
   return (
     <div
       aria-hidden="true"
-      className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${pickGradient(name)} text-xl font-black text-gray-800 shadow-btn dark:text-white`}
+      className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${pickGradient(name)} text-xl font-extrabold text-gray-800 shadow-btn dark:text-white`}
     >
       {extractInitial(name)}
     </div>

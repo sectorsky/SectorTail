@@ -32,13 +32,13 @@ export default function WebDavForm(props: FormProps) {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div className="md:col-span-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">{t('webdav.preset_label')}</span>
+        <span className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('webdav.preset_label')}</span>
         {WEBDAV_PRESETS.map((preset) => (
           <button
             key={preset.id}
             type="button"
             onClick={() => onCredentialsChange({ url: preset.url })}
-            className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+            className="btn-plain min-h-10 px-3.5 text-sm"
           >
             {preset.label}
           </button>
@@ -75,12 +75,12 @@ export default function WebDavForm(props: FormProps) {
         />
       </Field>
       <div className="md:col-span-2">
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-gray-700 dark:text-gray-200">
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
           <input
             type="checkbox"
             checked={credentials.verify_ssl !== false}
             onChange={(e) => onCredentialsChange({ verify_ssl: e.target.checked })}
-            className="h-4 w-4 rounded accent-pink-500"
+            className="h-5 w-5 shrink-0 accent-pink-500"
           />
           <span>{t('webdav.form.verify_ssl')}</span>
           <Tooltip variant="warning" text={t('webdav.tip_verify_ssl')} />

@@ -12,6 +12,7 @@ import asyncio
 import logging
 import shlex
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Awaitable, Callable, Optional
 
 from core.i18n_helper import _i18n_param
@@ -135,31 +136,43 @@ def _to_task_result(res) -> TaskExecResult:
     )
 
 
+async def _run_lifecycle(ctx: TaskExecContext, operation: str, workflow: Callable[[Any, str], Awaitable[Any]]) -> TaskExecResult:
+    """
+    EN: Wait for a manual or group operation on the server to finish, and skip the task when that takes too long.
+    JA: サーバーに対する手動操作やグループ操作が終わるのを待ち、時間内に空かない場合はタスクを見送る。
+    """
+    from services import lifecycle_guard
+
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    try:
+        async with lifecycle_guard.reserve(ctx.server_id, operation, wait_seconds=lifecycle_guard.WAIT_SECONDS):
+            return _to_task_result(await workflow(ctx.db, ctx.server_id))
+    except lifecycle_guard.LifecycleBusyError:
+        return TaskExecResult(
+            ok=True, skipped=True, message=lifecycle_guard.RESULT_BUSY, detail={"server_id": ctx.server_id}
+        )
+
+
 @register("server_start")
 async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_start
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "starting", partial(perform_server_start, unattended=True))
 
 
 @register("server_stop")
 async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_stop
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_stop(ctx.db, ctx.server_id))
+    return await _run_lifecycle(ctx, "stopping", perform_server_stop)
 
 
 @register("server_restart")
 async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_restart
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "restarting", partial(perform_server_restart, unattended=True))
 
 
 @register("server_force_stop")
@@ -175,9 +188,64 @@ async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
 async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_force_restart
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "restarting", partial(perform_server_force_restart, unattended=True))
+
+
+async def _run_group(ctx: TaskExecContext, action: str) -> TaskExecResult:
+    """
+    EN: Start, stop, or restart the whole server group and wait for the result. A retry of the same step carries on with
+        the servers that are left, because repeating a restart would skip the ones that failed to come back.
+    JA: サーバーグループ全体を起動・停止・再起動し、結果を待つ。同じアクションの再試行では、残ったサーバーから続ける。
+        再起動をやり直すと、起動できなかったサーバーが「動いていない」とみなされて対象から外れるため。
+    """
+    from models import ServerGroup
+
+    from services import server_group_runner as runner
+    from services.server_group_service import group_members
+
+    group_id = getattr(ctx.profile, "group_id", None)
+    group = await ctx.db.get(ServerGroup, group_id) if group_id else None
+    if group is None:
+        return TaskExecResult(ok=False, message="group_not_found")
+    members = (await group_members(ctx.db, [group.id]))[group.id]
+    origin = f"{ctx.profile.id}:{ctx.notif_id}:{id(ctx.task)}"
+    previous = runner.latest_run(group.id)
+    targets = members
+    if previous is not None and previous.origin == origin and previous.unfinished_ids:
+        unfinished = set(previous.unfinished_ids)
+        action, targets = runner.START, [server for server in members if server.id in unfinished]
+    detail: dict[str, Any] = {"group_id": group.id, "group_name": group.name}
+    try:
+        run = runner.begin(group, members, action, targets=targets, unattended=True, origin=origin)
+    except runner.GroupRunError as refused:
+        return TaskExecResult(ok=True, skipped=True, message=f"group_{refused.code}", detail=detail)
+    try:
+        await runner.wait_for(run)
+    except asyncio.CancelledError:
+        runner.cancel_run(run)
+        raise
+    detail["servers"] = [
+        {"server_name": server.name, "state": server.state, "reason": server.reason} for server in run.servers
+    ]
+    messages = {runner.SUCCEEDED: f"group_{action}_done", runner.CANCELLED: "group_cancelled"}
+    return TaskExecResult(
+        ok=run.status == runner.SUCCEEDED, message=messages.get(run.status, f"group_{action}_failed"), detail=detail
+    )
+
+
+@register("group_start")
+async def _h_group_start(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "start")
+
+
+@register("group_stop")
+async def _h_group_stop(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "stop")
+
+
+@register("group_restart")
+async def _h_group_restart(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "restart")
 
 
 @register("command")

@@ -33,9 +33,9 @@ export default function CronAdvancedMode({ fields, onChange }: Props) {
       {items.map((item) => (
         <div
           key={item.key}
-          className="rounded-2xl border border-pastel-blue/30 bg-white/60 p-3 dark:border-dream-border dark:bg-dream-bg/60"
+          className="rounded-2xl border border-line bg-white/60 p-3 dark:bg-well"
         >
-          <div className="mb-2 text-xs font-bold text-gray-500 dark:text-gray-300">{item.label}</div>
+          <div className="mb-2 text-sm font-bold text-gray-700 dark:text-gray-100">{item.label}</div>
           <CronFieldEditor fieldKey={item.key} spec={fields[item.key]} onChange={set(item.key)} />
         </div>
       ))}

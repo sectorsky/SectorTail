@@ -46,27 +46,20 @@ export default function WorldResetBackupsSection({
   const label = (dimension: string) => translateKeySafe(t, `world_manager.${dimension}`, dimension)
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <ArchiveRestore size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
-        <h3 className="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
-          {t('world_manager.reset_backups_title')}
-        </h3>
-      </div>
+    <section className="space-y-3 border-t border-pastel-blue/40 pt-5 dark:border-dream-border">
+      <h3 className="flex items-center gap-2 text-base font-extrabold text-gray-800 dark:text-white"><ArchiveRestore size={18} aria-hidden="true" /> {t('world_manager.reset_backups_title')}</h3>
 
       {backups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-pastel-blue/30 px-4 py-4 text-center text-xs font-semibold text-gray-400 dark:border-dream-border">
-          {t('world_manager.reset_backups_empty')}
-        </div>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('world_manager.reset_backups_empty')}</p>
       ) : (
-        <div className="divide-y divide-pastel-blue/10 overflow-hidden rounded-2xl border border-pastel-blue/20 bg-white dark:divide-dream-border/30 dark:border-dream-border/50 dark:bg-dream-surface/20">
+        <div className="space-y-2">
           {backups.map((b) => (
-            <div key={b.filename} className="flex flex-wrap items-center justify-between gap-2 p-3">
+            <div key={b.filename} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl surface-inset p-4">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white">
+                <p className="break-all tabular-nums text-sm font-bold text-gray-800 dark:text-white">
                   {b.filename}
                 </p>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
                   {label(b.dimension)} · {b.size_mb} MB · {formatDate(b.created_at, timezone, locale)}
                 </p>
               </div>
@@ -74,9 +67,9 @@ export default function WorldResetBackupsSection({
                 type="button"
                 disabled={!canWrite || isRunning || restoring}
                 onClick={() => onRequestRestore(b)}
-                className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
+                className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50"
               >
-                <RotateCcw size={13} />
+                <RotateCcw size={16} />
                 <span>{t('world_manager.restore_backup_btn')}</span>
               </button>
             </div>
@@ -101,6 +94,6 @@ export default function WorldResetBackupsSection({
         onCancel={onCancelRestore}
         onConfirm={onConfirmRestore}
       />
-    </div>
+    </section>
   )
 }

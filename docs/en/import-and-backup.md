@@ -4,6 +4,8 @@
 
 SectorTail provides resumable server import pipelines for onboarding existing Minecraft servers alongside multi-destination backup profiles supporting 10 local and remote storage providers.
 
+> The server overview shows what is looked after automatically and has a **Back up now** button. If no backup profile exists yet, the first backup creates a basic one that keeps seven copies. Starting a stopped server while it is being backed up asks for confirmation first.
+
 ---
 
 ## 1. Server Import & Re-Registration (4 Modes)
@@ -26,10 +28,12 @@ Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `PO
 
 ## 2. Backup Profiles & Multi-Target Pipelines
 
-Under `/servers/[id]/backup`, you can configure one or more **Backup Profiles** per server:
+`/servers/[id]/backup` shows when the last backup was made and whether automatic backups are on, and lets you back up or restore right there. **Backup settings** (profiles) decide what is saved and where, and each server can have several:
 
-- **Profile Scope, Format & Encryption**: Choose target inclusions/exclusions, archive format (`zip`, `tar.gz`, or `7z`), retention caps (`BACKUP_MAX_COUNT=10` default ceiling), optional streaming `AES-256-GCM` + `Argon2id` archive encryption (`.enc` / `STENC1`, with legacy Fernet decryption fallback), and priority-ordered storage destinations (`/destinations/reorder`). *(Automated schedules are defined separately on `AutomationProfile` via `backup_run_profile`.)*
+- **Profile Scope, Format & Encryption**: Choose target inclusions/exclusions, archive format (`zip`, `tar.gz`, or `7z`), retention caps (`BACKUP_MAX_COUNT=10` by default; `0` follows that shared limit and `-1` keeps every backup), optional streaming `AES-256-GCM` + `Argon2id` archive encryption (`.enc` / `STENC1`, with legacy Fernet decryption fallback), and priority-ordered storage destinations (`/destinations/reorder`). *(Automated schedules are defined separately on `AutomationProfile` via `backup_run_profile`.)*
 - **Pre-Backup Checks & Execution**: Verify source readiness (`/check-source`), inspect active backup jobs, cancel in-flight jobs if necessary, and verify destination reachability (`/test-connection`) and remote directory trees (`/browse`, `/select-root`).
+- **Deleting Settings**: Backups made with a profile stay in the history after the profile is deleted.
+- **Where Command Hooks Run**: Hooks that start with `say` are sent to the server console. `save-off`, `save-on`, and `save-all` are skipped because the backup already takes care of them. Everything else runs as a command on the host OS.
 - **Command Hooks Timeout**: Administrator backup command hooks execute with strict timeout ceilings (`BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS=300`, range `1–3600` seconds).
 
 ---

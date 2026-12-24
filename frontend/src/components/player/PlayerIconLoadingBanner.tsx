@@ -56,7 +56,7 @@ export default function PlayerIconLoadingBanner({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.2 }}
-          className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-3.5 py-2.5 space-y-2 shadow-sm"
+          className="rounded-2xl surface-inset px-3.5 py-2.5 space-y-2 shadow-sm"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -65,7 +65,7 @@ export default function PlayerIconLoadingBanner({
                 {t('player_detail.icon_generating')}
               </span>
             </div>
-            <span className="text-[11px] font-mono font-bold text-pastel-blue dark:text-dream-neon-blue shrink-0">
+            <span className="text-xs tabular-nums font-bold text-blue-600 dark:text-dream-neon-blue shrink-0">
               {t('player_detail.icon_generating_progress', {
                 done: doneCount,
                 total: totalCount,
@@ -73,7 +73,7 @@ export default function PlayerIconLoadingBanner({
             </span>
           </div>
 
-          <div className="h-3 w-full overflow-hidden rounded-full bg-pastel-blue/25 dark:bg-dream-surface">
+          <div className="h-3 w-full overflow-hidden rounded-full surface-groove">
             <div
               className="progress-bar transition-all duration-300"
               style={{ width: `${barPercent}%` }}

@@ -34,8 +34,6 @@ function InfoCard({
   subValue,
   tooltip,
   sameSizeSub,
-  compact = false,
-  className,
 }: {
   icon: InfoIconName
   label: string
@@ -43,16 +41,13 @@ function InfoCard({
   subValue?: string
   tooltip?: string
   sameSizeSub?: boolean
-  compact?: boolean
-  className?: string
 }) {
   const Icon = INFO_ICONS[icon]
   return (
     <div
       className={cn(
-        'flex select-text items-center rounded-xl border border-dashed border-pastel-blue/50 bg-white/40 dark:border-dream-border/70 dark:bg-dream-bg/40',
-        compact ? 'gap-2.5 px-3 py-2.5' : 'gap-3 px-4 py-3',
-        className,
+        'flex select-text items-center rounded-xl border border-dashed border-pastel-blue/50 bg-white/40 dark:border-dream-border/70 dark:bg-well',
+        'gap-3 px-4 py-3',
       )}
       title={tooltip}
       aria-label={tooltip || `${label}: ${value}${subValue ? ` ${subValue}` : ''}`}
@@ -60,25 +55,25 @@ function InfoCard({
       <div
         className={cn(
           'flex shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-pastel-blue/70 to-pastel-pink/70 text-gray-700 dark:text-white/90',
-          compact ? 'h-9 w-9' : 'h-10 w-10',
+          'h-10 w-10',
         )}
       >
-        <Icon size={compact ? 16 : 18} />
+        <Icon size={18} />
       </div>
       <div className="min-w-0 flex-1 text-left">
-        <p className={cn('truncate font-bold text-gray-500 dark:text-gray-400', compact ? 'text-[11px]' : 'text-xs')}>
+        <p className={cn('truncate font-bold text-gray-500 dark:text-gray-400', 'text-xs')}>
           {label}
         </p>
-        <p className={cn('break-words font-black leading-tight text-gray-700 dark:text-white', compact ? 'text-sm' : 'text-base')}>
+        <p className={cn('break-words font-extrabold leading-tight text-gray-700 dark:text-white', 'text-base')}>
           {value}
         </p>
         {subValue && (
           <p
             className={cn(
               sameSizeSub
-                ? 'break-words font-black leading-tight text-gray-700 dark:text-white'
-                : 'mt-0.5 break-words font-semibold leading-tight text-gray-500 dark:text-gray-400',
-              compact ? (sameSizeSub ? 'text-sm' : 'text-[11px]') : sameSizeSub ? 'text-base' : 'text-xs',
+                ? 'break-words font-extrabold leading-tight text-gray-700 dark:text-white'
+                : 'mt-0.5 break-words font-medium leading-tight text-gray-500 dark:text-gray-400',
+              sameSizeSub ? 'text-base' : 'text-xs',
             )}
           >
             {subValue}
@@ -99,8 +94,8 @@ interface ServerDetailOverviewGridProps {
 }
 
 /**
- * EN: Computes six localized KPI summary tiles and renders horizontal mobile + grid desktop layouts.
- * JA: 6 つの基本メトリクスカードを算出し、モバイル横スクロールおよびデスクトップグリッドを描画。
+ * EN: Computes six localized figures and lays them out in as many columns as fit the screen.
+ * JA: 6 つの基本的な数値を算出し、画面の幅に合わせた列数で並べる。
  */
 export default function ServerDetailOverviewGrid({
   server,
@@ -170,15 +165,8 @@ export default function ServerDetailOverviewGrid({
   ]
 
   return (
-    <div className="mt-4 sm:mt-5">
-      <div className="sm:hidden -mx-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex snap-x snap-mandatory gap-2">
-          {infoItems.map(item => (
-            <InfoCard key={item.label} {...item} compact className="min-w-[152px] snap-start" />
-          ))}
-        </div>
-      </div>
-      <div className="hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-3">
+    <div className="@container mt-4 sm:mt-5">
+      <div className="grid grid-cols-1 gap-2.5 @min-[22rem]:grid-cols-2 @min-[44rem]:grid-cols-3">
         {infoItems.map(item => (
           <InfoCard key={item.label} {...item} />
         ))}

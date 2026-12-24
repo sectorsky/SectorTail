@@ -55,3 +55,18 @@ export function formatEpochInTz(
     return new Date(epoch).toISOString()
   }
 }
+
+/** EN: Minutes the time zone is ahead of UTC at the given moment. JA: その時点で、タイムゾーンが UTC より何分進んでいるか。 */
+export function utcOffsetMinutes(timezone: string, at: Date = new Date()): number {
+  const part = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset' })
+    .formatToParts(at)
+    .find((item) => item.type === 'timeZoneName')?.value
+  const match = part?.match(/GMT([+-])(\d{2}):(\d{2})/)
+  return match ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : 0
+}
+
+/** EN: An hour reported in UTC, written as the clock shows it in the time zone. JA: UTC の時を、そのタイムゾーンの時刻で表す。 */
+export function utcHourToLocal(hour: number, timeZone: string): string {
+  const minutes = (((hour * 60 + utcOffsetMinutes(timeZone)) % 1440) + 1440) % 1440
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}

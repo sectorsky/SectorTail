@@ -37,6 +37,12 @@ vi.mock('@/contexts/I18nContext', () => ({
 import TriageWidget from '@/components/dashboard/widgets/TriageWidget'
 import NotificationCardItem from '@/components/notifications/NotificationCardItem'
 
+/** EN: The menu is drawn outside the card. JA: メニューはカードの外側に描画される。 */
+async function openCardMenu(container: HTMLElement): Promise<HTMLElement[]> {
+  await act(async () => (container.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click())
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+}
+
 describe('TriageWidget acknowledge and NotificationCardItem cleanup controls', () => {
   let container: HTMLDivElement
   let root: Root
@@ -94,7 +100,7 @@ describe('TriageWidget acknowledge and NotificationCardItem cleanup controls', (
     expect(onAck).toHaveBeenCalledWith('notif-fail-triage')
   })
 
-  it('renders Retry without expanding details and Delete when canDelete is enabled on failed notification', async () => {
+  it('shows Retry on a failed notification and offers Delete in its menu', async () => {
     const onDelete = vi.fn()
     const onRetry = vi.fn()
     await act(async () => {
@@ -135,21 +141,16 @@ describe('TriageWidget acknowledge and NotificationCardItem cleanup controls', (
     const retryBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('common.retry'),
     )
-    const deleteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('common.delete'),
-    )
     expect(retryBtn).toBeTruthy()
-    expect(deleteBtn).toBeTruthy()
-
-    await act(async () => {
-      retryBtn?.click()
-      deleteBtn?.click()
-    })
+    await act(async () => retryBtn?.click())
+    const deleteItem = (await openCardMenu(container)).find((item) => item.textContent?.includes('common.delete'))
+    expect(deleteItem).toBeTruthy()
+    await act(async () => deleteItem?.click())
     expect(onRetry).toHaveBeenCalledWith({ retry_endpoint: '/servers/srv-1/download-jar' })
     expect(onDelete).toHaveBeenCalledTimes(1)
   })
 
-  it('does not render Delete button on running notifications', async () => {
+  it('does not offer Delete on running notifications', async () => {
     await act(async () => {
       root.render(
         <NotificationCardItem
@@ -159,7 +160,7 @@ describe('TriageWidget acknowledge and NotificationCardItem cleanup controls', (
             status: 'running',
             title: 'Downloading',
             message: 'In progress',
-            detail: '{}',
+            detail: '{"phase":"download"}',
             group_id: 'g2',
             progress: 25,
             created_at: '2026-12-15T00:00:00Z',
@@ -184,9 +185,6 @@ describe('TriageWidget acknowledge and NotificationCardItem cleanup controls', (
       )
     })
 
-    const deleteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('common.delete'),
-    )
-    expect(deleteBtn).toBeUndefined()
+    expect((await openCardMenu(container)).some((item) => item.textContent?.includes('common.delete'))).toBe(false)
   })
 })

@@ -24,6 +24,19 @@ import {
 type Translator = (key: string, params?: Record<string, string | number>) => string
 type ServerRef = { id?: string; name?: string; display_name?: string }
 
+/** EN: Writes seconds the way people say them: "5 min", "1 h 30 min". JA: 秒数を「5 分」「1 時間 30 分」のような読みやすい長さにする。 */
+export function describeLength(t: Translator, seconds: number): string {
+  const units: [string, number][] = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
+  const parts: string[] = []
+  let rest = Math.max(0, Math.round(seconds))
+  for (const [unit, size] of units) {
+    const count = Math.floor(rest / size)
+    if (count > 0) parts.push(t(`automation.length.${unit}`, { count }))
+    rest -= count * size
+  }
+  return parts.join(' ') || t('automation.length.second', { count: 0 })
+}
+
 const WEEKDAY_LABELS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
@@ -90,7 +103,7 @@ export function describeSchedule(
     return t('automation.desc.schedule_once', { at })
   }
   if (schedule.kind === 'interval')
-    return t('automation.desc.schedule_interval', { seconds: schedule.interval_seconds })
+    return t('automation.desc.every', { length: describeLength(t, schedule.interval_seconds) })
   return describeCronSchedule(t, schedule)
 }
 
@@ -104,7 +117,8 @@ function describeCronSchedule(t: Translator, schedule: ScheduleTrigger): string 
   const isWeekly = !isAny(weekday) && isAny(day) && isAny(month)
   const isMonthly = !isAny(day) && isAny(weekday)
   const isYearly = !isAny(month) && !isAny(day)
-  const time = `${pad2(hour)}:${pad2(minute)}:${pad2(seconds === '*' ? '0' : seconds)}`
+  const second = pad2(seconds === '*' ? '0' : seconds)
+  const time = `${pad2(hour)}:${pad2(minute)}${second === '00' ? '' : `:${second}`}`
 
   if (isWeekly) {
     return t('automation.desc.weekly_at', {
@@ -181,10 +195,10 @@ function describeLeaf(
   servers?: ServerRef[],
 ): string {
   if (leaf.category === RECENT_EVENT_CATEGORY) {
-    const key = leaf.negate ? 'automation.desc.event_not_occurred' : 'automation.desc.event_occurred'
+    const key = leaf.negate ? 'automation.desc.event_absent' : 'automation.desc.event_recent'
     let body = t(key, {
       event: withFilter(t, t(`automation.event.${leaf.kind}`), leaf.filter),
-      seconds: leaf.within_seconds || 60,
+      length: describeLength(t, leaf.within_seconds || 60),
     })
     if (leaf.occurrences > 1) body = t('automation.desc.event_min_count', { body, count: leaf.occurrences })
     return withServer(t, body, leaf.target_server_id, servers)
@@ -207,7 +221,7 @@ function describeLeaf(
     body = t('automation.desc.leaf_op_value', { head, value: value + unit, op })
   }
   if (leaf.duration_seconds > 0) {
-    body = t('automation.desc.leaf_duration', { body, seconds: leaf.duration_seconds })
+    body = t('automation.desc.leaf_lasting', { body, length: describeLength(t, leaf.duration_seconds) })
   }
   if (leaf.edge) {
     body = t('automation.desc.leaf_edge', { body, edge: t(`automation.edge.${leaf.edge}`) })
@@ -253,7 +267,7 @@ export function describeExecution(
     out.push(
       t('automation.exec.max_runs', {
         count: exec.max_runs_per_period,
-        period: exec.period_seconds,
+        period: describeLength(t, exec.period_seconds),
       }),
     )
   if (exec.require_confirmation) out.push(t('automation.exec.require_confirmation'))

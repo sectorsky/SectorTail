@@ -10,12 +10,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { BackupCompressionPreset, BackupProfile, BackupStorageTarget, BackupTaskItem } from '@/types'
 
-export type BackupModalTab = 'basic' | 'target' | 'advanced'
+export type BackupModalTab = 'basic' | 'target' | 'storage' | 'advanced'
 export type BackupTargetMode = 'include' | 'exclude'
 
 const DRAFT_KEY = 'sector-tail:backup-profile-draft'
 const DRAFT_TTL_MS = 30 * 60 * 1000
-const OAUTH_GUARD_MS = 1500
 const SECRET_KEYS = new Set([
   'password',
   'passphrase',
@@ -82,7 +81,6 @@ export function useBackupProfileForm({
     return createSessionIdRef.current
   }, [])
 
-  const oauthGuardUntilRef = useRef<number>(0)
   const profileId = profile?.id || null
 
   const persistDraft = useCallback(() => {
@@ -216,11 +214,6 @@ export function useBackupProfileForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const handleOAuthCompleted = useCallback(() => {
-    oauthGuardUntilRef.current = Date.now() + OAUTH_GUARD_MS
-    persistDraft()
-  }, [persistDraft])
-
   const currentSelected = targetMode === 'include' ? includePaths : excludePaths
   const onCurrentChange = useCallback(
     (paths: string[]) => {
@@ -236,7 +229,9 @@ export function useBackupProfileForm({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
-    if (passwordMismatch) return
+    // EN: Submits from dialogs opened inside this form bubble up here and must not save the profile.
+    // JA: この入力欄の中から開いたダイアログの送信も伝わってくるため、設定の保存として扱わない。
+    if (event.target !== event.currentTarget || passwordMismatch) return
     onSave({
       name,
       target_include: JSON.stringify(targetMode === 'include' ? includePaths : []),
@@ -267,7 +262,9 @@ export function useBackupProfileForm({
     storageTargets, setStorageTargets, retryLimit, setRetryLimit,
     encryptionPassword, setEncryptionPassword, encryptionPasswordConfirm, setEncryptionPasswordConfirm,
     remoteRetentionEnabled, setRemoteRetentionEnabled,
-    oauthGuardUntilRef, persistDraft, handleOAuthCompleted,
+    persistDraft,
     currentSelected, onCurrentChange, isEditingNewPassword, passwordMismatch, submit,
   }
 }
+
+export type BackupProfileForm = ReturnType<typeof useBackupProfileForm>

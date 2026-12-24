@@ -182,14 +182,16 @@ export function useFileOperations(
     }
   }
 
-  const handleRename = async (oldPath: string, newName: string) => {
+  const handleRename = async (oldPath: string, newName: string): Promise<boolean> => {
     setIsProcessing(true)
     try {
       await fileApi.rename(serverId, oldPath, newName)
       toast.success(t('common.success'))
       refresh()
-    } catch {
-      toast.error(t('common.error'))
+      return true
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('files.rename_failed'), t))
+      return false
     } finally {
       setIsProcessing(false)
     }

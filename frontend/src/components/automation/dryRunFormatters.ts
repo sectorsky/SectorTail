@@ -56,6 +56,8 @@ const STEP_EXACT_MESSAGES = new Set([
   'simulated_disable_profile_no_db_write', 'simulated_trigger_profile_no_db_write',
   'empty_script', 'simulated_os_reboot_intercepted', 'simulated_os_shutdown_intercepted',
   'simulated_script_no_subprocess',
+  'simulated_group_start', 'simulated_group_stop', 'simulated_group_restart',
+  'group_nothing_to_start', 'group_nothing_to_stop',
 ])
 
 const COND_PREFIX_MAP: Array<[string, string]> = [

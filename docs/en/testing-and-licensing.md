@@ -23,7 +23,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 | **Bilingual Comments** | `python3 scripts/check_comments.py --strict` | Verifies `EN:`/`JA:` docstrings and blocks forbidden phase/history comments |
 | **SPDX Header Check** | `python3 scripts/check_spdx.py` | Enforces `Copyright (C) 2026 SectorSky` + `SPDX-License-Identifier: GPL-3.0-or-later` |
 | **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders |
-| **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines, and component files over 300 lines |
+| **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines, text smaller than `text-xs` (13px), and component files over 300 lines |
 | **Bilingual Docs Check** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | Enforces EN/JA pair parity, switchers, relative links, H1/H2/fence counts, and code-derived facts in docs (`scripts/doc_facts.py`) |
 
 ---
@@ -55,6 +55,10 @@ cd frontend
 npm run licenses           # Runs generate-licenses.js + validate-licenses.js
 npm run validate-licenses  # Or: node scripts/validate-licenses.js
 ```
+
+Two bundled assets have their own terms, recorded in [NOTICE](../../NOTICE):
+- **Rounded M+ 1c** ([frontend/src/app/fonts/](../../frontend/src/app/fonts/OFL.txt)): SIL Open Font License 1.1. Rebuild the subsets with [scripts/build_ui_fonts.py](../../scripts/build_ui_fonts.py).
+- **Mascot artwork** ([frontend/public/images/cast/](../../frontend/public/images/cast/LICENSE.md)): not licensed under the GPL. Modified distributions must remove or replace it; the app then shows its logo.
 
 ---
 

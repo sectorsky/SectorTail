@@ -3,24 +3,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Loads and mutates automations for one server, or global automations when no server is given.
- * JA: 指定サーバー（未指定時は全体）のオートメーションの取得と操作を担うフック。
+ * EN: Loads and mutates automations of one server, of one server group, or of SectorTail as a whole.
+ * JA: サーバー、サーバーグループ、または SectorTail 全体のオートメーションの取得と操作を担うフック。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import { useI18n } from '@/contexts/I18nContext'
 import { automationApi, backupApi, serverApi } from '@/lib/api'
 import { formatRunOutcomeError, type Automation, type AutomationPayload } from '@/lib/automation'
+import { downloadAutomation } from '@/lib/downloadAutomation'
 import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
-import type { AutomationConfirmationItem } from '@/types'
+import type { AutomationConfirmationItem, MinecraftServer } from '@/types'
 
 const REFRESH_AFTER_RUN_MS = 600
 
-export function useAutomations(serverId?: string) {
+export function useAutomations(serverId?: string, groupId?: string) {
   const { t } = useI18n()
+  const scope = useMemo(() => (groupId ? { groupId } : serverId), [groupId, serverId])
   const [automations, setAutomations] = useState<Automation[]>([])
   const [servers, setServers] = useState<any[]>([])
   const [backupProfiles, setBackupProfiles] = useState<any[]>([])
@@ -32,15 +34,21 @@ export function useAutomations(serverId?: string) {
   const load = useCallback(async () => {
     try {
       const [listRes, serverRes, confRes] = await Promise.all([
-        automationApi.list(serverId),
+        automationApi.list(scope),
         serverApi.list().catch(() => ({ data: [] })),
-        automationApi.listConfirmations({ server_id: serverId, status: 'pending' }).catch(() => ({ data: [] })),
+        automationApi.listConfirmations(scope, 'pending').catch(() => ({ data: [] })),
       ])
-      const serverList = Array.isArray(serverRes.data) ? serverRes.data : []
+      const everyServer: MinecraftServer[] = Array.isArray(serverRes.data) ? serverRes.data : []
+      // EN: An automation of a group may name only its members, so nothing else is offered.
+      // JA: グループのオートメーションで指定できるのはメンバーだけのため、ほかのサーバーは候補に出さない。
+      const serverList = groupId
+        ? everyServer.filter((server) => server.group_id === groupId).sort((a, b) => (a.group_position ?? 0) - (b.group_position ?? 0))
+        : everyServer
       setAutomations(listRes.data)
       setServers(serverList)
       setConfirmations(Array.isArray(confRes.data) ? confRes.data : [])
-      const targets: string[] = serverId ? [serverId] : serverList.map((server: any) => server.id)
+      setLoading(false)
+      const targets: string[] = serverId ? [serverId] : serverList.map((server) => server.id)
       const backups = await Promise.allSettled(targets.map((id) => backupApi.listProfiles(id)))
       setBackupProfiles(backups.flatMap((r) => (r.status === 'fulfilled' ? r.value.data : [])))
     } catch {
@@ -48,7 +56,7 @@ export function useAutomations(serverId?: string) {
     } finally {
       setLoading(false)
     }
-  }, [serverId, t])
+  }, [scope, serverId, groupId, t])
 
   useEffect(() => { void load() }, [load])
 
@@ -69,7 +77,7 @@ export function useAutomations(serverId?: string) {
   }
 
   const save = (data: AutomationPayload, id?: string) =>
-    mutate(() => (id ? automationApi.update(id, data) : automationApi.create(data, serverId)), 'common.success')
+    mutate(() => (id ? automationApi.update(id, data) : automationApi.create(data, scope)), 'common.success')
   const remove = (id: string) => mutate(() => automationApi.remove(id), 'common.success')
   const toggle = (item: Automation) =>
     mutate(() => automationApi.toggle(item.id), item.is_enabled ? 'automation.toggled_off' : 'automation.toggled_on', 'automation.toggle_error')
@@ -77,13 +85,7 @@ export function useAutomations(serverId?: string) {
 
   const exportJson = async (item: Automation) => {
     try {
-      const res = await automationApi.exportJson(item.id)
-      const url = URL.createObjectURL(new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${(item.name || 'automation').replace(/[^\w.-]+/g, '_')}.json`
-      link.click()
-      URL.revokeObjectURL(url)
+      await downloadAutomation(item)
     } catch (e: any) {
       toast.error(extractErrorMessage(e, t('common.error'), t))
     }
@@ -91,7 +93,7 @@ export function useAutomations(serverId?: string) {
 
   const importJson = (file: File) =>
     mutate(
-      async () => automationApi.importJson(JSON.parse(await file.text()), serverId),
+      async () => automationApi.importJson(JSON.parse(await file.text()), scope),
       'automation.import_success',
       'automation.import_error',
     )

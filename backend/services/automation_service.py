@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import time
 from collections.abc import Coroutine
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -35,6 +36,7 @@ from services.automation_engine.event_matching import collect_log_filters
 from services.automation_engine.loader import collect_referenced_server_ids, context_availability, load_definition
 from services.automation_engine.log_event_bridge import scan_logs_and_record
 from services.automation_engine.models import AutomationDefinition, ExecutionControl, ScheduleTrigger
+from services.automation_engine.play_time import load_play_time, play_time_server_ids
 from services.automation_engine.runtime_resolver import build_runtime_state
 from services.automation_engine.server_status_bridge import check_server_tag_filter, emit_server_status_change
 from services.automation_engine.state_tracker import AutomationStateTracker
@@ -42,13 +44,21 @@ from services.automation_engine.task_executor import run_profile_tasks
 from services.automation_engine.task_normalize import WORLD_RESET_TASK, contains_world_reset, parse_tasks_field
 from services.automation_engine.timezone_resolver import resolve_tz
 from services.automation_engine.tz_utils import get_app_timezone
-from services.notification_service import NotificationService
+from services.notification_service import NotificationService, notified_members
 
 logger = get_logger("tasks.automation")
 
 # EN: Shared reference letting task handlers (such as automation_enable/disable) reload the service without a request.
 # JA: リクエストを持たないタスクハンドラ（automation_enable / disable 等）が再読込を行うための共有参照。
 _GLOBAL_AUTOMATION_REF: Optional["AutomationService"] = None
+
+
+def get_automation_service() -> Optional["AutomationService"]:
+    """
+    EN: The running service, or None before startup and in tests that do without it.
+    JA: 動作中のサービスを返す。起動前や、サービスを使わないテストでは None を返す。
+    """
+    return _GLOBAL_AUTOMATION_REF
 
 _PLAYER_FALLBACK_EVENT_KINDS = (
     "player.join",
@@ -63,6 +73,9 @@ _PLAYER_META_KEYS = ("player", "xuid", "uuid", "edition")
 _MAX_PENDING_EVENT_WAITERS = 32
 _LOG_SCAN_SECONDS = 2
 _STATE_POLL_SECONDS = 5
+# EN: Counting play time reads many samples, so condition polling reuses a result for this long.
+# JA: 遊ばれた時間の集計は多くの記録を読むため、条件の定期確認ではこの秒数だけ結果を使い回す。
+_PLAY_TIME_CACHE_SECONDS = 30
 
 # EN: Automations can trigger each other, so runs carry their chain depth and stop past this limit.
 # JA: オートメーション同士は連鎖し得るため、連鎖の深さを引き継ぎ、この上限を超えたら停止する。
@@ -86,7 +99,8 @@ class AutomationService:
             )
             self.scheduler = AsyncIOScheduler(timezone=resolve_tz("UTC"))
         self.tracker = tracker or AutomationStateTracker.instance()
-        self.dispatcher = EventDispatcher(self.tracker, self.execute, self._runtime_extras)
+        self.dispatcher = EventDispatcher(self.tracker, self.execute, self._runtime_extras, self._polled_play_time)
+        self._play_time_cache: dict[str, tuple[float, dict[str, float]]] = {}
         self._loops: list[asyncio.Task[Any]] = []
         self._running = False
         self._boot_seq: Optional[int] = None
@@ -127,13 +141,21 @@ class AutomationService:
         self.scheduler.remove_all_jobs()
         try:
             import database as db_module
-            from models import AutomationProfile
+            from models import AutomationProfile, MinecraftServer
             from sqlalchemy import select
 
             async with db_module.AsyncSessionLocal() as db:
                 default_tz = await get_app_timezone(db)
                 rows = await db.execute(select(AutomationProfile).where(AutomationProfile.is_enabled.is_(True)))
                 profiles = rows.scalars().all()
+                members: dict[str, dict[str, str]] = {}
+                grouped = await db.execute(
+                    select(MinecraftServer.group_id, MinecraftServer.id, MinecraftServer.server_type).where(
+                        MinecraftServer.group_id.is_not(None)
+                    )
+                )
+                for group_id, server_id, server_type in grouped.all():
+                    members.setdefault(group_id, {})[server_id] = server_type
         except Exception as exc:  # noqa: BLE001
             logger.error("Automation reload failed: %s", str(exc))
             return
@@ -143,7 +165,7 @@ class AutomationService:
             try:
                 definition = load_definition(profile)
                 self._register_schedule(profile.id, definition, default_tz)
-                active.append(make_active(profile, definition))
+                active.append(make_active(profile, definition, members.get(profile.group_id, {}) if profile.group_id else None))
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Failed to register automation %s: %s", profile.id, str(exc))
         self.tracker.log_filters = collect_log_filters(a.definition for a in active)
@@ -336,6 +358,20 @@ class AutomationService:
                 "dependencies": dict(self._run_history_status),
             }
 
+    async def _polled_play_time(self, automation: ActiveAutomation, server_ids: set[str]) -> dict[str, float]:
+        import database as db_module
+        from models import AutomationProfile
+
+        now = time.monotonic()
+        cached_at, values = self._play_time_cache.get(automation.id, (0.0, {}))
+        if server_ids <= values.keys() and now - cached_at < _PLAY_TIME_CACHE_SECONDS:
+            return values
+        async with db_module.AsyncSessionLocal() as db:
+            profile = await db.get(AutomationProfile, automation.id)
+            values = await load_play_time(db, profile, server_ids) if profile is not None else {}
+        self._play_time_cache[automation.id] = (now, values)
+        return values
+
     # ------------------------------------------------------------------ execute
 
     async def execute(
@@ -461,14 +497,33 @@ class AutomationService:
         rows = await db.execute(select(MinecraftServer).options(selectinload(MinecraftServer.tags)))
         servers = {server.id: server for server in rows.scalars().all()}
         referenced = collect_referenced_server_ids(definition, profile)
+        group_members = (
+            {server.id: server.server_type for server in servers.values() if server.group_id == profile.group_id}
+            if profile.group_id
+            else None
+        )
+        # EN: A server may have left the group since the automation was saved. Nothing outside the group is touched.
+        # JA: 保存後にサーバーがグループから外れている場合がある。グループ外のサーバーには何も行わない。
+        if group_members is not None and not set(referenced) <= group_members.keys():
+            return await self._skip(db, profile, "group_changed", run_mode, meta)
         for server_id in referenced or [None]:
             blocked = check_server_tag_filter(execution, servers.get(server_id or ""))
             if blocked:
                 return await self._skip(db, profile, blocked, run_mode, meta)
 
         if not skip_conditions:
+            default_id = profile.server_id or (referenced[0] if len(referenced) == 1 else "")
+            play_time = await load_play_time(db, profile, play_time_server_ids(definition.conditions, default_id))
             met, reasons, extra = self._evaluate_if(
-                definition, profile, servers, referenced, meta, app_tz, read_only=run_mode == "test_safe"
+                definition,
+                profile,
+                servers,
+                referenced,
+                meta,
+                app_tz,
+                play_time,
+                read_only=run_mode == "test_safe",
+                group_members=group_members,
             )
             if not met:
                 logger.info("Automation %s skipped: conditions not met %s", profile.id, reasons)
@@ -501,8 +556,10 @@ class AutomationService:
         referenced: list[str],
         meta: dict[str, Any],
         app_tz: str,
+        play_time: dict[str, float],
         *,
         read_only: bool = False,
+        group_members: Optional[dict[str, str]] = None,
     ) -> tuple[bool, list[str], dict[str, Any]]:
         """
         EN: Evaluate the If tree at fire time and return context supplied by matched events or players.
@@ -515,10 +572,12 @@ class AutomationService:
         runtime.update(
             {
                 "read_only": read_only,
+                "group_members": group_members,
                 "leaf_scope": f"{profile.id}:if",
                 "timezone": app_tz,
                 "dependencies": dict(self._run_history_status),
                 "maintenance_by_server": {sid: bool(srv.maintenance_mode) for sid, srv in servers.items()},
+                "played_minutes": play_time,
                 "_matched_metas": matched,
             }
         )
@@ -583,6 +642,7 @@ class AutomationService:
 
         status = str(outcome.get("status") or "success")
         self._run_history_status[profile.id] = {"status": status, "started_at": started_at.isoformat()}
+        self._play_time_cache.pop(profile.id, None)
         self.tracker.mark_run(profile.id)
         self._record_run_event("finished", profile, depth)
         detail = str(outcome.get("error_message") or "")
@@ -635,6 +695,7 @@ class AutomationService:
                     AutomationExecutionLog(
                         profile_id=profile.id,
                         server_id=profile.server_id,
+                        group_id=profile.group_id,
                         profile_name=profile.name,
                         trigger_type=profile.trigger_type,
                         run_mode=run_mode,
@@ -689,6 +750,7 @@ class AutomationService:
                     message=f"i18n:automation.suppressed_reason_{reason}",
                     detail=json.dumps({"suppressed": reason, "evaluation_notes": reasons or []}, ensure_ascii=False),
                     server_id=profile.server_id,
+                    member_ids=await notified_members(db, profile),
                     status="failed",
                     progress=100,
                 )
@@ -754,6 +816,7 @@ class AutomationService:
             message=f"i18n:automation.notif_confirmation_message?profile={_i18n_param(profile.name)}",
             detail=detail,
             server_id=conf.server_id,
+            member_ids=await notified_members(db, profile),
         )
         await db.commit()
         return conf.id

@@ -7,6 +7,7 @@
  * JA: Cron 式、繰り返し間隔、1回のみ実行、およびタイムゾーンを設定するスケジュールタブ。
  */
 
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import CronBuilder from './cron/CronBuilder'
@@ -30,8 +31,6 @@ interface Props {
   onChange: (next: ScheduleTrigger) => void
 }
 
-const INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 /**
  * EN: Renders field label paired with an accessible tooltip.
@@ -39,7 +38,7 @@ const INPUT_CLS =
  */
 function FieldLabel({ text, tip }: { text: string; tip?: string }) {
   return (
-    <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+    <label className="mb-1 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
       <span>{text}</span>
       <Tooltip text={tip || ''} />
     </label>
@@ -108,7 +107,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
         >
           {kinds.map((k) => <option key={k.id} value={k.id}>{t(k.label_key)}</option>)}
         </select>
-        {kindHelp && <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{kindHelp}</p>}
+        {kindHelp && <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{kindHelp}</p>}
       </div>
 
       {schedule.kind === 'cron' && (
@@ -137,7 +136,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
         <div className="space-y-2">
           <FieldLabel text={t('automation.interval_seconds')} tip={t('automation.interval_seconds_help')} />
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="text-sm font-bold text-gray-700 dark:text-gray-100">
               {t('automation.interval_presets_label')}:
             </span>
             {INTERVAL_PRESETS.map((preset) => {
@@ -147,10 +146,10 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
                   key={preset.key}
                   type="button"
                   onClick={() => setSched({ interval_seconds: preset.seconds })}
-                  className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                  className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                     active
                       ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
-                      : 'border-pastel-blue/30 bg-white/70 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                      : 'border-line bg-white/70 text-gray-600 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
                   }`}
                 >
                   {t(`automation.interval_preset.${preset.key}`)}
@@ -168,7 +167,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
             placeholder="60"
           />
           {intervalDraft.isEmpty && (
-            <p className="mt-1 text-xs text-amber-500 dark:text-amber-400">{t('automation.interval_seconds_required_hint')}</p>
+            <p className="mt-1 text-sm text-amber-500 dark:text-amber-400">{t('automation.interval_seconds_required_hint')}</p>
           )}
         </div>
       )}
@@ -177,7 +176,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
         <div>
           <FieldLabel text={t('automation.run_at')} tip={t('automation.run_at_help')} />
           <input type="datetime-local" value={runAtLocal} onChange={(e) => handleRunAtChange(e.target.value)} className={INPUT_CLS} />
-          <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{t('automation.run_at_tz_hint', { tz: effectiveTz })}</p>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{t('automation.run_at_tz_hint', { tz: effectiveTz })}</p>
         </div>
       )}
 
@@ -200,7 +199,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
             className={INPUT_CLS}
             placeholder="0"
           />
-          <p className="mt-1 text-xs text-gray-400 dark:text-gray-400">{t('automation.jitter_seconds_help_short')}</p>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{t('automation.jitter_seconds_help_short')}</p>
         </div>
       )}
     </div>

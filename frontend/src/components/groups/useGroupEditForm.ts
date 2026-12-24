@@ -3,15 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Stateful form hook managing group metadata staging, dirty tracking, and batched persistence.
- * JA: グループ編集モーダルの入力状態、変更検知、および一括保存処理を提供するカスタムフック。
+ * EN: Everything entered for one group, saved together. Only the parts that changed are sent.
+ * JA: 1 つのグループの入力内容をまとめて保存する。変わった部分だけを送信する。
  */
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
-import { groupApi } from '@/lib/api'
+import type { GrantDraft, PendingGrant } from '@/components/rbac/grantTypes'
+import type { PermissionResult } from '@/components/rbac/PermissionResultList'
 import { useI18n } from '@/contexts/I18nContext'
+import { groupApi } from '@/lib/api'
+import { sameSet, toggled } from '@/lib/toggleSet'
 import { extractErrorMessage } from '@/lib/utils'
-import type { PendingGroupGrant } from '@/components/groups/GroupGrantForm'
 import type { Group, Role } from '@/types'
 
 interface UseGroupEditFormArgs {
@@ -21,122 +23,58 @@ interface UseGroupEditFormArgs {
   onSaved: () => void
 }
 
-/**
- * EN: Encapsulates staged members, roles, grants, preview synthesis, and atomic save submission.
- * JA: グループ基本情報・メンバー・ロール・個別権限のステージングおよび一括保存ロジックを分離。
- */
+const ids = (items?: { id: string }[]) => new Set((items ?? []).map((item) => item.id))
+
 export function useGroupEditForm({ group, roles, canUpdate, onSaved }: UseGroupEditFormArgs) {
   const { t } = useI18n()
   const [name, setName] = useState(group?.name || '')
   const [description, setDescription] = useState(group?.description || '')
+  const [members, setMembers] = useState<Set<string>>(() => ids(group?.members))
+  const [roleIds, setRoleIds] = useState<Set<string>>(() => ids(group?.roles))
+  const [pending, setPending] = useState<PendingGrant[]>([])
+  const [removed, setRemoved] = useState<Set<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
-  const [selectedMembers, setSelectedMembers] = useState<Set<string>>(
-    () => new Set((group?.members || []).map(m => m.id)),
-  )
-  const [selectedRoles, setSelectedRoles] = useState<Set<string>>(
-    () => new Set((group?.roles || []).map(r => r.id)),
-  )
-  const [pendingAdds, setPendingAdds] = useState<PendingGroupGrant[]>([])
-  const [pendingDeletes, setPendingDeletes] = useState<Set<string>>(new Set())
-  const tempIdSeq = useRef(0)
+  const nextId = useRef(0)
+  const saved = useMemo(() => group?.permission_grants ?? [], [group])
 
-  const isCreateMode = !group
-  const canEditBasic = isCreateMode || canUpdate
+  const basicChanged = name !== (group?.name || '') || description !== (group?.description || '')
+  const membersChanged = !sameSet(members, ids(group?.members))
+  const rolesChanged = !sameSet(roleIds, ids(group?.roles))
+  const dirty = basicChanged || membersChanged || rolesChanged || pending.length > 0 || removed.size > 0
 
-  const visibleGrants = useMemo(
-    () => (group?.permission_grants || []).filter(g => !pendingDeletes.has(g.id)),
-    [group, pendingDeletes],
-  )
+  const results = useMemo<PermissionResult[]>(() => {
+    const found = new Map<string, PermissionResult['source']>()
+    for (const role of roles) if (roleIds.has(role.id)) for (const key of role.permissions ?? []) found.set(key, 'role')
+    const grants = [...saved.filter((grant) => grant.is_active && !removed.has(grant.id)), ...pending]
+    for (const grant of grants) found.set(grant.permission_key, grant.effect === 'deny' ? 'grant_deny' : 'grant_allow')
+    return [...found].map(([key, source]) => ({ key, source, allowed: source !== 'grant_deny' })).sort((a, b) => a.key.localeCompare(b.key))
+  }, [pending, removed, roleIds, roles, saved])
 
-  const effectivePreview = useMemo(() => {
-    const map = new Map<string, 'role' | 'grant_allow' | 'grant_deny'>()
-    for (const r of roles) {
-      if (!selectedRoles.has(r.id)) continue
-      for (const k of r.permissions || []) map.set(k, 'role')
+  const addGrants = async (groupId: string) => {
+    for (const { permission_key, effect, server_id, expires_at, reason } of pending) {
+      await groupApi.upsertPermissionGrant(groupId, { permission_key, effect, server_id, expires_at, reason })
     }
-    for (const g of visibleGrants) {
-      if (!g.is_active) continue
-      map.set(g.permission_key, g.effect === 'deny' ? 'grant_deny' : 'grant_allow')
-    }
-    for (const p of pendingAdds) {
-      map.set(p.permission_key, p.effect === 'deny' ? 'grant_deny' : 'grant_allow')
-    }
-    return Array.from(map.entries())
-      .map(([key, source]) => ({ key, source }))
-      .sort((a, b) => a.key.localeCompare(b.key))
-  }, [roles, selectedRoles, visibleGrants, pendingAdds])
-
-  const dirty = useMemo(() => {
-    if (pendingAdds.length > 0 || pendingDeletes.size > 0) return true
-    if (name !== (group?.name || '') || description !== (group?.description || '')) return true
-    const curMembers = new Set((group?.members || []).map(m => m.id))
-    if (curMembers.size !== selectedMembers.size || Array.from(selectedMembers).some(id => !curMembers.has(id))) {
-      return true
-    }
-    const curRoles = new Set((group?.roles || []).map(r => r.id))
-    return curRoles.size !== selectedRoles.size || Array.from(selectedRoles).some(id => !curRoles.has(id))
-  }, [group, name, description, selectedMembers, selectedRoles, pendingAdds, pendingDeletes])
-
-  const stageAdd = (grant: Omit<PendingGroupGrant, 'tempId'>) => {
-    tempIdSeq.current += 1
-    setPendingAdds(prev => [...prev, { tempId: `pending-${tempIdSeq.current}`, ...grant }])
   }
 
-  const unstageAdd = (tempId: string) => setPendingAdds(prev => prev.filter(p => p.tempId !== tempId))
-  const markDelete = (grantId: string) => setPendingDeletes(prev => new Set(prev).add(grantId))
-
-  const submitAll = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
     setSubmitting(true)
     try {
-      if (isCreateMode) {
-        const res = await groupApi.create({
-          name,
-          description,
-          member_ids: Array.from(selectedMembers),
-          role_ids: Array.from(selectedRoles),
-        })
-        const created = res?.data as Group | undefined
-        if (created?.id) {
-          for (const p of pendingAdds) {
-            await groupApi.upsertPermissionGrant(created.id, {
-              permission_key: p.permission_key,
-              effect: p.effect,
-              server_id: p.server_id,
-              expires_at: p.expires_at,
-              reason: p.reason,
-            })
-          }
-        }
+      if (!group) {
+        const { data } = await groupApi.create({ name, description, member_ids: [...members], role_ids: [...roleIds] })
+        if (data?.id) await addGrants(data.id)
         toast.success(t('groups.create_success'))
-      } else if (group) {
-        const basicChanged = name !== (group.name || '') || description !== (group.description || '')
-        if (canEditBasic && basicChanged) await groupApi.update(group.id, { name, description })
-        const curMembers = new Set((group.members || []).map(m => m.id))
-        if (curMembers.size !== selectedMembers.size || Array.from(selectedMembers).some(id => !curMembers.has(id))) {
-          await groupApi.setMembers(group.id, Array.from(selectedMembers))
-        }
-        const curRoles = new Set((group.roles || []).map(r => r.id))
-        if (curRoles.size !== selectedRoles.size || Array.from(selectedRoles).some(id => !curRoles.has(id))) {
-          await groupApi.setRoles(group.id, Array.from(selectedRoles))
-        }
-        for (const grantId of Array.from(pendingDeletes)) {
-          await groupApi.deletePermissionGrant(group.id, grantId)
-        }
-        for (const p of pendingAdds) {
-          await groupApi.upsertPermissionGrant(group.id, {
-            permission_key: p.permission_key,
-            effect: p.effect,
-            server_id: p.server_id,
-            expires_at: p.expires_at,
-            reason: p.reason,
-          })
-        }
+      } else {
+        if (canUpdate && basicChanged) await groupApi.update(group.id, { name, description })
+        if (membersChanged) await groupApi.setMembers(group.id, [...members])
+        if (rolesChanged) await groupApi.setRoles(group.id, [...roleIds])
+        for (const id of removed) await groupApi.deletePermissionGrant(group.id, id)
+        await addGrants(group.id)
         toast.success(t('groups.update_success'))
       }
       onSaved()
-    } catch (err: unknown) {
-      toast.error(extractErrorMessage(err, isCreateMode ? t('groups.create_error') : t('groups.update_error'), t))
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t(group ? 'groups.update_error' : 'groups.create_error'), t))
     } finally {
       setSubmitting(false)
     }
@@ -147,20 +85,24 @@ export function useGroupEditForm({ group, roles, canUpdate, onSaved }: UseGroupE
     setName,
     description,
     setDescription,
+    members,
+    toggleMember: (id: string) => setMembers((current) => toggled(current, id)),
+    roleIds,
+    toggleRole: (id: string) => setRoleIds((current) => toggled(current, id)),
     submitting,
-    selectedMembers,
-    setSelectedMembers,
-    selectedRoles,
-    setSelectedRoles,
-    pendingAdds,
-    visibleGrants,
-    effectivePreview,
     dirty,
-    isCreateMode,
-    canEditBasic,
-    stageAdd,
-    unstageAdd,
-    markDelete,
-    submitAll,
+    results,
+    submit,
+    grants: {
+      saved,
+      pending,
+      removed,
+      onAdd: (draft: GrantDraft) => {
+        nextId.current += 1
+        setPending((current) => [...current, { tempId: `pending-${nextId.current}`, ...draft }])
+      },
+      onToggleRemoved: (id: string) => setRemoved((current) => toggled(current, id)),
+      onDiscard: (tempId: string) => setPending((current) => current.filter((item) => item.tempId !== tempId)),
+    },
   }
 }

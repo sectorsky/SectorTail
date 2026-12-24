@@ -23,7 +23,7 @@ interface Props {
 }
 
 const SELECT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors'
+  'w-full px-3 py-2.5 rounded-xl border-2 border-line dark:bg-dream-surface dark:text-white font-medium focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors'
 
 export default function LocalServerDirectoryPicker({ selectedPath, onSelect }: Props) {
   const { t } = useI18n()
@@ -59,7 +59,7 @@ export default function LocalServerDirectoryPicker({ selectedPath, onSelect }: P
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface/40 border border-pastel-blue/30 dark:border-dream-border text-xs text-gray-500 dark:text-gray-400">
+      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl surface-inset text-xs text-gray-500 dark:text-gray-400">
         <Loader2 size={14} className="animate-spin text-pastel-blue" />
         <span>{t('import.local_directory_loading')}</span>
       </div>
@@ -68,7 +68,7 @@ export default function LocalServerDirectoryPicker({ selectedPath, onSelect }: P
 
   if (loadError) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-500 font-semibold">
+      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-500 font-medium">
         <AlertCircle size={14} />
         <span>{t('import.local_directory_load_failed')}</span>
       </div>
@@ -77,7 +77,7 @@ export default function LocalServerDirectoryPicker({ selectedPath, onSelect }: P
 
   if (items.length === 0) {
     return (
-      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-dream-surface/30 border border-gray-200 dark:border-dream-border text-xs text-gray-400">
+      <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-panel border border-gray-200 dark:border-dream-border text-xs text-gray-400">
         <Folder size={14} />
         <span>{t('import.local_directory_none')}</span>
       </div>

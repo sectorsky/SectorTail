@@ -27,7 +27,7 @@ const HISTORY_ROWS = 3
 const STATUS_TONE: Record<string, string> = {
   succeeded: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
   failed: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
-  cancelled: 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400',
+  cancelled: 'bg-panel text-gray-500 dark:text-gray-400',
 }
 
 export default function WorldResetScheduleSection({ serverId, canWrite }: Props) {
@@ -42,21 +42,21 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
   const history = overview?.history.slice(0, HISTORY_ROWS) ?? []
 
   return (
-    <section className="space-y-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
+    <section className="space-y-3 border-t border-pastel-blue/40 pt-5 dark:border-dream-border">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-white">
-            <CalendarClock size={18} className="shrink-0 text-pastel-blue dark:text-dream-neon-blue" />
+          <h3 className="flex items-center gap-2 text-base font-extrabold text-gray-800 dark:text-white">
+            <CalendarClock size={18} className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
             {t('world_manager.auto_reset_title')}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t('world_manager.auto_reset_desc')}</p>
+          <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">{t('world_manager.auto_reset_desc')}</p>
         </div>
         {canWrite && (
           <Link
             href={`/servers/${serverId}/automation?create=world_reset`}
-            className="btn-puffy inline-flex shrink-0 items-center gap-1.5 self-start px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-white"
+            className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 self-start px-4 text-sm"
           >
-            <CalendarPlus size={14} /> {t('world_manager.auto_reset_setup')}
+            <CalendarPlus size={16} /> {t('world_manager.auto_reset_setup')}
           </Link>
         )}
       </div>
@@ -66,10 +66,10 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
       ) : (
         <>
           {active && (
-            <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 sm:flex-row sm:items-center sm:justify-between dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
               <div className="min-w-0 space-y-0.5">
                 <p className="flex items-center gap-1.5 font-bold">
-                  {active.status === 'running' && <RotateCw size={13} className="shrink-0 animate-spin" />}
+                  {active.status === 'running' && <RotateCw size={16} className="shrink-0 animate-spin" />}
                   {t(active.status === 'running' ? 'world_manager.auto_reset_running' : 'world_manager.auto_reset_reserved')}
                 </p>
                 {active.automation_name && (
@@ -84,25 +84,25 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
                   type="button"
                   disabled={cancelling}
                   onClick={() => setConfirming(true)}
-                  className="btn-puffy-pink inline-flex shrink-0 items-center gap-1 self-start rounded-2xl px-3 py-1.5 font-bold text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+                  className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 self-start px-4 text-sm disabled:opacity-50 sm:self-auto"
                 >
-                  <X size={13} /> {t('world_manager.auto_reset_cancel')}
+                  <X size={16} /> {t('world_manager.auto_reset_cancel')}
                 </button>
               )}
             </div>
           )}
 
           {planned.length === 0 && !active && (
-            <p className="text-xs text-gray-400 dark:text-gray-500">{t('world_manager.auto_reset_none')}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('world_manager.auto_reset_none')}</p>
           )}
           {planned.map((item) => (
             <Link
               key={item.automation_id}
               href={item.is_global ? '/admin/automation' : `/servers/${serverId}/automation`}
-              className="block rounded-2xl border border-pastel-blue/20 bg-white px-3 py-2 text-xs transition hover:border-pastel-blue dark:border-dream-border/50 dark:bg-dream-surface/40 dark:hover:border-dream-neon-blue"
+              className="block rounded-2xl border border-pastel-blue/20 bg-white px-4 py-3 text-sm transition hover:border-pastel-blue dark:border-dream-border/50 dark:bg-dream-surface dark:hover:border-dream-neon-blue"
             >
               <span className="block break-words font-bold text-gray-800 dark:text-white">{item.automation_name}</span>
-              <span className="block text-gray-500 dark:text-gray-400">
+              <span className="block text-gray-600 dark:text-gray-300">
                 {summary(item)} ·{' '}
                 {item.next_run
                   ? t('world_manager.auto_reset_next', { date: date(item.next_run) })
@@ -113,10 +113,10 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
 
           {history.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="text-[11px] font-bold text-gray-500 dark:text-gray-400">{t('world_manager.auto_reset_history')}</h4>
+              <h4 className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('world_manager.auto_reset_history')}</h4>
               <ul className="space-y-1.5">
                 {history.map((job) => (
-                  <li key={job.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  <li key={job.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
                     <span className={`rounded-full px-2 py-0.5 font-bold ${STATUS_TONE[job.status] ?? STATUS_TONE.cancelled}`}>
                       {t(`world_manager.auto_reset_status_${job.status}`)}
                     </span>

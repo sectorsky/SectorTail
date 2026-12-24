@@ -10,7 +10,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertCircle, ArrowLeft } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
@@ -94,18 +94,10 @@ function SsoCallbackInner() {
       <div className="card-puffy w-full max-w-md p-8 text-center space-y-4">
         {errorMsg ? (
           <>
-            <AlertCircle size={36} className="mx-auto text-rose-500 dark:text-dream-neon-pink" />
-            <h1 className="text-lg font-black text-gray-800 dark:text-white">{t('auth.sso.callback_error_title')}</h1>
-            <p className="text-sm font-semibold text-gray-600 dark:text-gray-300 break-words">{errorMsg}</p>
-            <div className="pt-2">
-              <Link
-                href="/"
-                className="btn-puffy inline-flex items-center gap-2 px-5 py-2.5 text-sm font-black text-gray-700"
-              >
-                <ArrowLeft size={16} />
-                <span>{t('mfa.back_to_login')}</span>
-              </Link>
-            </div>
+            <AlertCircle size={36} aria-hidden="true" className="mx-auto text-red-600 dark:text-red-300" />
+            <h1 className="text-xl font-extrabold text-gray-800 dark:text-white">{t('auth.sso.callback_error_title')}</h1>
+            <p role="alert" className="break-words text-sm text-gray-700 dark:text-gray-200">{errorMsg}</p>
+            <Link href="/" className="btn-puffy inline-flex min-h-12 items-center px-6 text-base">{t('mfa.back_to_login')}</Link>
           </>
         ) : (
           <LoadingSpinner size="md" message={t('auth.sso.completing')} />

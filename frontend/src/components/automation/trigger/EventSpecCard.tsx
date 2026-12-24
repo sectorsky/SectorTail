@@ -9,7 +9,7 @@
 
 import { Trash2 } from 'lucide-react'
 
-import Tooltip from '@/components/Tooltip'
+import Field, { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   defaultConditions,
@@ -24,11 +24,8 @@ import EventFilterInput from './EventFilterInput'
 import EventKindSelect from './EventKindSelect'
 import ServerPicker, { type ServerOption } from './ServerPicker'
 
-const INPUT_CLS =
-  'min-w-0 max-w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 interface Props {
-  index: number
   spec: EventSpec
   defs: AutomationDefinitions
   servers: ServerOption[]
@@ -39,7 +36,7 @@ interface Props {
   onRemove: () => void
 }
 
-export default function EventSpecCard({ index, spec, defs, servers, serverId, automations, canRemove, onChange, onRemove }: Props) {
+export default function EventSpecCard({ spec, defs, servers, serverId, automations, canRemove, onChange, onRemove }: Props) {
   const { t } = useI18n()
   const eventDef = defs.events.find((item) => item.id === spec.kind)
   const isState = spec.kind === STATE_CHANGED
@@ -59,14 +56,11 @@ export default function EventSpecCard({ index, spec, defs, servers, serverId, au
   }
 
   return (
-    <section className="space-y-3 rounded-2xl border border-pastel-blue/30 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-bg/60">
+    <section className="space-y-4 rounded-3xl surface-inset p-4">
       <div className="flex items-start gap-2">
-        <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pastel-pink/40 text-[11px] font-black text-gray-700 dark:bg-dream-neon-pink/25 dark:text-white">
-          {index + 1}
-        </span>
         <div className="min-w-0 flex-1 space-y-1">
           <EventKindSelect value={spec.kind} defs={defs} inputCls={INPUT_CLS} onChange={changeKind} />
-          <p className="text-[11px] leading-relaxed text-gray-400 dark:text-gray-400">{t(`automation.event_desc.${spec.kind}`)}</p>
+          <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{t(`automation.event_desc.${spec.kind}`)}</p>
         </div>
         {canRemove && (
           <button
@@ -74,15 +68,15 @@ export default function EventSpecCard({ index, spec, defs, servers, serverId, au
             onClick={onRemove}
             aria-label={t('automation.trigger.remove_event')}
             title={t('automation.trigger.remove_event')}
-            className="rounded-xl p-2 text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
           >
-            <Trash2 size={14} />
+            <Trash2 size={16} />
           </button>
         )}
       </div>
 
       {(needsServer || eventDef?.filter) && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4">
           {needsServer && (
             <ServerPicker
               value={spec.target_server_id}
@@ -108,21 +102,20 @@ export default function EventSpecCard({ index, spec, defs, servers, serverId, au
         />
       )}
 
-      <label className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-300">
-        <span className="inline-flex items-center gap-1 font-bold">
-          {t(isState ? 'automation.trigger.repeat_interval' : 'automation.trigger.cooldown')}
-          <Tooltip text={t(isState ? 'automation.trigger.repeat_interval_help' : 'automation.trigger.cooldown_help')} />
-        </span>
+      <Field
+        className="max-w-md"
+        label={`${t(isState ? 'automation.trigger.repeat_interval' : 'automation.trigger.cooldown')} (${t('automation.trigger.seconds_unit')})`}
+        hint={t(isState ? 'automation.trigger.repeat_interval_help' : 'automation.trigger.cooldown_help')}
+      >
         <NumberDraftInput
           value={isState ? spec.repeat_interval_seconds : spec.cooldown_seconds}
           onChange={(n) => update(isState ? { repeat_interval_seconds: n } : { cooldown_seconds: n })}
           min={0}
-          className={`${INPUT_CLS} w-24`}
+          className={INPUT_CLS}
           placeholder="0"
           ariaLabel={t(isState ? 'automation.trigger.repeat_interval' : 'automation.trigger.cooldown')}
         />
-        <span>{t('automation.trigger.seconds_unit')}</span>
-      </label>
+      </Field>
     </section>
   )
 }

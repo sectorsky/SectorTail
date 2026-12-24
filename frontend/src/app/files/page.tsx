@@ -71,12 +71,12 @@ function FilesPageInner() {
                 setSelectedId(null)
                 router.replace('/files', { scroll: false })
               }}
-              className="flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface"
+              className="flex items-center gap-1.5 rounded-2xl border-2 border-line px-3 py-2 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ArrowLeft size={14} />
               {t('files.back_to_select')}
             </motion.button>
-            <span className="text-sm font-black text-gray-700 dark:text-white flex items-center gap-2">
+            <span className="text-sm font-extrabold text-gray-700 dark:text-white flex items-center gap-2">
               <Server size={16} className="text-blue-400" />
               {selectedName}
             </span>
@@ -90,7 +90,7 @@ function FilesPageInner() {
         /* EN: Server picker view when no target server query parameter is provided.
            JA: 対象サーバー未選択時のサーバー選択画面。 */
         <div className="mx-auto w-full max-w-[1440px] space-y-4">
-          <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">{t('files.select_server')}</p>
+          <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{t('files.select_server')}</p>
           {loading ? (
             <LoadingSpinner className="py-20" />
           ) : servers.length === 0 ? (
@@ -110,7 +110,7 @@ function FilesPageInner() {
                   {/* EN: Use unified `ServerIcon` matching the server list view. JA: サーバー一覧画面と共通の `ServerIcon` で描画する。 */}
                   <ServerIcon server={s} size={48} className="rounded-2xl" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-black text-gray-800 dark:text-white truncate">{s.display_name || s.name}</p>
+                    <p className="font-extrabold text-gray-800 dark:text-white truncate">{s.display_name || s.name}</p>
                     <p className="text-xs text-gray-400 mt-0.5">{s.mc_version} · :{s.port}</p>
                   </div>
                   <FolderOpen size={18} className="text-gray-300 flex-shrink-0" />

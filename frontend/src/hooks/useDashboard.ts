@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useRealtime } from '@/contexts/RealtimeContext'
+import { useAwaySince } from '@/hooks/useAwaySince'
 import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, automationApi, serverApi } from '@/lib/api'
 import { buildPresetDraftLayout, moveEnabledWidget, reorderEnabledWidgets } from '@/lib/dashboardLayoutUtils'
 import { markNotificationRead } from '@/lib/notificationStore'
@@ -46,9 +47,10 @@ interface UseDashboardOptions {
  */
 export function useDashboard({ t }: UseDashboardOptions) {
   const { connected, subscribe } = useRealtime()
+  const since = useAwaySince()
   const [layout, setLayout] = useState<DashboardLayoutItem[]>([])
   const [catalog, setCatalog] = useState<DashboardCatalogItem[]>([])
-  const [presets, setPresets] = useState<DashboardPresetId[]>(['cockpit', 'monitoring', 'minimal', 'all'])
+  const [presets, setPresets] = useState<DashboardPresetId[]>(['home', 'cockpit', 'monitoring', 'minimal', 'all'])
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -86,7 +88,7 @@ export function useDashboard({ t }: UseDashboardOptions) {
     const seq = ++reqSeqRef.current
     if (!silent) setRefreshing(true)
     try {
-      const res = await dashboardApi.overview(targetIds)
+      const res = await dashboardApi.overview(targetIds, since)
       if (seq === reqSeqRef.current) {
         setOverview(res.data)
         setLastUpdatedAt(Date.now())
@@ -101,7 +103,7 @@ export function useDashboard({ t }: UseDashboardOptions) {
         setLoading(false)
       }
     }
-  }, [])
+  }, [since])
 
   useEffect(() => {
     let active = true

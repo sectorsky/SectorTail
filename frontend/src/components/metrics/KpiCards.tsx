@@ -3,147 +3,138 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Key Performance Indicators (KPI) card grid displaying averages, extrema, and percentiles.
- * JA: 平均値、最小・最大値、および 95 パーセンタイル値を要約表示する主要業績指標 (KPI) カードグリッド。
+ * EN: The period in one sentence and four numbers. KpiDetails lists every figure behind them in a table.
+ * JA: 期間のまとめを 1 文と 4 つの数字で示す。KpiDetails は、その元になる数値をすべて表で示す。
  */
+import { useI18n } from '@/contexts/I18nContext'
+import { formatByUnit, formatDuration, type MetricUnit } from '@/lib/metricsFormat'
+import { LOAD_LEVEL_TEXT, serverLoadLevel } from '@/lib/serverLoad'
+import { cn, translateKeySafe } from '@/lib/utils'
+import type { MetricsSummaryResponse, PlayerAnalysis } from '@/types'
 
-import type { MetricsSummaryResponse } from '@/types'
-import { formatDuration } from '@/lib/metricsFormat'
-import { translateKeySafe } from '@/lib/utils'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
-import { MetricFieldIcon } from '@/components/icons/semanticIcons'
+const DETAIL_FIELDS: [key: string, labelKey: string, unit: MetricUnit][] = [
+  ['tps', 'analytics.tps', 'tps'],
+  ['mspt', 'analytics.mspt', 'ms'],
+  ['player_count', 'analytics.players', 'count'],
+  ['cpu_percent', 'analytics.cpu', 'percent'],
+  ['memory_mb', 'analytics.memory', 'mb'],
+]
+const ALMOST_ALWAYS = 99
+const MOSTLY = 60
 
-/**
- * EN: KPI cards presenting metric aggregates, data quality indicators, and probe uptime.
- * JA: 指標集計値、データ品質評価、およびプローブ稼働率を提示する主要業績指標カード群。
- */
+export default function KpiCards({ summary, players }: { summary: MetricsSummaryResponse; players: PlayerAnalysis | null }) {
+  const { t } = useI18n()
+  const { aggregates, uptime } = summary
+  const value = (key: string, stat: 'avg' | 'max', unit: MetricUnit) => {
+    const number = aggregates[key]?.[stat]
+    return number == null ? null : formatByUnit(number, unit)
+  }
+  const level = serverLoadLevel(aggregates.tps?.avg, aggregates.mspt?.avg)
+  const running = uptime.availability_percent
+  const peak = players?.peak_concurrent ?? aggregates.player_count?.max ?? null
 
-interface Props {
-  summary: MetricsSummaryResponse
-  t: (key: string, params?: Record<string, string | number>) => string
-  fmtTime: (iso: string | null) => string
-  /**
-   * EN: Configured metric fields to render with title keys and custom value formatters.
-   * JA: タイトルキーおよびカスタムフォーマッタを備えた表示対象指標の定義配列。
-   */
-  fields: Array<{ key: string; titleKey: string; format: (v: number | null) => string }>
-}
+  const sentences = [
+    running == null
+      ? null
+      : t(running >= ALMOST_ALWAYS ? 'analytics.sum_always' : running >= MOSTLY ? 'analytics.sum_mostly' : 'analytics.sum_partly', { duration: formatDuration(uptime.running_seconds, t) }),
+    level && t(`analytics.sum_load_${level}`),
+    peak == null ? null : peak > 0 ? t('analytics.sum_players', { count: Math.round(peak) }) : t('analytics.sum_nobody'),
+  ].filter(Boolean)
 
-export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
-  const dq = summary.data_quality
-  const up = summary.uptime
-  const notMeasured = t('analytics.not_measured')
+  const tiles = [
+    { key: 'load', label: t('load.title'), main: level ? t(`load.${level}`) : t('analytics.not_measured'), tone: level ? LOAD_LEVEL_TEXT[level] : '', sub: value('tps', 'avg', 'tps') && t('analytics.average_of', { value: `TPS ${value('tps', 'avg', 'tps')}` }) },
+    { key: 'players', label: t('analytics.pa_peak'), main: peak == null ? t('analytics.not_measured') : t('analytics.people', { count: Math.round(peak) }), sub: players?.avg_concurrent != null && t('analytics.average_of', { value: t('analytics.people', { count: players.avg_concurrent }) }) },
+    { key: 'cpu', label: t('analytics.cpu'), main: value('cpu_percent', 'avg', 'percent') ?? t('analytics.not_measured'), sub: value('cpu_percent', 'max', 'percent') && t('analytics.highest_of', { value: value('cpu_percent', 'max', 'percent')! }) },
+    { key: 'memory', label: t('analytics.memory'), main: value('memory_mb', 'avg', 'mb') ?? t('analytics.not_measured'), sub: value('memory_mb', 'max', 'mb') && t('analytics.highest_of', { value: value('memory_mb', 'max', 'mb')! }) },
+  ]
 
   return (
-    <div className="space-y-4">
-      <h2 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
-        <YumekawaIcon name="chart" tone="blue" size={18} />
-        <span>{t('analytics.section_kpi')}</span>
-      </h2>
-      {/* 指標別 KPI カード */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {fields.map(({ key, titleKey, format }) => {
-          const agg = summary.aggregates[key]
-          if (!agg) return null
-          const stat = (labelKey: string, value: number | null) => (
-            <div key={labelKey} className="min-w-0">
-              <div className="text-[11px] font-semibold text-gray-400">{t(`analytics.${labelKey}`)}</div>
-              <div className="truncate text-sm font-black text-gray-800 dark:text-white">
-                {value == null ? notMeasured : format(value)}
-              </div>
-            </div>
-          )
-          return (
-            <div key={key} className="card-puffy p-4 min-w-0">
-              <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-                <MetricFieldIcon i18nKey={titleKey} size={14} />
-                <span className="truncate">{t(titleKey)}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {stat('kpi_avg', agg.avg)}
-                {stat('kpi_min', agg.min)}
-                {stat('kpi_max', agg.max)}
-                {stat('kpi_p95', agg.p95)}
-                {stat('kpi_latest', agg.latest)}
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-gray-400">{t('analytics.dq_missing')}</div>
-                  {/* EN: Missing sample count with descriptive tooltip. JA: 欠測サンプル件数および説明ツールチップ。 */}
-                  <div className="truncate text-sm font-black text-gray-800 dark:text-white" title={t('analytics.dq_measured_help')}>
-                    {agg.missing_count} {t('analytics.dq_samples_unit')}
-                  </div>
-                </div>
-              </div>
-              {/* EN: Measured and missing sample breakdown note. JA: 実測・欠測サンプル件数の内訳注記。 */}
-              <div className="mt-1 text-[11px] font-semibold text-gray-400" title={t('analytics.dq_measured_help')}>
-                {t('analytics.dq_measured', { measured: agg.measured_count, missing: agg.missing_count })}
-              </div>
-              <div className="mt-0.5 text-[10px] font-semibold text-gray-400/80">
-                {t('analytics.dq_measured_help')}
-              </div>
-            </div>
-          )
-        })}
+    <section aria-label={t('analytics.section_kpi')} className="space-y-4">
+      {sentences.length > 0 && <p className="text-lg font-bold leading-relaxed text-gray-800 dark:text-white">{sentences.join(t('analytics.sentence_gap'))}</p>}
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {tiles.map((tile) => (
+          <div key={tile.key} className="card-puffy min-w-0 px-4 py-4 sm:px-5">
+            <dt className="text-xs font-bold text-gray-600 dark:text-gray-300">{tile.label}</dt>
+            <dd className={cn('mt-1 text-2xl font-extrabold text-gray-800 dark:text-white', tile.tone)}>{tile.main}</dd>
+            {tile.sub && <dd className="mt-0.5 text-xs text-gray-600 dark:text-gray-300">{tile.sub}</dd>}
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
 
-        {/* データ品質カード */}
-        <div className="card-puffy p-4 min-w-0">
-          <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-            <MetricFieldIcon i18nKey="analytics.dq_title" size={14} />
-            <span className="truncate">{t('analytics.dq_title')}</span>
-          </div>
-          <div className="space-y-1 text-sm font-semibold text-gray-700 dark:text-gray-200">
-            <div className="flex justify-between gap-2"><span>{t('analytics.dq_samples')}</span><span>{dq.total}</span></div>
-            <div className="flex justify-between gap-2"><span>{t('analytics.dq_missing')}</span><span>{dq.missing_samples}</span></div>
-            <div className="flex justify-between gap-2">
-              <span>{t('analytics.dq_missing_rate')}</span>
-              <span>{dq.missing_rate == null ? '—' : `${(dq.missing_rate * 100).toFixed(1)}%`}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span>{t('analytics.dq_last_collected')}</span>
-              <span className="truncate">{fmtTime(dq.last_collected_at)}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span>{t('analytics.dq_granularity')}</span>
-              <span>{t('analytics.dq_granularity_raw')}</span>
-            </div>
-          </div>
-          {dq.truncated && (
-            <div className="mt-1 text-[11px] font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
-          )}
-        </div>
+const CELL = 'px-3 py-2 text-right tabular-nums'
 
-        {/* 稼働率カード (サンプル間隔ベース) */}
-        <div className="card-puffy p-4 min-w-0">
-          <div className="mb-2 flex items-center gap-1.5 truncate text-xs font-black text-gray-500 dark:text-gray-300">
-            <MetricFieldIcon i18nKey="analytics.uptime_title" size={14} />
-            <span className="truncate">{t('analytics.uptime_title')}</span>
+export function KpiDetails({ summary, formatIso }: { summary: MetricsSummaryResponse; formatIso: (iso: string | null) => string }) {
+  const { t } = useI18n()
+  const { aggregates, uptime, data_quality: quality } = summary
+  const facts = (title: string, rows: [string, string][]) => (
+    <div className="min-w-0">
+      <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{title}</h3>
+      <dl className="space-y-1.5 text-sm">
+        {rows.map(([label, text]) => (
+          <div key={label} className="flex justify-between gap-4">
+            <dt className="text-gray-600 dark:text-gray-300">{label}</dt>
+            <dd className="text-right font-medium tabular-nums text-gray-800 dark:text-white">{text}</dd>
           </div>
-          {up.availability_percent == null ? (
-            <div className="text-sm font-semibold text-amber-500">
-              {t('analytics.uptime_unavailable', {
-                reason: translateKeySafe(
-                  t,
-                  `analytics.uptime_reason_${up.unavailable_reason ?? 'insufficient_data'}`,
-                  up.unavailable_reason || t('analytics.uptime_reason_insufficient_data'),
-                ),
-              })}
-            </div>
-          ) : (
-            <div className="mb-1 text-2xl font-black text-gray-800 dark:text-white">
-              {up.availability_percent.toFixed(2)}%
-              <span className="ml-2 text-xs font-semibold text-gray-400">{t('analytics.uptime_availability')}</span>
-            </div>
-          )}
-          <div className="space-y-1 text-sm font-semibold text-gray-700 dark:text-gray-200">
-            <div className="flex justify-between gap-2"><span>{t('analytics.uptime_running')}</span><span>{formatDuration(up.running_seconds, t)}</span></div>
-            <div className="flex justify-between gap-2"><span>{t('analytics.uptime_stopped')}</span><span>{formatDuration(up.stopped_seconds, t)}</span></div>
-            <div className="flex justify-between gap-2"><span>{t('analytics.uptime_error')}</span><span>{formatDuration(up.error_seconds, t)}</span></div>
-            <div className="flex justify-between gap-2"><span>{t('analytics.uptime_unreachable')}</span><span>{formatDuration(up.unreachable_seconds, t)}</span></div>
-            {up.unobserved_seconds > 0 && (
-              <div className="flex justify-between gap-2"><span>{t('analytics.uptime_unobserved')}</span><span>{formatDuration(up.unobserved_seconds, t)}</span></div>
-            )}
-          </div>
+        ))}
+      </dl>
+    </div>
+  )
+  const reason = uptime.unavailable_reason ?? 'insufficient_data'
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{t('analytics.details_numbers')}</h3>
+        <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-line bg-white dark:bg-dream-surface">
+          <table className="w-full min-w-[36rem] text-sm text-gray-800 dark:text-gray-100">
+            <thead>
+              <tr className="border-b border-pastel-blue/40 text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">
+                <th scope="col" className="px-3 py-2 text-left font-bold">{t('analytics.missing_col_metric')}</th>
+                {(['avg', 'min', 'max', 'p95', 'latest'] as const).map((stat) => (
+                  <th key={stat} scope="col" title={stat === 'p95' ? t('analytics.kpi_p95_hint') : undefined} className={`${CELL} font-bold`}>{t(`analytics.kpi_${stat}`)}</th>
+                ))}
+                <th scope="col" className={`${CELL} font-bold`}>{t('analytics.missing_col_measured')}</th>
+                <th scope="col" className={`${CELL} font-bold`}>{t('analytics.missing_col_missing')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-pastel-blue/25 dark:divide-dream-border">
+              {DETAIL_FIELDS.filter(([key]) => aggregates[key]).map(([key, labelKey, unit]) => (
+                <tr key={key}>
+                  <th scope="row" className="px-3 py-2 text-left font-bold">{t(labelKey)}</th>
+                  {(['avg', 'min', 'max', 'p95', 'latest'] as const).map((stat) => (
+                    <td key={stat} className={CELL}>{aggregates[key][stat] == null ? '—' : formatByUnit(aggregates[key][stat], unit)}</td>
+                  ))}
+                  <td className={CELL}>{aggregates[key].measured_count}</td>
+                  <td className={CELL}>{aggregates[key].missing_count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
+      <div className="grid gap-6 md:grid-cols-2">
+        {facts(t('analytics.uptime_title'), [
+          [t('analytics.uptime_availability'), uptime.availability_percent == null
+            ? t('analytics.uptime_unavailable', { reason: translateKeySafe(t, `analytics.uptime_reason_${reason}`, reason) })
+            : `${uptime.availability_percent.toFixed(2)}%`],
+          [t('analytics.uptime_running'), formatDuration(uptime.running_seconds, t)],
+          [t('analytics.uptime_stopped'), formatDuration(uptime.stopped_seconds, t)],
+          [t('analytics.uptime_error'), formatDuration(uptime.error_seconds, t)],
+          [t('analytics.uptime_unreachable'), formatDuration(uptime.unreachable_seconds, t)],
+          [t('analytics.uptime_unobserved'), formatDuration(uptime.unobserved_seconds, t)],
+        ])}
+        {facts(t('analytics.dq_title'), [
+          [t('analytics.dq_samples'), String(quality.total)],
+          [t('analytics.dq_missing'), String(quality.missing_samples)],
+          [t('analytics.dq_missing_rate'), quality.missing_rate == null ? '—' : `${(quality.missing_rate * 100).toFixed(1)}%`],
+          [t('analytics.dq_last_collected'), formatIso(quality.last_collected_at)],
+          [t('analytics.dq_granularity'), t('analytics.dq_granularity_raw')],
+        ])}
+      </div>
+      {quality.truncated && <p className="text-sm font-bold text-amber-800 dark:text-dream-neon-yellow">{t('analytics.dq_truncated')}</p>}
     </div>
   )
 }

@@ -10,6 +10,7 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { Image as ImageIcon, Upload, Trash2, CheckCircle2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
 import { uploadServerIcon, deleteServerIcon } from '@/lib/api'
 import { resizeImageToPngBlob } from '@/lib/imageResizer'
@@ -148,17 +149,10 @@ export default function ServerIconUploaderCard({
   const isBusy = isProcessing || isUploading || isDeleting
 
   return (
-    <div className="card-puffy p-6 space-y-4">
-      <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-        <ImageIcon size={20} className="text-pastel-blue" />
-        {t('server_settings.icon_title')}
-      </h2>
-      <p className="text-xs text-gray-500 dark:text-gray-400">
-        {t('server_settings.icon_desc')}
-      </p>
+    <SectionCard title={t('server_settings.icon_title')} icon={ImageIcon} description={t('server_settings.icon_desc')}>
 
       {/* EN: Current icon and new crop preview layout. / JA: 現在のアイコンと新規クロッププレビューの並列表示。 */}
-      <div className="flex flex-wrap items-center gap-6 p-4 rounded-2xl bg-pastel-blue/10 dark:bg-dream-surface/60 border border-pastel-blue/20 dark:border-dream-border">
+      <div className="flex flex-wrap items-center gap-6 p-4 rounded-2xl surface-inset">
         <div className="flex items-center gap-3">
           <ServerIcon
             server={{ id: serverId, server_type: serverType as any, has_custom_icon: hasCustomIcon }}
@@ -167,10 +161,10 @@ export default function ServerIconUploaderCard({
             className="rounded-2xl shadow-sm"
           />
           <div>
-            <span className="text-xs font-bold text-gray-700 dark:text-gray-200 block">
+            <span className="text-sm font-bold text-gray-700 dark:text-gray-100 block">
               {t('server_settings.icon_current_label')}
             </span>
-            <span className="text-[11px] text-gray-500 dark:text-gray-400">
+            <span className="text-sm text-gray-600 dark:text-gray-300">
               {hasCustomIcon
                 ? t('server_settings.icon_status_custom')
                 : t('server_settings.icon_status_default')}
@@ -190,12 +184,12 @@ export default function ServerIconUploaderCard({
               />
             </div>
             <div>
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 size={13} />
+              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                <CheckCircle2 size={16} />
                 {t('server_settings.icon_preview_ready')}
               </span>
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 block">
-                64 × 64 PNG (Auto-crop)
+              <span className="text-sm text-gray-600 dark:text-gray-300 block">
+                64 × 64 PNG
               </span>
             </div>
           </div>
@@ -211,8 +205,8 @@ export default function ServerIconUploaderCard({
           onClick={() => fileInputRef.current?.click()}
           className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition ${
             isDragging
-              ? 'border-pastel-blue bg-pastel-blue/10 dark:bg-dream-surface'
-              : 'border-pastel-blue/40 dark:border-dream-border hover:border-pastel-blue bg-white/50 dark:bg-dream-surface/40'
+              ? 'border-pastel-blue bg-panel'
+              : 'border-line hover:border-pastel-blue bg-white/50 dark:bg-dream-surface'
           }`}
         >
           <input
@@ -223,10 +217,10 @@ export default function ServerIconUploaderCard({
             className="hidden"
           />
           <Upload size={24} className="mx-auto text-pastel-blue mb-1" />
-          <p className="text-xs font-bold text-gray-700 dark:text-gray-200">
+          <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
             {t('server_settings.icon_drop_hint')}
           </p>
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
+          <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5">
             {t('server_settings.icon_format_note')}
           </p>
         </div>
@@ -240,7 +234,7 @@ export default function ServerIconUploaderCard({
               type="button"
               onClick={handleUpload}
               disabled={isBusy}
-              className="btn-puffy px-5 py-2 text-sm font-bold text-gray-800 flex items-center gap-2 disabled:opacity-50"
+              className="btn-puffy inline-flex min-h-11 items-center gap-2 px-5 text-sm disabled:opacity-50"
             >
               <Upload size={15} />
               {isUploading
@@ -258,7 +252,7 @@ export default function ServerIconUploaderCard({
                 setSelectedBlob(null)
               }}
               disabled={isBusy}
-              className="px-4 py-2 text-xs font-bold rounded-2xl border border-gray-300 dark:border-dream-border text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-dream-surface disabled:opacity-50"
+              className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50"
             >
               {t('common.cancel')}
             </button>
@@ -269,9 +263,9 @@ export default function ServerIconUploaderCard({
               type="button"
               onClick={handleDelete}
               disabled={isBusy}
-              className="btn-puffy btn-puffy-danger px-4 py-2 text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50"
+              className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm text-red-600 disabled:opacity-50 dark:text-red-300"
             >
-              <Trash2 size={14} />
+              <Trash2 size={16} />
               {isDeleting
                 ? t('server_settings.icon_deleting')
                 : t('server_settings.icon_delete_btn')}
@@ -279,6 +273,6 @@ export default function ServerIconUploaderCard({
           )}
         </div>
       )}
-    </div>
+    </SectionCard>
   )
 }

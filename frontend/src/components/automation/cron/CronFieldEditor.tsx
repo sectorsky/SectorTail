@@ -8,6 +8,7 @@
  */
 
 import { useMemo } from 'react'
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import type { CronFieldSpec } from '@/lib/automation'
 import NumberDraftInput from '../NumberDraftInput'
@@ -33,12 +34,10 @@ const MONTH_KEYS = [
   'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
 ]
 
-const INPUT_CLS =
-  'rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 const PILL_CLS =
-  'rounded-xl border border-pastel-blue/30 px-3 py-1.5 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:text-gray-300'
+  'rounded-xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:text-gray-300'
 const PILL_ACTIVE_CLS =
-  'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-dream-bg dark:text-white'
+  'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-well dark:text-white'
 
 export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
   const { t } = useI18n()
@@ -116,7 +115,7 @@ export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
               </option>
             ))}
           </select>
-          <span className="text-xs text-gray-400">{t('automation.cron_mode.range_to')}</span>
+          <span className="text-sm text-gray-600 dark:text-gray-300">{t('automation.cron_mode.range_to')}</span>
           <select
             value={spec.end ?? hi}
             onChange={(e) => onChange({ ...spec, mode: 'range', end: Number(e.target.value) })}
@@ -133,7 +132,7 @@ export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
 
       {spec.mode === 'step' && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-gray-500">{t('automation.cron_mode.step_from')}</span>
+          <span className="text-sm text-gray-600 dark:text-gray-300">{t('automation.cron_mode.step_from')}</span>
           {/* EN: Allow temporary empty draft text via `NumberDraftInput` and propagate only valid numeric values to `spec`.
               JA: `NumberDraftInput` で編集中の一時空欄を許容し、数値確定時のみ親 `spec` へ反映する。 */}
           <NumberDraftInput
@@ -144,7 +143,7 @@ export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
             className={`${INPUT_CLS} w-20`}
             placeholder={String(lo)}
           />
-          <span className="text-xs text-gray-500">{t('automation.cron_mode.step_every')}</span>
+          <span className="text-sm text-gray-600 dark:text-gray-300">{t('automation.cron_mode.step_every')}</span>
           <NumberDraftInput
             value={spec.step}
             onChange={(n) => onChange({ ...spec, mode: 'step', step: n })}

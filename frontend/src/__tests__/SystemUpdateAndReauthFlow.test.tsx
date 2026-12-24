@@ -170,6 +170,9 @@ function setInputValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+const reauthDialog = () =>
+  Array.from(document.body.querySelectorAll<HTMLElement>('[role="dialog"]')).find((el) => el.className.includes('z-[10020]')) ?? null
+
 describe('SystemUpdateAndReauthFlow', () => {
   let container: HTMLDivElement
   let root: Root
@@ -231,7 +234,7 @@ describe('SystemUpdateAndReauthFlow', () => {
       root.render(React.createElement(UpdateReauthTestHarness))
     })
 
-    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('update.confirm.execute_update_btn'),
     )
     expect(confirmBtn).toBeDefined()
@@ -241,16 +244,11 @@ describe('SystemUpdateAndReauthFlow', () => {
     })
     await flushMicrotasks()
 
-    // EN: ReauthModal must render inside document.body via Portal at z-[10020] above UpdateConfirmModal (z-[10000]).
-    // JA: ReauthModal が Portal により z-[10020] で document.body 直下に描画されることを検証する。
-    const reauthDialog = Array.from(document.body.children).find((el) =>
-      el.matches?.('[role="dialog"]') || el.querySelector?.('[role="dialog"]'),
-    ) as HTMLElement | undefined
-    const dialogEl = reauthDialog?.matches?.('[role="dialog"]')
-      ? reauthDialog
-      : (reauthDialog?.querySelector('[role="dialog"]') as HTMLElement | null)
+    // EN: The identity check has to appear on top of the update confirmation, outside the page container.
+    // JA: 本人確認は、更新の確認ダイアログより上に、ページの外側へ表示される必要がある。
+    const dialogEl = reauthDialog()
     expect(dialogEl).not.toBeNull()
-    expect(dialogEl?.className).toContain('z-[10020]')
+    expect(document.body.querySelector('[role="dialog"]:not(.fixed)')?.textContent).toContain('update.confirm.online_title')
     expect(mockSetRestarting).not.toHaveBeenCalledWith(true)
 
     const pwInput = dialogEl?.querySelector('input[type="password"]') as HTMLInputElement | null
@@ -282,14 +280,14 @@ describe('SystemUpdateAndReauthFlow', () => {
     })
 
     const triggerAndGetDialog = async () => {
-      const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      const btn = Array.from(document.body.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('update.confirm.execute_update_btn'),
       )
       await act(async () => {
         btn?.click()
       })
       await flushMicrotasks()
-      return document.body.querySelector('[role="dialog"]') as HTMLElement | null
+      return reauthDialog()
     }
 
     // 1. Explicit Cancel button
@@ -302,10 +300,10 @@ describe('SystemUpdateAndReauthFlow', () => {
       cancelBtn?.click()
     })
     await flushMicrotasks()
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(reauthDialog()).toBeNull()
     expect(mockToastError).not.toHaveBeenCalled()
     expect(mockSetRestarting).not.toHaveBeenCalledWith(true)
-    expect(container.textContent).toContain('update.confirm.execute_update_btn')
+    expect(document.body.textContent).toContain('update.confirm.execute_update_btn')
 
     // 2. Escape key
     dialog = await triggerAndGetDialog()
@@ -314,7 +312,7 @@ describe('SystemUpdateAndReauthFlow', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
     await flushMicrotasks()
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(reauthDialog()).toBeNull()
     expect(mockToastError).not.toHaveBeenCalled()
 
     // 3. Backdrop click
@@ -324,7 +322,7 @@ describe('SystemUpdateAndReauthFlow', () => {
       dialog?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     await flushMicrotasks()
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(reauthDialog()).toBeNull()
     expect(mockToastError).not.toHaveBeenCalled()
     expect(isReauthCancelled(new ReauthCancelledError())).toBe(true)
   })
@@ -360,7 +358,7 @@ describe('SystemUpdateAndReauthFlow', () => {
       root.render(React.createElement(UpdateReauthTestHarness))
     })
 
-    const confirmBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('update.confirm.execute_update_btn'),
     )
     await act(async () => {

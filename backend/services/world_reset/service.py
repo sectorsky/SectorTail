@@ -31,7 +31,7 @@ from models import MinecraftServer, WorldResetJob
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from services import audit_service
+from services import audit_service, lifecycle_guard
 from services.backup_state import get_lock, hold_lock, holds_lock
 from services.i18n_helper import translate
 from services.notification_service import NotificationService
@@ -593,6 +593,9 @@ async def _run_claimed(server: MinecraftServer, options: WorldResetOptions, job_
             raise WorldResetError("server_busy")
         await _announce(process, options.announce_minutes)
         await _wait_for_backup(server.id)
+        # EN: Taken before the backup lock, because a group operation waits for that lock while it has the server.
+        # JA: グループ操作はサーバーを確保したままバックアップのロックを待つため、ロックより先に確保する。
+        slot = await _reserve_server(server.id)
     except asyncio.CancelledError:
         await _update_job(job_id, status=STATUS_CANCELLED, finished_at=datetime.now(timezone.utc))
         raise
@@ -602,7 +605,23 @@ async def _run_claimed(server: MinecraftServer, options: WorldResetOptions, job_
             return ResetOutcome(ok=True, skipped=True, message="world_reset_empty")
         await _fail(server, job_id, exc, status=STATUS_FAILED, message_key="world_reset_failed")
         return ResetOutcome(ok=False, message=f"world_reset_{exc.code}")
-    return await _finish_despite_cancel(_stop_reset_start(server, options, job_id))
+    with lifecycle_guard.holding(slot):
+        return await _finish_despite_cancel(_stop_reset_start(server, options, job_id))
+
+
+async def _reserve_server(server_id: str) -> lifecycle_guard.LifecycleSlot:
+    """
+    EN: Wait for a manual or group operation on the server, and give up when it takes too long.
+    JA: サーバーに対する手動操作やグループ操作が終わるのを待ち、長くかかる場合はあきらめる。
+    """
+    deadline = asyncio.get_running_loop().time() + lifecycle_guard.WAIT_SECONDS
+    while True:
+        try:
+            return lifecycle_guard.claim(server_id, lifecycle_guard.RESTARTING)
+        except lifecycle_guard.LifecycleBusyError:
+            if asyncio.get_running_loop().time() >= deadline:
+                raise WorldResetError("server_busy") from None
+        await asyncio.sleep(_BACKUP_POLL_SECONDS)
 
 
 async def _announce(process: Any, minutes: int) -> None:

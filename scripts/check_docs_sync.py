@@ -32,6 +32,7 @@ GOVERNED_ROOT_PAIRS: tuple[str, ...] = (
 GOVERNED_SUBDIR_PAIRS: tuple[tuple[str, str], ...] = (
     ("backend", "AGENTS"),
     ("frontend", "AGENTS"),
+    ("frontend/public/images/cast", "LICENSE"),
 )
 
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")

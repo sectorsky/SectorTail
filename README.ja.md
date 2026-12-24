@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.11-85C1FF?style=flat-square" alt="バージョン 0.0.11" /></a>
+  <a href="https://github.com/sectorsky/SectorTail/releases"><img src="https://img.shields.io/badge/Version-0.0.12-85C1FF?style=flat-square" alt="バージョン 0.0.12" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-FF85A1?style=flat-square" alt="ライセンス GPL-3.0-or-later" /></a>
   <a href="#対応環境動作要件"><img src="https://img.shields.io/badge/OS-Ubuntu%20%7C%20Windows%20%7C%20Docker%20%7C%20Termux-CDB4DB?style=flat-square" alt="対応 OS" /></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-BDE0FE?style=flat-square" alt="Python 3.11+" /></a>
@@ -39,9 +39,10 @@
 
 **SectorTail** は、Minecraft（**Java Edition / Bedrock Edition**）のサーバー構築から日常運用までをブラウザひとつで完結できる、セルフホスト型の統合管理コントロールパネルです。
 
-- **サーバー管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
+- **サーバーの管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
 - **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、時刻やイベントで動くオートメーション、指標レポート、アラート、Discord / SMTP 通知を備えています。
 - **堅牢なセキュリティとチーム運用**: Passkeys、OIDC SSO、TOTP MFA、サーバー単位の細粒度 RBAC、操作監査ログ、内蔵 SFTP（既定ループバック）で安全に複数人運用できます。
+- **はじめてでも迷わない画面**: 3 つの質問に答えるだけでサーバーを作成できます。自動再起動と自動バックアップは最初から選ばれていて、友達に送る接続先もコピーするだけです。細かい調整は「くわしい設定」からすべて行えます。
 - **親しみやすいパステル PWA UI**: ゆめかわ調の Daydream ライト／Twilight ダークテーマと日英バイリンガル UI に対応し、PWA としても快適に扱えます。
 
 共通の FastAPI ＋ Next.js ＋ SQLite WAL 構成により、**Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のいずれでも同じ操作感で動作します。
@@ -50,15 +51,15 @@
 
 ## 主な機能
 
-| 領域 | `v0.0.11` 検証済み機能 |
+| 領域 | `v0.0.12` 検証済み機能 |
 |---|---|
-| **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。EULA 同意、複製、タグ分類、Java ランタイム自動判定/取得、`server.properties` 編集、クラッシュの原因推定と連続クラッシュ時の自動起動の遮断 |
+| **サーバー構築・エディション** | 6 カテゴリ **16 種類のサーバー種別**（`Official`, `Mod`, `Plugin`, `Proxy`, `Crossplay`, `Hybrid`）に対応。3 つの質問で終わる作成、EULA 同意、複製、タグ分類、順番に起動・停止できる **サーバーグループ**、Java ランタイム自動判定/取得、`server.properties` 編集、クラッシュの原因推定と連続クラッシュ時の自動起動の遮断 |
 | **コンソール・ファイル・通信露出** | ワンタイムチケット認証コンソール／共有リアルタイムイベント WebSocket（HTTP ポーリング自動フォールバック付）、停止中 `latest.log` 末尾表示、`resolve_within` パス隔離、アーカイブ圧縮（`zip`, `tar.gz`）＆展開（`zip`, `tar.gz`, `tgz`, `7z`, `rar`）、ダウンロードチケット、ワールド初期化と ZIP 入出力、UPnP/NAT-PMP/PCP ポート開放、マネージド `playit.gg` / `cloudflared` / `frpc` トンネル |
 | **プレイヤー・カタログ・データパック** | オンライン／オフラインプレイヤー一覧、ホワイトリスト／OP／BAN（停止時はサーバー JSON へ原子的に書込）、**Modrinth / CurseForge / Hangar / SpigotMC** 検索・導入・更新確認、専用 **データパック** UI（`world/datapacks/` アップロード・Modrinth 導入・`.disabled` 切替・オンライン `/reload`）、インベントリ 3D アイソメトリック描画 |
 | **バックアップ・インポート** | **10 種類の保存先**（`local`, `s3`, `google_drive`, `onedrive`, `dropbox`, `ftp`, `ftps`, `sftp`, `smb`, `webdav`）、`STENC1` AES-256-GCM 暗号化、プレビュー/復元、レジューム可能な **4 種のインポート方式**（`archive`, `folder`, `directory`, `orphan`） |
-| **自動化・テレメトリ・通知** | 時刻・イベントをきっかけに複数アクションを実行するオートメーション（条件・テスト・承認付き）、定期的なワールドリセット（事前バックアップと失敗時の復元付き）、共有イベントバス経由リアルタイム指標配信と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
+| **自動化・テレメトリ・通知** | 時刻・イベントをきっかけに複数アクションを実行するオートメーション（条件・テスト・承認付き。サーバー、サーバーグループ、全体の単位で管理）、定期的なワールドリセット（事前バックアップと失敗時の復元付き）、共有イベントバス経由リアルタイム指標配信と `5m`/`1h`/`1d` ロールアップ、アラートルール（Dry-run シミュレータ付）・インシデント承認、PDF/構造化レポート、Discord Bot / Webhook、SMTP メール送信 |
 | **セキュリティ・Passkeys・SSO・RBAC** | Argon2id（`argon2-cffi`）、JWT（`joserfc`）、`HttpOnly` Cookie ＋ CSRF（`X-CSRF-Token`）、初回管理者ランダムパスワード＋強制変更、**Passkeys / WebAuthn**、**ユーザーログイン用 OIDC/OAuth2 SSO**（バックアップ OAuth と分離）、TOTP MFA＋リカバリーコード、再認証（`X-Reauth-Token`）、サーバースコープ付 RBAC / 権限委任、監査ログ、ループバック既定の内蔵 SFTP |
-| **UI・PWA・運用** | Next.js 16 App Router PWA（`@serwist/next`）、Daydream ライト／Twilight ダークテーマ、日英 UI（`en_US` / `ja_JP`）＋カスタム言語パック保護、ヘルスゲート付起動スーパーバイザー、`.sha256` 検証済アップデート、オフライン CLI ロールバック |
+| **UI・PWA・運用** | Next.js 16 App Router PWA（`@serwist/next`）、Daydream ライト／Twilight ダークテーマ、利用者ごとに並べ替えられるホームとサーバーの概要、下部タブバーを備えたスマホ表示、日英 UI（`en_US` / `ja_JP`）＋カスタム言語パック保護、ヘルスゲート付起動スーパーバイザー、`.sha256` 検証済アップデート、オフライン CLI ロールバック |
 
 ### 対応サーバー種別（全 16 種類）
 
@@ -72,7 +73,7 @@
 | **Hybrid** | `youer` | Forge + Paper 互換ハイブリッドサーバー環境 |
 
 > [!NOTE]
-> **環境別の注意事項 (`v0.0.11`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
+> **環境別の注意事項 (`v0.0.12`)**: Passkeys / WebAuthn は HTTPS または `localhost` 環境が必要、UPnP / NAT-PMP / PCP は CGNAT 配下を除く対応ルーターが必要（利用不可時は内蔵 `playit.gg` / `cloudflared` / `frpc` トンネルを利用）、CurseForge 検索には `CURSEFORGE_API_KEY` が必要です。詳細な環境制約は [ユーザーガイド](docs/ja/user-guide.md#既知の制約とロードマップ) をご確認ください。
 
 ---
 
@@ -83,13 +84,13 @@ SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細ア�
 - 全デザイントークンおよび `frontend/public/images/` 配下の一次創作 SVG 26 種・PNG アイコン 15 種の詳細は [DESIGN.ja.md](DESIGN.ja.md)（[English](DESIGN.md)）と [docs/design-tokens.json](docs/design-tokens.json) をご参照ください。
 - 以下の画面スクリーンショットはすべて隔離された合成デモ環境から実写撮影しています（`docs/assets/screenshots/` 配下に格納され、配布更新 ZIP からは自動除外されます）。
 
-| Daydream ライトテーマ（ダッシュボード） | Twilight ダークテーマ（ダッシュボード） |
+| ホーム（Daydream ライト） | ホーム（Twilight ダーク） |
 |---|---|
-| ![SectorTail ダッシュボード（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ダッシュボード（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
+| ![SectorTail ホーム（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ホーム（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
 
-| ライブ WebSocket コンソール（ダーク） | オートメーション管理（ライト） | パフォーマンス分析・KPI（ダーク） |
+| コンソール（ダーク） | オートメーション（ライト） | 分析（ダーク） |
 |---|---|---|
-| ![SectorTail ライブサーバーコンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail オートメーション管理画面](docs/assets/screenshots/automation-light.png) | ![SectorTail パフォーマンス分析画面](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail コンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail オートメーション](docs/assets/screenshots/automation-light.png) | ![SectorTail 分析](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 
@@ -100,7 +101,7 @@ flowchart LR
     User["ブラウザ / PWA"] -->|"HTTP & 既定の同一オリジン WS (/api/* プロキシ + Cookie/CSRF)"| Next["Next.js フロントエンド (ポート 3000)"]
     User -.->|"任意の直接 WS/API (NEXT_PUBLIC_WS_URL / NEXT_PUBLIC_API_URL)"| API["FastAPI バックエンド (ポート 11443)"]
     Next -->|"/api/* プロキシ転送"| API
-    API --> DB["SQLite WAL (46 ORM モデル)"]
+    API --> DB["SQLite WAL (47 ORM モデル)"]
     API --> MC["Minecraft Java & Bedrock プロセス群 (16 種)"]
     API --> SFTP["統合 SFTP (任意 / ポート 2222 / 既定 OFF)"]
     API --> Net["UPnP / NAT-PMP / トンネル (playit, cloudflared, frpc)"]
@@ -216,7 +217,7 @@ docker compose up -d --build
 | **運用・保守担当者** | [デプロイガイド](docs/ja/deployment.md) -> [運用・ログ・SFTP・DB保守](docs/ja/operations.md) -> [更新とロールバック](docs/ja/updating-and-rollback.md) -> [アンインストール手順](docs/ja/uninstalling.md) -> [管理者緊急回復](docs/ja/admin-recovery.md) -> [セキュリティ設計モデル](docs/ja/security-model.md) -> [トラブルシューティング・FAQ](docs/ja/troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](docs/ja/architecture.md) -> [開発ガイド](docs/ja/development.md) -> [API・WebSocket 仕様](docs/ja/api-and-websocket.md) -> [データベース設計](docs/ja/database.md) -> [UI デザインガイドライン](DESIGN.ja.md) -> [テストとライセンス](docs/ja/testing-and-licensing.md) |
 | **AI コーディングエージェント** | [AGENTS.ja.md](AGENTS.ja.md) ([English](AGENTS.md)) -> [backend/AGENTS.ja.md](backend/AGENTS.ja.md) / [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) -> [用語集](docs/ja/glossary.md) |
-| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.11)](docs/release/v0.0.11/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.11)](docs/release/v0.0.11/FINAL_RELEASE_AUDIT.ja.md) -> [ドキュメント総合案内](docs/ja/index.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
+| **貢献者・リリース担当者** | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) -> [CODE_OF_CONDUCT.ja.md](CODE_OF_CONDUCT.ja.md) -> [SECURITY.ja.md](SECURITY.ja.md) -> [リリース作業ガイド](docs/ja/release-guide.md) -> [リリースチェックリスト (v0.0.12)](docs/release/v0.0.12/RELEASE_CHECKLIST.ja.md) / [最終リリース監査 (v0.0.12)](docs/release/v0.0.12/FINAL_RELEASE_AUDIT.ja.md) -> [ドキュメント総合案内](docs/ja/index.md) -> [CHANGELOG.ja.md](CHANGELOG.ja.md) |
 
 ---
 
@@ -266,6 +267,7 @@ SectorTail の改善と継続的な開発を支えてくださる皆さまへの
 ## ライセンス・著作権
 
 - **ライセンス**: SectorTail は **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** のもとで公開されています。[LICENSE](LICENSE)、[NOTICE](NOTICE)、[`data/license/node-licenses.json`](data/license/node-licenses.json)、および [`data/license/python-licenses.json`](data/license/python-licenses.json) をご確認ください。
+- **キャラクター画像**: [`frontend/public/images/cast/`](frontend/public/images/cast/) の画像は GPL の対象外です。SectorTail を改変せずに使う範囲で利用できます。詳細は[利用条件](frontend/public/images/cast/LICENSE.ja.md)を参照してください。
 - **著作権表記**: Copyright © 2026 SectorSky.
 
 > [!IMPORTANT]

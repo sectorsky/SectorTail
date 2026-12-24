@@ -149,7 +149,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
   }
 
   const NUM_INPUT_CLS =
-    'w-20 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-sm dark:border-dream-border dark:bg-dream-surface dark:text-white'
+    'w-20 rounded-2xl border-2 border-line bg-white px-3 py-1.5 text-sm dark:bg-dream-surface dark:text-white'
 
   return (
     <div className="space-y-3">
@@ -159,10 +159,10 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
             key={preset.id}
             type="button"
             onClick={() => apply(preset.id)}
-            className={`rounded-2xl border px-3 py-2 text-xs font-bold transition ${
+            className={`rounded-2xl border min-h-11 px-4 py-2 text-sm font-bold transition ${
               bucket === preset.id && cron === preset.cron
-                ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-dream-bg dark:text-white'
-                : 'border-pastel-blue/30 bg-white/60 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-well dark:text-white'
+                : 'border-pastel-blue/30 bg-white/60 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-well dark:text-gray-300'
             }`}
           >
             {t(preset.label_key)}
@@ -170,9 +170,9 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
         ))}
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-pastel-blue/30 bg-white/60 p-3 dark:border-dream-border dark:bg-dream-bg/60">
+      <div className="space-y-3 rounded-2xl border border-line bg-white/60 p-3 dark:bg-well">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-bold text-gray-500 dark:text-gray-300">
+          <div className="text-sm font-bold text-gray-700 dark:text-gray-100">
             {t('automation.easy.custom_title')}
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -181,10 +181,10 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
                 key={freq}
                 type="button"
                 onClick={() => switchFrequency(freq)}
-                className={`rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   customKind === freq
                     ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
-                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-well dark:text-gray-300'
                 }`}
               >
                 {t(`automation.easy.freq_${freq}`)}
@@ -193,7 +193,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-gray-500 dark:text-gray-300">{t('automation.easy.hour')}</label>
+          <label className="text-sm text-gray-600 dark:text-gray-300">{t('automation.easy.hour')}</label>
           {/* EN: Draft-tolerant numeric input for hour field syncing immediately on valid input. / JA: 入力確定ごとに即時同期される「時」数値入力欄。 */}
           <NumberDraftInput
             value={hour}
@@ -203,7 +203,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
             className={NUM_INPUT_CLS}
             ariaLabel={t('automation.easy.hour')}
           />
-          <label className="text-xs text-gray-500 dark:text-gray-300">{t('automation.easy.minute')}</label>
+          <label className="text-sm text-gray-600 dark:text-gray-300">{t('automation.easy.minute')}</label>
           <NumberDraftInput
             value={minute}
             onChange={handleMinuteChange}
@@ -215,16 +215,16 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
         </div>
         {customKind === 'weekly' && (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-xs text-gray-500 dark:text-gray-300">{t('automation.easy.weekly')}</label>
+            <label className="text-sm text-gray-600 dark:text-gray-300">{t('automation.easy.weekly')}</label>
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => handleToggleWeekday(d)}
-                className={`rounded-xl border px-2 py-1 text-xs font-bold transition ${
+                className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   weekdays.includes(d)
                     ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:text-white'
-                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-well dark:text-gray-300'
                 }`}
               >
                 {t(`automation.weekday.${['sun','mon','tue','wed','thu','fri','sat'][d]}`)}
@@ -234,7 +234,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
         )}
         {customKind === 'monthly' && (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-xs text-gray-500 dark:text-gray-300">{t('automation.easy.monthly')}</label>
+            <label className="text-sm text-gray-600 dark:text-gray-300">{t('automation.easy.monthly')}</label>
             <NumberDraftInput
               value={dayOfMonth}
               onChange={handleDayOfMonthChange}

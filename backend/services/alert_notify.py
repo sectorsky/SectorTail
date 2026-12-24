@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import smtplib
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -33,19 +34,19 @@ _SEND_TIMEOUT_SECONDS = 10.0
 _FALLBACK_TEMPLATES: Dict[str, Dict[str, str]] = {
     "ja_JP": {
         "fire_title": "[{severity}] {server} の {metric} が閾値超過",
-        "fire_body": "現在値 {value}{unit} が条件 {operator} {threshold}{unit} に達しました (発生 {fired_at})。",
+        "fire_body": "いまの値は {value}{unit} です（条件: {condition}、{fired_at} に発生）。",
         "resolve_title": "[{severity}] {server} の {metric} が復旧",
         "resolve_body": "値 {value}{unit} が復旧条件を満たしました (復旧 {resolved_at})。",
-        "action_warning": "自動対応: サーバーへ警告を送信しました。",
+        "action_warning": "お知らせ: {metric}が {value}{unit} になっています。",
         "action_backup_proposal": "自動対応: バックアップの実行を提案します (承認待ち)。",
         "action_restart_proposal": "自動対応: 再起動を提案します (承認待ち)。",
     },
     "en_US": {
         "fire_title": "[{severity}] {server} {metric} breached threshold",
-        "fire_body": "Current value {value}{unit} met condition {operator} {threshold}{unit} (fired at {fired_at}).",
+        "fire_body": "The value is {value}{unit} (rule: {condition}, started {fired_at}).",
         "resolve_title": "[{severity}] {server} {metric} recovered",
         "resolve_body": "Value {value}{unit} met the recovery condition (resolved at {resolved_at}).",
-        "action_warning": "Auto action: a warning was sent to the server.",
+        "action_warning": "Notice: {metric} is {value}{unit}.",
         "action_backup_proposal": "Auto action: backup execution proposed (awaiting approval).",
         "action_restart_proposal": "Auto action: restart proposed (awaiting approval).",
     },
@@ -200,6 +201,36 @@ async def _load_templates() -> Dict[str, str]:
     return templates
 
 
+def describe_condition(lang: str, operator: str, threshold: Any, unit: str) -> str:
+    """
+    EN: Phrase the condition of a rule, such as "85% or more", in the word order of the language.
+    JA: ルールの条件を「85% 以上」のように、その言語の語順で表す。
+    """
+    from services.i18n_helper import translate
+
+    limit = f"{threshold}{unit}"
+    key = f"alerts.limit_{operator}"
+    phrase = translate(key, lang, limit=limit)
+    return phrase if phrase != key else f"{operator} {limit}"
+
+
+async def _local_time(iso_text: str) -> str:
+    """
+    EN: Write a UTC timestamp as the clock shows it in the application's time zone.
+    JA: UTC の日時を、アプリケーションに設定されたタイムゾーンの時刻で表す。
+    """
+    from services.automation_engine.tz_utils import DEFAULT_TIMEZONE, resolve_zoneinfo
+
+    try:
+        moment = datetime.fromisoformat(iso_text)
+    except ValueError:
+        return iso_text
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    zone = resolve_zoneinfo(await _get_setting("timezone", DEFAULT_TIMEZONE) or DEFAULT_TIMEZONE)
+    return moment.astimezone(zone).strftime("%Y-%m-%d %H:%M")
+
+
 def _fmt(template: str, params: Dict[str, Any]) -> str:
     """
     EN: Format template string with parameter replacements.
@@ -231,17 +262,17 @@ async def build_notification_text(
     """
     templates, lang = await _load_templates_with_lang()
     loc = localize_alert_fields(lang, severity, metric, operator)
-    operator = loc["operator"]
     params = {
         "severity": loc["severity"],
         "server": server_name,
         "metric": loc["metric"],
         "value": value if value is not None else "-",
         "unit": unit or "",
-        "operator": operator,
+        "operator": loc["operator"],
         "threshold": threshold,
-        "fired_at": fired_at,
-        "resolved_at": resolved_at,
+        "condition": describe_condition(lang, operator, threshold, unit or ""),
+        "fired_at": await _local_time(fired_at),
+        "resolved_at": await _local_time(resolved_at),
         "link": link,
     }
     if kind == "fire":

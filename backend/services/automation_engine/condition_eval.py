@@ -13,11 +13,20 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from services.server_capabilities import get_server_capabilities
+
 from .comparison import compare as _compare
 from .comparison import to_number as _to_number
 from .cron_utils import is_within_daily_range
 from .event_matching import is_safe_regex, matches_filter, record_kind, record_scope
-from .models import DEFAULT_EVENT_WINDOW_SECONDS, RECENT_EVENT_CATEGORY, ConditionGroup, ConditionLeaf
+from .models import (
+    DEFAULT_EVENT_WINDOW_SECONDS,
+    GROUP_CATEGORY,
+    RECENT_EVENT_CATEGORY,
+    ConditionGroup,
+    ConditionLeaf,
+)
+from .play_time import PLAYED_MINUTES
 from .state_tracker import AutomationStateTracker
 
 logger = logging.getLogger(__name__)
@@ -119,6 +128,38 @@ def resolve_leaf_runtime(runtime: dict[str, Any], server_id: str) -> dict[str, A
     return cache[server_id]
 
 
+def group_count(kind: str, runtime: dict[str, Any]) -> Optional[int]:
+    """
+    EN: Servers running, or people playing, in the whole server group. None when the number of players on a running
+        server is not known, because a wrong zero could stop servers that people are playing on.
+    JA: サーバーグループ全体の稼働台数または参加人数を返す。稼働中のサーバーに人数を取得できないものがある場合は
+        None を返す。誤って 0 人とみなすと、遊んでいる人がいるサーバーを止めてしまうおそれがある。
+    """
+    fixed = (runtime.get("group_counts") or {}).get(kind)
+    members: Optional[dict[str, str]] = runtime.get("group_members")
+    if fixed is not None or members is None:
+        return fixed
+    running = {
+        server_id: server_type
+        for server_id, server_type in members.items()
+        if (resolve_leaf_runtime(runtime, server_id).get("server_status") or "stopped") == "running"
+    }
+    if kind == "running_count":
+        return len(running)
+    # EN: People behind a proxy are already counted on the server they play on.
+    # JA: プロキシを通る人は、遊んでいるサーバー側ですでに数えている。
+    games = [server_id for server_id, kind_ in running.items() if not get_server_capabilities(kind_).is_proxy_or_aux]
+    has_games = any(not get_server_capabilities(kind_).is_proxy_or_aux for kind_ in members.values())
+    counted = games if has_games else [s for s, k in running.items() if get_server_capabilities(k).supports_player_tracking]
+    total = 0
+    for server_id in counted:
+        metrics = resolve_leaf_runtime(runtime, server_id).get("metrics") or {}
+        if not metrics.get("player_count_measured") or metrics.get("player_count") is None:
+            return None
+        total += int(metrics["player_count"])
+    return total
+
+
 def _leaf_tracker_key(leaf: ConditionLeaf, runtime: dict[str, Any]) -> str:
     base_id = leaf.id or f"{leaf.category}.{leaf.kind}:{leaf.operator}:{leaf.value}:{leaf.value2}:{leaf.edge}:{leaf.negate}"
     return f"{runtime.get('leaf_scope') or '_'}:{base_id}"
@@ -130,7 +171,7 @@ def _evaluate_leaf(
     tracker: AutomationStateTracker,
     reasons: list[str],
 ) -> Optional[bool]:
-    server_id = resolve_leaf_server_id(leaf, runtime)
+    server_id = "" if leaf.category == GROUP_CATEGORY else resolve_leaf_server_id(leaf, runtime)
     if leaf.category == RECENT_EVENT_CATEGORY:
         occurred = _evaluate_recent_event(leaf, server_id, runtime, tracker)
         if occurred == leaf.negate:
@@ -228,6 +269,18 @@ def _evaluate_state(
         current: Any = tracker.consecutive_events_since(
             server_id, ("server_state.start_failed",), "server_state.start_complete"
         )
+    elif leaf.category == GROUP_CATEGORY:
+        current = group_count(leaf.kind, runtime)
+        if current is None:
+            reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
+            return None, None
+    elif key == PLAYED_MINUTES:
+        # EN: Counted from stored samples by the caller, so it stays known while the server is stopped.
+        # JA: 呼び出し元が保存済みの記録から集計して渡すため、サーバーの停止中も値が分かる。
+        current = (runtime.get("played_minutes") or {}).get(server_id)
+        if current is None:
+            reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
+            return None, None
     else:
         metric_key = metric_key_for(*key)
         if metric_key is None:

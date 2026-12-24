@@ -336,6 +336,7 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "users", "must_change_password", "BOOLEAN NOT NULL DEFAULT 0")
     await _ensure_column(conn, "users", "recovery_password_expires_at", "DATETIME DEFAULT NULL")
     await _ensure_column(conn, "users", "mfa_last_used_step", "INTEGER DEFAULT NULL")
+    await _ensure_column(conn, "users", "ui_preferences_json", "TEXT NOT NULL DEFAULT ''")
     await _ensure_column(conn, "minecraft_servers", "upnp_enabled", "BOOLEAN NOT NULL DEFAULT 0")
     await _ensure_column(conn, "minecraft_servers", "discord_config_json", "TEXT NOT NULL DEFAULT ''")
     await _ensure_column(conn, "minecraft_servers", "discord_bot_credential_id", "VARCHAR(64)")
@@ -344,6 +345,19 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "minecraft_servers", "crash_guard_tripped_at", "DATETIME")
     await _ensure_column(conn, "minecraft_servers", "crash_guard_reset_at", "DATETIME")
     await _ensure_column(conn, "automation_profiles", "schedule_checked_at", "DATETIME")
+    await _ensure_column(
+        conn, "minecraft_servers", "group_id", "VARCHAR REFERENCES server_groups(id) ON DELETE SET NULL"
+    )
+    await _ensure_column(conn, "minecraft_servers", "group_position", "INTEGER NOT NULL DEFAULT 0")
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_minecraft_servers_group_id ON minecraft_servers(group_id)"))
+    await _ensure_column(
+        conn, "automation_profiles", "group_id", "VARCHAR REFERENCES server_groups(id) ON DELETE CASCADE"
+    )
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_automation_profiles_group_id ON automation_profiles(group_id)"))
+    await _ensure_column(conn, "automation_execution_logs", "group_id", "VARCHAR")
+    await conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_automation_execution_logs_group_id ON automation_execution_logs(group_id)")
+    )
     try:
         await conn.execute(
             text(

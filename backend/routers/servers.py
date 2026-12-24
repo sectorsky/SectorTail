@@ -85,7 +85,7 @@ from services import alert_events as alertevt
 
 # EN: Used for evaluating server-level scope in list filtering.
 # JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
-from services import crash_guard_service
+from services import crash_guard_service, lifecycle_guard
 from services import permission_service as perms
 
 # EN: Administrative notifications for critical operations (server deletion / force kill).
@@ -168,6 +168,7 @@ from services.server_download_jobs import (
     spawn_server_download_job,
     supersede_failed_server_notifications,
 )
+from services.server_group_service import announce_disabled, group_labels, leave_group, reload_automations
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
     MAX_READ_LINES,
@@ -365,6 +366,19 @@ async def _load_linked_bot_credentials(
     return {str(c.id): c for c in res.scalars().all()}
 
 
+def _known_player_count(server_id: str) -> Optional[int]:
+    """
+    EN: Player count already collected by the metrics loop. The list is polled often, so servers are not asked again.
+    JA: メトリクス収集が取得済みの参加人数。一覧は頻繁に読み込まれるため、サーバーへ改めて問い合わせない。
+    """
+    from services.metrics_service import get_cached_player_snapshot, get_latest_metrics
+
+    count = (get_cached_player_snapshot(server_id) or {}).get("count")
+    if count is None:
+        count = get_latest_metrics(server_id).get("player_count")
+    return None if count is None else int(count)
+
+
 def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
     bv = None
@@ -467,6 +481,8 @@ def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) 
             not ghost and server.directory and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
         ),
         "sort_order": int(getattr(server, "sort_order", 0) or 0),
+        "group_id": getattr(server, "group_id", None),
+        "group_position": int(getattr(server, "group_position", 0) or 0),
     }
 
 
@@ -1483,6 +1499,7 @@ async def list_servers(
             if t_name:
                 tags_by_server.setdefault(srv_id, []).append(t_name)
     creds_by_id = await _load_linked_bot_credentials(db, servers)
+    group_names = await group_labels(db, servers)
     out = []
     props_dirty = False
     for s in servers:
@@ -1511,6 +1528,11 @@ async def list_servers(
         s_cid = str(getattr(s, "discord_bot_credential_id", "") or "").strip()
         d = _server_to_dict(s, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
         d["tags"] = tags_by_server.get(s.id, [])
+        d["group_name"] = group_names.get(s.group_id or "", "")
+        if s.status == "running" and await perms.user_has_server_permission(
+            db, current_user, "server.lifecycle.read", s.id
+        ):
+            d["online_players"] = _known_player_count(s.id)
         out.append(ServerOut(**d))
     if props_dirty:
         try:
@@ -2948,6 +2970,9 @@ async def delete_server(
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
+    if lifecycle_guard.group_hold(server_id) is not None:
+        raise HTTPException(409, detail="i18n:api.server_groups.member_busy")
+
     if is_server_download_running(server_id) or TaskManager.has_active_task_for_server(
         server_id, task_types=("download", "install")
     ):
@@ -2999,6 +3024,7 @@ async def delete_server(
     from sqlalchemy import or_ as _sql_or
     from sqlalchemy import update as _sql_update
 
+    disabled_automations = await leave_group(db, server)
     await tunnel_manager.stop_tunnels_for_server(server_id, db=db)
     await port_mapping_manager.release_server_mappings(server_id, db=db)
     await db.execute(_sql_delete(ServerPortMapping).where(ServerPortMapping.server_id == server_id))
@@ -3077,6 +3103,8 @@ async def delete_server(
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
+    await announce_disabled(db, disabled_automations)
+    await reload_automations()
     try:
         from services.event_bus import event_bus
 
@@ -3243,22 +3271,23 @@ async def cancel_server_download(
 # JA: 起動 / 停止 / 再起動 / 強制終了エンドポイント。
 # ──────────────────────────────────────────────
 
-# EN: Track active non-blocking lifecycle transitions per server to prevent concurrent start/restart races without blocking force-kill.
-# JA: 強制終了をブロックせずに同一サーバーへの起動・再起動の多重競合のみを防ぐ非同期遷移中トラッカー。
-_IN_FLIGHT_LIFECYCLE: dict[str, str] = {}
+_BUSY_DETAILS = {
+    lifecycle_guard.GROUP: "i18n:api.server_groups.member_busy",
+    lifecycle_guard.STARTING: "i18n:api.servers.not_running_starting",
+}
 
 
-def _acquire_lifecycle_slot(server_id: str, op: str) -> None:
+def _claim_lifecycle_slot(server_id: str, operation: str) -> lifecycle_guard.LifecycleSlot:
     """
-    EN: Claim an exclusive non-blocking slot for start or restart operations on a server.
-    JA: 対象サーバーに対する起動・再起動操作の排他スロットを非ブロッキングで確保する。
+    EN: Take the server for one manual operation, or answer 409 when another operation has it.
+    JA: 手動の操作のためにサーバーを確保する。別の操作が使用中の場合は 409 を返す。
     """
-    active = _IN_FLIGHT_LIFECYCLE.get(server_id)
-    if active == "starting":
-        raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
-    if active:
-        raise HTTPException(409, detail="i18n:api.servers.not_running_stopping")
-    _IN_FLIGHT_LIFECYCLE[server_id] = op
+    try:
+        return lifecycle_guard.claim(server_id, operation)
+    except lifecycle_guard.LifecycleBusyError as busy:
+        raise HTTPException(
+            409, detail=_BUSY_DETAILS.get(busy.operation, "i18n:api.servers.not_running_stopping")
+        ) from None
 
 
 def _assert_server_startable(server: MinecraftServer) -> None:
@@ -3350,7 +3379,7 @@ async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) ->
 _BACKGROUND_LAUNCHES: set[asyncio.Task[Any]] = set()
 
 
-async def _launch_after_world_reset(server_id: str, username: str, ip: str, op: str) -> None:
+async def _launch_after_world_reset(slot: lifecycle_guard.LifecycleSlot, username: str, ip: str) -> None:
     """
     EN: Finish a launch whose reserved world reset may outlast the HTTP request, then release the lifecycle slot.
     JA: 予約済みワールドリセットが HTTP リクエストより長くかかる起動を最後まで行い、操作スロットを解放する。
@@ -3359,36 +3388,36 @@ async def _launch_after_world_reset(server_id: str, username: str, ip: str, op: 
     from services.minecraft_control import perform_server_restart, perform_server_start
     from services.world_reset.service import report_launch_failure
 
+    server_id, op = slot.server_id, slot.operation
     try:
-        async with db_module.AsyncSessionLocal() as db:
-            run = perform_server_restart if op == "restarting" else perform_server_start
-            result = await run(db, server_id)
-            server = await db.get(MinecraftServer, server_id)
-            if not result.ok or server is None:
-                logger.warning("Launch of server %s with a reserved reset failed: %s", server_id, result.message)
-                # EN: Reset failures are already reported with their cause; other launch failures would go unnoticed.
-                # JA: リセットの失敗は原因つきで通知済みのため、それ以外の起動失敗だけを知らせる。
-                if server is not None and not result.message.startswith("world_reset_start_"):
-                    await report_launch_failure(server)
-                return
-            action, notice, event = (
-                ("server_restart", srvnotify.EVENT_SERVER_RESTART, alertevt.EVT_SERVER_RESTART)
-                if op == "restarting"
-                else ("server_start", srvnotify.EVENT_SERVER_START, alertevt.EVT_SERVER_START)
-            )
-            user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-            await _log_audit(db, user, action, server.name, ip=ip, server_id=server.id)
-            await db.commit()
-            await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.name, actor=username)
-            await alertevt.emit_event(event, server_id=server.id, label=server.name)
+        with lifecycle_guard.holding(slot):
+            async with db_module.AsyncSessionLocal() as db:
+                run = perform_server_restart if op == "restarting" else perform_server_start
+                result = await run(db, server_id)
+                server = await db.get(MinecraftServer, server_id)
+                if not result.ok or server is None:
+                    logger.warning("Launch of server %s with a reserved reset failed: %s", server_id, result.message)
+                    # EN: Reset failures are already reported with their cause; other launch failures would go unnoticed.
+                    # JA: リセットの失敗は原因つきで通知済みのため、それ以外の起動失敗だけを知らせる。
+                    if server is not None and not result.message.startswith("world_reset_start_"):
+                        await report_launch_failure(server)
+                    return
+                action, notice, event = (
+                    ("server_restart", srvnotify.EVENT_SERVER_RESTART, alertevt.EVT_SERVER_RESTART)
+                    if op == "restarting"
+                    else ("server_start", srvnotify.EVENT_SERVER_START, alertevt.EVT_SERVER_START)
+                )
+                user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+                await _log_audit(db, user, action, server.name, ip=ip, server_id=server.id)
+                await db.commit()
+                await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.display_name or server.name, actor=username)
+                await alertevt.emit_event(event, server_id=server.id, label=server.name)
     except Exception as exc:  # noqa: BLE001
         logger.error("Launch of server %s with a reserved reset failed: %s", server_id, str(exc))
-    finally:
-        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
 
 
 async def _defer_launch_if_reserved(
-    db: AsyncSession, server_id: str, current_user: User, request: Request, op: str
+    db: AsyncSession, slot: lifecycle_guard.LifecycleSlot, current_user: User, request: Request
 ) -> Optional[dict[str, Any]]:
     """
     EN: Continue in the background when the launch must reset the world first; the task then owns the slot.
@@ -3396,10 +3425,10 @@ async def _defer_launch_if_reserved(
     """
     from services.world_reset.service import has_reservation
 
-    if not await has_reservation(db, server_id):
+    if not await has_reservation(db, slot.server_id):
         return None
     ip = request.client.host if request.client else ""
-    task = asyncio.create_task(_launch_after_world_reset(server_id, current_user.username, ip, op))
+    task = asyncio.create_task(_launch_after_world_reset(slot, current_user.username, ip))
     _BACKGROUND_LAUNCHES.add(task)
     task.add_done_callback(_BACKGROUND_LAUNCHES.discard)
     return {"message": "i18n:api.world_reset.resetting_before_start", "background": True}
@@ -3417,7 +3446,7 @@ async def start_server(
     EN: Validate runtime readiness and port availability, then start the target server process.
     JA: 起動前条件とポート空き状態を検証し、対象サーバープロセスを起動する。
     """
-    _acquire_lifecycle_slot(server_id, "starting")
+    slot = _claim_lifecycle_slot(server_id, lifecycle_guard.STARTING)
     deferred: Optional[dict[str, Any]] = None
     try:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -3434,7 +3463,7 @@ async def start_server(
         if busy_port is not None:
             raise HTTPException(409, detail=f"i18n:api.servers.port_in_use?port={busy_port}")
 
-        deferred = await _defer_launch_if_reserved(db, server_id, current_user, request, "starting")
+        deferred = await _defer_launch_if_reserved(db, slot, current_user, request)
         if deferred is not None:
             return deferred
         await _launch_prepared_process(server, db)
@@ -3457,7 +3486,7 @@ async def start_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_START,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         await alertevt.emit_event(
@@ -3497,7 +3526,7 @@ async def start_server(
         return {"message": "i18n:api.servers.started"}
     finally:
         if deferred is None:
-            _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
+            lifecycle_guard.release(slot)
 
 
 @router.post("/{server_id}/stop")
@@ -3515,7 +3544,8 @@ async def stop_server(
         raise HTTPException(409, detail="i18n:api.servers.not_running_starting")
     if not proc or proc.status != "running":
         raise HTTPException(400, detail="i18n:api.servers.not_running")
-    await proc.stop()
+    with lifecycle_guard.holding(_claim_lifecycle_slot(server_id, lifecycle_guard.STOPPING)):
+        await proc.stop()
     result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
     server = result.scalar_one_or_none()
     if server:
@@ -3533,7 +3563,7 @@ async def stop_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_STOP,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         # 停止イベントを記録。
@@ -3583,7 +3613,7 @@ async def restart_server(
     EN: Gracefully stop an active server process, await port release, verify host availability, and relaunch with current DB config.
     JA: 稼働中プロセスを停止してポート解放を待機・再検証したうえで、DB の最新設定を用いてサーバーを再起動する。
     """
-    _acquire_lifecycle_slot(server_id, "restarting")
+    slot = _claim_lifecycle_slot(server_id, lifecycle_guard.RESTARTING)
     deferred: Optional[dict[str, Any]] = None
     try:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
@@ -3601,7 +3631,7 @@ async def restart_server(
         # JA: 他の管理対象サーバーとポートが競合する場合は、自サーバーを停止させる前に 409 Conflict で拒否する。
         await _assert_no_managed_port_conflict(db, server)
 
-        deferred = await _defer_launch_if_reserved(db, server_id, current_user, request, "restarting")
+        deferred = await _defer_launch_if_reserved(db, slot, current_user, request)
         if deferred is not None:
             return deferred
 
@@ -3618,7 +3648,7 @@ async def restart_server(
                 pass
             MinecraftManager.remove(server_id)
 
-        if _IN_FLIGHT_LIFECYCLE.get(server_id) == "cancelled":
+        if slot.cancelled:
             server.status = "stopped"
             await db.commit()
             raise HTTPException(409, detail="i18n:api.servers.not_running")
@@ -3658,7 +3688,7 @@ async def restart_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_RESTART,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         await alertevt.emit_event(
@@ -3698,7 +3728,7 @@ async def restart_server(
         return {"message": "i18n:api.servers.restarted"}
     finally:
         if deferred is None:
-            _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
+            lifecycle_guard.release(slot)
 
 
 @router.post("/{server_id}/rcon/regenerate")
@@ -3750,8 +3780,7 @@ async def force_kill_server(
     # EN: Require re-authentication for force termination.
     _reauth: ReauthDep,
 ):
-    if server_id in _IN_FLIGHT_LIFECYCLE:
-        _IN_FLIGHT_LIFECYCLE[server_id] = "cancelled"
+    lifecycle_guard.cancel(server_id)
     proc = MinecraftManager.get(server_id)
     if proc:
         await proc.force_kill()
@@ -3778,7 +3807,7 @@ async def force_kill_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_FORCE_KILL,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         # 強制停止は停止イベントとして記録。
@@ -3857,9 +3886,13 @@ async def server_status(
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.read"))],
 ):
     """
-    EN: Return real-time runtime metrics (CPU, memory, uptime, player counts, last started timestamp).
-    JA: リアルタイムのサーバー稼働状態（CPU、メモリ、稼働時間、プレイヤー数、最終起動日時）を返す。
+    EN: Return real-time runtime metrics (CPU, memory, uptime, player counts, last started timestamp) and whether
+        a backup is in progress.
+    JA: リアルタイムのサーバー稼働状態（CPU、メモリ、稼働時間、プレイヤー数、最終起動日時）と、バックアップ中か
+        どうかを返す。
     """
+    from services.backup_state import is_server_backup_running
+
     # DB から最終起動日時を取得 (プロセスの有無に関わらず返すため先に読む)。
     last_started_at = None
     try:
@@ -3878,9 +3911,15 @@ async def server_status(
     # EN: Read max-players configuration from server.properties.
     # 停止中でもファイルは読めるため、プロセスの有無に関わらず返す。
     max_players = None
+    # EN: The running process does not know its port, so the stored one is used to ask for the number of players.
+    # JA: 稼働中のプロセスはポート番号を持たないため、参加人数の問い合わせには DB に保存した値を使う。
+    port = 0
     try:
-        result = await db.execute(select(MinecraftServer.directory).where(MinecraftServer.id == server_id))
-        server_dir = result.scalar_one_or_none()
+        result = await db.execute(
+            select(MinecraftServer.directory, MinecraftServer.port).where(MinecraftServer.id == server_id)
+        )
+        server_dir, stored_port = result.one_or_none() or (None, None)
+        port = int(stored_port or 0)
         if server_dir:
             max_players = read_server_properties_max_players(server_dir)
     except Exception:  # noqa: BLE001
@@ -3897,6 +3936,7 @@ async def server_status(
             "last_started_at": last_started_at.isoformat() if last_started_at else None,
             "online_players": None,
             "max_players": max_players,
+            "backup_running": is_server_backup_running(server_id),
         }
     usage = proc.get_resource_usage()
     uptime = 0
@@ -3925,7 +3965,7 @@ async def server_status(
                 else:
                     ping_res = await probe_server_protocol(
                         getattr(proc, "server_type", "vanilla"),
-                        int(getattr(proc, "port", 0) or 0),
+                        port,
                         timeout=1.0,
                     )
                     if ping_res is not None:
@@ -3940,6 +3980,7 @@ async def server_status(
         "last_started_at": last_started_at.isoformat() if last_started_at else None,
         "online_players": online_players,
         "max_players": max_players,
+        "backup_running": is_server_backup_running(server_id),
         **usage,
     }
 

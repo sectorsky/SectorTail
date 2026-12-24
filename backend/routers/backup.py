@@ -72,7 +72,7 @@ from services.backup_state import (
 from services.notification_service import NotificationService
 from services.path_safety import UnsafePathError, validate_local_backup_path
 from services.storage_service import StorageService
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -641,6 +641,14 @@ async def delete_profile(
 ):
     profile = await _get_profile(db, server_id, profile_id)
     profile_name = profile.name
+    # EN: Saved backups outlive their settings, so detach them before the row they refer to disappears.
+    # JA: 保存済みのバックアップは設定を消しても残すため、参照先の行が消える前に関連付けを外す。
+    await db.execute(
+        update(Backup)
+        .where(Backup.profile_id == profile_id)
+        .values(profile_id=None)
+        .execution_options(synchronize_session=False)
+    )
     await db.delete(profile)
     audit_service.record(
         db,

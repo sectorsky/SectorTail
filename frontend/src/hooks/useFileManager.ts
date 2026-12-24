@@ -26,9 +26,13 @@ export function useFileManager(serverId: string, t: (key: string) => string) {
   const [sortKey, setSortKey] = useState<SortKey>('name')
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
 
+  // EN: Rewriting the URL cancels a page change that is still loading, so touch it only when the folder really
+  //     changed and this screen is still the one shown.
+  // JA: URL を書き換えると、読み込み中の画面移動が取り消される。フォルダが実際に変わり、まだこの画面を表示しているときだけ書き換える。
   const syncUrlPath = (nextPath: string) => {
     if (typeof window === 'undefined') return
     const url = new URL(window.location.href)
+    if (!url.pathname.endsWith('/files') || (url.searchParams.get('path') ?? '') === nextPath) return
     if (nextPath) url.searchParams.set('path', nextPath)
     else url.searchParams.delete('path')
     window.history.replaceState({}, '', url.toString())

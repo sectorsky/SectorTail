@@ -14,7 +14,7 @@ import type { CrashAnalysis, CrashSuspect } from '@/types'
 const CONFIDENCE_CLS: Record<CrashSuspect['confidence'], string> = {
   high: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
   medium: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
-  low: 'bg-gray-100 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
+  low: 'bg-panel text-gray-600 dark:text-gray-300',
 }
 
 function javaVersionText(params: CrashAnalysis['params'], t: ReturnType<typeof useI18n>['t']): string {
@@ -33,7 +33,7 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
     <div className="space-y-3 text-sm">
       <div>
         <p className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('crash.probable_cause')}</p>
-        <p className="font-black text-gray-800 dark:text-white">{t(`crash.category.${category}`)}</p>
+        <p className="font-extrabold text-gray-800 dark:text-white">{t(`crash.category.${category}`)}</p>
         {javaText && <p className="font-bold text-gray-700 dark:text-gray-200">{javaText}</p>}
         <p className="mt-0.5 text-gray-600 dark:text-gray-300">{t(`crash.advice.${category}`)}</p>
         {params.exception && (
@@ -50,20 +50,20 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
             {suspects.map((item) => (
               <li
                 key={item.file || item.id || item.name}
-                className="rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 shadow-xs dark:border-dream-border dark:bg-dream-bg/60"
+                className="rounded-2xl border border-line bg-white/70 px-3 py-2 shadow-xs dark:bg-well"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="break-all font-bold text-gray-800 dark:text-white">
                     {item.name} {item.version}
                   </span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-black', CONFIDENCE_CLS[item.confidence])}>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-extrabold', CONFIDENCE_CLS[item.confidence])}>
                     {t(`crash.confidence.${item.confidence}`)}
                   </span>
                   {item.file && (
                     <span className="break-all text-xs text-gray-500 dark:text-gray-400">{item.file}</span>
                   )}
                 </div>
-                <code className="mt-1 block break-all text-[11px] text-gray-500 dark:text-gray-400">{item.evidence}</code>
+                <code className="mt-1 block break-all text-xs text-gray-500 dark:text-gray-400">{item.evidence}</code>
               </li>
             ))}
           </ul>
@@ -74,7 +74,7 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
       {evidence.length > 0 && (
         <div>
           <p className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('crash.evidence')}</p>
-          <div className="mt-1 space-y-0.5 rounded-2xl bg-white/70 px-3 py-2 font-mono text-[11px] text-gray-600 shadow-inner dark:bg-dream-bg/60 dark:text-gray-300">
+          <div className="mt-1 space-y-0.5 rounded-2xl bg-white/70 px-3 py-2 font-mono text-xs text-gray-600 shadow-inner dark:bg-well dark:text-gray-300">
             {evidence.map((line) => (
               <p key={line} className="break-all">{line}</p>
             ))}

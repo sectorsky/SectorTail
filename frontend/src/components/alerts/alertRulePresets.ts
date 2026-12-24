@@ -6,7 +6,7 @@
  * JA: ワンクリックで推奨アラート閾値を適用する初心者向けルールプリセット定義。
  */
 
-import type { AlertRuleFormData } from './AlertRuleModal'
+import type { AlertRuleFormData } from '@/lib/alertRules'
 
 export interface AlertRulePreset {
   id: 'high_cpu' | 'high_memory' | 'low_tps' | 'low_disk' | 'high_mspt' | 'low_uptime' | 'player_spike'

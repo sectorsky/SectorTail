@@ -35,7 +35,7 @@ export default function RecentEventFields({ leaf, defs, eventDef, automations, i
       <div className="sm:col-span-2">
         <EventKindSelect value={leaf.kind} defs={defs} inputCls={inputCls} exclude={STATE_CHANGED} onChange={changeKind} />
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
         <span>{t('automation.recent_event.within')}</span>
         <NumberDraftInput
           value={leaf.within_seconds}
@@ -56,7 +56,7 @@ export default function RecentEventFields({ leaf, defs, eventDef, automations, i
         <option value="absent">{t('automation.recent_event.not_occurred')}</option>
       </select>
       {!leaf.negate && (
-        <label className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+        <label className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
           <span>{t('automation.recent_event.min_count')}</span>
           <NumberDraftInput
             value={leaf.occurrences || 1}

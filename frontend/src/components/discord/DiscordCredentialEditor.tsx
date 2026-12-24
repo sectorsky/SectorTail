@@ -4,25 +4,23 @@
 
 /**
  * EN: Modal for creating and editing Discord credential sets (Webhook URLs and Bot Tokens).
- * JA: Discord 資格情報セット（Webhook URL および Bot トークン）の新規作成・編集用モーダル。
+ * JA: Discord 接続情報（Webhook URL および Bot トークン）の新規作成・編集用モーダル。
  */
-import { motion } from 'framer-motion'
-import { Save, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Save } from 'lucide-react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 
-import Tooltip from '@/components/Tooltip'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { DISCORD_SNOWFLAKE_RE } from '@/lib/automation'
 import { extractErrorMessage } from '@/lib/utils'
 import type { DiscordCredentialSetSafe } from '@/lib/automation/taskTypes'
 
-const INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
-
 interface Props {
   /**
    * EN: Target credential set being edited (null for new creation).
-   * JA: 編集対象の資格情報セット（新規作成時は null）。
+   * JA: 編集対象の接続情報（新規作成時は null）。
    */
   initial?: DiscordCredentialSetSafe | null
   scope: 'global' | 'server'
@@ -58,6 +56,7 @@ export default function DiscordCredentialEditor({
   onSubmit,
 }: Props) {
   const { t } = useI18n()
+  const formId = useId()
   const isEdit = !!initial
   const [name, setName] = useState(initial?.name ?? '')
   const [kind, setKind] = useState<'webhook' | 'bot'>(
@@ -81,7 +80,7 @@ export default function DiscordCredentialEditor({
     setIsEnabled(initial.is_enabled)
   }, [initial])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     if (!name.trim()) {
@@ -117,157 +116,55 @@ export default function DiscordCredentialEditor({
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onCancel()}
+    <Dialog
+      open
+      onClose={onCancel}
+      closeOnBackdrop={false}
+      title={isEdit ? t('discord_cred.edit_title') : t('discord_cred.create_title')}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} className="btn-plain min-h-11 flex-1 px-5 text-sm">{t('common.cancel')}</button>
+          <button type="submit" form={formId} disabled={submitting} className="btn-puffy inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-5 text-sm disabled:opacity-50">
+            <Save size={16} aria-hidden="true" />
+            {submitting ? t('common.saving') : t('common.save')}
+          </button>
+        </>
+      }
     >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        className="card-puffy relative w-full max-w-lg p-6"
-      >
-        <button
-          type="button"
-          onClick={onCancel}
-          className="absolute right-4 top-4 rounded-2xl p-2 text-gray-400 transition hover:bg-white/70 dark:hover:bg-dream-surface"
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+        <Field label={t('discord_cred.field_name')}>
+          <input required value={name} onChange={(event) => setName(event.target.value)} placeholder={t('discord_cred.field_name_ph')} className={INPUT_CLASS} />
+        </Field>
+        <Field label={t('discord_cred.field_kind')} tooltip={t('discord_cred.field_kind_tip')} hint={isEdit ? t('discord_cred.kind_locked_on_edit') : undefined}>
+          <select value={kind} onChange={(event) => setKind(event.target.value as 'webhook' | 'bot')} disabled={isEdit} className={INPUT_CLASS}>
+            <option value="webhook">{t('discord_cred.kind_webhook')}</option>
+            <option value="bot">{t('discord_cred.kind_bot')}</option>
+          </select>
+        </Field>
+        <Field
+          label={kind === 'webhook' ? t('discord_cred.field_webhook_url') : t('discord_cred.field_bot_token')}
+          hint={isEdit ? t('discord_cred.secret_tip_edit') : t('discord_cred.secret_tip_create')}
         >
-          <X size={18} />
-        </button>
-        <h3 className="mb-3 text-lg font-black text-gray-800 dark:text-white">
-          {isEdit ? t('discord_cred.edit_title') : t('discord_cred.create_title')}
-        </h3>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">
-              {t('discord_cred.field_name')} *
-            </label>
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('discord_cred.field_name_ph')}
-              className={INPUT_CLS}
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-              {t('discord_cred.field_kind')} *
-              <Tooltip text={t('discord_cred.field_kind_tip')} />
-            </label>
-            <select
-              value={kind}
-              onChange={(e) => setKind(e.target.value as any)}
-              disabled={isEdit}
-              className={`${INPUT_CLS} disabled:opacity-60`}
-            >
-              <option value="webhook">{t('discord_cred.kind_webhook')}</option>
-              <option value="bot">{t('discord_cred.kind_bot')}</option>
-            </select>
-            {isEdit && (
-              <p className="mt-1 text-[10.5px] text-gray-400">
-                {t('discord_cred.kind_locked_on_edit')}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-              {kind === 'webhook'
-                ? t('discord_cred.field_webhook_url')
-                : t('discord_cred.field_bot_token')}
-              {!isEdit && ' *'}
-              <Tooltip
-                text={
-                  isEdit
-                    ? t('discord_cred.secret_tip_edit')
-                    : t('discord_cred.secret_tip_create')
-                }
-              />
-            </label>
-            <input
-              type="password"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              placeholder={
-                isEdit
-                  ? t('discord_cred.secret_ph_keep')
-                  : kind === 'webhook'
-                    ? t('discord_cred.field_webhook_url_ph')
-                    : t('discord_cred.field_bot_token_ph')
-              }
-              autoComplete="new-password"
-              className={INPUT_CLS}
-            />
-          </div>
-
-          {kind === 'bot' && (
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-                {t('discord_cred.field_default_channel_id')}
-                <Tooltip text={t('discord_cred.field_default_channel_id_tip')} />
-              </label>
-              <input
-                value={defaultChannelId}
-                onChange={(e) => setDefaultChannelId(e.target.value)}
-                placeholder={t('discord_cred.field_default_channel_id_ph')}
-                className={INPUT_CLS}
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">
-              {t('discord_cred.field_description')}
-            </label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              placeholder={t('discord_cred.field_description_ph')}
-              className={INPUT_CLS}
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-            <input
-              type="checkbox"
-              checked={isEnabled}
-              onChange={(e) => setIsEnabled(e.target.checked)}
-              className="h-4 w-4 accent-pink-500"
-            />
-            <span>{t('discord_cred.field_is_enabled')}</span>
-          </label>
-
-          {error && (
-            <p className="rounded-2xl bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-500/10 dark:text-red-200">
-              {error}
-            </p>
-          )}
-
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="flex-1 rounded-2xl border-2 border-gray-200 py-2 text-sm font-bold text-gray-500 transition hover:bg-gray-50 dark:border-dream-border"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-puffy flex-1 py-2 text-sm font-bold text-gray-700 disabled:opacity-50"
-            >
-              <Save size={14} className="mr-1 inline" />
-              {submitting ? t('common.saving') : t('common.save')}
-            </button>
-          </div>
-        </form>
-      </motion.div>
-    </motion.div>
+          <input
+            type="password"
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+            placeholder={isEdit ? t('discord_cred.secret_ph_keep') : kind === 'webhook' ? t('discord_cred.field_webhook_url_ph') : t('discord_cred.field_bot_token_ph')}
+            autoComplete="new-password"
+            className={INPUT_CLASS}
+          />
+        </Field>
+        {kind === 'bot' && (
+          <Field label={t('discord_cred.field_default_channel_id')} hint={t('discord_cred.field_default_channel_id_tip')}>
+            <input value={defaultChannelId} onChange={(event) => setDefaultChannelId(event.target.value)} placeholder={t('discord_cred.field_default_channel_id_ph')} className={INPUT_CLASS} />
+          </Field>
+        )}
+        <Field label={t('discord_cred.field_description')}>
+          <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={2} placeholder={t('discord_cred.field_description_ph')} className={INPUT_CLASS} />
+        </Field>
+        <Switch checked={isEnabled} onChange={setIsEnabled} label={t('discord_cred.field_is_enabled')} />
+        {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:bg-red-900/30 dark:text-red-200">{error}</p>}
+      </form>
+    </Dialog>
   )
 }

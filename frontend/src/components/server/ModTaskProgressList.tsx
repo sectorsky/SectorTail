@@ -47,9 +47,9 @@ export default function ModTaskProgressList({
               <div className="font-bold text-sm text-gray-800 dark:text-gray-200 truncate pr-2">
                 {t('api.mods.uploading')}: {uploadFilename}
               </div>
-              <div className="text-xs font-black text-gray-500 dark:text-gray-400 flex-shrink-0">{uploadProgress}%</div>
+              <div className="text-sm font-bold text-gray-700 dark:text-gray-100 flex-shrink-0">{uploadProgress}%</div>
             </div>
-            <div className="w-full bg-pastel-blue/20 dark:bg-dream-surface rounded-full h-1.5 overflow-hidden">
+            <div className="w-full surface-groove rounded-full h-1.5 overflow-hidden">
               <div className="bg-pastel-blue dark:bg-dream-neon-blue h-1.5 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }}></div>
             </div>
           </div>
@@ -73,7 +73,7 @@ export default function ModTaskProgressList({
             ? 'bg-red-100 dark:bg-dream-surface'
             : isDone
               ? 'bg-pastel-green/25 dark:bg-dream-surface'
-              : 'bg-pastel-blue/20 dark:bg-dream-surface'
+              : 'bg-panel'
           const barTone = isError
             ? 'bg-red-400 dark:bg-dream-neon-pink'
             : isDone
@@ -83,7 +83,7 @@ export default function ModTaskProgressList({
             ? 'text-red-500 dark:text-dream-neon-pink'
             : isDone
               ? 'text-green-600 dark:text-dream-neon-green'
-              : 'text-gray-500 dark:text-gray-400'
+              : 'text-gray-600 dark:text-gray-300'
 
           return (
             <motion.div
@@ -108,7 +108,7 @@ export default function ModTaskProgressList({
                     {labelText}
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-xs font-black text-gray-500 dark:text-gray-400">
+                    <span className="text-sm font-bold text-gray-700 dark:text-gray-100">
                       {progressValue}%
                     </span>
                     {status !== 'running' && onDismissTask && (
@@ -131,7 +131,7 @@ export default function ModTaskProgressList({
                   />
                 </div>
                 {detailText && (
-                  <div className={`text-[11px] font-bold truncate ${detailTone}`}>{detailText}</div>
+                  <div className={`text-sm font-bold truncate ${detailTone}`}>{detailText}</div>
                 )}
               </div>
             </motion.div>

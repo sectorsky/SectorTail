@@ -3,248 +3,108 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Administrator system logs console page supporting active logs, inline ZIP archive inspection, bulk export, and retention settings.
- * JA: カテゴリフィルタ、通常ログ/ZIP アーカイブのその場プレビュー、一括ダウンロード、および保持ポリシー設定を備えた管理者用システムログ画面。
+ * EN: Logs of SectorTail itself, for finding out why something does not work or for sending with a report.
+ * JA: SectorTail 自身の動作の記録。うまく動かない原因を調べたり、問い合わせに添えたりするために使う。
  */
-
-import { Archive, Download, Eye, FileText, RefreshCw, SlidersHorizontal } from 'lucide-react'
-
+import { useRef, useSyncExternalStore } from 'react'
+import { Archive, Download, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import AdminLogPreviewPanel, { AdminLogSettingsModal } from '@/components/logs/AdminLogPreviewPanel'
-import AdminLogSourceBadge from '@/components/logs/AdminLogSourceBadge'
+import AdminLogPreviewPanel from '@/components/logs/AdminLogPreviewPanel'
+import AdminLogSettingsModal from '@/components/logs/AdminLogSettingsModal'
+import ActionMenu from '@/components/ui/ActionMenu'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import PageIntro from '@/components/ui/PageIntro'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
-import { ADMIN_LOG_CATEGORIES, useAdminLogs } from '@/hooks/useAdminLogs'
+import { ADMIN_LOG_CATEGORIES, type LogCategoryFilter, useAdminLogs } from '@/hooks/useAdminLogs'
+import { resolveAdminLogSource } from '@/lib/adminLogSource'
+import { getEmptyServerList, getServerListSnapshot, subscribeServerList } from '@/lib/serverListStore'
 import { cn, formatBytes, translateKeySafe } from '@/lib/utils'
 
 export default function AdminLogsPage() {
   const { t } = useI18n()
   const { formatDateTZ } = useAppSettings()
-  const {
-    category,
-    setCategory,
-    files,
-    loadingList,
-    selectedFile,
-    archiveEntries,
-    selectedArchiveEntry,
-    lineLimit,
-    tailData,
-    filteredLines,
-    loadingTail,
-    downloadingZip,
-    downloadingFile,
-    settings,
-    setSettings,
-    showSettingsModal,
-    setShowSettingsModal,
-    autoRefreshMs,
-    setAutoRefreshMs,
-    searchQuery,
-    setSearchQuery,
-    levelFilter,
-    setLevelFilter,
-    loadFiles,
-    loadTail,
-    selectPreview,
-    selectArchiveEntry,
-    changeLineLimit,
-    downloadFile,
-    downloadArchiveEntry,
-    downloadZip,
-    openSettingsModal,
-    copyVisibleLines,
-  } = useAdminLogs(t)
-
-  const localizeCategory = (rawCat: string): string =>
-    translateKeySafe(t, `admin_logs.cat_${rawCat}`, rawCat)
-  const activeHint = translateKeySafe(t, `admin_logs.cat_hint_${category}`, '')
+  const state = useAdminLogs(t)
+  const previewRef = useRef<HTMLDivElement>(null)
+  const { category, files, loadingList, selectedFile } = state
+  const { servers } = useSyncExternalStore(subscribeServerList, getServerListSnapshot, getEmptyServerList)
+  // EN: Minecraft logs are named after the server's ID, which nobody recognizes.
+  // JA: Minecraft のログのファイル名はサーバーの ID で、見ても分からないため、名前を添える。
+  const serverNameOf = (filename: string) => {
+    const id = /^instances\/([^/.]+)\./.exec(filename)?.[1]
+    const server = id ? servers.find((item) => item.id === id) : undefined
+    return server && (server.display_name || server.name)
+  }
+  const categoryName = (key: string) => translateKeySafe(t, `admin_logs.cat_${key}`, key)
 
   return (
     <AppLayout title={t('admin_logs.title')} adminOnly maxWidth="wide">
-      <div className="space-y-3 xl:flex xl:h-[calc(100vh-8.5rem)] xl:flex-col xl:space-y-3">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <FileText size={18} className="shrink-0 text-blue-400" />
-            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-              {t('admin_logs.subtitle')}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadFiles(category)}
-              disabled={loadingList}
-              className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-gray-800 disabled:opacity-40"
-            >
-              <RefreshCw size={14} className={loadingList ? 'animate-spin' : ''} />
-              <span>{t('admin_logs.refresh')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void openSettingsModal()}
-              className="btn-puffy btn-puffy-pink inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-gray-800"
-            >
-              <SlidersHorizontal size={14} />
-              <span>{t('admin_logs.settings_btn')}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={downloadingZip || files.length === 0}
-              onClick={() => void downloadZip()}
-              className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-gray-800 disabled:opacity-40"
-            >
-              <Archive size={14} />
-              <span>{downloadingZip ? t('admin_logs.downloading') : t('admin_logs.download_zip')}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {ADMIN_LOG_CATEGORIES.map((cat) => {
-            const active = category === cat
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={cn(
-                  'rounded-2xl border-2 px-3.5 py-1.5 text-xs font-bold transition-all',
-                  active
-                    ? 'border-pastel-blue bg-pastel-blue/30 text-gray-800 shadow-sm dark:border-pastel-blue dark:bg-pastel-blue/25 dark:text-white'
-                    : 'border-pastel-blue/25 bg-white/80 text-gray-600 hover:border-pastel-blue/60 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300',
-                )}
-              >
-                {translateKeySafe(t, `admin_logs.cat_${cat}`, cat)}
+      <div className="space-y-4 xl:flex xl:h-[calc(100vh-var(--shell-offset))] xl:flex-col">
+        <PageIntro
+          description={t('admin_logs.subtitle')}
+          actions={(
+            <>
+              <button type="button" disabled={state.downloadingZip || files.length === 0} onClick={() => void state.downloadZip()} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+                <Archive size={17} aria-hidden="true" /> {t(state.downloadingZip ? 'admin_logs.downloading' : 'admin_logs.download_zip')}
               </button>
-            )
-          })}
-        </div>
-
-        {activeHint && (
-          <p className="shrink-0 rounded-2xl border border-pastel-blue/25 bg-white/75 px-3.5 py-2 text-xs font-semibold text-gray-600 dark:border-dream-border dark:bg-dream-surface/70 dark:text-gray-300">
-            {activeHint}
-          </p>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-12">
-          <section className="card-puffy flex flex-col overflow-hidden xl:col-span-4 xl:h-full xl:min-h-0">
-            <div className="max-h-[420px] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
-              {loadingList ? (
-                <div className="flex h-64 items-center justify-center">
-                  <LoadingSpinner />
-                </div>
-              ) : files.length === 0 ? (
-                <div className="flex h-64 items-center justify-center text-sm font-semibold text-gray-400 dark:text-gray-400">
-                  {t('admin_logs.no_files')}
-                </div>
+              <ActionMenu
+                label={t('admin_logs.more_actions')}
+                items={[
+                  { key: 'refresh', label: t('admin_logs.refresh_list'), icon: RefreshCw, disabled: loadingList, onSelect: () => void state.loadFiles(category) },
+                  { key: 'settings', label: t('admin_logs.settings_btn'), icon: SlidersHorizontal, onSelect: () => void state.openSettingsModal() },
+                ]}
+              />
+            </>
+          )}
+        />
+        <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-12">
+          <section className="card-puffy flex flex-col overflow-hidden xl:col-span-4 xl:min-h-0">
+            <Field label={t('admin_logs.category')} hint={translateKeySafe(t, `admin_logs.cat_hint_${category}`, '')} className="shrink-0 p-4">
+              <select value={category} onChange={(event) => state.setCategory(event.target.value as LogCategoryFilter)} className={INPUT_CLASS}>
+                {ADMIN_LOG_CATEGORIES.map((key) => <option key={key} value={key}>{categoryName(key)}</option>)}
+              </select>
+            </Field>
+            <div className="max-h-80 overflow-y-auto border-t border-pastel-blue/30 dark:border-dream-border xl:max-h-none xl:min-h-0 xl:flex-1">
+              {loadingList ? <LoadingSpinner size="sm" className="py-12" /> : files.length === 0 ? (
+                <p className="px-4 py-12 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('admin_logs.no_files')}</p>
               ) : (
-                <div className="divide-y divide-pastel-blue/15 dark:divide-dream-border">
-                  {files.map((item) => {
-                    const isZip = item.filename.toLowerCase().endsWith('.zip')
-                    const isSelected = selectedFile?.filename === item.filename
+                <ul className="divide-y divide-pastel-blue/30 dark:divide-dream-border">
+                  {files.map((file) => {
+                    const source = resolveAdminLogSource(file.category, file.filename)
+                    const active = selectedFile?.filename === file.filename
                     return (
-                      <div
-                        key={item.filename}
-                        className={cn(
-                          'flex items-start justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-white/5',
-                          isSelected && 'bg-pastel-pink/15 dark:bg-pastel-pink/10',
-                        )}
-                      >
+                      <li key={file.filename} className={cn('flex items-center gap-1 pr-2', active && 'bg-pastel-blue/25 dark:bg-dream-border/50')}>
                         <button
                           type="button"
-                          onClick={() => selectPreview(item)}
-                          className="min-w-0 flex-1 text-left"
+                          aria-pressed={active}
+                          onClick={() => {
+                            state.selectPreview(file)
+                            // EN: On narrow screens the content opens below the list. JA: 狭い画面では、内容が一覧の下に開く。
+                            if (window.matchMedia('(max-width: 1279px)').matches) previewRef.current?.scrollIntoView({ behavior: 'smooth' })
+                          }}
+                          className="min-w-0 flex-1 px-4 py-3 text-left hover:bg-pastel-blue/10 dark:hover:bg-dream-border/40"
                         >
-                          <div className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white" title={item.filename}>
-                            {item.filename}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                            <span
-                              className={cn(
-                                'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
-                                isZip
-                                  ? 'bg-pastel-pink/25 text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
-                                  : 'bg-pastel-blue/20 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
-                              )}
-                            >
-                              {isZip && <Archive size={10} />}
-                              <span>{localizeCategory(item.category)}</span>
-                            </span>
-                            <AdminLogSourceBadge category={item.category} filename={item.filename} t={t} />
-                            <span className="font-semibold text-gray-600 dark:text-gray-300">
-                              {formatBytes(item.size_bytes)}
-                            </span>
-                            <span>{formatDateTZ(item.modified_at)}</span>
-                          </div>
+                          <span className="block break-all text-sm font-bold text-gray-800 dark:text-white">{serverNameOf(file.filename) ?? file.filename}</span>
+                          {serverNameOf(file.filename) && <span className="block break-all text-xs text-gray-600 dark:text-gray-300">{file.filename}</span>}
+                          <span className="block text-sm text-gray-600 dark:text-gray-300">{[t(`admin_logs.source_${source}`), formatDateTZ(file.modified_at), formatBytes(file.size_bytes)].join(' / ')}</span>
                         </button>
-                        <div className="inline-flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => selectPreview(item)}
-                            title={t('admin_logs.preview_btn')}
-                            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
-                          >
-                            <Eye size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={downloadingFile === item.filename}
-                            onClick={() => void downloadFile(item.filename)}
-                            title={t('admin_logs.download_btn')}
-                            className="rounded-xl border border-pastel-pink/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-pink/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
-                          >
-                            <Download size={13} />
-                          </button>
-                        </div>
-                      </div>
+                        <button type="button" disabled={state.downloadingFile === file.filename} onClick={() => void state.downloadFile(file.filename)} aria-label={t('admin_logs.download_name', { name: file.filename })} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl text-gray-600 hover:bg-pastel-blue/20 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-dream-border/50">
+                          <Download size={18} aria-hidden="true" />
+                        </button>
+                      </li>
                     )
                   })}
-                </div>
+                </ul>
               )}
             </div>
           </section>
-
-          <div className="min-w-0 xl:col-span-8 xl:flex xl:h-full xl:min-h-0 xl:flex-col">
-            <AdminLogPreviewPanel
-              selectedFile={selectedFile}
-              archiveEntries={archiveEntries}
-              selectedArchiveEntry={selectedArchiveEntry}
-              tailData={tailData}
-              filteredLines={filteredLines}
-              loading={loadingTail}
-              lineLimit={lineLimit}
-              autoRefreshMs={autoRefreshMs}
-              searchQuery={searchQuery}
-              levelFilter={levelFilter}
-              downloadingFile={downloadingFile}
-              onSelectArchiveEntry={selectArchiveEntry}
-              onLineLimitChange={changeLineLimit}
-              onAutoRefreshChange={setAutoRefreshMs}
-              onSearchQueryChange={setSearchQuery}
-              onLevelFilterChange={setLevelFilter}
-              onCopyVisible={() => void copyVisibleLines()}
-              onRefresh={() => {
-                if (selectedFile) void loadTail(selectedFile, lineLimit, selectedArchiveEntry)
-              }}
-              onDownload={(name) => void downloadFile(name)}
-              onDownloadArchiveEntry={(name, entry) => void downloadArchiveEntry(name, entry)}
-            />
+          <div ref={previewRef} className="min-w-0 scroll-mt-20 xl:col-span-8 xl:min-h-0">
+            <AdminLogPreviewPanel state={state} />
           </div>
         </div>
       </div>
-
-      {showSettingsModal && settings && (
-        <AdminLogSettingsModal
-          initialSettings={settings}
-          onClose={() => setShowSettingsModal(false)}
-          onSaved={(updated) => setSettings(updated)}
-        />
-      )}
+      {state.showSettingsModal && state.settings && <AdminLogSettingsModal initialSettings={state.settings} onClose={() => state.setShowSettingsModal(false)} onSaved={state.setSettings} />}
     </AppLayout>
   )
 }

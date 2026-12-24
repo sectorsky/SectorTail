@@ -20,6 +20,7 @@ from .cron_utils import is_within_active_period
 from .event_matching import matches_filter, record_kind, record_scope
 from .loader import collect_referenced_server_ids
 from .models import STATE_CHANGED, AutomationDefinition, EventSpec, EventTrigger, iter_leaves
+from .play_time import play_time_server_ids
 from .runtime_resolver import build_runtime_state
 from .state_tracker import AutomationStateTracker
 
@@ -42,6 +43,9 @@ class ActiveAutomation:
     server_id: Optional[str]
     definition: AutomationDefinition
     referenced_server_ids: list[str]
+    # EN: Members of the server group by ID with their server type; None unless the automation belongs to a group.
+    # JA: サーバーグループのメンバー（ID と種別）。グループのオートメーションでない場合は None。
+    group_members: Optional[dict[str, str]] = None
 
 
 @dataclass
@@ -54,6 +58,7 @@ class _WatchState:
 
 RunCallback = Callable[..., Awaitable[Any]]
 RuntimeExtras = Callable[[], Awaitable[dict[str, Any]]]
+PlayTimeLoader = Callable[[ActiveAutomation, set[str]], Awaitable[dict[str, float]]]
 
 
 class EventDispatcher:
@@ -62,10 +67,17 @@ class EventDispatcher:
     JA: 登録イベントごとの読み取り位置を管理し、渡されたコールバック経由で実行を開始する。
     """
 
-    def __init__(self, tracker: AutomationStateTracker, run: RunCallback, runtime_extras: RuntimeExtras) -> None:
+    def __init__(
+        self,
+        tracker: AutomationStateTracker,
+        run: RunCallback,
+        runtime_extras: RuntimeExtras,
+        load_play_time: PlayTimeLoader,
+    ) -> None:
         self.tracker = tracker
         self._run = run
         self._runtime_extras = runtime_extras
+        self._load_play_time = load_play_time
         self._automations: list[ActiveAutomation] = []
         self._watch: dict[tuple[str, str], _WatchState] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
@@ -131,6 +143,9 @@ class EventDispatcher:
         started = 0
         for automation in watched:
             runtime = self._runtime(automation, extras, runtimes)
+            play_time_servers = _play_time_servers(automation, runtime)
+            if play_time_servers:
+                runtime["played_minutes"] = await self._load_play_time(automation, play_time_servers)
             for spec in _specs(automation):
                 if spec.kind == STATE_CHANGED:
                     started += self._poll_state_spec(automation, spec, runtime)
@@ -150,6 +165,7 @@ class EventDispatcher:
         if base_id not in shared:
             shared[base_id] = build_runtime_state(automation.server_id)
         runtime = {**shared[base_id], **extras, "read_only": False, "_server_runtimes": shared}
+        runtime["group_members"] = automation.group_members
         if not automation.server_id and len(automation.referenced_server_ids) == 1:
             runtime["default_target_server_id"] = automation.referenced_server_ids[0]
         return runtime
@@ -218,11 +234,19 @@ def _tracks_time(node: Any) -> bool:
     return any(leaf.duration_seconds or leaf.debounce_seconds for leaf in iter_leaves(node))
 
 
+def _play_time_servers(automation: ActiveAutomation, runtime: dict[str, Any]) -> set[str]:
+    default_id = automation.server_id or runtime.get("default_target_server_id") or ""
+    trees = [automation.definition.conditions, *(spec.condition for spec in _specs(automation))]
+    return set().union(*(play_time_server_ids(tree, default_id) for tree in trees))
+
+
 def _needs_state_poll(automation: ActiveAutomation) -> bool:
     return _tracks_time(automation.definition.conditions) or any(s.kind == STATE_CHANGED for s in _specs(automation))
 
 
-def make_active(profile: Any, definition: AutomationDefinition) -> ActiveAutomation:
+def make_active(
+    profile: Any, definition: AutomationDefinition, group_members: Optional[dict[str, str]] = None
+) -> ActiveAutomation:
     """
     EN: Build the in-memory view of a stored automation.
     JA: 保存済みオートメーションからメモリ上の監視用データを生成する。
@@ -233,4 +257,5 @@ def make_active(profile: Any, definition: AutomationDefinition) -> ActiveAutomat
         server_id=profile.server_id,
         definition=definition,
         referenced_server_ids=collect_referenced_server_ids(definition, profile),
+        group_members=group_members,
     )

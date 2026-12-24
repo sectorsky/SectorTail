@@ -3,20 +3,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Custom hook encapsulating draft server card reordering state, slot-safe permutation, and API persistence.
- * JA: サーバーカード並び替えの編集中状態、権限に応じたスロット維持並び替え、および API 保存を管理するカスタムフック。
+ * EN: Draft order of the server list. A server group moves as one item, and items the user may not change keep their
+ *     place.
+ * JA: サーバー一覧の並べ替えの編集中の状態。サーバーグループは 1 つの項目として動かし、変更する権限のない項目は
+ *     位置を変えない。
  */
 
 import { useCallback, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { toServerUnits, type ServerUnit } from '@/lib/serverGroups'
 import { extractErrorMessage } from '@/lib/utils'
 import { MinecraftServer } from '@/types'
 
 interface UseServerOrderOptions {
   servers: MinecraftServer[]
-  hasServerPermission: (permissionKey: string, serverId: string) => boolean
+  hasServerPermission: (permissionKey: string, key: string) => boolean
   onSaved: (nextServers: MinecraftServer[]) => void
   t: (key: string, params?: Record<string, string | number>) => string
 }
@@ -38,60 +41,61 @@ export function useServerOrder({
   t,
 }: UseServerOrderOptions) {
   const [isReordering, setIsReordering] = useState(false)
-  const [draftServers, setDraftServers] = useState<MinecraftServer[]>([])
+  const [draft, setDraft] = useState<ServerUnit<MinecraftServer>[]>([])
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const canEditServer = useCallback(
-    (serverId: string) => hasServerPermission(PERM.SERVER_UPDATE, serverId),
+  const canEdit = useCallback(
+    (unit: ServerUnit<MinecraftServer>) => unit.servers.every((server) => hasServerPermission(PERM.SERVER_UPDATE, server.id)),
     [hasServerPermission],
   )
+  const units = useMemo(() => toServerUnits(servers), [servers])
 
   const editableCount = useMemo(
-    () => servers.filter((srv) => canEditServer(srv.id)).length,
-    [servers, canEditServer],
+    () => units.filter(canEdit).length,
+    [units, canEdit],
   )
   const canReorder = editableCount >= 2
 
-  const displayServers = isReordering ? draftServers : servers
+  const displayUnits = isReordering ? draft : units
 
   const editableIndices = useMemo(
     () =>
-      displayServers.reduce<number[]>((acc, srv, idx) => {
-        if (canEditServer(srv.id)) {
+      displayUnits.reduce<number[]>((acc, unit, idx) => {
+        if (canEdit(unit)) {
           acc.push(idx)
         }
         return acc
       }, []),
-    [displayServers, canEditServer],
+    [displayUnits, canEdit],
   )
 
   const startReorder = useCallback(() => {
     if (!canReorder) return
-    setDraftServers([...servers])
+    setDraft([...units])
     setDraggedId(null)
     setDragOverId(null)
     setIsReordering(true)
-  }, [canReorder, servers])
+  }, [canReorder, units])
 
   const cancelReorder = useCallback(() => {
     if (saving) return
     setIsReordering(false)
-    setDraftServers([])
+    setDraft([])
     setDraggedId(null)
     setDragOverId(null)
   }, [saving])
 
   const moveByOffset = useCallback(
-    (serverId: string, delta: -1 | 1) => {
+    (key: string, delta: -1 | 1) => {
       if (saving) return
-      setDraftServers((prev) => {
-        const slots = prev.reduce<number[]>((acc, srv, idx) => {
-          if (canEditServer(srv.id)) acc.push(idx)
+      setDraft((prev) => {
+        const slots = prev.reduce<number[]>((acc, unit, idx) => {
+          if (canEdit(unit)) acc.push(idx)
           return acc
         }, [])
-        const editablePos = slots.findIndex((slotIdx) => prev[slotIdx].id === serverId)
+        const editablePos = slots.findIndex((slotIdx) => prev[slotIdx].key === key)
         const targetPos = editablePos + delta
         if (editablePos < 0 || targetPos < 0 || targetPos >= slots.length) {
           return prev
@@ -103,28 +107,28 @@ export function useServerOrder({
         return next
       })
     },
-    [canEditServer, saving],
+    [canEdit, saving],
   )
 
-  const movePrev = useCallback((serverId: string) => moveByOffset(serverId, -1), [moveByOffset])
-  const moveNext = useCallback((serverId: string) => moveByOffset(serverId, 1), [moveByOffset])
+  const movePrev = useCallback((key: string) => moveByOffset(key, -1), [moveByOffset])
+  const moveNext = useCallback((key: string) => moveByOffset(key, 1), [moveByOffset])
 
   const handleDragStart = useCallback(
-    (serverId: string) => {
-      if (saving || !canEditServer(serverId)) return
-      setDraggedId(serverId)
+    (key: string) => {
+      if (saving) return
+      setDraggedId(key)
     },
-    [canEditServer, saving],
+    [saving],
   )
 
   const handleDragOver = useCallback(
     (targetId: string) => {
-      if (saving || !draggedId || draggedId === targetId || !canEditServer(targetId)) {
+      if (saving || !draggedId || draggedId === targetId) {
         return
       }
       setDragOverId(targetId)
     },
-    [canEditServer, draggedId, saving],
+    [draggedId, saving],
   )
 
   const handleDrop = useCallback(
@@ -134,15 +138,15 @@ export function useServerOrder({
         setDragOverId(null)
         return
       }
-      setDraftServers((prev) => {
+      setDraft((prev) => {
         // EN: Permute only editable slots so locked cards stay anchored at their current indices.
         // JA: 編集権限のない固定カードの位置を動かさないよう、編集可能スロット間のみで並びを置換する。
-        const slots = prev.reduce<number[]>((acc, srv, idx) => {
-          if (canEditServer(srv.id)) acc.push(idx)
+        const slots = prev.reduce<number[]>((acc, unit, idx) => {
+          if (canEdit(unit)) acc.push(idx)
           return acc
         }, [])
-        const srcPos = slots.findIndex((slotIdx) => prev[slotIdx].id === draggedId)
-        const tgtPos = slots.findIndex((slotIdx) => prev[slotIdx].id === targetId)
+        const srcPos = slots.findIndex((slotIdx) => prev[slotIdx].key === draggedId)
+        const tgtPos = slots.findIndex((slotIdx) => prev[slotIdx].key === targetId)
         if (srcPos < 0 || tgtPos < 0) return prev
         const editableItems = slots.map((slotIdx) => prev[slotIdx])
         const [moved] = editableItems.splice(srcPos, 1)
@@ -156,7 +160,7 @@ export function useServerOrder({
       setDraggedId(null)
       setDragOverId(null)
     },
-    [canEditServer, draggedId, saving],
+    [canEdit, draggedId, saving],
   )
 
   const handleDragEnd = useCallback(() => {
@@ -166,9 +170,7 @@ export function useServerOrder({
 
   const saveOrder = useCallback(async () => {
     if (saving || !isReordering) return
-    const editableIds = draftServers
-      .filter((srv) => canEditServer(srv.id))
-      .map((srv) => srv.id)
+    const editableIds = draft.filter(canEdit).flatMap((unit) => unit.servers.map((server) => server.id))
     if (editableIds.length === 0) {
       cancelReorder()
       return
@@ -179,7 +181,7 @@ export function useServerOrder({
       onSaved(res.data)
       toast.success(t('servers.reorder_saved'))
       setIsReordering(false)
-      setDraftServers([])
+      setDraft([])
       setDraggedId(null)
       setDragOverId(null)
     } catch (e: any) {
@@ -187,15 +189,16 @@ export function useServerOrder({
     } finally {
       setSaving(false)
     }
-  }, [canEditServer, cancelReorder, draftServers, isReordering, onSaved, saving, t])
+  }, [canEdit, cancelReorder, draft, isReordering, onSaved, saving, t])
 
   const getItemState = useCallback(
-    (serverId: string): ServerOrderItemState => {
-      if (!canEditServer(serverId)) {
+    (key: string): ServerOrderItemState => {
+      const unit = displayUnits.find((item) => item.key === key)
+      if (!unit || !canEdit(unit)) {
         return { canEdit: false, canMovePrev: false, canMoveNext: false }
       }
       const editablePos = editableIndices.findIndex(
-        (slotIdx) => displayServers[slotIdx]?.id === serverId,
+        (slotIdx) => displayUnits[slotIdx]?.key === key,
       )
       return {
         canEdit: true,
@@ -203,13 +206,13 @@ export function useServerOrder({
         canMoveNext: editablePos >= 0 && editablePos < editableIndices.length - 1,
       }
     },
-    [canEditServer, displayServers, editableIndices],
+    [canEdit, displayUnits, editableIndices],
   )
 
   return {
     isReordering,
     canReorder,
-    displayServers,
+    displayUnits,
     saving,
     draggedId,
     dragOverId,

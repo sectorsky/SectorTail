@@ -57,21 +57,22 @@ export default function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <button className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border-2 shadow-btn border-pastel-pink/50 bg-white dark:bg-dream-surface dark:border-pastel-pink/30 w-12 opacity-0" aria-hidden />
+      <span className="min-h-11 min-w-11 shrink-0" aria-hidden="true" />
     )
   }
 
   return (
     <button
+      type="button"
       onClick={toggleTheme}
       aria-label={dark ? t('nav.switch_to_light_mode') : t('nav.switch_to_dark_mode')}
       title={dark ? t('nav.switch_to_light_mode') : t('nav.switch_to_dark_mode')}
-      className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl border-2 transition-all shadow-btn border-pastel-pink/50 bg-white hover:border-pastel-pink dark:bg-dream-surface dark:border-pastel-pink/30 dark:hover:border-pastel-pink"
+      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl text-gray-600 transition-colors hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40"
     >
       {dark ? (
-        <Sun size={18} className="text-yellow-400" />
+        <Sun size={20} className="text-yellow-400" aria-hidden="true" />
       ) : (
-        <Moon size={18} className="text-gray-500" />
+        <Moon size={20} aria-hidden="true" />
       )}
     </button>
   )

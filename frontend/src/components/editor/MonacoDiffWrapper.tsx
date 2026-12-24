@@ -31,7 +31,7 @@ export default function MonacoDiffWrapper({ path, original, modified, isDark }: 
   }
 
   return (
-    <div className="w-full h-full rounded-3xl overflow-hidden shadow-puffy border-2 border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface p-1 sm:p-2">
+    <div className="w-full h-full rounded-3xl overflow-hidden shadow-puffy border-2 border-line bg-white dark:bg-dream-surface p-1 sm:p-2">
       <DiffEditor
         height="100%"
         language={language}

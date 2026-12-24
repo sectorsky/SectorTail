@@ -7,15 +7,15 @@
  * JA: ディメンション別リセット、シード値取得、ワールド ZIP 入出力、および退避アーカイブ復元を提供するカード。
  */
 
-import React from 'react'
-import { Globe, Copy, Check, RefreshCw, Upload, Download, HardDrive, AlertCircle } from 'lucide-react'
-import { useI18n } from '@/contexts/I18nContext'
+import { AlertCircle, Check, Copy, Download, Globe, RefreshCw, Upload } from 'lucide-react'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import DimensionResetConfirmModal from '@/components/server/DimensionResetConfirmModal'
-import WorldImportConfirmModal from '@/components/server/WorldImportConfirmModal'
 import WorldResetBackupsSection from '@/components/server/WorldResetBackupsSection'
 import WorldResetScheduleSection from '@/components/server/WorldResetScheduleSection'
+import SectionCard from '@/components/ui/SectionCard'
+import { useI18n } from '@/contexts/I18nContext'
 import { useWorldManagement } from '@/hooks/useWorldManagement'
+import { formatBytes, translateKeySafe } from '@/lib/utils'
 
 interface Props {
   serverId: string | number
@@ -56,181 +56,105 @@ export default function ServerWorldManagementCard({
     handleConfirmImport,
   } = useWorldManagement(serverId, isProxy, canWrite)
 
-  if (isProxy) {
-    return (
-      <div className="card-puffy space-y-4 p-6">
-        <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-          <Globe size={20} className="text-pastel-blue" />
-          {t('world_manager.title')}
-        </h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{t('world_manager.proxy_notice')}</p>
-      </div>
-    )
-  }
+  if (isProxy) return <SectionCard title={t('world_manager.title')} icon={Globe} description={t('world_manager.proxy_notice')}>{null}</SectionCard>
+
+  const dimensionName = (dimension: { id: string; name: string }) => translateKeySafe(t, `world_manager.${dimension.id}`, dimension.name)
+  const locked = !canWrite || isRunning
 
   return (
-    <div className="card-puffy space-y-6 p-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <Globe size={20} className="text-pastel-blue" />
-            {t('world_manager.title')}
-          </h2>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('world_manager.subtitle')}</p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={loading || exporting || !worldInfo?.has_worlds}
-            onClick={() => void handleExportWorld()}
-            className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
-          >
-            <Download size={14} />
-            <span>{exporting ? t('world_manager.exporting') : t('world_manager.export_btn')}</span>
+    <div className="space-y-6">
+      <SectionCard
+        title={t('world_manager.title')}
+        icon={Globe}
+        actions={(
+          <button type="button" disabled={loading || exporting || !worldInfo?.has_worlds} onClick={() => void handleExportWorld()} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+            <Download size={17} aria-hidden="true" /> {t(exporting ? 'world_manager.exporting' : 'world_manager.export_btn')}
           </button>
-          <span className="rounded-full border border-pastel-blue/30 bg-pastel-blue/15 px-3 py-1 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300">
-            {t('server_settings.immediate_action_no_save_badge')}
-          </span>
-          {isRunning && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-              <AlertCircle size={14} />
-              <span>{t('world_manager.reset_confirm_running')}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <LoadingSpinner className="py-8" />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-400">
-                {t('world_manager.level_name')}
-              </span>
-              <span className="text-sm font-black text-gray-800 dark:text-white">
-                {worldInfo?.level_name || 'world'}
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-400">
-                {t('world_manager.total_size')}
-              </span>
-              <span className="flex items-center gap-1.5 text-sm font-black text-gray-800 dark:text-white">
-                <HardDrive size={16} className="text-pastel-blue" />
-                {worldInfo ? `${worldInfo.total_size_mb} MB` : '0 MB'}
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
-              <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-400">
-                {t('world_manager.level_seed')}
-              </span>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white">
-                  {worldInfo?.level_seed ? worldInfo.level_seed : t('world_manager.seed_unknown')}
-                </span>
-                {worldInfo?.level_seed && (
-                  <button
-                    type="button"
-                    onClick={copySeed}
-                    className="rounded-lg p-1 text-pastel-blue transition hover:bg-pastel-blue/10"
-                    title="Copy Seed"
-                  >
-                    {copiedSeed ? <Check size={14} /> : <Copy size={14} />}
+        )}
+      >
+        {loading ? <LoadingSpinner className="py-8" /> : (
+          <dl className="grid gap-3 sm:grid-cols-3">
+            {[
+              [t('world_manager.level_name'), worldInfo?.level_name || 'world'],
+              [t('world_manager.total_size'), formatBytes((worldInfo?.total_size_mb ?? 0) * 1024 * 1024)],
+              [t('world_manager.level_seed'), worldInfo?.level_seed || t('world_manager.seed_unknown')],
+            ].map(([label, value], index) => (
+              <div key={label} className="flex items-center gap-2 rounded-3xl surface-inset p-4">
+                <div className="min-w-0 flex-1">
+                  <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">{label}</dt>
+                  <dd className="break-all text-base font-extrabold text-gray-800 dark:text-white">{value}</dd>
+                </div>
+                {index === 2 && worldInfo?.level_seed && (
+                  <button type="button" onClick={copySeed} aria-label={t('world_manager.copy_seed')} title={t('world_manager.copy_seed')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-gray-700 hover:bg-pastel-blue/25 dark:text-gray-100 dark:hover:bg-dream-border/60">
+                    {copiedSeed ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
                   </button>
                 )}
               </div>
-            </div>
-          </div>
+            ))}
+          </dl>
+        )}
+      </SectionCard>
 
-          <div className="space-y-3">
-            <h3 className="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
-              {t('world_manager.dimensions')}
-            </h3>
-            <div className="divide-y divide-pastel-blue/10 overflow-hidden rounded-2xl border border-pastel-blue/20 bg-white dark:divide-dream-border/30 dark:border-dream-border/50 dark:bg-dream-surface/20">
-              {(worldInfo?.dimensions || []).map((dim) => {
-                const dimLabel = t(`world_manager.${dim.id}`) || dim.name
-                return (
-                  <div
-                    key={dim.id}
-                    className="flex flex-col justify-between gap-3 p-3.5 transition hover:bg-pastel-blue/5 sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-gray-800 dark:text-white">{dimLabel}</span>
-                        <span className="font-mono text-[11px] text-gray-400">({dim.size_mb} MB)</span>
-                      </div>
-                      <p title={dim.path} className="truncate font-mono text-[11px] text-gray-400 dark:text-gray-500">
-                        {dim.path}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!canWrite || isRunning || !dim.resettable || resetting}
-                      onClick={() => setTargetDim(dim)}
-                      className="btn-puffy flex shrink-0 items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-40 sm:self-auto"
-                    >
-                      <RefreshCw size={13} />
-                      {t('world_manager.reset_btn')}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-
+      {!loading && (
+        <SectionCard title={t('world_manager.dimensions')} icon={RefreshCw} description={t('world_manager.subtitle')}>
+          {isRunning && (
+            <p className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertCircle size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('world_manager.reset_confirm_running')}
+            </p>
+          )}
+          <ul className="space-y-2.5">
+            {(worldInfo?.dimensions || []).map((dimension) => (
+              <li key={dimension.id} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="text-base font-extrabold text-gray-800 dark:text-white">{dimensionName(dimension)}</p>
+                  <p className="break-all text-sm text-gray-600 dark:text-gray-300">{formatBytes(dimension.size_mb * 1024 * 1024)}{dimension.path && <span className="block tabular-nums text-xs">{dimension.path}</span>}</p>
+                </div>
+                <button type="button" disabled={locked || !dimension.resettable || resetting} onClick={() => setTargetDim(dimension)} className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50">{t('world_manager.reset_btn')}</button>
+              </li>
+            ))}
+          </ul>
           <WorldResetScheduleSection serverId={serverId} canWrite={canWrite} />
-
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-            <WorldResetBackupsSection
-              backups={resetBackups}
-              canWrite={canWrite}
-              isRunning={isRunning}
-              restoring={restoring}
-              restoreTarget={restoreTarget}
-              onRequestRestore={setRestoreTarget}
-              onCancelRestore={() => setRestoreTarget(null)}
-              onConfirmRestore={() => void handleConfirmRestore()}
-            />
-
-            <div className="space-y-3 rounded-2xl border border-pastel-blue/20 bg-pastel-blue/5 p-4 dark:border-dream-border/50 dark:bg-dream-surface/30">
-              <div className="flex items-center gap-2 text-pastel-blue">
-                <Upload size={18} />
-                <h3 className="text-sm font-bold text-gray-800 dark:text-white">{t('world_manager.import_title')}</h3>
-              </div>
-              <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t('world_manager.import_desc')}</p>
-              <input ref={fileInputRef} type="file" accept=".zip" className="hidden" onChange={handleFileChange} disabled={!canWrite || isRunning || importing} />
-              <button
-                type="button"
-                disabled={!canWrite || isRunning || importing}
-                onClick={() => fileInputRef.current?.click()}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
-              >
-                <Upload size={14} />
-                {importing ? t('world_manager.importing') : t('world_manager.import_btn')}
-              </button>
-            </div>
-          </div>
-        </>
+          <WorldResetBackupsSection
+            backups={resetBackups}
+            canWrite={canWrite}
+            isRunning={isRunning}
+            restoring={restoring}
+            restoreTarget={restoreTarget}
+            onRequestRestore={setRestoreTarget}
+            onCancelRestore={() => setRestoreTarget(null)}
+            onConfirmRestore={() => void handleConfirmRestore()}
+          />
+        </SectionCard>
       )}
 
-      <DimensionResetConfirmModal
-        isOpen={Boolean(targetDim)}
-        dimensionName={targetDim ? (t(`world_manager.${targetDim.id}`) || targetDim.name) : ''}
-        onClose={() => setTargetDim(null)}
-        onConfirm={handleExecuteReset}
+      {!loading && (
+        <SectionCard title={t('world_manager.import_title')} icon={Upload} description={t('world_manager.import_desc')}>
+          <input ref={fileInputRef} type="file" accept=".zip" className="hidden" aria-label={t('world_manager.import_btn')} onChange={handleFileChange} disabled={locked || importing} />
+          <button type="button" disabled={locked || importing} onClick={() => fileInputRef.current?.click()} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+            <Upload size={17} aria-hidden="true" /> {t(importing ? 'world_manager.importing' : 'world_manager.import_btn')}
+          </button>
+        </SectionCard>
+      )}
+
+      <ConfirmActionModal
+        open={Boolean(targetDim)}
+        tone="danger"
+        title={targetDim ? t('world_manager.reset_confirm_title', { dimension: dimensionName(targetDim) }) : ''}
+        description={targetDim ? t('world_manager.reset_confirm_desc', { dimension: dimensionName(targetDim) }) : ''}
+        confirmLabel={t(resetting ? 'world_manager.reset_executing' : 'world_manager.execute_reset')}
         loading={resetting}
+        onCancel={() => setTargetDim(null)}
+        onConfirm={handleExecuteReset}
       />
-      <WorldImportConfirmModal
-        isOpen={Boolean(pendingImportFile)}
-        filename={pendingImportFile?.name || ''}
-        onClose={handleCancelImport}
-        onConfirm={() => void handleConfirmImport()}
+      <ConfirmActionModal
+        open={Boolean(pendingImportFile)}
+        tone="danger"
+        title={t('world_manager.import_confirm_title')}
+        description={t('world_manager.import_confirm_body', { filename: pendingImportFile?.name || '' })}
+        confirmLabel={t(importing ? 'world_manager.importing' : 'world_manager.import_confirm_submit')}
         loading={importing}
+        onCancel={handleCancelImport}
+        onConfirm={() => void handleConfirmImport()}
       />
     </div>
   )

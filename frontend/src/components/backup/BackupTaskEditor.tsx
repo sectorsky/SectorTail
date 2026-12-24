@@ -6,27 +6,24 @@
  * EN: Editor for pre-backup and post-backup lifecycle tasks and custom commands.
  * JA: バックアップ実行の事前・事後タスクおよび任意コマンドを設定するエディタコンポーネント。
  */
-import { Sparkles, Terminal } from 'lucide-react'
-
-import { BackupTaskItem } from '@/types'
+import { Sparkles } from 'lucide-react'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
+import { BackupTaskItem } from '@/types'
 
 interface Props {
   label: string
   tasks: BackupTaskItem[]
   onChange: (tasks: BackupTaskItem[]) => void
-  phase?: 'pre' | 'post'
+  phase: 'pre' | 'post'
 }
 
-const PRE_FLUSH_COMMANDS = ['say [Backup] Starting...', 'save-off', 'save-all flush']
-const POST_RESUME_COMMANDS = ['save-on', 'say [Backup] Complete!']
+const START_MESSAGE = ['say [Backup] Starting...']
+const FINISH_MESSAGE = ['say [Backup] Complete!']
 
 type SelectedKind = 'none' | 'stop_server' | 'start_server' | 'restart_server' | 'command'
 
 const SELECT_OPTIONS: SelectedKind[] = ['none', 'stop_server', 'start_server', 'restart_server', 'command']
-
-const INPUT =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 /**
  * EN: Derives the UI presentation task kind and combined command text from task items.
@@ -40,7 +37,7 @@ function deriveSelected(tasks: BackupTaskItem[]): { kind: SelectedKind; commandT
     .filter(Boolean)
   const commandText = commandLines.join('\n')
 
-  // 最初の non-command を優先 (server actions が混ざっていても先頭に拾う)
+  // EN: A server action wins over commands in a mixed list. JA: 混在している場合は、サーバーの操作を優先して表示する。
   const firstAction = tasks.find((task) => task.type && task.type !== 'command')
   if (firstAction && firstAction.type) {
     if (
@@ -87,8 +84,6 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
       return
     }
     if (next === 'command') {
-      // 修正: 既存 commandText がなくても、command モードを保持するため
-      //       sentinel を 1 件入れる。空コマンドはバックエンドの parse_tasks で無視される。
       const lines = commandText
         .split('\n')
         .map((line) => line.trim())
@@ -100,7 +95,6 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
       onChange(lines.map((command) => ({ type: 'command' as const, command })))
       return
     }
-    // server action は単一エントリのみ
     onChange([{ type: next }])
   }
 
@@ -110,76 +104,31 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
       .map((line) => line.trim())
       .filter(Boolean)
     if (lines.length === 0) {
-      // 修正: 全部消されても command モードは維持する
       onChange([COMMAND_SENTINEL])
       return
     }
     onChange(lines.map((command) => ({ type: 'command' as const, command })))
   }
 
+  const preset = phase === 'post'
+    ? { label: t('backup.task_preset_post_resume'), lines: FINISH_MESSAGE }
+    : { label: t('backup.task_preset_pre_flush'), lines: START_MESSAGE }
+
   return (
-    <div className="space-y-3 rounded-[28px] border border-pastel-blue/30 bg-white/60 p-4 dark:border-dream-border dark:bg-dream-surface/70">
-      <div>
-        <p className="text-sm font-black text-gray-700 dark:text-white">{label}</p>
-        <p className="text-xs text-gray-400">{t('backup.task_phase_hint')}</p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {phase !== 'post' && (
-          <button
-            type="button"
-            onClick={() => applyCommandPreset(PRE_FLUSH_COMMANDS)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-          >
-            <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
-            <span>{t('backup.task_preset_pre_flush')}</span>
-          </button>
-        )}
-        {phase !== 'pre' && (
-          <button
-            type="button"
-            onClick={() => applyCommandPreset(POST_RESUME_COMMANDS)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
-          >
-            <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
-            <span>{t('backup.task_preset_post_resume')}</span>
-          </button>
-        )}
-      </div>
-
-      <label className="block">
-        <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">
-          <Sparkles size={12} className="mr-1 inline" />
-          {t('backup.task_select_label')}
-        </span>
-        <select
-          value={kind}
-          onChange={(event) => updateKind(event.target.value as SelectedKind)}
-          className={INPUT}
-        >
-          {SELECT_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {optionLabel(option)}
-            </option>
-          ))}
+    <div className="space-y-3 rounded-3xl surface-inset p-4">
+      <Field label={label}>
+        <select value={kind} onChange={(event) => updateKind(event.target.value as SelectedKind)} className={INPUT_CLASS}>
+          {SELECT_OPTIONS.map((option) => <option key={option} value={option}>{optionLabel(option)}</option>)}
         </select>
-      </label>
-
+      </Field>
       {kind === 'command' && (
-        <label className="block">
-          <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">
-            <Terminal size={12} className="mr-1 inline" />
-            {t('backup.task_command')}
-          </span>
-          <textarea
-            value={commandText}
-            onChange={(event) => updateCommandText(event.target.value)}
-            className="h-28 w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 font-mono text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white"
-            placeholder={t('backup.task_command_placeholder')}
-          />
-          <p className="mt-1 text-[11px] text-gray-400">{t('backup.task_command_lines_hint')}</p>
-        </label>
+        <Field label={t('backup.task_command')} hint={t('backup.task_command_lines_hint')}>
+          <textarea value={commandText} onChange={(event) => updateCommandText(event.target.value)} className={`${INPUT_CLASS} h-28 font-mono text-sm`} placeholder={t('backup.task_command_placeholder')} />
+        </Field>
       )}
+      <button type="button" onClick={() => applyCommandPreset(preset.lines)} className="btn-plain inline-flex min-h-10 items-center gap-2 px-3.5 text-sm">
+        <Sparkles size={16} aria-hidden="true" /> {preset.label}
+      </button>
     </div>
   )
 }
