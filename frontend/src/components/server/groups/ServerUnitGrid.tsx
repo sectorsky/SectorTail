@@ -89,6 +89,7 @@ export default function ServerUnitGrid({
         name={info.name}
         servers={servers.filter((server) => server.group_id === info.id)}
         group={group}
+        onChanged={onRefresh}
         onEdit={() => group && onEditGroup(group)}
         onUngroup={() => group && onUngroup(group)}
       >

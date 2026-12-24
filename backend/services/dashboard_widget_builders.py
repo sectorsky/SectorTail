@@ -23,6 +23,7 @@ from services.automation_engine.loader import load_definition
 from services.automation_engine.models import ScheduleTrigger
 from services.automation_engine.tz_utils import get_app_timezone
 from services.minecraft import MinecraftManager
+from services.server_group_runner import NOTIFICATION_TYPE, covers_group
 
 logger = get_logger(__name__)
 
@@ -72,6 +73,8 @@ def is_notification_visible(
         return True
     if notif.server_id is not None:
         return perms.server_scope_allows(allowed_ids, notif.server_id)
+    if notif.type == NOTIFICATION_TYPE and notif.user_id is None:
+        return covers_group(notif, allowed_ids)
     return allowed_ids is None and notif.user_id is None
 
 

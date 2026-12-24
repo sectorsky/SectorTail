@@ -455,9 +455,15 @@ test.describe('SectorTail first server smoke flow', () => {
     const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     await page.context().route(/\/api\/servers\/?(?:\?|$)/, (route) =>
       route.fulfill(json([{ ...base, ...(group && { group_id: 'net', group_name: group.name, group_position: 0 }) }])))
-    await page.context().route(/\/api\/server-groups(?:\/net)?$/, (route) => {
+    await page.context().route(/\/api\/server-groups(?:\/net(?:\/(?:start|cancel))?)?$/, (route) => {
       const method = route.request().method()
-      if (method === 'POST') group = { id: 'net', revision: 1, has_hidden_servers: false, can_edit: true, ...route.request().postDataJSON() }
+      const action = route.request().url().match(/net\/(start|cancel)$/)?.[1]
+      if (action) {
+        const run = { id: 'run', action: 'start', cancelling: false, can_cancel: true }
+        group = { ...group, run: action === 'start'
+          ? { ...run, status: 'running', can_resume: false, servers: [{ id: 'e2e-demo', state: 'preparing', reason: '' }] }
+          : { ...run, status: 'cancelled', can_resume: true, servers: [{ id: 'e2e-demo', state: 'not_run', reason: '' }] } }
+      } else if (method === 'POST') group = { id: 'net', revision: 1, has_hidden_servers: false, can_edit: true, run: null, ...route.request().postDataJSON() }
       if (method === 'DELETE') {
         group = null
         return route.fulfill({ status: 204 })
@@ -478,6 +484,11 @@ test.describe('SectorTail first server smoke flow', () => {
     await expect(main.getByRole('region', { name: 'E2E Network' }).getByRole('link', { name: /E2E Demo Paper/ })).toBeVisible()
     await expect(page.getByRole('complementary').getByRole('list', { name: 'E2E Network' })).toBeVisible()
 
+    await main.getByRole('button', { name: /^(Start all|まとめて起動)$/ }).click()
+    await main.getByRole('status').getByRole('button', { name: /^(Cancel|中止)$/ }).click()
+    await expect(main.getByRole('status').getByRole('button', { name: /^(Start the rest|続きから起動)$/ })).toBeVisible()
+    await main.getByRole('status').getByRole('button', { name: /^(Close|閉じる)$/ }).click()
+    await expect(main.getByRole('button', { name: /^(Start all|まとめて起動)$/ })).toBeVisible()
     await main.getByRole('button', { name: /E2E Network/ }).click()
     await page.getByRole('menuitem', { name: /^(Ungroup|グループを解除)$/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: /^(Ungroup|グループを解除)$/ }).click()

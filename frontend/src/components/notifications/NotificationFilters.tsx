@@ -13,7 +13,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { translateKeySafe } from '@/lib/utils'
 
 const NOTIFICATION_TYPES = [
-  'backup', 'restore', 'automation', 'automation_confirmation', 'automation_skipped', 'server', 'server_auto_start', 'server_crash',
+  'backup', 'restore', 'automation', 'automation_confirmation', 'automation_skipped', 'server', 'server_group', 'server_auto_start', 'server_crash',
   'world_reset', 'file', 'transfer', 'alert', 'import', 'security', 'system_update', 'system_rollback',
 ] as const
 const NOTIFICATION_STATUSES = ['running', 'cancelling', 'success', 'failed', 'cancelled'] as const

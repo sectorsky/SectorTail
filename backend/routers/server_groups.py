@@ -8,7 +8,8 @@ JA: 全ユーザーに共通のサーバーグループを扱う API。
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Optional
+from datetime import datetime
+from typing import Annotated, Any, Literal, Optional
 
 from core.dependencies import CurrentUser, DbSession
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -32,6 +33,29 @@ class ServerGroupIn(BaseModel):
     revision: Optional[int] = None
 
 
+class ServerGroupRunServerOut(BaseModel):
+    id: str
+    state: str
+    reason: str
+
+
+class ServerGroupRunOut(BaseModel):
+    """
+    EN: Latest operation of a group and how far it got.
+    JA: グループの最新の操作と、その進み具合。
+    """
+
+    id: str
+    action: str
+    status: str
+    cancelling: bool
+    can_resume: bool
+    can_cancel: bool
+    started_at: datetime
+    finished_at: Optional[datetime]
+    servers: list[ServerGroupRunServerOut]
+
+
 class ServerGroupOut(BaseModel):
     """
     EN: Group as far as the user may see it.
@@ -45,6 +69,7 @@ class ServerGroupOut(BaseModel):
     server_ids: list[str]
     has_hidden_servers: bool
     can_edit: bool
+    run: Optional[ServerGroupRunOut] = None
 
 
 async def _describe(db: DbSession, user: Any, group_id: str) -> dict[str, Any]:
@@ -96,3 +121,39 @@ async def delete_server_group(group_id: str, request: Request, db: DbSession, cu
     """
     await groups.delete_group(db, current_user, group_id, request)
     return Response(status_code=204)
+
+
+@router.post("/{group_id}/cancel", response_model=ServerGroupOut)
+async def cancel_server_group_operation(group_id: str, db: DbSession, current_user: CurrentUser):
+    """
+    EN: Cancel the running operation before it reaches the next server.
+    JA: 実行中の操作を、次のサーバーへ進む前に中止する。
+    """
+    await groups.cancel_action(db, current_user, group_id)
+    return await _describe(db, current_user, group_id)
+
+
+@router.post("/{group_id}/resume", response_model=ServerGroupOut, status_code=202)
+async def resume_server_group_start(group_id: str, request: Request, db: DbSession, current_user: CurrentUser):
+    """
+    EN: Start the servers that the latest operation left out.
+    JA: 直前の操作で起動しなかったサーバーを、続きから起動する。
+    """
+    await groups.run_action(db, current_user, group_id, "start", request=request, resume=True)
+    return await _describe(db, current_user, group_id)
+
+
+@router.post("/{group_id}/{action}", response_model=ServerGroupOut, status_code=202)
+async def operate_server_group(
+    group_id: str,
+    action: Literal["start", "stop", "restart"],
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Begin starting, stopping, or restarting the group. The answer carries the progress so far.
+    JA: グループの起動・停止・再起動を始める。応答には、その時点の進み具合を含む。
+    """
+    await groups.run_action(db, current_user, group_id, action, request=request)
+    return await _describe(db, current_user, group_id)

@@ -19,7 +19,7 @@ from models import MinecraftServer, ServerGroup, User
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services import audit_service
+from services import audit_service, server_group_runner
 from services import permission_service as perms
 from services.server_order_service import server_order_clauses
 
@@ -88,6 +88,8 @@ async def describe_group(
     visible = await visible_members(db, user, members)
     if not visible:
         return None
+    run = server_group_runner.latest_run(group.id)
+    visible_ids = {server.id for server in visible}
     return {
         "id": group.id,
         "name": group.name,
@@ -96,7 +98,84 @@ async def describe_group(
         "server_ids": [server.id for server in visible],
         "has_hidden_servers": len(visible) < len(members),
         "can_edit": await may_use_all(db, user, members, _EDIT_PERMISSION),
+        "run": None
+        if run is None
+        else {
+            **server_group_runner.describe_run(run, visible_ids),
+            "can_cancel": run.status == server_group_runner.RUNNING and await may_cancel(db, user, run, members),
+        },
     }
+
+
+def _refuse_while_running(group_ids: Iterable[str]) -> None:
+    if any(server_group_runner.is_running(group_id) for group_id in group_ids):
+        raise HTTPException(409, detail="i18n:api.server_groups.member_busy")
+
+
+async def may_cancel(
+    db: AsyncSession, user: User, run: server_group_runner.GroupRun, members: Sequence[MinecraftServer]
+) -> bool:
+    """
+    EN: Whoever began an operation may cancel it, and so may anyone who could have begun it on the same servers.
+    JA: 操作を始めた本人と、同じサーバーに同じ操作を行える人は、操作を中止できる。
+    """
+    if run.actor_id is not None and run.actor_id == user.id:
+        return True
+    targets = {server.id for server in run.servers}
+    return await may_use_all(db, user, [m for m in members if m.id in targets], f"server.lifecycle.{run.action}")
+
+
+async def run_action(
+    db: AsyncSession, user: User, group_id: str, action: str, *, request: Optional[Request] = None, resume: bool = False
+) -> None:
+    """
+    EN: Start, stop, or restart the members the user may control. With `resume`, carry on where the latest operation gave
+        up; the servers it never reached are then the only ones considered.
+    JA: 利用者が操作できるメンバーを起動・停止・再起動する。`resume` の場合は直前の操作が止まったところから続け、
+        まだ終わっていないサーバーだけを対象とする。
+    """
+    group = await get_group(db, group_id)
+    members = (await group_members(db, [group_id]))[group_id]
+    if not await visible_members(db, user, members):
+        raise HTTPException(404, detail="i18n:api.server_groups.not_found")
+    candidates, permission = members, f"server.lifecycle.{action}"
+    if resume:
+        run = server_group_runner.latest_run(group_id)
+        unfinished = set(run.unfinished_ids) if run is not None else set()
+        if run is None or not unfinished:
+            raise HTTPException(409, detail="i18n:api.server_groups.nothing_to_start")
+        candidates, permission = [m for m in members if m.id in unfinished], f"server.lifecycle.{run.action}"
+    targets = [server for server in candidates if await may_use_all(db, user, [server], permission)]
+    if not targets:
+        raise HTTPException(403, detail="i18n:api.server_groups.no_target")
+    try:
+        server_group_runner.begin(group, members, action, targets=targets, actor=user)
+    except server_group_runner.GroupRunError as refused:
+        raise HTTPException(409, detail=f"i18n:api.server_groups.{refused.code}") from None
+    audit_service.record(
+        db,
+        f"server_group_{action}",
+        actor=user,
+        target=group.name,
+        detail={"group_id": group_id, "server_ids": [server.id for server in targets]},
+        request=request,
+    )
+    await db.commit()
+
+
+async def cancel_action(db: AsyncSession, user: User, group_id: str) -> None:
+    """
+    EN: Stop the running operation before it reaches the next server.
+    JA: 実行中の操作を、次のサーバーへ進む前に中止する。
+    """
+    await get_group(db, group_id)
+    members = (await group_members(db, [group_id]))[group_id]
+    run = server_group_runner.latest_run(group_id)
+    if run is None or run.status != server_group_runner.RUNNING:
+        raise HTTPException(409, detail="i18n:api.server_groups.not_running")
+    if not await may_cancel(db, user, run, members):
+        raise HTTPException(403, detail="i18n:api.server_groups.no_target")
+    server_group_runner.cancel_run(run)
 
 
 async def list_groups(db: AsyncSession, user: User) -> list[dict[str, Any]]:
@@ -146,6 +225,9 @@ async def save_group(
             raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
         if group is not None and revision != group.revision:
             raise HTTPException(409, detail="i18n:api.server_groups.changed_elsewhere")
+        _refuse_while_running(members)
+        for changed_id in members:
+            server_group_runner.forget(changed_id)
 
         created = group is None
         if group is None:
@@ -190,6 +272,7 @@ async def delete_group(db: AsyncSession, user: User, group_id: str, request: Opt
         members = (await group_members(db, [group_id]))[group_id]
         if not await may_use_all(db, user, members, _EDIT_PERMISSION):
             raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
+        _refuse_while_running([group_id])
         name = group.name
         await _drop_group(db, group_id)
         audit_service.record(
@@ -204,6 +287,7 @@ async def delete_group(db: AsyncSession, user: User, group_id: str, request: Opt
 
 
 async def _drop_group(db: AsyncSession, group_id: str) -> None:
+    server_group_runner.forget(group_id)
     await db.execute(
         update(MinecraftServer).where(MinecraftServer.group_id == group_id).values(group_id=None, group_position=0)
     )

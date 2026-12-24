@@ -204,6 +204,12 @@ async def lifespan(app: FastAPI):
         )
         await db.commit()
     logger.info("Cleaned up ghost server statuses.")
+    try:
+        from services.server_group_runner import close_interrupted_notifications
+
+        await close_interrupted_notifications()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Interrupted group operations could not be closed on startup: %s", str(exc))
     set_startup_phase("services_init", database="ok", services="starting")
 
     metrics_collector = MetricsCollector()
@@ -440,8 +446,10 @@ async def lifespan(app: FastAPI):
     mark_shutting_down()
     logger.info("SectorTail Backend shutting down...")
     try:
+        from services import server_group_runner
         from services.server_orphan_recovery import stop_managed_servers_on_shutdown
 
+        await server_group_runner.shutdown()
         await stop_managed_servers_on_shutdown()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to stop managed servers cleanly during shutdown: %s", exc)

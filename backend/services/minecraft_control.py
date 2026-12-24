@@ -8,19 +8,20 @@ JA: 起動、停止、再起動、および強制停止を統括する Minecraft
 
 from __future__ import annotations
 
+import functools
 import os
 from dataclasses import dataclass, field
 
 # EN: Used for recording server last started timestamp (last_started_at).
 # JA: サーバー最終起動日時 (last_started_at) の記録に使用する。
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from core.logging import get_logger
 from models import MinecraftServer
 from sqlalchemy import select
 
-from services import crash_guard_service
+from services import crash_guard_service, lifecycle_guard
 from services.java_manager import resolve_java_for_server
 from services.launch_command import _bedrock_default_exe, launch_file_exists
 from services.minecraft import (
@@ -362,6 +363,30 @@ async def ensure_minecraft_process(
 # EN: High-level lifecycle workflows shared by automation tasks and maintenance operations.
 # JA: オートメーションおよび保守処理から利用する高水準ライフサイクル制御 API。
 # ---------------------------------------------------------------------------
+def _exclusive(
+    operation: str,
+) -> Callable[[Callable[..., Awaitable[ServerControlResult]]], Callable[..., Awaitable[ServerControlResult]]]:
+    """
+    EN: Give way when another operation has the server. Callers that would rather wait reserve it themselves first.
+    JA: 別の操作がサーバーを使用中の場合は見送る。待ちたい呼び出し元は、先に自身でサーバーを確保しておく。
+    """
+
+    def decorate(workflow: Callable[..., Awaitable[ServerControlResult]]) -> Callable[..., Awaitable[ServerControlResult]]:
+        @functools.wraps(workflow)
+        async def run(db: Any, server_id: str, **options: Any) -> ServerControlResult:
+            try:
+                async with lifecycle_guard.reserve(server_id, operation):
+                    return await workflow(db, server_id, **options)
+            except lifecycle_guard.LifecycleBusyError:
+                return ServerControlResult(
+                    ok=False, skipped=True, message=lifecycle_guard.RESULT_BUSY, detail={"server_id": server_id}
+                )
+
+        return run
+
+    return decorate
+
+
 async def _skip_when_crash_guard_open(db: Any, server_id: str) -> Optional[ServerControlResult]:
     """
     EN: Return a skipped result when the crash guard blocks unattended starts of the server.
@@ -384,6 +409,7 @@ def _start_failure_code(proc: Any) -> str:
     return f"world_reset_start_{reason}" if isinstance(reason, str) and reason else "start_failed"
 
 
+@_exclusive(lifecycle_guard.STARTING)
 async def perform_server_start(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute server startup with managed-server and host OS port conflict verification.
@@ -477,6 +503,7 @@ async def perform_server_start(db: Any, server_id: str, *, unattended: bool = Fa
     )
 
 
+@_exclusive(lifecycle_guard.STOPPING)
 async def perform_server_stop(db: Any, server_id: str) -> ServerControlResult:
     """
     EN: Gracefully stop a running server and synchronize DB status.
@@ -673,6 +700,7 @@ async def _execute_restart_workflow(
     )
 
 
+@_exclusive(lifecycle_guard.RESTARTING)
 async def perform_server_restart(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute graceful server restart workflow awaiting clean shutdown prior to launching process.
@@ -686,6 +714,7 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
     EN: Execute immediate force-kill terminating process forcefully (SIGKILL equivalent).
     JA: プロセスを即座に強制終了する（SIGKILL 相当の強制停止）。
     """
+    lifecycle_guard.cancel(server_id)
     proc, server, reason = await ensure_minecraft_process(db, server_id, require_startable=False)
     if not server:
         return ServerControlResult(ok=False, message=reason or "server_not_found", detail={"server_id": server_id})
@@ -733,6 +762,7 @@ async def perform_server_force_stop(db: Any, server_id: str) -> ServerControlRes
     return ServerControlResult(ok=True, message="force_killed", detail=detail)
 
 
+@_exclusive(lifecycle_guard.RESTARTING)
 async def perform_server_force_restart(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute force-restart workflow terminating process immediately followed by clean startup.

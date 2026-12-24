@@ -532,7 +532,7 @@ class DiscordService:
 
         from database import AsyncSessionLocal
 
-        from services import audit_service
+        from services import audit_service, lifecycle_guard
         from services.minecraft_control import perform_server_start, perform_server_stop
 
         async def _run_with_session(session: Any) -> tuple[bool, str]:
@@ -566,6 +566,8 @@ class DiscordService:
                 return True, (
                     "🟢 サーバーを起動しました。" if norm_action == "start" else "🔴 サーバーを停止しました。"
                 )
+            if res.message == lifecycle_guard.RESULT_BUSY:
+                return False, "⏳ ほかの起動・停止の操作が進行中です。少し待ってから、もう一度お試しください。"
             return False, f"⚠️ 操作に失敗しました: {res.message}"
 
         if db is not None:

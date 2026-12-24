@@ -945,7 +945,10 @@
       "world_restore_reset_backup": "Restored the world from before a reset",
       "server_group_create": "Created a server group",
       "server_group_update": "Changed a server group",
-      "server_group_delete": "Deleted a server group"
+      "server_group_delete": "Deleted a server group",
+      "server_group_start": "Server group start",
+      "server_group_stop": "Server group stop",
+      "server_group_restart": "Server group restart"
     },
     "action_filter": {
       "label": "Action",
@@ -2956,7 +2959,8 @@
       "server_dir_missing": "Server directory does not exist",
       "eula_not_accepted": "EULA has not been accepted",
       "jar_not_ready": "Executable not found. Please download it first.",
-      "server_not_running": "Server is not running (no-op)"
+      "server_not_running": "Server is not running (no-op)",
+      "lifecycle_busy": "Skipped because another start or stop did not finish in time"
     },
     "task_field": {
       "server_id": "Target server",
@@ -4470,7 +4474,20 @@
     "group_less": "Show less",
     "collapse_list": "Collapse the list",
     "expand_list": "Expand the list",
-    "export_csv": "Export as CSV"
+    "export_csv": "Export as CSV",
+    "type_server_group": "Server group",
+    "server_group_start": "Starting “{group}”",
+    "server_group_stop": "Stopping “{group}”",
+    "server_group_restart": "Restarting “{group}”",
+    "server_group_step_busy": "Waiting for a backup or another task on {server} to finish.",
+    "server_group_step_stopping": "Stopping {server}.",
+    "server_group_step_starting": "Starting {server}.",
+    "server_group_step_preparing": "Waiting for {server} to get ready.",
+    "server_group_done": "All done.",
+    "server_group_cancelled": "Cancelled.",
+    "server_group_failed": "Some servers did not finish: {servers}",
+    "server_group_stopped_by_force": "A server was stopped by force, so the rest was cancelled.",
+    "server_group_interrupted": "Cut short because SectorTail stopped."
   },
   "server_detail": {
     "title": "Server Detail",
@@ -5664,7 +5681,13 @@
       "not_found": "The server group was not found.",
       "invalid_servers": "Choose 1 to 50 different servers for the group.",
       "forbidden": "You need permission to change every server involved, including those in the group a server is taken from.",
-      "changed_elsewhere": "Someone else changed this group. Open it again and repeat your change."
+      "changed_elsewhere": "Someone else changed this group. Open it again and repeat your change.",
+      "member_busy": "A server group operation is in progress. Wait for it to finish, or cancel it.",
+      "already_running": "Another operation is already running for this group.",
+      "nothing_to_start": "There is no server to start.",
+      "nothing_to_stop": "No server is running.",
+      "no_target": "You don't have permission to control this group.",
+      "not_running": "No operation is in progress."
     }
   },
   "auth": {
@@ -8440,6 +8463,55 @@
     "wait_limit": "How long to wait for each server to start (minutes)",
     "wait_limit_hint": "If a server isn't ready by then, the remaining servers are not started.",
     "running": "{running} of {total} running",
-    "has_hidden": "Some servers are hidden from you"
+    "has_hidden": "Some servers are hidden from you",
+    "start_all": "Start all",
+    "start_rest": "Start the rest",
+    "stop_all": "Stop all",
+    "restart_all": "Restart all",
+    "start_title": "Start “{name}”?",
+    "stop_title": "Stop “{name}”?",
+    "restart_title": "Restart “{name}”?",
+    "start_desc": "Servers start one at a time, each waiting until the one before is ready.",
+    "stop_desc": "Servers stop one at a time, in the reverse of their starting order.",
+    "restart_desc": "Only the servers that are running are stopped, and then started again in order.",
+    "confirm_players": "{count} players are online.",
+    "confirm_targets": "Servers: {names}",
+    "confirm_excluded": "Left out because you can't control them: {names}",
+    "start_running": "Starting in order",
+    "stop_running": "Stopping in order",
+    "restart_running": "Restarting in order",
+    "start_failed": "The start did not finish",
+    "stop_failed": "Some servers could not be stopped",
+    "restart_failed": "Some servers did not finish restarting",
+    "was_cancelled": "Cancelled",
+    "cancelling": "Will stop after the current server",
+    "cancel": "Cancel",
+    "resume": "Start the rest",
+    "name_separator": ": ",
+    "state": {
+      "pending": "Waiting for its turn",
+      "busy": "Waiting for a backup or another task to finish",
+      "stopping": "Stopping",
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "preparing": "Getting ready",
+      "done": "Started",
+      "skipped": "Already running",
+      "not_run": "Not started",
+      "already_stopped": "Already stopped",
+      "not_stopped": "Not stopped"
+    },
+    "reason": {
+      "busy": "Another task did not finish in time",
+      "not_ready": "Not ready in time. The server is still running",
+      "crashed": "Crashed while starting",
+      "stopped_early": "Stopped while starting",
+      "force_stopped": "Stopped by force",
+      "port_in_use": "Its port is used by another app",
+      "port_active_conflict": "Its port is used by another server",
+      "launch_file_not_found": "Its launch file is missing",
+      "crash_guard_open": "Automatic starts are off after repeated crashes",
+      "unexpected": "Something went wrong. See the system log"
+    }
   }
 }

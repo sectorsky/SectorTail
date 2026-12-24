@@ -9,7 +9,7 @@ import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), reorder: vi.fn() }))
+const api = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), operate: vi.fn(), reorder: vi.fn() }))
 const locked = vi.hoisted(() => new Set<string>())
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -22,9 +22,11 @@ vi.mock('@/hooks/useUiPreferences', () => ({ useUiPreferences: () => ({ preferen
 vi.mock('@/lib/api/serverGroups', () => ({ serverGroupApi: api }))
 vi.mock('@/lib/api', () => ({ default: {}, serverApi: { reorder: api.reorder } }))
 
+import ServerGroupPower from '@/components/server/groups/ServerGroupPower'
+import ServerGroupSection from '@/components/server/groups/ServerGroupSection'
 import ServerGroupDialog from '@/components/server/groups/ServerGroupDialog'
 import { useServerOrder } from '@/hooks/useServerOrder'
-import type { ServerGroup } from '@/lib/api/serverGroups'
+import type { ServerGroup, ServerGroupRun } from '@/lib/api/serverGroups'
 import { suggestStartOrder, toServerUnits } from '@/lib/serverGroups'
 import type { MinecraftServer } from '@/types'
 
@@ -33,7 +35,7 @@ const server = (id: string, server_type: string, group?: [string, number]) => ({
   group_id: group?.[0] ?? null, group_name: group ? `Group ${group[0]}` : '', group_position: group?.[1] ?? 0,
 }) as unknown as MinecraftServer
 
-const GROUP: ServerGroup = { id: 'g', name: 'Net', revision: 4, ready_timeout_seconds: 600, server_ids: ['a', 'b'], has_hidden_servers: false, can_edit: true }
+const GROUP: ServerGroup = { id: 'g', name: 'Net', revision: 4, ready_timeout_seconds: 600, server_ids: ['a', 'b'], has_hidden_servers: false, can_edit: true, run: null }
 
 describe('order of servers and groups', () => {
   it('puts a group where its first server is, in starting order', () => {
@@ -99,6 +101,70 @@ describe('ServerGroupDialog', () => {
     expect(button('server_groups.add_server P').disabled).toBe(false)
     expect(button('server_groups.add_server Y').disabled).toBe(true)
     expect(button('server_groups.add_server Z').disabled).toBe(true)
+  })
+})
+
+describe('controls of a group', () => {
+  const onChanged = vi.fn()
+  const text = () => document.body.textContent ?? ''
+  const button = (name: string) => Array.from(document.querySelectorAll('button')).find((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() === name)
+  const click = (name: string) => act(async () => button(name)!.click())
+  const member = (id: string, status: string, online_players = 0) => ({ ...server(id, 'paper', ['g', 0]), status, online_players }) as MinecraftServer
+  const power = (servers: MinecraftServer[], group: Partial<ServerGroup> = {}) =>
+    act(async () => root.render(<ServerGroupPower group={{ ...GROUP, ...group }} servers={servers} extraItems={[]} onChanged={onChanged} />))
+  const run = (over: Partial<ServerGroupRun>): ServerGroupRun => ({ id: 'r1', action: 'start', status: 'running', cancelling: false, can_resume: false, can_cancel: true, servers: [], ...over })
+  const progress = (over: Partial<ServerGroupRun>) =>
+    act(async () => root.render(
+      <ServerGroupSection name="Net" group={{ ...GROUP, run: run(over) }} servers={[member('a', 'running'), member('b', 'stopped')]} onChanged={onChanged} onEdit={vi.fn()} onUngroup={vi.fn()}>
+        <i />
+      </ServerGroupSection>,
+    ))
+  beforeEach(() => {
+    window.localStorage.clear()
+    api.operate.mockResolvedValue({ data: GROUP })
+  })
+
+  it('starts without asking, but stops only after showing how many people are playing', async () => {
+    await power([member('a', 'running', 2), member('b', 'stopped')])
+    await click('server_groups.start_rest')
+    expect(api.operate).toHaveBeenLastCalledWith('g', 'start')
+    await power([member('a', 'running', 2), member('b', 'running', 1)])
+    await click('server_groups.stop_all')
+    expect(api.operate).toHaveBeenCalledTimes(1)
+    expect(text()).toContain('server_groups.confirm_players 3')
+    await click('server.action.stop')
+    expect(api.operate).toHaveBeenLastCalledWith('g', 'stop')
+  })
+  it('names the servers that will be left out', async () => {
+    locked.add('b')
+    await power([member('a', 'stopped'), member('b', 'stopped')])
+    await click('server_groups.start_all')
+    expect(api.operate).not.toHaveBeenCalled()
+    expect(text()).toContain('server_groups.confirm_excluded B')
+  })
+  it('offers no second operation while one is running', async () => {
+    await power([member('a', 'running'), member('b', 'stopped')], { run: run({}) })
+    expect(button('server_groups.start_rest')).toBeUndefined()
+  })
+  it('can be cancelled while running and continued after a failure', async () => {
+    await progress({ servers: [{ id: 'a', state: 'preparing', reason: '' }, { id: 'b', state: 'pending', reason: '' }] })
+    await click('server_groups.cancel')
+    expect(api.operate).toHaveBeenLastCalledWith('g', 'cancel')
+    await progress({ status: 'failed', can_resume: true, servers: [{ id: 'a', state: 'done', reason: '' }, { id: 'b', state: 'failed', reason: 'port_in_use' }] })
+    expect(text()).toContain('server_groups.start_failed')
+    expect(button('server_groups.start_rest')).toBeUndefined()
+    await click('server_groups.resume')
+    expect(api.operate).toHaveBeenLastCalledWith('g', 'resume')
+  })
+  it('disappears after success and once a result has been closed, until the next operation', async () => {
+    await progress({ status: 'success' })
+    expect(host.querySelector('[role=status]')).toBeNull()
+    await progress({ status: 'cancelled' })
+    await click('common.close')
+    expect(host.querySelector('[role=status]')).toBeNull()
+    expect(button('server_groups.start_rest')).toBeDefined()
+    await progress({ id: 'r2', status: 'cancelled' })
+    expect(host.textContent).toContain('server_groups.was_cancelled')
   })
 })
 

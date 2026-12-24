@@ -93,24 +93,29 @@ export default function ServersPage() {
     }
   }, [])
 
+  // EN: Follow a group operation closely; otherwise the list changes slowly.
+  // JA: グループの操作中は細かく更新し、それ以外はゆっくり更新する。
+  const pollMs = groups.some((group) => group.run?.status === 'running') ? 2000 : 8000
+
+  useEffect(() => { void load(false) }, [load])
   useEffect(() => {
     if (searchParams?.get('openImport') === '1') { setShowImport(true); router.replace('/servers') }
     else if (searchParams?.get('openCreate') === '1') { setShowCreate(true); router.replace('/servers') }
   }, [searchParams, router])
 
   useEffect(() => {
-    void load(false)
-    let timer = setInterval(() => { void load(true) }, 8000)
+    void load(true)
+    let timer = setInterval(() => { void load(true) }, pollMs)
     const onVis = () => {
       if (!isDocumentHidden()) {
         clearInterval(timer)
         void load(true)
-        timer = setInterval(() => { void load(true) }, 8000)
+        timer = setInterval(() => { void load(true) }, pollMs)
       }
     }
     document.addEventListener('visibilitychange', onVis)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVis) }
-  }, [load])
+  }, [load, pollMs])
 
   const { apply: applyFilters } = filters
   const visibleServers = useMemo(() => applyFilters(servers), [applyFilters, servers])

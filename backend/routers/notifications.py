@@ -23,6 +23,7 @@ from services.audit_service import AuditAction
 # EN: Resolve localized strings for CSV headers from data/lang/*.json dictionaries.
 # JA: data/lang/*.json 辞書からCSVヘッダーのローカライズ文言を解決する。
 from services.i18n_helper import resolve_i18n_text, translate
+from services.server_group_runner import hides_partial_groups
 from sqlalchemy import and_, desc, or_, select
 from sqlalchemy import delete as sql_delete
 
@@ -41,6 +42,7 @@ async def _visible_notifications_stmt(db: DbSession, current_user: User):
     global_cond = and_(
         Notification.server_id.is_(None),
         Notification.type != "system_update",
+        *([] if allowed is None else [hides_partial_groups(allowed)]),
         or_(Notification.user_id.is_(None), Notification.user_id == current_user.id),
     )
     if allowed is None:

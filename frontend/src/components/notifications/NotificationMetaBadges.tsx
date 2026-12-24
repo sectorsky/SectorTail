@@ -5,7 +5,7 @@
  * EN: Icon tile that tells a notification's kind by its shape and its outcome by its color.
  * JA: 通知の種類を形で、結果を色で示すアイコン。
  */
-import { AlertCircle, Archive, ArchiveRestore, Bell, BellRing, FileText, Globe, Loader2, PackageOpen, RefreshCw, Server, ShieldAlert, Zap, type LucideIcon } from 'lucide-react'
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellRing, Boxes, FileText, Globe, Loader2, PackageOpen, RefreshCw, Server, ShieldAlert, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getNotificationTone } from './notificationHelpers'
 
@@ -18,6 +18,7 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   automation_message: Zap,
   server: Server,
   server_auto_start: Server,
+  server_group: Boxes,
   server_crash: AlertCircle,
   world_reset: Globe,
   file: FileText,

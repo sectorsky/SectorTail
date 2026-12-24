@@ -12,6 +12,7 @@ import asyncio
 import logging
 import shlex
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Awaitable, Callable, Optional
 
 from core.i18n_helper import _i18n_param
@@ -135,31 +136,43 @@ def _to_task_result(res) -> TaskExecResult:
     )
 
 
+async def _run_lifecycle(ctx: TaskExecContext, operation: str, workflow: Callable[[Any, str], Awaitable[Any]]) -> TaskExecResult:
+    """
+    EN: Wait for a manual or group operation on the server to finish, and skip the task when that takes too long.
+    JA: サーバーに対する手動操作やグループ操作が終わるのを待ち、時間内に空かない場合はタスクを見送る。
+    """
+    from services import lifecycle_guard
+
+    if not ctx.server_id:
+        return TaskExecResult(ok=False, message="server_id_required")
+    try:
+        async with lifecycle_guard.reserve(ctx.server_id, operation, wait_seconds=lifecycle_guard.WAIT_SECONDS):
+            return _to_task_result(await workflow(ctx.db, ctx.server_id))
+    except lifecycle_guard.LifecycleBusyError:
+        return TaskExecResult(
+            ok=True, skipped=True, message=lifecycle_guard.RESULT_BUSY, detail={"server_id": ctx.server_id}
+        )
+
+
 @register("server_start")
 async def _h_server_start(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_start
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_start(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "starting", partial(perform_server_start, unattended=True))
 
 
 @register("server_stop")
 async def _h_server_stop(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_stop
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_stop(ctx.db, ctx.server_id))
+    return await _run_lifecycle(ctx, "stopping", perform_server_stop)
 
 
 @register("server_restart")
 async def _h_server_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_restart
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_restart(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "restarting", partial(perform_server_restart, unattended=True))
 
 
 @register("server_force_stop")
@@ -175,9 +188,7 @@ async def _h_server_force_stop(ctx: TaskExecContext) -> TaskExecResult:
 async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
     from services.minecraft_control import perform_server_force_restart
 
-    if not ctx.server_id:
-        return TaskExecResult(ok=False, message="server_id_required")
-    return _to_task_result(await perform_server_force_restart(ctx.db, ctx.server_id, unattended=True))
+    return await _run_lifecycle(ctx, "restarting", partial(perform_server_force_restart, unattended=True))
 
 
 @register("command")

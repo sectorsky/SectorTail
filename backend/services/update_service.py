@@ -33,7 +33,7 @@ from models import ImportSession, MinecraftServer, Notification, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services import audit_service
+from services import audit_service, lifecycle_guard, server_group_runner
 from services.audit_service import AuditAction
 from services.minecraft import MinecraftManager
 from services.minecraft_control import perform_server_stop
@@ -1310,6 +1310,9 @@ async def _record_audit_and_notification_final(
 
 
 async def _stop_all_running_servers_gracefully(task_id: str) -> None:
+    # EN: A group operation would otherwise keep starting servers while SectorTail is being replaced.
+    # JA: SectorTail 本体の入れ替え中に、グループ操作がサーバーを起動し続けることを防ぐ。
+    await server_group_runner.cancel_all()
     running_ids = await get_running_server_ids()
     if not running_ids:
         return
@@ -1317,7 +1320,8 @@ async def _stop_all_running_servers_gracefully(task_id: str) -> None:
     _set_job_state(progress=8, step="stop_servers", detail=f"Stopping {len(running_ids)} running server(s)")
     async with AsyncSessionLocal() as session:
         for srv_id in running_ids:
-            res = await perform_server_stop(session, srv_id)
+            with lifecycle_guard.ignoring_others():
+                res = await perform_server_stop(session, srv_id)
             if not res.ok:
                 raise RuntimeError(f"Failed to stop running Minecraft server '{srv_id}': {res.message}")
 

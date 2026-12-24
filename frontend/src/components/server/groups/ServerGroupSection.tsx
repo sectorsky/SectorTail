@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Frame around the cards of one server group: its name, how it is doing as a whole, and what can be done with it.
- * JA: サーバーグループのカードを囲む枠。名前、全体の状態、グループに対する操作を示す。
+ * EN: Frame around the cards of one server group: its name, how it is doing as a whole, one button for all of its
+ *     servers, and the progress of the latest operation.
+ * JA: サーバーグループのカードを囲む枠。名前、全体の状態、全サーバーをまとめて動かすボタン、最新の操作の進み具合を示す。
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Boxes, Pencil, Ungroup } from 'lucide-react'
-import ActionMenu from '@/components/ui/ActionMenu'
+import ServerGroupPower from '@/components/server/groups/ServerGroupPower'
+import ServerGroupProgress from '@/components/server/groups/ServerGroupProgress'
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerGroup } from '@/lib/api/serverGroups'
 import type { MinecraftServer } from '@/types'
@@ -18,15 +20,29 @@ interface ServerGroupSectionProps {
   servers: MinecraftServer[]
   /** EN: Undefined until loaded. JA: 読み込むまでは undefined。 */
   group: ServerGroup | undefined
+  onChanged: () => void
   onEdit: () => void
   onUngroup: () => void
   children: ReactNode
 }
 
-export default function ServerGroupSection({ name, servers, group, onEdit, onUngroup, children }: ServerGroupSectionProps) {
+const CLOSED_KEY = 'sector-tail-closed-group-run:'
+
+export default function ServerGroupSection({ name, servers, group, onChanged, onEdit, onUngroup, children }: ServerGroupSectionProps) {
   const { t } = useI18n()
   const running = servers.filter((server) => server.status === 'running')
   const players = running.reduce((sum, server) => sum + (server.online_players ?? 0), 0)
+  const [closed, setClosed] = useState<string | null>(null)
+  const run = group?.run ?? null
+  const working = run?.status === 'running'
+  // EN: A result stays until it is closed or the next operation begins, and nothing is said about a success.
+  // JA: 結果は、閉じるか次の操作を始めるまで表示する。成功したときは表示しない。
+  const unseen = group && run && run.status !== 'success' && run.id !== (closed ?? window.localStorage.getItem(CLOSED_KEY + group.id)) ? run : null
+  const close = () => {
+    if (!group || !run) return
+    window.localStorage.setItem(CLOSED_KEY + group.id, run.id)
+    setClosed(run.id)
+  }
   const summary = [
     t('server_groups.running', { running: running.length, total: servers.length }),
     players > 0 && t('servers.card_players', { count: players }),
@@ -41,16 +57,20 @@ export default function ServerGroupSection({ name, servers, group, onEdit, onUng
           <h2 className="break-words text-lg font-extrabold leading-snug text-gray-800 dark:text-white">{name}</h2>
           <p className="text-sm text-gray-600 dark:text-gray-300">{summary}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <ActionMenu
-            label={t('server_groups.menu', { name })}
-            items={[
-              { key: 'edit', label: t('server_groups.edit'), icon: Pencil, onSelect: onEdit, hidden: !group?.can_edit },
-              { key: 'ungroup', label: t('server_groups.ungroup'), icon: Ungroup, onSelect: onUngroup, hidden: !group?.can_edit },
+        {group && (
+          <ServerGroupPower
+            group={group}
+            servers={servers}
+            resuming={Boolean(unseen?.can_resume)}
+            onChanged={onChanged}
+            extraItems={[
+              { key: 'edit', label: t('server_groups.edit'), icon: Pencil, onSelect: onEdit, hidden: !group.can_edit, disabled: working },
+              { key: 'ungroup', label: t('server_groups.ungroup'), icon: Ungroup, onSelect: onUngroup, hidden: !group.can_edit, disabled: working },
             ]}
           />
-        </div>
+        )}
       </header>
+      {group && unseen && <ServerGroupProgress group={group} run={unseen} servers={servers} onChanged={onChanged} onClose={close} />}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">{children}</div>
     </section>
   )

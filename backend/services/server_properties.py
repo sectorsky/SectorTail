@@ -351,6 +351,18 @@ def _parse_properties(lines: list[str]) -> Dict[str, str]:
     return props
 
 
+def read_raw_properties(server_dir: str) -> Dict[str, str]:
+    """
+    EN: Every key of server.properties as written, or an empty mapping when there is no readable file.
+    JA: server.properties の全項目を記載どおりに返す。読めるファイルがない場合は空の辞書を返す。
+    """
+    try:
+        with open(_props_path(server_dir), "r", encoding="utf-8", errors="replace") as f:
+            return _parse_properties(f.read().splitlines())
+    except OSError:
+        return {}
+
+
 def read_server_properties_port(server_dir: str, server_type: str) -> Optional[int]:
     """
     EN: Read primary server port from server.properties file, returning None if absent.

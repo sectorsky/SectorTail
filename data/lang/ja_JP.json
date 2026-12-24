@@ -945,7 +945,10 @@
       "world_restore_reset_backup": "作り直す前のワールドに戻した",
       "server_group_create": "サーバーグループを作成",
       "server_group_update": "サーバーグループを変更",
-      "server_group_delete": "サーバーグループを削除"
+      "server_group_delete": "サーバーグループを削除",
+      "server_group_start": "サーバーグループの起動",
+      "server_group_stop": "サーバーグループの停止",
+      "server_group_restart": "サーバーグループの再起動"
     },
     "action_filter": {
       "label": "操作の種類",
@@ -2956,7 +2959,8 @@
       "server_dir_missing": "サーバーディレクトリが存在しません",
       "eula_not_accepted": "EULA に同意されていません",
       "jar_not_ready": "実行ファイルが見つかりません。先にダウンロードしてください",
-      "server_not_running": "サーバーが起動していません (no-op)"
+      "server_not_running": "サーバーが起動していません (no-op)",
+      "lifecycle_busy": "ほかの起動・停止の操作が終わらなかったため、見送りました"
     },
     "task_field": {
       "server_id": "対象サーバー",
@@ -4470,7 +4474,20 @@
     "group_less": "まとめる",
     "collapse_list": "一覧をたたむ",
     "expand_list": "一覧を開く",
-    "export_csv": "CSV に書き出す"
+    "export_csv": "CSV に書き出す",
+    "type_server_group": "サーバーグループ",
+    "server_group_start": "「{group}」を起動",
+    "server_group_stop": "「{group}」を停止",
+    "server_group_restart": "「{group}」を再起動",
+    "server_group_step_busy": "{server} のバックアップなどが終わるのを待っています。",
+    "server_group_step_stopping": "{server} を停止しています。",
+    "server_group_step_starting": "{server} を起動しています。",
+    "server_group_step_preparing": "{server} の準備が終わるのを待っています。",
+    "server_group_done": "すべて終わりました。",
+    "server_group_cancelled": "中止しました。",
+    "server_group_failed": "終わらなかったサーバーがあります: {servers}",
+    "server_group_stopped_by_force": "サーバーが強制停止されたため、残りを中止しました。",
+    "server_group_interrupted": "SectorTail が停止したため、途中で終わりました。"
   },
   "server_detail": {
     "title": "サーバー",
@@ -5664,7 +5681,13 @@
       "not_found": "サーバーグループが見つかりません。",
       "invalid_servers": "グループに入れるサーバーを、重複なく 1〜50 台選んでください。",
       "forbidden": "関係するサーバーすべてを変更できる権限が必要です。ほかのグループから移す場合は、移動元のサーバーも含みます。",
-      "changed_elsewhere": "ほかの人がこのグループを変更しました。開き直してから、もう一度変更してください。"
+      "changed_elsewhere": "ほかの人がこのグループを変更しました。開き直してから、もう一度変更してください。",
+      "member_busy": "サーバーグループの操作中です。終わるまで待つか、グループの操作を中止してください。",
+      "already_running": "このグループでは、すでに別の操作が進んでいます。",
+      "nothing_to_start": "起動するサーバーがありません。",
+      "nothing_to_stop": "動いているサーバーがありません。",
+      "no_target": "このグループを操作する権限がありません。",
+      "not_running": "進行中の操作はありません。"
     }
   },
   "auth": {
@@ -8440,6 +8463,55 @@
     "wait_limit": "1 台の起動を待つ時間の上限（分）",
     "wait_limit_hint": "この時間を過ぎても準備が終わらないときは、残りのサーバーを起動しません。",
     "running": "{running} / {total} 台が稼働中",
-    "has_hidden": "表示できないサーバーがあります"
+    "has_hidden": "表示できないサーバーがあります",
+    "start_all": "まとめて起動",
+    "start_rest": "残りを起動",
+    "stop_all": "まとめて停止",
+    "restart_all": "まとめて再起動",
+    "start_title": "「{name}」を起動しますか？",
+    "stop_title": "「{name}」を停止しますか？",
+    "restart_title": "「{name}」を再起動しますか？",
+    "start_desc": "1 台ずつ、準備が終わるのを待ちながら起動します。",
+    "stop_desc": "起動とは逆の順に、1 台ずつ停止します。",
+    "restart_desc": "動いているサーバーだけをすべて停止してから、順番に起動します。",
+    "confirm_players": "いま {count} 人が遊んでいます。",
+    "confirm_targets": "対象: {names}",
+    "confirm_excluded": "操作する権限がないため、対象から外れます: {names}",
+    "start_running": "順番に起動しています",
+    "stop_running": "順番に停止しています",
+    "restart_running": "順番に再起動しています",
+    "start_failed": "途中で止まりました",
+    "stop_failed": "停止できなかったサーバーがあります",
+    "restart_failed": "再起動が終わらなかったサーバーがあります",
+    "was_cancelled": "途中で中止しました",
+    "cancelling": "処理中のサーバーが終わったら、中止します",
+    "cancel": "中止",
+    "resume": "続きから起動",
+    "name_separator": "：",
+    "state": {
+      "pending": "順番待ち",
+      "busy": "バックアップなどが終わるのを待っています",
+      "stopping": "停止しています",
+      "stopped": "停止しました",
+      "starting": "起動しています",
+      "preparing": "準備が終わるのを待っています",
+      "done": "起動しました",
+      "skipped": "すでに動いています",
+      "not_run": "まだ起動していません",
+      "already_stopped": "すでに止まっています",
+      "not_stopped": "まだ停止していません"
+    },
+    "reason": {
+      "busy": "ほかの作業が終わらなかったため、操作できませんでした",
+      "not_ready": "時間内に準備が終わりませんでした。サーバーは動いたままです",
+      "crashed": "起動の途中でクラッシュしました",
+      "stopped_early": "起動の途中で停止しました",
+      "force_stopped": "強制停止されました",
+      "port_in_use": "ポートがほかのアプリで使われています",
+      "port_active_conflict": "ポートがほかのサーバーと重なっています",
+      "launch_file_not_found": "起動ファイルが見つかりません",
+      "crash_guard_open": "クラッシュが続いたため、自動起動を止めています",
+      "unexpected": "操作できませんでした。システムログを確認してください"
+    }
   }
 }
