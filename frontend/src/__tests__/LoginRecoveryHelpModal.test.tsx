@@ -63,12 +63,12 @@ describe('LoginRecoveryHelpModal', () => {
     await act(async () => {
       root.render(React.createElement(LoginRecoveryHelpModal, { open: false, onClose: mockOnClose }))
     })
-    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
 
     await act(async () => {
       root.render(React.createElement(LoginRecoveryHelpModal, { open: true, onClose: mockOnClose }))
     })
-    const dialog = container.querySelector('[role="dialog"]')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
     expect(dialog?.textContent).toContain('login.recovery_modal.title')
     expect(dialog?.textContent).toContain('sudo ./recover-admin.sh')
@@ -88,7 +88,7 @@ describe('LoginRecoveryHelpModal', () => {
     await act(async () => {
       root.render(React.createElement(LoginRecoveryHelpModal, { open: true, onClose: mockOnClose }))
     })
-    const buttons = container.querySelectorAll('button')
+    const buttons = document.body.querySelectorAll('button')
     expect(buttons.length).toBeGreaterThanOrEqual(2)
     await act(async () => {
       buttons[buttons.length - 1]?.click()
@@ -96,7 +96,7 @@ describe('LoginRecoveryHelpModal', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1)
 
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     })
     expect(mockOnClose).toHaveBeenCalledTimes(2)
   })

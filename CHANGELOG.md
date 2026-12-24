@@ -17,17 +17,22 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
 - **Rounded Japanese typeface (`frontend/src/app/fonts/`)**: Japanese text uses Rounded M+ 1c, the same typeface as the official website. It is bundled, so it also works offline.
 - **Settings hub (`/settings`)**: Every setting is reached from one page, grouped by purpose in its own color, explained in plain words, and searchable. Only items the user may open are shown.
-- **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary. On phones, a button with the current page name opens the list of every destination.
+- **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary. On phones, every destination is shown as a tile with an icon, and "Close menu" hides them.
 - **Creating a server in three questions (`CreateServerModal.tsx`)**: Choose how to play, then the name and version, then what to leave to SectorTail. A single page with every field is available too.
 - **Looked after for you (`autoBackup.ts`, `ServerCareCard.tsx`)**: Creating a server offers restarting after an error and automatic backups, both already selected. Existing servers can turn them on from the overview. API defaults are unchanged.
 - **Back up after playing (`play_time.py`)**: An automation template for machines that are switched off when not in use. It uses the new condition "play time since the last success", and catches up at the next start if the power went off right after playing.
-- **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else.
+- **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else. For friends elsewhere, it explains port forwarding (automatic or by hand) and tunnels.
 - **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
 - **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
 - **Search in server settings (`SettingsSearch.tsx`)**: Search by name or by `server.properties` key to open the right tab and see where the setting is.
 - **Install the recommended version (`ModDetailView.tsx`)**: The details of a mod or plugin offer the release that fits the server in one click. Every other version is still listed.
 - **Choosing what to restore (`RestoreModal.tsx`)**: Restoring first asks whether to bring back only the world, everything, or selected files.
 - **Bottom tab bar on phones (`BottomNav.tsx`)**: The main destinations are always within reach of the thumb, replacing the slide-out menu.
+- **Notifications by day (`/notifications`)**: Notifications are grouped by date and can be filtered by kind and state.
+- **Notification rules as sentences (`alertRules.ts`)**: While you create a rule, it reads as a sentence, such as "Notifies you when CPU usage is 90% or more for 5 min."
+- **Summary in analytics (`useAnalytics.ts`)**: The chosen period starts with its conclusion in words, and the chart colors stay distinguishable with color vision deficiencies.
+- **Java finder (`JavaFinderCard.tsx`)**: Choose a Minecraft version to see which Java it needs and whether it is installed.
+- **Port forwarding check (`GatewayDiagnosticsCard.tsx`)**: Checks your connection and says whether a port can be opened automatically, has to be opened by hand, or needs a tunnel.
 
 ### Changed
 - **Readable text and buttons (`globals.css`)**: Text is larger throughout, with a minimum of 13px. Buttons use dark text; they previously showed white text on pastel blue, whichever color a screen asked for.
@@ -50,6 +55,12 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Importing a server (`ImportModal.tsx`)**: It asks where the files are first, and keeps settings that rarely need changing under "Advanced settings".
 - **Starting during a backup (`useServerCardActions.ts`)**: Starting a stopped server while it is being backed up asks for confirmation first.
 - **Page changes (`NavigationProgress.tsx`)**: A thin bar at the top shows progress instead of covering the whole screen.
+- **Administration pages (`/admin/*`)**: Updates, Java, networking, users and permissions, sign-in security, the audit log, system logs, and shared settings show the conclusion and the common actions first. How updates, rollbacks, permissions, and re-authentication work is unchanged.
+- **Users & permissions (`PermissionPicker.tsx`, `GrantForm.tsx`)**: Permissions are chosen by a readable name instead of a key, can be searched by name, and can be limited to a server.
+- **Your sign-in security (`/security`)**: Two-step sign-in, passkeys, signed-in devices, and other sign-in services are explained together on one page.
+- **Sign-in page (`app/page.tsx`)**: Fields and buttons are larger, and other ways to sign in are kept apart from the help for people who cannot sign in.
+- **MOTD preview (`MotdPreview.tsx`)**: Its colors match the light theme. While you edit, it uses the dark background of the game.
+- **About SectorTail (`AboutAppModal.tsx`)**: App information and the licenses of the software it uses are shown separately.
 
 ### Fixed
 - **Typeface (`layout.tsx`)**: The app's own typeface was never applied and the device's default font was shown instead.
@@ -69,6 +80,18 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Wrong messages while loading**: "No permission" and "nobody is playing" no longer appear for a moment while the page is loading.
 - **Memory settings (`ServerResourceLimitsCard.tsx`)**: A minimum above the maximum showed a misleading message about permissions.
 - **Sideways scrolling on phones**: Long text no longer pushes the notifications and security pages wider than the screen.
+- **Logo on the startup page (`SystemStatusScreen.tsx`, `startup_gate_template.py`)**: The page shown while SectorTail starts used a logo that is not the app's. Its text now follows the chosen language, including languages you have added.
+- **Times and names in the audit log (`audit.py`)**: Times were off by the time zone, the person was often shown as unknown, and many actions appeared under internal names. Filtering by date now follows the displayed clock as well.
+- **Severity in system logs (`logClassifier.ts`)**: Lines were colored and filtered as errors merely because a logger's name contained `error`.
+- **Active hours of notification rules (`alertRules.ts`)**: The hours you entered were treated as UTC instead of your own time.
+- **Times and normal ranges in analytics (`ComparePanel.tsx`, `MetricChart.tsx`)**: Busy hours and events were shown in UTC, the usual range was drawn incorrectly, and the number of missing samples was wrong.
+- **Server names in notifications**: Notifications showed the internal name instead of the display name.
+- **Language of dates (`datetimeTz.ts`)**: Some dates appeared in a language other than the chosen one, and the browser was always told that the page was in Japanese.
+- **Text of rule notifications (`alert_notify.py`)**: The time of the event was written in UTC. Warnings sent to the game now say what reached which value.
+- **Pages without permission (`PermissionGate.tsx`)**: Opening users, roles, or delegation without permission showed "nothing here yet" instead of explaining why.
+- **Errors about permissions**: Some errors for roles, groups, and delegation were shown as untranslated internal text.
+- **Adding a tunnel (`TunnelFormModal.tsx`)**: The port shown first did not belong to the selected server.
+- **Message after changing a password (`PasswordChangeForm.tsx`)**: It asked you to sign in again even when that was not necessary.
 
 ---
 

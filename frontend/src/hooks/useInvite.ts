@@ -91,9 +91,13 @@ export function useInvite(server: MinecraftServer) {
   }, [server.id, server.port])
 
   const lanIp = diagnostics && !diagnostics.is_container ? diagnostics.local_lan_ip : ''
+  const unreachable = Boolean(diagnostics?.cgnat_suspected)
   return {
     isAdmin,
     canOpenPort,
+    lanIp,
+    externalHost: unreachable ? '' : diagnostics?.external_ip ?? '',
+    unreachable,
     sameNetworkHost: openedLocally ? lanIp : hostname,
     openedLocally,
     remote: remoteAddresses(status, server.port),

@@ -1,0 +1,76 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * EN: Tests that every way to join from another place is offered, including a port the user forwarded by hand.
+ * JA: 離れた場所から参加する方法が、自分でポート開放した場合も含めてすべて案内されることを検証する。
+ */
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import InviteRemoteSetup from '@/components/server/overview/InviteRemoteSetup'
+import type { MinecraftServer } from '@/types'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+vi.mock('@/contexts/I18nContext', () => ({
+  useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${JSON.stringify(params)}` : key) }),
+}))
+
+const server = { id: 's1', port: 25570, server_type: 'paper', status: 'running' } as MinecraftServer
+let host: HTMLDivElement
+let root: Root
+
+const invite = (over: object = {}) =>
+  ({ canOpenPort: true, unreachable: false, lanIp: '192.168.1.20', externalHost: '203.0.113.7', openPort: vi.fn(async () => null), ...over }) as never
+const render = (over?: object, bedrock = false) =>
+  act(async () => root.render(<InviteRemoteSetup server={server} bedrock={bedrock} invite={invite(over)} />))
+const button = (text: string) => Array.from(document.querySelectorAll('button')).find((el) => el.textContent === text)
+const click = (text: string) => act(async () => button(text)!.click())
+const guide = () => button('invite.forward_manual')!.closest('section')!.querySelector('[id]')!
+
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+it('says that an already forwarded port works, and lists what to enter and what to share', async () => {
+  await render()
+  expect(host.textContent).toContain('invite.forward_done')
+  expect(guide().hasAttribute('hidden')).toBe(true)
+  await click('invite.forward_manual')
+  expect(guide().hasAttribute('hidden')).toBe(false)
+  for (const text of ['192.168.1.20', '25570', 'invite.guide_port_tcp', '203.0.113.7:25570']) expect(guide().textContent).toContain(text)
+})
+
+it('names UDP for Bedrock and explains how to find an unknown home address', async () => {
+  await render({ externalHost: '', lanIp: '' }, true)
+  expect(guide().textContent).toContain('invite.guide_port_udp')
+  expect(guide().textContent).toContain('invite.guide_lan_ip_unknown')
+  expect(guide().textContent).toContain('invite.guide_external_unknown {"port":25570}')
+})
+
+it('puts the tunnel first and drops the automatic way when the home cannot be reached directly', async () => {
+  await render({ unreachable: true, externalHost: '' })
+  expect(Array.from(host.querySelectorAll('h3')).map((el) => el.textContent?.trim())).toEqual(['invite.tunnel_title', 'invite.forward_title'])
+  expect(button('invite.router_action')).toBeUndefined()
+  expect(button('invite.forward_manual')).toBeDefined()
+})
+
+it('uses the same button style before and after the confirmation, and shows the steps when the router refuses', async () => {
+  const openPort = vi.fn(async () => 'no gateway')
+  await render({ openPort })
+  const before = button('invite.router_action')!
+  await act(async () => before.click())
+  const confirm = Array.from(document.querySelectorAll('button')).filter((el) => el.textContent === 'invite.router_action').find((el) => el !== before)!
+  expect(before.classList.contains('btn-puffy')).toBe(true)
+  expect(confirm.classList.contains('btn-puffy')).toBe(true)
+  expect(confirm.className).not.toContain('btn-puffy-')
+  await act(async () => confirm.click())
+  expect(openPort).toHaveBeenCalledOnce()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('no gateway')
+  expect(guide().hasAttribute('hidden')).toBe(false)
+})

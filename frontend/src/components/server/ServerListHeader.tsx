@@ -74,7 +74,7 @@ export default function ServerListHeader({
               <button type="button" onClick={onCancelReorder} disabled={savingOrder} className={`btn-plain ${BUTTON}`}>
                 <X size={16} aria-hidden="true" /> {t('servers.reorder_cancel')}
               </button>
-              <button type="button" onClick={onSaveOrder} disabled={savingOrder} className={`btn-puffy btn-puffy-green ${BUTTON}`}>
+              <button type="button" onClick={onSaveOrder} disabled={savingOrder} className={`btn-puffy ${BUTTON}`}>
                 <Check size={16} aria-hidden="true" />
                 {savingOrder ? t('servers.reorder_saving') : t('servers.reorder_save')}
               </button>

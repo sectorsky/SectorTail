@@ -134,7 +134,7 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
       <div className="space-y-5">
         <div>
           <p className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{t('motd_editor.preview')}</p>
-          <MotdPreview text={text} placeholder={t('motd_editor.preview_placeholder')} />
+          <MotdPreview variant="game" text={text} placeholder={t('motd_editor.preview_placeholder')} />
         </div>
 
         <MotdStarterTemplatesBar currentText={text} onApply={setText} />

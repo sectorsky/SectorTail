@@ -133,59 +133,20 @@ export function resolveApiErrorDetail(
   return s || fallbackText
 }
 
-/**
- * EN: Notification types representing instantaneous events rather than determinate progress tasks.
- * JA: 進捗バーを持たないイベント系通知種別の集合。
- */
-export const EVENT_NOTIFICATION_TYPES = new Set([
-  'alert',
-  'server_crash',
-  'world_reset',
-  'automation_confirmation',
-  'automation_skipped',
-])
+export type NotificationTone = 'running' | 'good' | 'warning' | 'bad' | 'quiet'
 
-/**
- * EN: Return whether a notification represents a non-progress event card.
- * JA: 対象通知が進捗バーを非表示にすべきイベント通知かどうかを返す。
- */
-export function isEventNotification(notif: Pick<NotificationItem, 'type' | 'status'>): boolean {
-  return EVENT_NOTIFICATION_TYPES.has(notif.type) && notif.status !== 'running' && notif.status !== 'cancelling'
-}
-
-/**
- * EN: Compute Tailwind border/background tone classes for a notification card from type, alert severity, and status.
- * JA: 通知種別・アラート重要度・ステータスから通知カードの配色クラスを算出する。
- */
-export function getNotificationStatusTone(
-  notif: Pick<NotificationItem, 'type' | 'status'>,
-  rest: Record<string, any>,
-): string {
-  const severity = typeof rest.severity === 'string' ? rest.severity : ''
-  const alertKind = typeof rest.kind === 'string' ? rest.kind : ''
+/** EN: The outcome of a notification, which decides its color. JA: 通知の結果。色分けに使う。 */
+export function getNotificationTone(notif: { type: string; status: string }, rest: Record<string, any>): NotificationTone {
+  // EN: A request for approval stays "running" until someone answers, but nothing is in progress.
+  // JA: 承認の依頼は、返事があるまで「実行中」のままになるが、作業が進んでいるわけではない。
+  if (notif.type === 'automation_confirmation') return notif.status === 'success' ? 'good' : notif.status === 'running' ? 'warning' : 'quiet'
+  if (notif.status === 'running' || notif.status === 'cancelling') return 'running'
   if (notif.type === 'alert') {
-    if (alertKind === 'resolve') {
-      return 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10'
-    }
-    if (severity === 'critical') {
-      return 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10'
-    }
-    if (severity === 'info') {
-      return 'border-pastel-blue/30 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
-    }
-    return 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10'
+    if (rest.kind === 'resolve') return 'good'
+    if (rest.severity === 'critical') return 'bad'
+    return rest.severity === 'info' ? 'quiet' : 'warning'
   }
-  if (notif.type === 'server_crash' || notif.status === 'failed') {
-    return 'border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10'
-  }
-  if (notif.type === 'automation_skipped' || notif.status === 'cancelling') {
-    return 'border-amber-200 bg-amber-50 dark:border-amber-900/30 dark:bg-amber-900/10'
-  }
-  if (notif.status === 'success') {
-    return 'border-green-200 bg-green-50 dark:border-green-900/30 dark:bg-green-900/10'
-  }
-  if (notif.status === 'cancelled') {
-    return 'border-gray-200 bg-gray-50 dark:border-gray-700/30 dark:bg-gray-700/20'
-  }
-  return 'border-pastel-blue/20 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg'
+  if (notif.type === 'server_crash' || notif.status === 'failed') return 'bad'
+  if (notif.type === 'automation_skipped') return 'warning'
+  return notif.status === 'success' ? 'good' : 'quiet'
 }

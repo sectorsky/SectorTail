@@ -3,97 +3,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Role management administration page (/admin/roles) with permission presets, cloning, and scope controls.
- * JA: ロール一覧表示、プリセット適用、既存ロール複製、およびサーバースコープ設定を提供するロール管理画面 (/admin/roles)。
+ * EN: Roles, the named sets of permissions that are given to users and groups.
+ * JA: ユーザーやグループに付ける、権限をまとめた「ロール」の管理画面。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, ShieldCheck, Trash2, Pencil, Lock, Copy } from 'lucide-react'
+import { Copy, Lock, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import AppLayout from '@/components/layout/AppLayout'
-import AccessManagementTabs from '@/components/rbac/AccessManagementTabs'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import AccessCard from '@/components/rbac/AccessCard'
+import AccessManagementTabs from '@/components/rbac/AccessManagementTabs'
+import type { ServerOption } from '@/components/rbac/grantTypes'
+import { roleDescription } from '@/components/rbac/roleDescription'
 import RoleEditModal, { type RoleCloneDraft } from '@/components/roles/RoleEditModal'
-import { roleApi, serverApi, serverScopeApi } from '@/lib/api'
-import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
+import { roleApi, serverApi, serverScopeApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 import type { Role, ServerScope } from '@/types'
 
-/**
- * EN: Renders RBAC role table with preset-enabled creation, cloning, editing, and modal confirmation deletion.
- * JA: プリセット作成、複製、編集、および確認モーダルによる削除を備えたロール管理画面を描画。
- */
+const NAMES_SHOWN = 3
+
 export default function RolesPage() {
   const { t } = useI18n()
   const { hasPermission } = useAuth()
   const { formatDateTZ } = useAppSettings()
-  const [roles, setRoles] = useState<Role[]>([])
-  const [showCreate, setShowCreate] = useState(false)
-  const [cloneDraft, setCloneDraft] = useState<RoleCloneDraft | undefined>(undefined)
-  const [editTarget, setEditTarget] = useState<Role | null>(null)
+  const [roles, setRoles] = useState<Role[] | null>(null)
+  const [servers, setServers] = useState<ServerOption[]>([])
+  const [editor, setEditor] = useState<{ role?: Role; clone?: RoleCloneDraft } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Role | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [loading, setLoading] = useState(false)
-
   const canCreate = hasPermission('role.create')
-  const canUpdate = hasPermission('role.update')
-  const canDelete = hasPermission('role.delete')
-
-  const [serverNameMap, setServerNameMap] = useState<Record<string, string>>({})
-
-  useEffect(() => {
-    serverApi
-      .list()
-      .then(res => {
-        const m: Record<string, string> = {}
-        for (const s of res.data as Array<{ id: string; display_name?: string; name?: string }>) {
-          m[s.id] = s.display_name || s.name || s.id
-        }
-        setServerNameMap(m)
-      })
-      .catch(() => {})
-  }, [])
 
   const load = useCallback(async () => {
-    setLoading(true)
     try {
-      const res = await roleApi.list()
-      setRoles(res.data as Role[])
-    } catch (e: unknown) {
-      toast.error(extractErrorMessage(e, t('roles.load_error'), t))
-    } finally {
-      setLoading(false)
+      setRoles((await roleApi.list()).data)
+    } catch (err) {
+      setRoles((current) => current ?? [])
+      toast.error(extractErrorMessage(err, t('roles.load_error'), t))
     }
   }, [t])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => { serverApi.list().then(({ data }) => setServers(data)).catch(() => {}) }, [])
 
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const handleClone = async (r: Role) => {
-    let scope = r.server_scope
-    if (!scope) {
-      try {
-        const res = await serverScopeApi.getRoleScope(r.id)
-        const s = res.data as ServerScope
-        scope = { allow_all: !!s.allow_all, server_ids: s.server_ids || [] }
-      } catch {
-        scope = { allow_all: true, server_ids: [] }
-      }
-    }
-    setCloneDraft({
-      name: `${r.name}-copy`,
-      description: r.description || '',
-      permissions: r.permissions || [],
-      server_scope: scope,
-    })
-    setShowCreate(true)
+  const clone = async (role: Role) => {
+    const scope = role.server_scope ?? await serverScopeApi.getRoleScope(role.id)
+      .then(({ data }) => data as ServerScope)
+      .catch(() => ({ allow_all: true, server_ids: [] as string[] }))
+    setEditor({ clone: { name: `${role.name}-copy`, description: role.description || '', permissions: role.permissions || [], server_scope: { allow_all: scope.allow_all, server_ids: scope.server_ids ?? [] } } })
   }
-
-  const handleConfirmDelete = async () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return
     setDeleting(true)
     try {
@@ -101,179 +62,70 @@ export default function RolesPage() {
       toast.success(t('roles.delete_success'))
       setDeleteTarget(null)
       await load()
-    } catch (e: unknown) {
-      toast.error(extractErrorMessage(e, t('roles.delete_error'), t))
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('roles.delete_error'), t))
     } finally {
       setDeleting(false)
     }
   }
+  const scopeText = (role: Role) => {
+    if (role.server_scope?.allow_all) return t('roles.scope_all_label')
+    const names = (role.server_scope?.server_ids ?? []).map((id) => {
+      const server = servers.find((item) => item.id === id)
+      return server?.display_name || server?.name || id
+    })
+    if (names.length === 0) return t('roles.scope_none_label')
+    return names.slice(0, NAMES_SHOWN).join(t('ui.list_separator')) + (names.length > NAMES_SHOWN ? t('roles.scope_more_suffix', { count: names.length - NAMES_SHOWN }) : '')
+  }
 
   return (
-    <AppLayout title={t('roles.title')} maxWidth="standard">
-      <div className="space-y-4">
-        <AccessManagementTabs active="roles" />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            {t('roles.page_description')}
-          </p>
-          {canCreate && (
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                setCloneDraft(undefined)
-                setShowCreate(true)
-              }}
-              className="btn-puffy px-4 py-2.5 text-gray-700 font-bold text-sm flex items-center gap-2 ml-auto"
-            >
-              <Plus size={14} /> {t('roles.add_role')}
-            </motion.button>
+    <AppLayout requiredPermission="role.read" title={t('nav.admin_group_access')} maxWidth="form">
+      <div className="space-y-5">
+        <AccessManagementTabs
+          active="roles"
+          actions={canCreate && (
+            <button type="button" onClick={() => setEditor({})} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-5 text-sm"><Plus size={18} aria-hidden="true" /> {t('roles.add_role')}</button>
           )}
-        </div>
-
-        <div className="card-puffy p-4">
-          {loading ? (
-            <LoadingSpinner className="py-10" />
-          ) : roles.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-6">{t('roles.no_roles')}</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs font-black text-gray-400 uppercase tracking-wider">
-                    <th className="px-3 py-2">{t('roles.col_name')}</th>
-                    <th className="px-3 py-2">{t('roles.col_description')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap min-w-[120px]">{t('roles.col_accessible_servers')}</th>
-                    <th className="px-3 py-2 whitespace-nowrap min-w-[64px]">{t('roles.col_users')}</th>
-                    <th className="px-3 py-2">{t('roles.col_updated')}</th>
-                    <th className="px-3 py-2 text-right">{t('roles.col_actions')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roles.map(r => (
-                    <tr key={r.id} className="border-t border-pastel-blue/10 dark:border-dream-border">
-                      <td className="px-3 py-2 font-bold text-gray-800 dark:text-white">
-                        <span className="inline-flex items-center gap-1.5">
-                          <ShieldCheck size={14} className="text-blue-400" />
-                          {r.name}
-                          {r.is_system_role && (
-                            <span
-                              title={t('roles.system_role')}
-                              className="inline-flex items-center gap-1 text-xs font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-dream-neon-yellow"
-                            >
-                              <Lock size={10} /> {t('roles.system_role_short')}
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="max-w-[240px] truncate px-3 py-2 text-gray-600 dark:text-gray-300 lg:max-w-[320px] xl:max-w-[440px] 2xl:max-w-[560px]" title={r.description || undefined}>
-                        {r.description || <span className="text-gray-300 dark:text-gray-600">—</span>}
-                      </td>
-                      <td className="px-3 py-2 text-xs text-gray-600 dark:text-gray-300">
-                        {(() => {
-                          if (r.server_scope?.allow_all) return t('roles.scope_all_label')
-                          const ids = r.server_scope?.server_ids ?? []
-                          if (ids.length === 0) return t('roles.scope_none_label')
-                          const names = ids.map(id => serverNameMap[id] || id)
-                          return (
-                            <span title={names.join(', ')}>
-                              {names.slice(0, 3).join(', ')}
-                              {names.length > 3 && t('roles.scope_more_suffix', { count: names.length - 3 })}
-                            </span>
-                          )
-                        })()}
-                      </td>
-                      <td className="px-3 py-2 text-gray-600 dark:text-gray-300">{r.user_count}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
-                        {r.updated_at ? formatDateTZ(r.updated_at) : '—'}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {canCreate && (
-                            <button
-                              type="button"
-                              onClick={() => void handleClone(r)}
-                              className="p-2 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface text-gray-500 dark:text-gray-300"
-                              title={t('roles.clone')}
-                              aria-label={t('roles.clone')}
-                            >
-                              <Copy size={14} />
-                            </button>
-                          )}
-                          {canUpdate && (
-                            <button
-                              type="button"
-                              onClick={() => setEditTarget(r)}
-                              className="p-2 rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-surface text-blue-500"
-                              title={t('roles.edit')}
-                              aria-label={t('roles.edit')}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          )}
-                          {canDelete && !r.is_system_role && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(r)}
-                              className="p-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/30 text-red-400"
-                              title={t('roles.delete')}
-                              aria-label={t('roles.delete')}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        />
+        {!roles ? <LoadingSpinner className="py-12" /> : roles.length === 0 ? (
+          <p className="card-puffy px-6 py-10 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('roles.no_roles')}</p>
+        ) : (
+          <ul className="space-y-4">
+            {roles.map((role) => (
+              <AccessCard
+                key={role.id}
+                name={role.name}
+                description={roleDescription(role, t)}
+                badge={role.is_system_role && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-900/30 dark:text-amber-100"><Lock size={13} aria-hidden="true" /> {t('roles.system_role_short')}</span>
+                )}
+                facts={[
+                  { label: t('roles.col_users'), value: t('rbac.people', { count: role.user_count ?? 0 }) },
+                  { label: t('roles.col_accessible_servers'), value: scopeText(role) },
+                  { label: t('roles.col_permissions'), value: t('rbac.items', { count: role.permissions?.length ?? 0 }) },
+                  { label: t('roles.col_updated'), value: role.updated_at ? formatDateTZ(role.updated_at) : '—' },
+                ]}
+                onEdit={hasPermission('role.update') ? () => setEditor({ role }) : undefined}
+                menu={[
+                  { key: 'clone', label: t('roles.clone'), icon: Copy, onSelect: () => void clone(role), hidden: !canCreate },
+                  { key: 'delete', label: t('common.delete'), icon: Trash2, danger: true, onSelect: () => setDeleteTarget(role), hidden: !hasPermission('role.delete') || role.is_system_role },
+                ]}
+              />
+            ))}
+          </ul>
+        )}
       </div>
 
-      <AnimatePresence>
-        {showCreate && (
-          <RoleEditModal
-            mode="create"
-            initialClone={cloneDraft}
-            onClose={() => {
-              setShowCreate(false)
-              setCloneDraft(undefined)
-            }}
-            onSaved={() => {
-              setShowCreate(false)
-              setCloneDraft(undefined)
-              load()
-            }}
-          />
-        )}
-        {editTarget && (
-          <RoleEditModal
-            mode="edit"
-            role={editTarget}
-            onClose={() => setEditTarget(null)}
-            onSaved={() => {
-              setEditTarget(null)
-              load()
-            }}
-          />
-        )}
-      </AnimatePresence>
-
+      {editor && <RoleEditModal role={editor.role} clone={editor.clone} servers={servers} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); void load() }} />}
       <ConfirmActionModal
         open={Boolean(deleteTarget)}
-        title={t('roles.delete')}
+        title={t('roles.delete_title')}
         description={deleteTarget ? t('roles.delete_confirm_name', { name: deleteTarget.name }) : ''}
         confirmLabel={t('common.delete')}
         tone="danger"
         loading={deleting}
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null)
-        }}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
       />
     </AppLayout>
   )

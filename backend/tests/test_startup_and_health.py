@@ -25,6 +25,7 @@ from core.startup_state import (
 )
 from httpx import ASGITransport, AsyncClient
 
+from scripts import startup_gate_template
 from scripts.startup_gate_server import StartupGateServer
 from scripts.startup_supervisor import (
     decide_recovery_action,
@@ -248,7 +249,8 @@ def test_startup_gate_server_live_responses():
             assert html_resp.status == 200
             html_body = html_resp.read().decode("utf-8")
             assert "SectorTail" in html_body
-            assert "起動・ヘルスチェック中" in html_body
+            assert "SectorTail を起動しています" in html_body
+            assert "Starting SectorTail" in html_body
 
         with pytest.raises(urllib.error.HTTPError) as exc_info:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/api/servers", timeout=2.0)
@@ -256,3 +258,29 @@ def test_startup_gate_server_live_responses():
     finally:
         gate.stop()
         assert gate.bound_port is None
+
+
+def test_startup_page_shows_the_application_logo_and_every_language(tmp_path, monkeypatch):
+    """
+    EN: The page embeds the real logo, follows dictionaries added by the user, and cannot be broken by their content.
+    JA: 実際のロゴを埋め込み、利用者が追加した辞書にも対応し、その内容によって画面が壊れないことを検証する。
+    """
+    page = startup_gate_template.render_gate_html({"phase": "building_frontend", "version": "1.2.3"})
+    assert 'class="logo" src="data:image/svg+xml;base64,' in page
+    assert "画面を組み立てています" in page
+
+    (tmp_path / "data" / "lang").mkdir(parents=True)
+    custom = {"system_status": {"starting_title": "Démarrage</script><b>"}}
+    (tmp_path / "data" / "lang" / "fr_FR.json").write_text(json.dumps(custom), encoding="utf-8")
+    (tmp_path / "data" / "lang" / "broken.json").write_text("{", encoding="utf-8")
+    monkeypatch.setattr(startup_gate_template, "_ROOT", tmp_path)
+    startup_gate_template.load_logo_data_uri.cache_clear()
+    startup_gate_template.load_texts.cache_clear()
+    try:
+        page = startup_gate_template.render_gate_html({"phase": "unknown", "detail": "<i>x</i>"})
+        assert "fr_FR" in page and "Démarrage\\u003c/script>" in page
+        assert "<b>" not in page and "&lt;i&gt;x" in page
+        assert "<img" not in page
+    finally:
+        startup_gate_template.load_logo_data_uri.cache_clear()
+        startup_gate_template.load_texts.cache_clear()

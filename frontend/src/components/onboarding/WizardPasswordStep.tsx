@@ -37,7 +37,7 @@ function PasswordField({ label, hint, autoComplete, value, onChange }: PasswordF
         <button
           type="button"
           onClick={() => setVisible(!visible)}
-          aria-label={t(visible ? 'login.hide_password' : 'login.show_password')}
+          aria-label={t(visible ? 'users.password_hide' : 'users.password_show')}
           className="absolute right-1 top-1/2 inline-flex min-h-10 min-w-10 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 dark:text-gray-300"
         >
           {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}

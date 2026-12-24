@@ -3,216 +3,114 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Unified searchable and grouped permission picker supporting single-select and multi-select modes.
- * JA: 検索・カテゴリ別一括選択・内部キー表示切替に対応した単一／複数選択共通パーミッションピッカー。
+ * EN: Chooses any number of permissions. They are grouped by area, and each group shows how many of its entries are on,
+ *     so a role can be reviewed without opening every group.
+ * JA: 権限をいくつでも選ぶ部品。分野ごとにまとめ、選ばれている数を見出しに出すことで、すべて開かなくても
+ *     ロールの内容を把握できるようにする。
  */
 import { useMemo, useState } from 'react'
-import { Search, Server, SlidersHorizontal, Code2 } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
+import { getPermissionLabel } from '@/components/rbac/permissionLabel'
+import { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import { isServerScopedPermission } from '@/lib/permissions'
-import { translateKeySafe } from '@/lib/utils'
+import { cn, translateKeySafe } from '@/lib/utils'
 import type { Permission } from '@/types'
-
-/**
- * EN: Resolve human-friendly localized permission label falling back to DB description or raw key.
- * JA: `perm_desc.*` の翻訳名を解決し、未登録時は説明または生の権限キーへフォールバック。
- */
-export function getPermissionLabel(
-  key: string,
-  description: string | undefined | null,
-  t: (k: string) => string,
-): string {
-  return translateKeySafe(t, `perm_desc.${key}`, description || key)
-}
 
 interface PermissionPickerProps {
   permissions: Permission[]
-  mode: 'multi' | 'single'
-  selectedKeys?: Set<string>
-  onToggle?: (key: string) => void
-  onBulkChange?: (keys: string[], checked: boolean) => void
-  selectedKey?: string
-  onSelect?: (key: string) => void
-  disabled?: boolean
-  forceAllChecked?: boolean
-  maxHeightClass?: string
+  selected: ReadonlySet<string>
+  onChange: (keys: string[], checked: boolean) => void
+  /** EN: Every permission is on and cannot be changed. JA: すべてオンのまま変更できない状態。 */
+  allLocked?: boolean
 }
 
-/**
- * EN: Renders categorized permission items separated into server-scoped and general sections.
- * JA: サーバー関連権限とその他全般権限を分離した検索可能なパーミッション一覧を描画。
- */
-export default function PermissionPicker({
-  permissions,
-  mode,
-  selectedKeys,
-  onToggle,
-  onBulkChange,
-  selectedKey = '',
-  onSelect,
-  disabled = false,
-  forceAllChecked = false,
-  maxHeightClass = 'max-h-[340px]',
-}: PermissionPickerProps) {
+interface PermissionGroup {
+  key: string
+  label: string
+  items: Permission[]
+}
+
+export default function PermissionPicker({ permissions, selected, onChange, allLocked = false }: PermissionPickerProps) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
-  const [showRawKeys, setShowRawKeys] = useState(false)
+  const [showKeys, setShowKeys] = useState(false)
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
+  const words = query.trim().toLowerCase()
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return permissions
-    return permissions.filter(p => {
-      const label = getPermissionLabel(p.key, p.description, t).toLowerCase()
-      return label.includes(q) || p.key.toLowerCase().includes(q)
-    })
-  }, [permissions, query, t])
-
-  const grouped = useMemo(() => {
-    const serverGroups: Record<string, Permission[]> = {}
-    const otherGroups: Record<string, Permission[]> = {}
-    for (const p of filtered) {
-      const resource = p.key.split('.')[0] || 'other'
-      const target = isServerScopedPermission(p.key) ? serverGroups : otherGroups
-      if (!target[resource]) target[resource] = []
-      target[resource].push(p)
+  const sections = useMemo(() => {
+    const groups = new Map<string, PermissionGroup & { server: boolean }>()
+    for (const item of permissions) {
+      const label = getPermissionLabel(item.key, item.description, t)
+      if (words && !`${label} ${item.key}`.toLowerCase().includes(words)) continue
+      const resource = item.key.split('.')[0] || 'other'
+      const server = isServerScopedPermission(item.key)
+      const key = `${server}-${resource}`
+      const group = groups.get(key) ?? { key, server, label: translateKeySafe(t, `roles.resource_group.${resource}`, resource), items: [] }
+      group.items.push(item)
+      groups.set(key, group)
     }
-    const sortEntries = (g: Record<string, Permission[]>) =>
-      Object.entries(g).sort((a, b) => a[0].localeCompare(b[0]))
-    return { server: sortEntries(serverGroups), other: sortEntries(otherGroups) }
-  }, [filtered])
+    const all = [...groups.values()].sort((a, b) => a.key.localeCompare(b.key))
+    return [
+      { key: 'server', groups: all.filter((group) => group.server) },
+      { key: 'general', groups: all.filter((group) => !group.server) },
+    ].filter((section) => section.groups.length > 0)
+  }, [permissions, t, words])
 
-  const isDisabled = disabled || forceAllChecked
-
-  const renderSection = (
-    groups: [string, Permission[]][],
-    titleKey: string,
-    hintKey: string,
-    icon: 'server' | 'general',
-  ) => (
-    <div className="border border-pastel-blue/20 dark:border-dream-border rounded-2xl p-3 space-y-3 bg-white/50 dark:bg-dream-bg/40">
-      <div>
-        <p className="text-xs font-black text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
-          {icon === 'server' ? <Server size={13} /> : <SlidersHorizontal size={13} />}
-          {t(titleKey)}
-        </p>
-        <p className="text-xs text-gray-400 leading-tight mt-0.5">{t(hintKey)}</p>
-      </div>
-
-      {groups.length === 0 ? (
-        <p className="text-xs text-gray-400">{t('roles.no_permissions')}</p>
-      ) : (
-        groups.map(([resource, perms]) => {
-          const displayGroup = translateKeySafe(t, `roles.resource_group.${resource}`, resource)
-          const keysInGroup = perms.map(p => p.key)
-          const allSelected =
-            mode === 'multi' && keysInGroup.every(k => forceAllChecked || Boolean(selectedKeys?.has(k)))
-
-          return (
-            <div key={resource} className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-black text-gray-400 uppercase tracking-wider">
-                  {displayGroup}
-                </p>
-                {mode === 'multi' && !isDisabled && onBulkChange && perms.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => onBulkChange(keysInGroup, !allSelected)}
-                    className="text-xs font-black text-blue-500 dark:text-dream-neon-blue hover:underline"
-                  >
-                    {allSelected ? t('rbac.clear_group') : t('rbac.select_all_group')}
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                {perms.map(p => {
-                  const shown = getPermissionLabel(p.key, p.description, t)
-                  const checked =
-                    mode === 'multi'
-                      ? forceAllChecked || Boolean(selectedKeys?.has(p.key))
-                      : selectedKey === p.key
-
-                  return (
-                    <label
-                      key={p.key}
-                      title={p.key}
-                      className={`flex items-start gap-2 py-1.5 px-2 rounded-xl transition-colors ${
-                        isDisabled
-                          ? 'opacity-60 cursor-not-allowed'
-                          : checked
-                            ? 'bg-pastel-blue/20 dark:bg-dream-surface cursor-pointer'
-                            : 'hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/70 cursor-pointer'
-                      }`}
-                    >
-                      <input
-                        type={mode === 'multi' ? 'checkbox' : 'radio'}
-                        name={mode === 'single' ? 'permission-picker-single' : undefined}
-                        checked={checked}
-                        onChange={() => {
-                          if (isDisabled) return
-                          if (mode === 'multi') onToggle?.(p.key)
-                          else onSelect?.(p.key)
-                        }}
-                        disabled={isDisabled}
-                        className="mt-0.5 flex-shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-gray-700 dark:text-gray-200 break-words leading-snug">
-                          {shown}
-                        </p>
-                        {showRawKeys && (
-                          <p className="text-xs font-mono text-gray-400 dark:text-gray-400 truncate mt-0.5">
-                            {p.key}
-                          </p>
-                        )}
-                      </div>
-                    </label>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })
-      )}
-    </div>
-  )
+  const isOn = (key: string) => allLocked || selected.has(key)
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder={t('rbac.search_permissions')}
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-xs font-semibold text-gray-700 dark:text-white focus:outline-none"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowRawKeys(prev => !prev)}
-          aria-pressed={showRawKeys}
-          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-            showRawKeys
-              ? 'border-pastel-pink/60 bg-pastel-pink/20 text-gray-800 dark:text-white'
-              : 'border-pastel-blue/30 dark:border-dream-border bg-white/80 dark:bg-dream-surface text-gray-500 dark:text-gray-300'
-          }`}
-        >
-          <Code2 size={12} />
-          <span>{t('rbac.show_raw_keys')}</span>
-        </button>
+    <div className="space-y-4">
+      <div className="relative">
+        <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-300" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('rbac.search_permissions')} placeholder={t('rbac.search_permissions')} className={cn(INPUT_CLASS, 'pl-10')} />
       </div>
-
-      {filtered.length === 0 ? (
-        <p className="text-xs text-gray-400 py-4 text-center">{t('rbac.no_matching_permissions')}</p>
-      ) : (
-        <div className={`space-y-3 ${maxHeightClass} overflow-y-auto pr-1`}>
-          {renderSection(grouped.server, 'roles.permissions_server_section', 'roles.permissions_server_section_hint', 'server')}
-          {renderSection(grouped.other, 'roles.permissions_general_section', 'roles.permissions_general_section_hint', 'general')}
-        </div>
-      )}
+      {sections.length === 0 && <p className="py-3 text-center text-sm text-gray-600 dark:text-gray-300">{t('rbac.no_matching_permissions')}</p>}
+      {sections.map((section) => (
+        <section key={section.key} className="space-y-2">
+          <div>
+            <h4 className="text-sm font-extrabold text-gray-800 dark:text-white">{t(`roles.permissions_${section.key}_section`)}</h4>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t(`roles.permissions_${section.key}_section_hint`)}</p>
+          </div>
+          {section.groups.map((group) => {
+            const on = group.items.filter((item) => isOn(item.key)).length
+            const open = Boolean(words) || (opened[group.key] ?? false)
+            return (
+              <div key={group.key} className="rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border">
+                <button type="button" aria-expanded={open} onClick={() => setOpened((current) => ({ ...current, [group.key]: !open }))} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left">
+                  <span className="min-w-0 flex-1 text-sm font-bold text-gray-800 dark:text-white">{group.label}</span>
+                  <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums', on > 0 ? 'bg-pastel-blue/40 text-ink dark:bg-dream-neon-blue/25 dark:text-dream-neon-blue' : 'text-gray-600 dark:text-gray-300')}>
+                    {t('rbac.selected_count', { count: on, total: group.items.length })}
+                  </span>
+                  <ChevronDown size={17} aria-hidden="true" className={cn('shrink-0 transition-transform', open && 'rotate-180')} />
+                </button>
+                {open && (
+                  <div className="space-y-1 px-2 pb-2">
+                    {!allLocked && group.items.length > 1 && (
+                      <button type="button" onClick={() => onChange(group.items.map((item) => item.key), on < group.items.length)} className="min-h-9 rounded-xl px-2 text-sm font-bold text-blue-600 underline-offset-4 hover:underline dark:text-dream-neon-blue">
+                        {t(on < group.items.length ? 'rbac.select_all_group' : 'rbac.clear_group')}
+                      </button>
+                    )}
+                    {group.items.map((item) => (
+                      <label key={item.key} className={cn('flex min-h-11 items-center gap-3 rounded-xl px-2 py-1.5', allLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-pastel-blue/15 dark:hover:bg-dream-border/40')}>
+                        <input type="checkbox" checked={isOn(item.key)} disabled={allLocked} onChange={(event) => onChange([item.key], event.target.checked)} className="h-5 w-5 shrink-0 accent-blue-500" />
+                        <span className="min-w-0 text-sm text-gray-800 dark:text-gray-100">
+                          {getPermissionLabel(item.key, item.description, t)}
+                          {showKeys && <span className="block break-all font-mono text-xs text-gray-600 dark:text-gray-300">{item.key}</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </section>
+      ))}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+        <input type="checkbox" checked={showKeys} onChange={(event) => setShowKeys(event.target.checked)} className="h-5 w-5 shrink-0 accent-blue-500" />
+        {t('rbac.show_raw_keys')}
+      </label>
     </div>
   )
 }

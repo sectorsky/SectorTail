@@ -12,6 +12,7 @@ import { useParams } from 'next/navigation'
 import { Package, Layers } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
+import { PermissionDenied } from '@/components/PermissionGate'
 import ModsTabContent from '@/components/server/ModsTabContent'
 import DatapacksTabView from '@/components/server/datapacks/DatapacksTabView'
 import SegmentedTabs from '@/components/ui/SegmentedTabs'
@@ -40,10 +41,7 @@ export default function ServerModsPage() {
   if (!canRead) {
     return (
       <AppLayout title={pageTitle} maxWidth="standard">
-        <div className="mx-auto max-w-6xl space-y-6">
-          <h2 className="text-2xl font-black text-gray-800 dark:text-white">{t('nav.mods')}</h2>
-          <div className="card-puffy p-12 text-center font-bold text-gray-500">{t('common.access_denied')}</div>
-        </div>
+        <PermissionDenied />
       </AppLayout>
     )
   }

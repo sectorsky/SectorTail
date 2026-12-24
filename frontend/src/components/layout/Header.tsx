@@ -28,12 +28,17 @@ interface HeaderProps {
   /** EN: Replaces the title. JA: 画面名の代わりに表示する内容。 */
   leading?: ReactNode
   actions?: ReactNode
-  /** EN: Second row, used for tabs. JA: タブなどを置く 2 段目。 */
-  below?: ReactNode
+  /**
+   * EN: Tab row. It stays in view with the bar, except on phones, where two rows of tabs would take too much of the screen.
+   * JA: タブの列。バーと一緒に固定する。スマホでは 2 段になり画面を大きく占めるため、固定せず本文と一緒に動かす。
+   */
+  tabs?: ReactNode
   onOpenCommandPalette: () => void
 }
 
-export default function Header({ title, back, leading, actions, below, onOpenCommandPalette }: HeaderProps) {
+const BAR = 'z-30 border-pastel-blue/25 bg-white/85 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/85'
+
+export default function Header({ title, back, leading, actions, tabs, onOpenCommandPalette }: HeaderProps) {
   const { t } = useI18n()
   const [centerOpen, setCenterOpen] = useState(false)
   const { notifications, runningCount, unreadCount } = useNotificationPoller()
@@ -41,7 +46,7 @@ export default function Header({ title, back, leading, actions, below, onOpenCom
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-pastel-blue/25 bg-white/85 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/85">
+      <header className={cn(BAR, 'sticky top-0 pt-[env(safe-area-inset-top)]', !tabs && 'border-b')}>
         <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-6">
           {back && (
             <Link
@@ -96,8 +101,10 @@ export default function Header({ title, back, leading, actions, below, onOpenCom
           </button>
           <ThemeToggle />
         </div>
-        {below && <div className="px-3 pb-2 sm:px-4 lg:px-6">{below}</div>}
       </header>
+      {tabs && (
+        <div className={cn(BAR, 'border-b px-3 pb-2 sm:sticky sm:top-[calc(3.5rem+env(safe-area-inset-top))] sm:px-4 lg:top-16 lg:px-6')}>{tabs}</div>
+      )}
       <NotificationCenter open={centerOpen} onClose={() => setCenterOpen(false)} notifications={notifications} />
     </>
   )

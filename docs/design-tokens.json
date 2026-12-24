@@ -37,6 +37,18 @@
       "gray-500": { "dark": "#A5ABC6", "description": "Muted text in dark mode (Tailwind default in light mode)" },
       "focus":    { "light": "#6A8DFF", "dark": "#85C1FF", "description": "Keyboard focus ring" }
     },
+    "chart": {
+      "chart-line": { "light": "#257DE0", "dark": "#85C1FF", "description": "Line of a chart that shows one series" },
+      "chart-grid": { "light": "#E3E8F0", "dark": "#565876", "description": "Grid lines" },
+      "chart-1":    { "light": "#257DE0", "dark": "#338CED" },
+      "chart-2":    { "light": "#F47230", "dark": "#E76624" },
+      "chart-3":    { "light": "#00B894", "dark": "#00A888" },
+      "chart-4":    { "light": "#F2A600", "dark": "#D28E05" },
+      "chart-5":    { "light": "#EE7FAC", "dark": "#E24D8B" },
+      "chart-6":    { "light": "#008A17", "dark": "#0AAC23" },
+      "chart-7":    { "light": "#6A4CE2", "dark": "#9887EF" },
+      "chart-8":    { "light": "#EC4647", "dark": "#EB6263" }
+    },
     "statusDotStates": ["running", "stopped", "starting", "stopping", "crashed"],
     "badgeOnlyStates": ["lost", "installing"]
   },

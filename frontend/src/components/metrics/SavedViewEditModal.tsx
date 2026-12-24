@@ -3,16 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Modal for renaming a saved analytics view and configuring its share scope and target users.
- * JA: 保存済み分析ビューの名前変更および共有範囲・共有対象ユーザー設定を行うモーダル。
+ * EN: Renames a saved view and decides who else can open it.
+ * JA: 保存した表示の名前と、ほかにだれが開けるかを変更する。
  */
-
 import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { userApi, viewsApi } from '@/lib/api'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
+import { userApi, viewsApi } from '@/lib/api'
 import type { SavedView } from '@/types'
 
 interface Props {
@@ -80,105 +79,44 @@ export default function SavedViewEditModal({ view, onClose, onSaved }: Props) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
+    <Dialog
+      open
+      onClose={onClose}
+      closeOnBackdrop={false}
+      title={t('analytics.views_edit_title')}
+      footer={
+        <button type="button" disabled={saving || !name.trim()} onClick={() => void handleSave()} className="btn-puffy ml-auto min-h-11 min-w-32 px-6 text-sm disabled:opacity-50">
+          {saving ? t('common.saving') : t('common.save')}
+        </button>
+      }
     >
-      <motion.div
-        initial={{ scale: 0.9, y: 20, opacity: 0 }}
-        animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.9, y: 20, opacity: 0 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy w-full max-w-md space-y-4 p-6"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-black text-gray-800 dark:text-white">
-            {t('analytics.views_edit_title')}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
-            {t('analytics.views_name_label')}
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={60}
-            className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          />
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
-            {t('analytics.views_share_scope')}
-          </label>
-          <select
-            value={shareScope}
-            onChange={(e) => setShareScope(e.target.value as 'private' | 'shared' | 'all')}
-            className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-bold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          >
+      <div className="space-y-4">
+        <Field label={t('analytics.views_name_label')}>
+          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} className={INPUT_CLASS} />
+        </Field>
+        <Field label={t('analytics.views_share_scope')}>
+          <select value={shareScope} onChange={(event) => setShareScope(event.target.value as 'private' | 'shared' | 'all')} className={INPUT_CLASS}>
             <option value="private">{t('analytics.views_scope_private')}</option>
             <option value="shared">{t('analytics.views_scope_shared')}</option>
             <option value="all">{t('analytics.views_scope_all')}</option>
           </select>
-        </div>
-
+        </Field>
         {shareScope === 'shared' && (
-          <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-gray-500 dark:text-gray-300">
-              {t('analytics.views_shared_users')}
-            </label>
-            <div className="max-h-36 space-y-1 overflow-y-auto rounded-2xl border-2 border-pastel-blue/30 bg-white/70 p-2 dark:border-dream-border dark:bg-dream-bg">
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{t('analytics.views_shared_users')}</legend>
+            <div className="custom-scrollbar max-h-48 overflow-y-auto rounded-2xl border border-pastel-blue/40 p-2 dark:border-dream-border">
               {users.length === 0 ? (
-                <p className="py-2 text-center text-xs text-gray-400">{t('common.loading')}</p>
-              ) : (
-                users.map((u) => (
-                  <label
-                    key={u.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-pastel-blue/15 dark:text-gray-200 dark:hover:bg-dream-surface"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={sharedUserIds.includes(u.id)}
-                      onChange={() => toggleUser(u.id)}
-                    />
-                    <span className="truncate">{u.display_name || u.username}</span>
-                  </label>
-                ))
-              )}
+                <p className="py-2 text-center text-sm text-gray-600 dark:text-gray-300">{t('common.loading')}</p>
+              ) : users.map((user) => (
+                <label key={user.id} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-xl px-2 text-sm text-gray-800 hover:bg-pastel-blue/15 dark:text-gray-100 dark:hover:bg-dream-bg/60">
+                  <input type="checkbox" checked={sharedUserIds.includes(user.id)} onChange={() => toggleUser(user.id)} className="h-5 w-5 shrink-0 accent-blue-500" />
+                  <span className="min-w-0 truncate">{user.display_name || user.username}</span>
+                </label>
+              ))}
             </div>
-          </div>
+          </fieldset>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-xs font-bold text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            disabled={saving || !name.trim()}
-            onClick={handleSave}
-            className="btn-puffy px-5 py-2 text-xs font-bold text-gray-800 disabled:opacity-40"
-          >
-            {t('common.save')}
-          </button>
-        </div>
-      </motion.div>
-    </div>
+      </div>
+    </Dialog>
   )
 }

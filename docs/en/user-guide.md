@@ -20,7 +20,7 @@ There are five destinations on every device. They are on the left on a computer 
 | **Analytics** (`/analytics`) | See how player counts and load change over time |
 | **Settings** (`/settings`) | One entry point, in color-coded groups, for your own settings, settings for all servers, users and permissions, the system, and records. Only items you may open are shown |
 
-- Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. On a phone, press the button with the current page name to open the list. Restart and force stop are in the "…" menu.
+- Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. On a phone, the destinations are tiles with icons; press "Close menu" to hide them. Restart and force stop are in the "…" menu.
 - In the server list, the "…" menu opens **Search and filter** (name, status, category, tag) and **Select several** (start, stop, or restart servers together).
 - Settings that most people never change are folded into "Advanced settings". The closed heading still names what is inside. Turn on **Always open advanced settings** on the settings page to see them from the start on every device.
 - Press **Ctrl+K** (⌘K on a Mac) to jump to a page or server by name. Page names used up to `v0.0.11` work too.
@@ -61,7 +61,9 @@ With "No", powering off right after playing is fine: the backup runs about a min
 **Invite friends** on a server's overview gives you the address that suits each friend.
 
 - **Same Wi-Fi**: Send the address as shown.
-- **Somewhere else**: Once, either let the router open a way in (UPnP / NAT-PMP) or set up a tunnel. The address that works from outside then appears. Only administrators can do this setup.
+- **Somewhere else**: Prepare one of these once. The way that suits your connection is listed first.
+  - **Port forwarding**: "Open automatically" configures the router through UPnP / NAT-PMP. "Set it up myself" lists what to enter on the router's settings page (this computer's address, the port, TCP or UDP) and the address to share. If you have already forwarded the port, friends can join right away.
+  - **Use a tunnel**: Works even where port forwarding does not. Only administrators can add a tunnel.
 
 ### Server Types & Setup
 
@@ -123,7 +125,7 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 
 ## 5. Personal Security, Passkeys, SSO, UI Themes & PWA / i18n
 
-- **Personal Security (`/security`) & Admin Policy (`/admin/security`)**: Change passwords, configure **Passkeys / WebAuthn** credentials for passwordless sign-in, MFA step-up, and high-risk re-authentication, link/unlink external **OIDC / OAuth2 SSO** accounts (`Admin` configures providers with OIDC Discovery + PKCE S256 on `/admin/security`, cleanly isolated from backup OAuth secrets), configure TOTP Authenticator MFA (`otpauth://`), regenerate or verify recovery codes, and inspect/revoke active browser sessions.
+- **Your Sign-in Security (`/security`) & Sign-in Security for Everyone (`/admin/security`)**: Change passwords, configure **Passkeys / WebAuthn** credentials for passwordless sign-in, MFA step-up, and high-risk re-authentication, link/unlink external **OIDC / OAuth2 SSO** accounts (`Admin` configures providers with OIDC Discovery + PKCE S256 on `/admin/security`, cleanly isolated from backup OAuth secrets), configure TOTP Authenticator MFA (`otpauth://`), regenerate or verify recovery codes, and inspect/revoke active browser sessions.
 - **Themes & Accessibility**: Toggle Light ("Daydream") and Dark ("Twilight") modes cleanly from the header; respects `prefers-reduced-motion`.
 - **PWA Installation**: Install SectorTail as a Progressive Web App (`@serwist/next` with `~offline` fallback route) from Chromium/Edge/Safari over `localhost` or HTTPS.
 - **Multilingual Support (`en_US` & `ja_JP`)**: Switch UI language in user/global settings. Administrators or translators adding custom language JSONs under `data/lang/*.json` retain them cleanly across software updates.

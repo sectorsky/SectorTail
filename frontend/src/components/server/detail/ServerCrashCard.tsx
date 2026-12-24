@@ -114,9 +114,9 @@ export default function ServerCrashCard({
             type="button"
             onClick={onStart}
             disabled={busy || resetting || !launchable}
-            className="btn-puffy btn-puffy-green inline-flex items-center gap-1.5 px-4 py-2 text-xs disabled:opacity-50"
+            className="btn-puffy btn-puffy-green inline-flex min-h-11 items-center gap-1.5 px-5 text-sm"
           >
-            <Play size={13} /> {t('crash.start_server')}
+            <Play size={16} /> {t('crash.start_server')}
           </button>
         )}
         <Link

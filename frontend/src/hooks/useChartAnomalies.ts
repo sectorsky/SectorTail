@@ -110,15 +110,15 @@ export function useChartAnomalies({
   const chartData = useMemo(() => {
     if (!showBands) return data
     if (remoteBands && remoteBands.length > 0) {
-      const lookup = new Map<number, RemoteBandPoint>()
-      for (const bp of remoteBands) {
-        const ms = bp.epoch_ms ?? Math.round(bp.epoch * 1000)
-        lookup.set(Math.round(ms / 1000), bp)
-      }
+      // EN: Charts may show 5-minute or hourly averages while bands come per record, so take the closest band in reach.
+      // JA: グラフは 5 分や 1 時間の平均を表示することがあり、範囲は記録ごとに届くため、近くにあるものを使う。
+      const bands = remoteBands.map((band) => ({ ...band, ms: band.epoch_ms ?? Math.round(band.epoch * 1000) })).sort((x, y) => x.ms - y.ms)
+      const reach = Math.max(2_000, data.length > 1 ? (data[data.length - 1].epoch - data[0].epoch) / (data.length - 1) : 0)
+      let index = 0
       return data.map((pt) => {
-        const sec = Math.round(pt.epoch / 1000)
-        const b = lookup.get(sec) || lookup.get(sec - 1) || lookup.get(sec + 1)
-        return { ...pt, _upper: b?.upper ?? null, _lower: b?.lower ?? null, _sma: b?.sma ?? null }
+        while (index + 1 < bands.length && Math.abs(bands[index + 1].ms - pt.epoch) <= Math.abs(bands[index].ms - pt.epoch)) index += 1
+        const band = Math.abs(bands[index].ms - pt.epoch) <= reach ? bands[index] : undefined
+        return { ...pt, _upper: band?.upper ?? null, _lower: band?.lower ?? null, _sma: band?.sma ?? null }
       })
     }
     if (!localBandsMap) return data

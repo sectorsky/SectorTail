@@ -193,6 +193,14 @@ export function supportsModsOrPlugins(serverType: string | null | undefined): bo
 }
 
 /**
+ * EN: Whether players connect with the Bedrock protocol, which uses UDP and separate address and port boxes.
+ * JA: 統合版の方式で接続する種別かどうか。UDP を使い、アドレスとポートを別々の欄に入力する。
+ */
+export function usesBedrockProtocol(serverType: string | null | undefined): boolean {
+  return ['bedrock', 'geyser_standalone', 'bedrock_connect', 'waterdogpe'].includes((serverType || '').trim().toLowerCase())
+}
+
+/**
  * EN: Supported Java LTS major versions ordered from newest to oldest.
  * JA: サポート対象の Java LTS メジャーバージョン一覧（新しい順）。
  */

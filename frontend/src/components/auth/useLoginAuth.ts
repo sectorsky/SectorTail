@@ -39,7 +39,6 @@ export function useLoginAuth() {
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [mfaToken, setMfaToken] = useState<string | null>(null)
@@ -262,8 +261,6 @@ export function useLoginAuth() {
     setUsername,
     password,
     setPassword,
-    showPassword,
-    setShowPassword,
     submitting,
     mfaToken,
     mfaCode,

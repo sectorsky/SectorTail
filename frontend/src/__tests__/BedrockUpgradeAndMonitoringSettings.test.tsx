@@ -65,16 +65,13 @@ const mockTranslateMap: Record<string, string> = {
   'server_upgrade.reinstall_btn': 'Reinstall (Repair)',
   'server_upgrade.reinstalling': 'Reinstalling...',
   'server_upgrade.already_latest_notice': 'Already running version {version}. Running this action will reinstall and repair the server binary.',
-  'server_upgrade.cancel': 'Cancel',
   'server_upgrade.preview_not_ready': 'Waiting for a valid download URL preview before upgrading.',
   'server_upgrade.success': 'Upgraded ({backup})',
   'server.category.official': 'Official',
   'server.type.bedrock': 'Bedrock',
   'server.description.bedrock': 'Official Bedrock Dedicated Server',
   'server_settings.basic_title': 'Basic Settings',
-  'server_settings.application_readonly_title': 'Server Application',
   'server_settings.application_manage_in_maintenance_btn': 'Manage in Maintenance',
-  'server_settings.application_readonly_hint': 'Change version in Maintenance tab.',
   'server_settings.display_name': 'Display Name',
   'server_settings.port_ipv4': 'Port (IPv4)',
   'server_settings.port': 'Port',
@@ -290,8 +287,10 @@ describe('Bedrock upgrade isolation, preview gate, and monitoring settings UI', 
       )
     })
 
-    const selects = Array.from(container.querySelectorAll('select'))
-    const modeSelect = selects.find((s) => s.value === 'auto') as HTMLSelectElement
+    // EN: The monitoring method is folded away among the advanced settings. JA: 監視の方法は「くわしい設定」に入っている。
+    const section = Array.from(container.querySelectorAll('section')).find((el) => el.querySelector('button')?.textContent?.includes('Console probe interval'))
+    await act(async () => { section!.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!.click() })
+    const modeSelect = Array.from(container.querySelectorAll('select')).find((s) => s.value === 'auto')!
     expect(modeSelect).toBeTruthy()
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!

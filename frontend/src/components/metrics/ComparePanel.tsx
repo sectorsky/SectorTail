@@ -3,46 +3,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Multi-server comparison panel overlaying metrics (TPS, CPU, RAM, players) across servers.
- * JA: 複数サーバーのメトリクス（TPS、CPU、メモリ、プレイヤー数）を重ね合わせて比較するパネル。
+ * EN: One measurement of several servers on a shared scale. A server keeps its color whichever others are chosen.
+ * JA: 複数のサーバーの同じ項目を、同じ目盛りで重ねる。ほかの選び方を変えても、サーバーの色は変わらない。
  */
-
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
+import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { metricsApi } from '@/lib/api'
-import { DESIGN_HEX } from '@/lib/designTokens'
-import { formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
-import { extractErrorMessage } from '@/lib/utils'
+import { timeTicks } from '@/lib/chartTicks'
+import { utcOffsetMinutes } from '@/lib/datetimeTz'
+import { formatAxisValue, formatByUnit, type MetricUnit } from '@/lib/metricsFormat'
+import { cn, extractErrorMessage } from '@/lib/utils'
 import type { CompareNormalize, MetricsCompareResponse } from '@/types'
-import { MetricFieldIcon } from '@/components/icons/semanticIcons'
 
-/**
- * EN: Multi-server metrics comparison panel supporting raw and capacity-normalized line charts.
- * JA: 生値および許容量比での正規化折れ線グラフをサポートする複数サーバーメトリクス比較パネル。
- */
-
-const COLORS = [
-  DESIGN_HEX.pastelBlue, DESIGN_HEX.pastelPink, DESIGN_HEX.pastelPurple,
-  DESIGN_HEX.pastelGreen, DESIGN_HEX.neonBlue, DESIGN_HEX.neonPink,
-  DESIGN_HEX.neonGreen, DESIGN_HEX.neonYellow,
-]
-const DASHES: (string | undefined)[] = [undefined, '6 3', '2 3', '8 4 2 4', '4 4', '10 4', '3 3', '12 4']
-
+const MAX_SERVERS = 8
 type MetricKey = 'player_count' | 'cpu_percent' | 'memory_mb' | 'tps' | 'mspt'
-const METRIC_UNIT: Record<MetricKey, MetricUnit> = {
-  player_count: 'count', cpu_percent: 'percent', memory_mb: 'mb', tps: 'tps', mspt: 'ms',
-}
+const METRIC_UNIT: Record<MetricKey, MetricUnit> = { player_count: 'count', cpu_percent: 'percent', memory_mb: 'mb', tps: 'tps', mspt: 'ms' }
+const AXIS_TICK = { fontSize: 12, fill: 'var(--color-gray-400)' }
 
 interface Props {
   servers: { id: string; name: string; display_name?: string }[]
   rangeParams: Record<string, string | number>
-  t: (key: string, params?: Record<string, string | number>) => string
   formatTime: (epoch: number) => string
 }
 
-export default function ComparePanel({ servers, rangeParams, t, formatTime }: Props) {
+export default function ComparePanel({ servers, rangeParams, formatTime }: Props) {
+  const { t } = useI18n()
+  const { timezone } = useAppSettings()
   const [selected, setSelected] = useState<string[]>([])
   const [metric, setMetric] = useState<MetricKey>('player_count')
   const [normalize, setNormalize] = useState<CompareNormalize>('none')
@@ -52,7 +43,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
   const reqId = useRef(0)
 
   const toggle = (id: string) =>
-    setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id].slice(0, 8)))
+    setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id].slice(0, MAX_SERVERS)))
 
   useEffect(() => {
     if (selected.length === 0) {
@@ -68,7 +59,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
       normalize,
       ...rangeParams,
     }).then(r => {
-      if (reqId.current !== id) return // EN: Discard stale out-of-order response. JA: 古いレスポンスは破棄する。
+      if (reqId.current !== id) return
       const d: MetricsCompareResponse = r.data
       setData(d)
       setState(d.series.length === 0 ? 'empty' : 'ready')
@@ -121,97 +112,103 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
   const fmtVal = (v: number) =>
     unit === 'percent_norm' ? `${v.toFixed(1)}%` : formatByUnit(v, unit)
 
+  const colorOf = (id: string) => `var(--chart-${(Math.max(0, servers.findIndex((server) => server.id === id)) % MAX_SERVERS) + 1})`
+  const start = rows[0]?.epoch ?? 0
+  const end = rows[rows.length - 1]?.epoch ?? 0
+  // EN: Average and peak per server, so the comparison does not depend on telling colors apart.
+  // JA: 色の見分けに頼らず比べられるよう、サーバーごとの平均と最大も表で示す。
+  const figures = (data?.series ?? []).map(({ server_id: id }) => {
+    const values = rows.map((row) => row[id]).filter((value) => value != null)
+    return { id, average: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null, peak: values.length ? Math.max(...values) : null }
+  })
+
   return (
-    <div className="card-puffy p-6 min-w-0">
-      <h2 className="mb-3 font-black text-gray-800 dark:text-white flex items-center gap-2">
-        <MetricFieldIcon i18nKey="analytics.compare_title" size={18} />
-        <span>{t('analytics.compare_title')}</span>
-      </h2>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <label className="text-xs font-semibold text-gray-400">
-          {t('analytics.compare_metric')}
-          <select
-            value={metric}
-            onChange={e => setMetric(e.target.value as MetricKey)}
-            className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          >
-            {(['player_count', 'cpu_percent', 'memory_mb', 'tps', 'mspt'] as MetricKey[]).map(k => (
-              <option key={k} value={k}>{t(`analytics.hm_field_${k}`)}</option>
-            ))}
+    <SectionCard title={t('analytics.compare_title')}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('analytics.compare_metric')}>
+          <select value={metric} onChange={(event) => setMetric(event.target.value as MetricKey)} className={INPUT_CLASS}>
+            {(Object.keys(METRIC_UNIT) as MetricKey[]).map((key) => <option key={key} value={key}>{t(`analytics.hm_field_${key}`)}</option>)}
           </select>
-        </label>
-        <label className="text-xs font-semibold text-gray-400">
-          {t('analytics.compare_normalize')}
-          <select
-            value={normalize}
-            onChange={e => setNormalize(e.target.value as CompareNormalize)}
-            className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          >
+        </Field>
+        <Field label={t('analytics.compare_normalize')}>
+          <select value={normalize} onChange={(event) => setNormalize(event.target.value as CompareNormalize)} className={INPUT_CLASS}>
             <option value="none">{t('analytics.compare_norm_none')}</option>
             <option value="max">{t('analytics.compare_norm_max')}</option>
             <option value="capacity">{t('analytics.compare_norm_capacity')}</option>
           </select>
-        </label>
-        {data && data.excluded_servers > 0 && (
-          <span className="text-xs font-semibold text-amber-500">
-            {t('analytics.compare_excluded', { count: data.excluded_servers })}
-          </span>
-        )}
+        </Field>
       </div>
-      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t('analytics.compare_servers')}>
-        {servers.map((s, i) => {
-          const on = selected.includes(s.id)
-          return (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(s.id)}
-              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${
-                on ? 'border-transparent text-gray-700 dark:text-white' : 'border-gray-300 text-gray-400 opacity-60 dark:border-dream-border'
-              }`}
-              style={on ? { backgroundColor: `${COLORS[i % COLORS.length]}55` } : undefined}
-            >
-              <span aria-hidden className="inline-block h-2 w-4 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-              {s.display_name || s.name}
-            </button>
-          )
-        })}
-      </div>
+      <fieldset>
+        <legend className="mb-2 text-sm font-bold text-gray-700 dark:text-gray-100">{t('analytics.compare_servers')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {servers.map((server) => {
+            const on = selected.includes(server.id)
+            return (
+              <label key={server.id} className={cn('inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-2xl border-2 px-3.5 text-sm font-bold text-gray-800 dark:text-gray-100', on ? 'border-blue-400 bg-pastel-blue/20 dark:border-dream-neon-blue dark:bg-dream-bg/60' : 'border-pastel-blue/40 dark:border-dream-border')}>
+                <input type="checkbox" checked={on} onChange={() => toggle(server.id)} className="h-4.5 w-4.5 accent-blue-500" />
+                <span aria-hidden="true" className="h-1 w-4 rounded-full" style={{ backgroundColor: colorOf(server.id) }} />
+                {server.display_name || server.name}
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+      {data && data.excluded_servers > 0 && <p className="text-sm font-bold text-amber-800 dark:text-dream-neon-yellow">{t('analytics.compare_excluded', { count: data.excluded_servers })}</p>}
 
-      {state === 'idle' && <div className="py-10 text-center text-sm text-gray-400">{t('analytics.compare_select_prompt')}</div>}
-      {state === 'loading' && <div className="py-10 text-center text-sm text-gray-500">{t('analytics.loading')}</div>}
-      {state === 'error' && <div className="py-10 text-center text-sm font-semibold text-red-500">{errorMessage}</div>}
-      {state === 'empty' && <div className="py-10 text-center text-sm text-gray-400">{t('analytics.compare_empty')}</div>}
+      {state === 'idle' && <p className="py-10 text-center text-sm text-gray-600 dark:text-gray-300">{t('analytics.compare_select_prompt')}</p>}
+      {state === 'loading' && <LoadingSpinner className="py-10" />}
+      {state === 'error' && <p role="alert" className="py-10 text-center text-sm font-bold text-red-600 dark:text-red-300">{errorMessage}</p>}
+      {state === 'empty' && <p className="py-10 text-center text-sm text-gray-600 dark:text-gray-300">{t('analytics.compare_empty')}</p>}
       {state === 'ready' && (
-        <ResponsiveContainer width="100%" height={340}>
-          <LineChart data={rows}>
-            <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
-            <XAxis dataKey="epoch" type="number" domain={['dataMin', 'dataMax']} tick={{ fontSize: 11 }} tickFormatter={v => formatTime(Number(v))} />
-            <YAxis tick={{ fontSize: 11 }} {...(unit === 'percent' || unit === 'percent_norm' ? { domain: [0, 100] } : {})} {...(unit === 'tps' ? { domain: [0, 20] } : {})} />
-            <Tooltip
-              contentStyle={{ borderRadius: '12px' }}
-              labelFormatter={v => formatTime(Number(v))}
-              formatter={(v, name) => [v == null ? t('analytics.not_measured') : fmtVal(Number(v)), name]}
-            />
-            <Legend />
-            {data!.series.map((s, i) => (
-              <Line
-                key={s.server_id}
-                type="monotone"
-                dataKey={s.server_id}
-                name={names.get(s.server_id) || s.server_id}
-                stroke={COLORS[i % COLORS.length]}
-                strokeDasharray={DASHES[i % DASHES.length]}
-                strokeWidth={2}
-                dot={false}
-                connectNulls={false}
+        <>
+          <ResponsiveContainer width="100%" height={300}>
+            <LineChart data={rows} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+              <XAxis dataKey="epoch" type="number" domain={[start, end]} ticks={timeTicks(start, end, utcOffsetMinutes(timezone, new Date(end)))} tickFormatter={(value) => formatTime(Number(value))} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} minTickGap={24} />
+              <YAxis domain={unit === 'percent' || unit === 'percent_norm' ? [0, 100] : unit === 'tps' ? [0, 20] : [0, 'auto']} tickFormatter={(value) => formatAxisValue(Number(value), unit === 'percent_norm' ? 'percent' : unit)} tick={AXIS_TICK} tickLine={false} axisLine={false} width={56} tickCount={5} />
+              <Tooltip
+                cursor={{ stroke: 'var(--color-gray-400)', strokeWidth: 1 }}
                 isAnimationActive={false}
+                content={({ active, payload, label }) => active && payload?.length ? (
+                  <div className="card-puffy space-y-1 rounded-2xl px-3.5 py-2.5 text-xs">
+                    <p className="text-gray-600 dark:text-gray-300">{formatTime(Number(label))}</p>
+                    {payload.map((entry) => (
+                      <p key={String(entry.dataKey)} className="flex items-center gap-2 text-gray-800 dark:text-white">
+                        <span aria-hidden="true" className="h-1 w-3.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                        <span className="flex-1">{entry.name}</span>
+                        <span className="font-bold tabular-nums">{fmtVal(Number(entry.value))}</span>
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
               />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
+              {data!.series.map(({ server_id: id }) => (
+                <Line key={id} dataKey={id} name={names.get(id) || id} type="monotone" stroke={colorOf(id)} strokeWidth={2} dot={false} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+          <table className="w-full text-sm text-gray-800 dark:text-gray-100">
+            <thead>
+              <tr className="border-b border-pastel-blue/40 text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">
+                <th scope="col" className="py-2 text-left font-bold">{t('analytics.summary_server')}</th>
+                <th scope="col" className="py-2 text-right font-bold">{t('analytics.kpi_avg')}</th>
+                <th scope="col" className="py-2 text-right font-bold">{t('analytics.kpi_max')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {figures.map(({ id, average, peak }) => (
+                <tr key={id}>
+                  <th scope="row" className="py-1.5 text-left font-bold">
+                    <span className="flex items-center gap-2.5"><span aria-hidden="true" className="h-1 w-4 shrink-0 rounded-full" style={{ backgroundColor: colorOf(id) }} />{names.get(id) || id}</span>
+                  </th>
+                  <td className="py-1.5 text-right tabular-nums">{average == null ? '—' : fmtVal(average)}</td>
+                  <td className="py-1.5 text-right tabular-nums">{peak == null ? '—' : fmtVal(peak)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
-    </div>
+    </SectionCard>
   )
 }

@@ -44,7 +44,8 @@ interface AppShellProps {
   back?: HeaderBackLink
   headerLeading?: ReactNode
   headerActions?: ReactNode
-  headerBelow?: ReactNode
+  /** EN: Tabs under the top bar. JA: 上部バーの下に置くタブ。 */
+  tabs?: ReactNode
   /** EN: Height taken by the bars, for screens that fill the window. JA: 画面いっぱいに広げる画面のための、バーの高さ。 */
   offset?: string
 }
@@ -55,7 +56,7 @@ export default function AppShell({
   back,
   headerLeading,
   headerActions,
-  headerBelow,
+  tabs,
   offset = '8.5rem',
 }: AppShellProps) {
   const { user, isLoading, logout } = useAuth()
@@ -168,7 +169,7 @@ export default function AppShell({
             back={back}
             leading={headerLeading}
             actions={headerActions}
-            below={headerBelow}
+            tabs={tabs}
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           />
           {/* EN: Prominent security alert banner prompting password change when default admin credentials are in use.

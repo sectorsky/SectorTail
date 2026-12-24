@@ -6,7 +6,7 @@
  * JA: 分析チャートの粒度プリセット判定および集約バケットレスポンスのチャート点変換ヘルパー。
  */
 
-import type { AdvancedPoint } from '@/components/metrics/AdvancedChart'
+import type { MetricPoint } from '@/components/metrics/MetricChartGrid'
 
 export type GranularityMode = 'auto' | 'raw' | '5m' | '1h' | '1d'
 export type EffectiveGranularity = 'raw' | '5m' | '1h' | '1d'
@@ -71,12 +71,12 @@ interface AggregateBucketPayload {
 }
 
 /**
- * EN: Convert backend /aggregate response buckets into AdvancedChart-compatible series points.
- * JA: バックエンドの /aggregate バケット応答を AdvancedChart 互換の時系列ポイント配列へ変換する。
+ * EN: Convert backend /aggregate response buckets into chart-ready series points.
+ * JA: バックエンドの /aggregate バケット応答を グラフに渡せる時系列ポイント配列へ変換する。
  */
 export function mapAggregateBucketsToPoints(
   buckets: AggregateBucketPayload[],
-): AdvancedPoint[] {
+): MetricPoint[] {
   if (!Array.isArray(buckets) || !buckets.some((b) => (b.sample_count ?? 0) > 0)) {
     return []
   }
@@ -85,7 +85,7 @@ export function mapAggregateBucketsToPoints(
     const hasSamples = (b.sample_count ?? 0) > 0
     const status = !hasSamples ? 'not_running' : (b.quality === 'ok' ? 'ok' : 'partial')
     const probeStatus = hasSamples ? 'ok' : 'unavailable'
-    const point: AdvancedPoint = {
+    const point: MetricPoint = {
       timestamp: b.bucket_start,
       sampled_at: b.bucket_start,
       collected_at: hasSamples ? b.bucket_start : null,

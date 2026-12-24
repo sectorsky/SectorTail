@@ -92,7 +92,6 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
           <MotdPreview
             text={decodeStoredMotd(server.motd || '', isBedrock)}
             placeholder={t('server_detail.motd_empty')}
-            variant="inline"
           />
         </div>
       )}

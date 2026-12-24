@@ -106,7 +106,7 @@ Background workers collect and aggregate operational metrics continuously:
 
 Under `/alerts` and `/alerts/incidents`:
 
-- **Configurable Rules (`AlertRule`)**: Define threshold conditions and automated remediation proposals with 7 one-click starter presets (`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`), metric/advanced field tooltips, optional rule silence windows (`/rules/{id}/silence`), and dry-run simulation (`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`).
+- **Configurable Rules (`AlertRule`)**: Define threshold conditions and automated remediation proposals with 7 one-click starter presets (`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`), metric/advanced field tooltips, optional rule silence windows (`/rules/{id}/silence`), and dry-run simulation (`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`). The page describes each rule in one sentence. Active hours are entered in the displayed time zone and stored by the API as minutes in UTC (`start_minute` / `end_minute`).
 - **Incident Tracking (`AlertIncident` & `AlertIncidentEntry`)**: Triggered rules open tracked incidents capturing timeline entries, alert acknowledgements, and resolution status updates.
 - **Guarded Remediation Execution**: Proposed automated or one-click incident responses support explicit operator approval (`/incidents/{id}/approve`) and execution (`/incidents/{id}/execute`), both enforcing `X-Reauth-Token` and audit logging before running actions.
 

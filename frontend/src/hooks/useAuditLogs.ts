@@ -10,7 +10,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { auditApi } from '@/lib/api'
+import { wallTimeToUtcIso } from '@/lib/datetimeTz'
 
 export interface AuditLogItem {
   id: number
@@ -44,19 +46,32 @@ const DEFAULT_FILTERS: AuditFilters = {
   dateTo: '',
 }
 
-function buildFilterParams(filters: AuditFilters): Record<string, string | undefined> {
+/**
+ * EN: Moment a chosen day begins, or the last moment before the next day begins, on the clock the screen uses.
+ * JA: 選んだ日が始まる時刻、または次の日が始まる直前の時刻。画面の表示に使うタイムゾーンで求める。
+ */
+export function dayBoundary(day: string, timezone: string, edge: 'start' | 'end'): string | undefined {
+  if (!day) return undefined
+  if (edge === 'start') return wallTimeToUtcIso(`${day}T00:00`, timezone) ?? day
+  const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+  const start = wallTimeToUtcIso(`${next}T00:00`, timezone)
+  return start ? new Date(Date.parse(start) - 1).toISOString() : day
+}
+
+function buildFilterParams(filters: AuditFilters, timezone: string): Record<string, string | undefined> {
   return {
     keyword: filters.keyword.trim() || undefined,
     action: filters.action || undefined,
     actor: filters.actor.trim() || undefined,
     ip: filters.ip.trim() || undefined,
     detail_q: filters.detailQuery.trim() || undefined,
-    date_from: filters.dateFrom || undefined,
-    date_to: filters.dateTo || undefined,
+    date_from: dayBoundary(filters.dateFrom, timezone, 'start'),
+    date_to: dayBoundary(filters.dateTo, timezone, 'end'),
   }
 }
 
 export function useAuditLogs(t: (key: string, params?: Record<string, string | number>) => string) {
+  const { timezone } = useAppSettings()
   const [logs, setLogs] = useState<AuditLogItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -74,7 +89,7 @@ export function useAuditLogs(t: (key: string, params?: Record<string, string | n
     try {
       const params: Record<string, string | number | undefined> = {
         offset: (targetPage - 1) * targetSize,
-        ...buildFilterParams(targetFilters),
+        ...buildFilterParams(targetFilters, timezone),
       }
       const res = await auditApi.list(targetSize, params)
       if (seq !== requestSeqRef.current) return
@@ -91,7 +106,7 @@ export function useAuditLogs(t: (key: string, params?: Record<string, string | n
         setLoading(false)
       }
     }
-  }, [appliedFilters, page, pageSize, t])
+  }, [appliedFilters, page, pageSize, t, timezone])
 
   useEffect(() => {
     void load(page, pageSize, appliedFilters)
@@ -135,7 +150,7 @@ export function useAuditLogs(t: (key: string, params?: Record<string, string | n
     setExporting(format)
     try {
       const res = await auditApi.exportLogs(format, {
-        ...buildFilterParams(appliedFilters),
+        ...buildFilterParams(appliedFilters, timezone),
         limit: 5000,
       })
       const blob = res.data instanceof Blob ? res.data : new Blob([res.data])

@@ -7,9 +7,10 @@
  * JA: ログイン画面から分離された 2 要素認証 (TOTP) 第 2 段階認証フォームコンポーネント。
  */
 import { KeyRound } from 'lucide-react'
-import { motion } from 'framer-motion'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import MfaQrSecretBox from '@/components/security/MfaQrSecretBox'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import { cn } from '@/lib/utils'
 import { isWebAuthnSupported } from '@/lib/webauthnClient'
 
 interface MfaStepFormProps {
@@ -31,8 +32,8 @@ interface MfaStepFormProps {
 }
 
 /**
- * EN: Renders TOTP challenge input or responsive two-column initial QR/secret setup on desktop.
- * JA: TOTP コード確認画面、またはデスクトップ向け 2 カラム構成の初回 MFA セットアップフォームを描画する。
+ * EN: Second step of signing in: a code or passkey, or setting up an authenticator app for the first time.
+ * JA: ログインの 2 段階目。コードかパスキーで確認する、または認証アプリを初めて設定する。
  */
 export default function MfaStepForm({
   t,
@@ -69,122 +70,57 @@ export default function MfaStepForm({
         : 'mfa.code_or_recovery_desc',
   )
 
-  const codeFieldBlock = (
-    <div>
-      <label className="mb-2 block text-sm font-bold text-gray-600 dark:text-gray-300">
-        {t('mfa.code_label')}
-      </label>
+  const codeField = (
+    <Field label={t('mfa.code_label')}>
       <input
-        type="text"
         inputMode={isSetupMode ? 'numeric' : 'text'}
         maxLength={16}
         autoComplete="one-time-code"
+        autoFocus={!isSetupMode}
         value={mfaCode}
-        onChange={(e) => setMfaCode(e.target.value)}
-        placeholder={isSetupMode ? t('mfa.code_placeholder') : t('mfa.code_or_recovery_placeholder')}
+        onChange={(event) => setMfaCode(event.target.value)}
+        placeholder={isSetupMode ? '123456' : t('mfa.code_or_recovery_placeholder')}
         required
-        className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/80 px-4 py-3 text-center text-lg font-semibold tracking-[0.25em] text-gray-800 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white dark:focus:border-dream-neon-blue"
+        className={cn(INPUT_CLASS, 'min-h-12 text-center text-lg tracking-[0.2em]')}
       />
-    </div>
+    </Field>
   )
-
-  const actionButtonsBlock = (
-    <>
-      <motion.button
-        type="submit"
-        disabled={submitting || mfaSetupLoading}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        className="w-full btn-puffy py-3.5 text-base font-black text-gray-700 rounded-2xl disabled:opacity-60 disabled:cursor-not-allowed"
-      >
-        {submitting ? t('mfa.verifying') : t('mfa.verify_btn')}
-      </motion.button>
-      {mfaSuggested && (
-        <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-pastel-blue/30 px-3 py-2 text-xs font-bold text-gray-500 hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-300">
-          <input
-            type="checkbox"
-            checked={mfaDismiss}
-            onChange={(e) => setMfaDismiss(e.target.checked)}
-            className="h-4 w-4 accent-pastel-blue"
-          />
-          {t('mfa.setup_dont_show_again')}
-        </label>
-      )}
-      {mfaSuggested && (
-        <button
-          type="button"
-          onClick={onSkip}
-          disabled={submitting}
-          className="w-full rounded-2xl border-2 border-pastel-blue/40 py-2.5 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 disabled:opacity-50 disabled:cursor-not-allowed dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-surface"
-        >
-          {t('mfa.setup_skip_btn')}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onCancel}
-        className="w-full py-1 text-xs font-bold text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
-      >
-        {t('mfa.back_to_login')}
-      </button>
-    </>
-  )
-
-  if (isSetupMode) {
-    return (
-      <form onSubmit={onSubmit} className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-start">
-        <div className="md:col-span-6">
-          {mfaSetupLoading ? (
-            <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 p-6 dark:border-dream-border dark:bg-dream-bg/60">
-              <LoadingSpinner size="sm" message={t('common.loading')} />
-            </div>
-          ) : mfaSetup ? (
-            <MfaQrSecretBox uri={mfaSetup.uri} secret={mfaSetup.secret} t={t} />
-          ) : null}
-        </div>
-        <div className="flex flex-col space-y-4 md:col-span-6 md:pt-1">
-          <div className="space-y-1.5">
-            <p className="text-base font-black text-gray-800 dark:text-white">{headerTitle}</p>
-            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-300">{headerDesc}</p>
-          </div>
-          {codeFieldBlock}
-          {actionButtonsBlock}
-        </div>
-      </form>
-    )
-  }
+  const back = <button type="button" onClick={onCancel} className="min-h-11 w-full rounded-2xl text-sm font-bold text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40">{t('mfa.back_to_login')}</button>
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
-      <div>
-        <p className="mb-2 text-sm font-bold text-gray-600 dark:text-gray-300">{headerTitle}</p>
-        <p className="mb-3 text-xs text-gray-400">
-          {hasTotp ? headerDesc : t('auth.passkey.second_factor_only_desc')}
-        </p>
+    <form onSubmit={onSubmit} className={cn('space-y-5', isSetupMode && 'md:grid md:grid-cols-2 md:gap-8 md:space-y-0')}>
+      {isSetupMode && (
+        <div>
+          {mfaSetup ? <MfaQrSecretBox uri={mfaSetup.uri} secret={mfaSetup.secret} /> : <LoadingSpinner size="sm" className="py-24" />}
+        </div>
+      )}
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-black text-gray-800 dark:text-white">{headerTitle}</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-300">{hasTotp ? headerDesc : t('auth.passkey.second_factor_only_desc')}</p>
+        </div>
         {canPasskey && (
-          <button
-            type="button"
-            onClick={onPasskeyVerify}
-            disabled={submitting}
-            className="mb-4 w-full btn-puffy btn-puffy-green py-3 px-4 rounded-2xl text-sm font-black text-gray-700 dark:text-gray-900 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <KeyRound size={17} />
-            <span>{submitting ? t('mfa.verifying') : t('auth.passkey.verify_second_factor_btn')}</span>
+          <button type="button" onClick={onPasskeyVerify} disabled={submitting} className={cn(hasTotp ? 'btn-plain' : 'btn-puffy', 'flex min-h-12 w-full items-center justify-center gap-2 px-4 text-base disabled:opacity-50')}>
+            <KeyRound size={18} aria-hidden="true" /> {t(submitting ? 'mfa.verifying' : 'auth.passkey.verify_second_factor_btn')}
           </button>
         )}
-        {hasTotp && codeFieldBlock}
+        {hasTotp && (
+          <>
+            {codeField}
+            <button type="submit" disabled={submitting || mfaSetupLoading} className="btn-puffy min-h-12 w-full px-4 text-base disabled:opacity-50">{t(submitting ? 'mfa.verifying' : isSetupMode ? 'mfa.confirm_btn' : 'mfa.verify_btn')}</button>
+          </>
+        )}
+        {mfaSuggested && (
+          <div className="space-y-2">
+            <button type="button" onClick={onSkip} disabled={submitting} className="btn-plain min-h-11 w-full px-4 text-sm disabled:opacity-50">{t('mfa.setup_skip_btn')}</button>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-1 text-sm text-gray-700 dark:text-gray-200">
+              <input type="checkbox" checked={mfaDismiss} onChange={(event) => setMfaDismiss(event.target.checked)} className="h-5 w-5 shrink-0 accent-blue-500" />
+              {t('mfa.setup_dont_show_again')}
+            </label>
+          </div>
+        )}
+        {back}
       </div>
-      {hasTotp ? (
-        actionButtonsBlock
-      ) : (
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-full py-1 text-xs font-bold text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
-        >
-          {t('mfa.back_to_login')}
-        </button>
-      )}
     </form>
   )
 }

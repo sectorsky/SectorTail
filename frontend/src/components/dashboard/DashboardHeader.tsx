@@ -67,7 +67,7 @@ export default function DashboardHeader({
           <button type="button" onClick={onCancelEditing} disabled={savingLayout} className={`btn-plain ${BUTTON}`}>
             <X size={16} aria-hidden="true" /> {t('dashboard.edit_cancel')}
           </button>
-          <button type="button" onClick={onSaveLayout} disabled={savingLayout} className={`btn-puffy btn-puffy-green ${BUTTON}`}>
+          <button type="button" onClick={onSaveLayout} disabled={savingLayout} className={`btn-puffy ${BUTTON}`}>
             <Check size={16} aria-hidden="true" /> {savingLayout ? t('dashboard.edit_saving') : t('dashboard.edit_save')}
           </button>
         </div>

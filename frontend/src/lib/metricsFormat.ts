@@ -94,3 +94,16 @@ export const UNIT_LABEL_KEY: Record<MetricUnit, string> = {
   ms: 'analytics.unit_ms',
   kbps: 'analytics.unit_kbps',
 }
+
+/** EN: Short form for axis labels, without needless decimals. JA: 目盛り用の短い表記。不要な小数は付けない。 */
+export function formatAxisValue(v: number, unit: MetricUnit): string {
+  if (!Number.isFinite(v)) return ''
+  const short = (value: number) => String(Math.round(value * 10) / 10)
+  switch (unit) {
+    case 'percent': return `${short(v)}%`
+    case 'mb': return v >= 1024 ? `${short(v / 1024)}GB` : `${Math.round(v)}MB`
+    case 'ms': return `${short(v)}ms`
+    case 'kbps': return formatKbps(v)
+    default: return short(v)
+  }
+}

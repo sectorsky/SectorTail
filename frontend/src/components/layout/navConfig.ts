@@ -101,7 +101,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     labelKey: 'settings_hub.group_personal',
     icon: UserRound,
     tone: 'pink',
-    items: [{ href: '/security', labelKey: 'nav.personal_security', descKey: 'settings_hub.desc_security', icon: KeyRound }],
+    items: [{ href: '/security', labelKey: 'nav.personal_security', descKey: 'settings_hub.desc_security', aliasKey: 'nav.alias.personal_security', icon: KeyRound }],
   },
   {
     key: 'shared',
@@ -111,7 +111,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       { href: '/admin/network', labelKey: 'nav.network', descKey: 'settings_hub.desc_network', icon: Globe, adminOnly: true },
       { href: '/admin/automation', labelKey: 'nav.automation_all', descKey: 'settings_hub.desc_automation', icon: Workflow, adminOnly: true, requiredPermission: 'menu.automation.read' },
-      { href: '/admin/java', labelKey: 'nav.java', descKey: 'settings_hub.desc_java', icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
+      { href: '/admin/java', labelKey: 'nav.java', descKey: 'settings_hub.desc_java', aliasKey: 'nav.alias.java', icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
     ],
   },
   {
@@ -120,11 +120,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: Users,
     tone: 'purple',
     items: [
-      { href: '/admin/users', labelKey: 'nav.users', descKey: 'settings_hub.desc_users', icon: Users, adminOnly: true, requiredPermission: 'user.read' },
-      { href: '/admin/roles', labelKey: 'nav.roles', descKey: 'settings_hub.desc_roles', icon: ShieldCheck, adminOnly: true, requiredPermission: 'role.read' },
-      { href: '/admin/groups', labelKey: 'nav.groups', descKey: 'settings_hub.desc_groups', icon: UserPlus, adminOnly: true, requiredPermission: 'group.read' },
-      { href: '/admin/delegation', labelKey: 'nav.delegation', descKey: 'settings_hub.desc_delegation', icon: UserCog, adminOnly: true, requiredPermission: 'delegation.read' },
-      { href: '/admin/security', labelKey: 'nav.security', descKey: 'settings_hub.desc_admin_security', icon: ShieldAlert, adminOnly: true },
+      { href: '/admin/users', labelKey: 'nav.users', descKey: 'settings_hub.desc_users', aliasKey: 'nav.alias.users', icon: Users, adminOnly: true, requiredPermission: 'user.read' },
+      { href: '/admin/roles', labelKey: 'nav.roles', descKey: 'settings_hub.desc_roles', aliasKey: 'nav.alias.roles', icon: ShieldCheck, adminOnly: true, requiredPermission: 'role.read' },
+      { href: '/admin/groups', labelKey: 'nav.groups', descKey: 'settings_hub.desc_groups', aliasKey: 'nav.alias.groups', icon: UserPlus, adminOnly: true, requiredPermission: 'group.read' },
+      { href: '/admin/delegation', labelKey: 'nav.delegation', descKey: 'settings_hub.desc_delegation', aliasKey: 'nav.alias.delegation', icon: UserCog, adminOnly: true, requiredPermission: 'delegation.read' },
+      { href: '/admin/security', labelKey: 'nav.security', descKey: 'settings_hub.desc_admin_security', aliasKey: 'nav.alias.security', icon: ShieldAlert, adminOnly: true },
     ],
   },
   {
@@ -134,7 +134,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     tone: 'green',
     items: [
       { href: '/admin/settings', labelKey: 'nav.settings', descKey: 'settings_hub.desc_settings', icon: SlidersHorizontal, adminOnly: true, requiredPermission: 'menu.settings.read' },
-      { href: '/admin/update', labelKey: 'nav.system_update', descKey: 'settings_hub.desc_update', icon: ArrowUpCircle, adminOnly: true },
+      { href: '/admin/update', labelKey: 'nav.system_update', descKey: 'settings_hub.desc_update', aliasKey: 'nav.alias.system_update', icon: ArrowUpCircle, adminOnly: true },
     ],
   },
   {
@@ -143,7 +143,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: ClipboardList,
     tone: 'yellow',
     items: [
-      { href: '/admin/audit', labelKey: 'nav.audit', descKey: 'settings_hub.desc_audit', icon: ClipboardList, adminOnly: true, requiredPermission: 'menu.audit.read' },
+      { href: '/admin/audit', labelKey: 'nav.audit', descKey: 'settings_hub.desc_audit', aliasKey: 'nav.alias.audit', icon: ClipboardList, adminOnly: true, requiredPermission: 'menu.audit.read' },
       { href: '/admin/logs', labelKey: 'nav.admin_logs', descKey: 'settings_hub.desc_logs', icon: FileText, adminOnly: true },
     ],
   },
@@ -173,6 +173,8 @@ export interface ServerTab {
   key: ServerTabKey
   suffix: string
   labelKey: string
+  /** EN: Name with a line break, for phones. JA: スマホ用に、改行位置を決めた名前。 */
+  compactLabelKey?: string
   icon: NavIcon
   permission: string
   /** EN: Further sub-paths shown under this tab. JA: このタブに含める他の下位パス。 */
@@ -183,9 +185,9 @@ export const SERVER_TABS: ServerTab[] = [
   { key: 'overview', suffix: '', labelKey: 'server_tabs.overview', icon: Server, permission: PERM.SERVER_READ },
   { key: 'console', suffix: '/console', labelKey: 'server_tabs.console', icon: Terminal, permission: PERM.CONSOLE_READ, also: ['/logs'] },
   { key: 'players', suffix: '/players', labelKey: 'server_tabs.players', icon: Users, permission: PERM.PLAYER_READ },
-  { key: 'mods', suffix: '/mods', labelKey: 'server_tabs.mods', icon: Package, permission: PERM.FILE_READ },
+  { key: 'mods', suffix: '/mods', labelKey: 'server_tabs.mods', compactLabelKey: 'server_tabs.mods_compact', icon: Package, permission: PERM.FILE_READ },
   { key: 'backup', suffix: '/backup', labelKey: 'server_tabs.backup', icon: Archive, permission: PERM.BACKUP_READ },
-  { key: 'automation', suffix: '/automation', labelKey: 'server_tabs.automation', icon: Workflow, permission: PERM.AUTOMATION_READ },
+  { key: 'automation', suffix: '/automation', labelKey: 'server_tabs.automation', compactLabelKey: 'server_tabs.automation_compact', icon: Workflow, permission: PERM.AUTOMATION_READ },
   { key: 'files', suffix: '/files', labelKey: 'server_tabs.files', icon: FolderOpen, permission: PERM.FILE_READ },
   { key: 'settings', suffix: '/settings', labelKey: 'server_tabs.settings', icon: Settings, permission: PERM.SERVER_SETTINGS_READ },
 ]

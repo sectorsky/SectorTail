@@ -11,6 +11,7 @@ import React, {
   useEffect, useCallback, ReactNode,
 } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useI18n } from '@/contexts/I18nContext'
 import { settingsApi } from '@/lib/api'
 import { getDefaultTimezone, langToBcp47 } from '@/lib/utils'
 
@@ -41,6 +42,7 @@ const DEFAULT_SETTINGS: AppSettings = {
 const SettingsContext = createContext<SettingsContextType | null>(null)
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { lang } = useI18n()
   const { user } = useAuth()
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [browserTz, setBrowserTz] = useState<string>('UTC')
@@ -77,9 +79,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // EN: Use 'UTC' during SSR/hydration, browser IANA timezone prior to backend sync, then configured global timezone.
   // JA: SSR時はハイドレーション整合のため 'UTC'、取得前はブラウザタイムゾーン、取得後は全体設定タイムゾーンを使用する。
   const timezone = !mounted ? 'UTC' : (settings.timezone.trim() || browserTz || 'UTC')
-  // EN: Normalize locale tags (including 3-part tags like `zh_Hant_TW`) via `langToBcp47()` to prevent `Intl.DateTimeFormat` RangeError.
-  // JA: `zh_Hant_TW` 等の 3 セグメント言語コードでも `Intl.DateTimeFormat` が失敗しないよう `langToBcp47()` で BCP47 タグへ正規化する。
-  const locale   = langToBcp47(mounted ? settings.language : 'ja_JP')
+  // EN: Dates follow the language the reader chose. Normalize locale tags (including 3-part tags like `zh_Hant_TW`) via `langToBcp47()` to prevent `Intl.DateTimeFormat` RangeError.
+  // JA: 日時は、読んでいる人が選んだ言語で表示する。`zh_Hant_TW` 等の 3 セグメント言語コードでも `Intl.DateTimeFormat` が失敗しないよう `langToBcp47()` で BCP47 タグへ正規化する。
+  const locale   = langToBcp47(lang)
 
   const formatDateTZ = useCallback((
     iso: string,

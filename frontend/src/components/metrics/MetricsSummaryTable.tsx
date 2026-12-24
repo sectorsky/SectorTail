@@ -3,98 +3,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Multi-server summary table summarizing latest CPU, RAM, TPS, player counts, and alert states.
- * JA: 各サーバーの最新 CPU、メモリ、TPS、プレイヤー数、およびアラート状態を一覧表示するサマリーテーブル。
+ * EN: Latest state of every server in one table. Choosing a row shows that server.
+ * JA: すべてのサーバーの最新の状態を 1 つの表で示す。行を選ぶと、そのサーバーを表示する。
  */
-
-import type { ServerSummaryItem } from '@/types'
+import SectionCard from '@/components/ui/SectionCard'
+import { useI18n } from '@/contexts/I18nContext'
 import { formatCount, formatMb, formatPercent, formatTps } from '@/lib/metricsFormat'
-import { MetricFieldIcon } from '@/components/icons/semanticIcons'
-
-/**
- * EN: Overview table displaying latest system status, resource metrics, and alert triggers across servers.
- * JA: 複数サーバーの最新稼働状態、リソース使用量、およびアラート状態を一覧表示する概要テーブル。
- */
+import type { ServerSummaryItem } from '@/types'
 
 interface Props {
   items: ServerSummaryItem[]
-  t: (key: string, params?: Record<string, string | number>) => string
-  fmtTime: (iso: string | null) => string
+  formatIso: (iso: string | null) => string
   onSelect: (serverId: string) => void
 }
 
 const STATE_KEYS = ['running', 'starting', 'stopping', 'stopped', 'crashed', 'unreachable', 'lost', 'unknown']
+const COLUMNS = ['status', 'players', 'tps', 'cpu', 'memory', 'alerts', 'updated', 'missing'] as const
 
-export default function MetricsSummaryTable({ items, t, fmtTime, onSelect }: Props) {
-  const stateLabel = (s: string) =>
-    STATE_KEYS.includes(s) ? t(`analytics.state_${s}`) : t('analytics.state_unknown')
-  const missingLabel = (reason: string | null) =>
-    reason ? t(`analytics.summary_${reason}`) : t('analytics.summary_missing_no')
-  const cell = (v: string) => v || t('analytics.not_measured')
-
+export default function MetricsSummaryTable({ items, formatIso, onSelect }: Props) {
+  const { t } = useI18n()
+  const orDash = (text: string) => text || '—'
   return (
-    <div className="card-puffy p-6 min-w-0">
-      <h2 className="font-black text-gray-800 dark:text-white mb-4 flex items-center gap-2">
-        <MetricFieldIcon i18nKey="analytics.summary_title" size={18} />
-        <span>{t('analytics.summary_title')}</span>
-      </h2>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+    <SectionCard title={t('analytics.summary_title')}>
+      <div className="custom-scrollbar overflow-x-auto">
+        <table className="w-full min-w-[46rem] text-sm text-gray-800 dark:text-gray-100">
           <thead>
-            <tr className="text-left text-xs font-black text-gray-400">
-              <th className="px-2 py-2">{t('analytics.summary_server')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_status')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_cpu')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_memory')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_tps')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_players')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_alerts')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_updated')}</th>
-              <th className="px-2 py-2">{t('analytics.summary_missing')}</th>
+            <tr className="border-b border-pastel-blue/40 text-left text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">
+              <th scope="col" className="px-2 py-2 font-bold">{t('analytics.summary_server')}</th>
+              {COLUMNS.map((column) => <th key={column} scope="col" className="px-2 py-2 font-bold">{t(`analytics.summary_${column}`)}</th>)}
             </tr>
           </thead>
-          <tbody>
-            {items.map(item => {
-              const m = item.latest
+          <tbody className="divide-y divide-pastel-blue/25 dark:divide-dream-border">
+            {items.map((item) => {
+              const latest = item.latest
               return (
-                <tr
-                  key={item.server_id}
-                  className="cursor-pointer border-t border-pastel-blue/20 hover:bg-pastel-blue/10 dark:border-dream-border"
-                  onClick={() => onSelect(item.server_id)}
-                >
-                  <td className="px-2 py-2 font-bold text-gray-800 dark:text-white">
-                    {item.display_name || item.name}
-                  </td>
-                  <td className="px-2 py-2 font-semibold">{stateLabel(item.status)}</td>
-                  <td className="px-2 py-2">{cell(formatPercent(m?.cpu_percent))}</td>
-                  <td className="px-2 py-2">{cell(formatMb(m?.memory_mb))}</td>
-                  <td className="px-2 py-2">{cell(formatTps(m?.tps))}</td>
-                  <td className="px-2 py-2">
-                    {m?.player_count == null
-                      ? t('analytics.not_measured')
-                      : m.player_max != null
-                        ? `${m.player_count}/${m.player_max}`
-                        : formatCount(m.player_count)}
-                  </td>
-                  <td className="px-2 py-2">
-                    {item.threshold_alerts.length === 0
-                      ? t('analytics.alert_none')
-                      : (
-                        <span className="font-semibold text-amber-500">
-                          {item.threshold_alerts.map(a => t(`analytics.alert_${a}`)).join(', ')}
-                        </span>
-                      )}
-                  </td>
-                  <td className="px-2 py-2">{fmtTime(item.last_sampled_at)}</td>
-                  <td className={`px-2 py-2 font-semibold ${item.data_missing ? 'text-amber-500' : ''}`}>
-                    {item.data_missing ? missingLabel(item.data_missing_reason) : t('analytics.summary_missing_no')}
-                  </td>
+                <tr key={item.server_id}>
+                  <th scope="row" className="px-2 py-2 text-left">
+                    <button type="button" onClick={() => onSelect(item.server_id)} className="min-h-8 text-left font-bold text-blue-700 hover:underline dark:text-dream-neon-blue">{item.display_name || item.name}</button>
+                  </th>
+                  <td className="px-2 py-2">{t(`analytics.state_${STATE_KEYS.includes(item.status) ? item.status : 'unknown'}`)}</td>
+                  <td className="px-2 py-2 tabular-nums">{latest?.player_count == null ? '—' : latest.player_max != null ? `${latest.player_count} / ${latest.player_max}` : formatCount(latest.player_count)}</td>
+                  <td className="px-2 py-2 tabular-nums">{orDash(formatTps(latest?.tps))}</td>
+                  <td className="px-2 py-2 tabular-nums">{orDash(formatPercent(latest?.cpu_percent))}</td>
+                  <td className="px-2 py-2 tabular-nums">{orDash(formatMb(latest?.memory_mb))}</td>
+                  <td className="px-2 py-2">{item.threshold_alerts.length === 0 ? '—' : <span className="font-bold text-amber-800 dark:text-dream-neon-yellow">{item.threshold_alerts.map((alert) => t(`analytics.alert_${alert}`)).join(t('ui.list_separator'))}</span>}</td>
+                  <td className="px-2 py-2 tabular-nums">{formatIso(item.last_sampled_at)}</td>
+                  <td className="px-2 py-2">{item.data_missing && item.data_missing_reason ? t(`analytics.summary_${item.data_missing_reason}`) : t('analytics.summary_missing_no')}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-    </div>
+    </SectionCard>
   )
 }

@@ -54,7 +54,7 @@ const TONE_STYLES = {
   warning: {
     iconWrap:
       'bg-amber-100/90 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200/70 dark:border-amber-700/40',
-    buttonClass: 'btn-puffy-violet',
+    buttonClass: 'btn-puffy',
   },
   info: {
     iconWrap:

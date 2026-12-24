@@ -128,30 +128,23 @@ it('TabNav marks only the current page', async () => {
   expect(host.querySelector('[aria-current="page"]')?.textContent).toContain('unsaved')
 })
 
-it('SectionNav lists every section behind one button and closes after a choice', async () => {
+it('SectionNav shows every section without having to open anything', async () => {
   const onSelect = vi.fn()
-  const items = ['one', 'two', 'three'].map((key) => ({ key, label: key, mark: key === 'three' ? 'unsaved' : undefined }))
+  const items = ['one', 'two', 'three', 'four', 'five'].map((key) => ({ key, label: key, mark: key === 'three' ? 'unsaved' : undefined }))
   await render(<SectionNav fit="medium" label="sections" active="one" items={items} onSelect={onSelect} />)
-  const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  expect(trigger.textContent).toContain('unsaved')
-  expect(host.querySelector('nav')).toBeNull()
-  await click(trigger)
-  const entries = Array.from(host.querySelectorAll('nav button'))
-  expect(entries.map((el) => el.textContent)).toEqual(['one', 'two', 'threeunsaved'])
-  expect(entries.map((el) => el.getAttribute('aria-current'))).toEqual(['true', null, null])
-  await click(entries[1])
-  expect(onSelect).toHaveBeenCalledWith('two')
-  expect(host.querySelector('nav')).toBeNull()
+  const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'))
+  expect(tabs.map((el) => el.textContent)).toEqual(['one', 'two', 'threeunsaved', 'four', 'five'])
+  expect(tabs.map((el) => el.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false', 'false'])
+  await click(tabs[4])
+  expect(onSelect).toHaveBeenCalledWith('five')
 })
 
-it('SectionNav closes with Escape and returns focus to its button', async () => {
-  await render(<SectionNav fit="wide" label="sections" active="a" items={[{ key: 'a', href: '/a', label: 'A' }, { key: 'b', href: '/b', label: 'B' }]} />)
-  const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
-  await click(trigger)
-  expect(trigger.getAttribute('aria-expanded')).toBe('true')
-  await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
-  expect(trigger.getAttribute('aria-expanded')).toBe('false')
-  expect(document.activeElement).toBe(trigger)
+it('SectionNav keeps the full name for assistive technology when a tile shows a shortened one', async () => {
+  await render(<SectionNav fit="tiles" label="sections" active="a" items={[{ key: 'a', href: '/a', label: 'Automation', compactLabel: 'Auto\nmation' }, { key: 'b', href: '/b', label: 'B' }]} />)
+  const [first] = Array.from(host.querySelectorAll('nav a'))
+  expect(first.getAttribute('aria-current')).toBe('page')
+  expect(first.querySelector('[aria-hidden="true"]')?.textContent).toBe('Auto\nmation')
+  expect(first.querySelector('.sr-only')?.textContent).toBe('Automation')
 })
 
 it('CastImage falls back to the logo when the artwork is missing', async () => {

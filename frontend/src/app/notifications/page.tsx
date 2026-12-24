@@ -9,14 +9,17 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Download, Search, Bell, CheckCircle2, Trash2 } from 'lucide-react'
+import { Download, MailOpen, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AppLayout from '@/components/layout/AppLayout'
 import NoticeTabs from '@/components/layout/NoticeTabs'
+import ActionMenu from '@/components/ui/ActionMenu'
+import EmptyState from '@/components/ui/EmptyState'
 import PageIntro from '@/components/ui/PageIntro'
+import NotificationFilters, { type NotificationFilterValue } from '@/components/notifications/NotificationFilters'
 import NotificationCardItem from '@/components/notifications/NotificationCardItem'
 import { parseNotificationDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
 import { useAuth } from '@/contexts/AuthContext'
@@ -25,13 +28,11 @@ import { useAppSettings } from '@/contexts/SettingsContext'
 import { useNotificationActions } from '@/hooks/useNotificationActions'
 import { notificationApi, serverApi } from '@/lib/api'
 import { clearFinishedNotifications, markAllNotificationsRead, markNotificationRead } from '@/lib/notificationStore'
-import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
+import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
 
-const NOTIFICATION_TYPES = [
-  'backup', 'restore', 'automation', 'automation_confirmation', 'automation_skipped',
-  'server', 'server_auto_start', 'server_crash', 'world_reset', 'file', 'alert', 'import',
-] as const
-const NOTIFICATION_STATUSES = ['running', 'cancelling', 'success', 'failed', 'cancelled'] as const
+const DAY_MS = 86_400_000
+const DAY_FORMAT: Intl.DateTimeFormatOptions = { year: undefined, month: 'long', day: 'numeric', weekday: 'short', hour: undefined, minute: undefined, second: undefined }
+const TIME_FORMAT: Intl.DateTimeFormatOptions = { year: undefined, month: undefined, day: undefined, second: undefined }
 
 export default function NotificationsPage() {
   const { t, lang } = useI18n()
@@ -44,9 +45,10 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
-  const [filters, setFilters] = useState({ type: '', status: '', server_id: '', keyword: '' })
+  const [filters, setFilters] = useState<NotificationFilterValue>({ type: '', status: '', server_id: '', keyword: '' })
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
   const [clearingFinished, setClearingFinished] = useState(false)
+  const [nearDays, setNearDays] = useState<Record<string, string>>({})
 
   const serverNameMap = useMemo(() => {
     const map: Record<string, string> = {}
@@ -78,6 +80,14 @@ export default function NotificationsPage() {
       setLoadingMore(false)
     }
   }, [filters, t])
+
+  useEffect(() => {
+    const relative = new Intl.RelativeTimeFormat(langToBcp47(lang), { numeric: 'auto' })
+    setNearDays(Object.fromEntries([0, 1].map((ago) => [
+      formatDateTZ(new Date(Date.now() - ago * DAY_MS).toISOString(), DAY_FORMAT),
+      relative.format(-ago, 'day'),
+    ])))
+  }, [formatDateTZ, lang, notifications])
 
   useEffect(() => { loadServers() }, [loadServers])
   useEffect(() => { loadNotifications(false) }, [loadNotifications])
@@ -136,6 +146,26 @@ export default function NotificationsPage() {
     }
   }
 
+  // EN: Entries arrive newest first, so a heading is needed only where the day changes.
+  // JA: 新しい順に並ぶため、日付が変わる位置にだけ見出しを入れる。
+  const days = useMemo(() => {
+    const groups: { day: string; items: NotificationItem[] }[] = []
+    for (const item of notifications) {
+      const day = formatDateTZ(item.created_at, DAY_FORMAT)
+      const last = groups[groups.length - 1]
+      if (last?.day === day) last.items.push(item)
+      else groups.push({ day, items: [item] })
+    }
+    return groups
+  }, [formatDateTZ, notifications])
+  // EN: "Today" and "yesterday" are read from the clock when the list is loaded.
+  // JA: 「今日」「昨日」は、一覧を読み込んだ時点の時計で決める。
+  const dayLabel = (day: string) => {
+    const label = nearDays[day]
+    return label ? `${label} ${day}` : day
+  }
+  const filtered = Object.values(filters).some(Boolean)
+
   return (
     <AppLayout requiredPermission="menu.notifications.read" title={t('nav.notifications')} maxWidth="narrow">
       <div className="space-y-4">
@@ -144,113 +174,80 @@ export default function NotificationsPage() {
           description={t('notifications.page_description')}
           actions={
             <>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => void handleMarkAllRead()}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold"
-              >
-                <CheckCircle2 size={16} /> {t('notifications.mark_all_read')}
-              </button>
-            )}
-            {clearableCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setConfirmClearOpen(true)}
-                className="btn-plain flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-red-600 dark:text-red-300"
-              >
-                <Trash2 size={16} /> {t('notifications.clear_finished')}
-              </button>
-            )}
-            <button onClick={handleExport} className="btn-plain flex items-center gap-2 px-4 py-2 text-sm font-bold">
-              <Download size={16} /> {t('common.export')} CSV
-            </button>
+              {unreadCount > 0 && (
+                <button type="button" onClick={() => void handleMarkAllRead()} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+                  <MailOpen size={17} aria-hidden="true" /> {t('notifications.mark_all_read')}
+                </button>
+              )}
+              <ActionMenu
+                items={[
+                  { key: 'export', label: t('notifications.export_csv'), icon: Download, onSelect: () => void handleExport() },
+                  { key: 'clear', label: t('notifications.clear_finished'), icon: Trash2, onSelect: () => setConfirmClearOpen(true), danger: true, hidden: clearableCount === 0 },
+                ]}
+              />
             </>
           }
         />
 
-        <div className="card-puffy grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative sm:col-span-2 lg:col-span-4">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              value={filters.keyword}
-              onChange={(e) => setFilters((f) => ({ ...f, keyword: e.target.value }))}
-              placeholder={t('common.search')}
-              className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 py-2.5 pl-9 pr-4 text-sm focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-            />
-          </div>
-          <select value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 px-3.5 py-2.5 text-sm focus:border-pastel-blue focus:outline-none lg:col-span-3 dark:border-dream-border dark:bg-dream-surface dark:text-white">
-            <option value="">{t('notifications.filter_all_types')}</option>
-            {NOTIFICATION_TYPES.map((tp) => <option key={tp} value={tp}>{translateKeySafe(t, `notifications.type_${tp}`, tp)}</option>)}
-          </select>
-          <select value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 px-3.5 py-2.5 text-sm focus:border-pastel-blue focus:outline-none lg:col-span-2 dark:border-dream-border dark:bg-dream-surface dark:text-white">
-            <option value="">{t('notifications.filter_all_status')}</option>
-            {NOTIFICATION_STATUSES.map((st) => <option key={st} value={st}>{t(`notifications.status_${st}`)}</option>)}
-          </select>
-          <select value={filters.server_id} onChange={(e) => setFilters((f) => ({ ...f, server_id: e.target.value }))} className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white/90 px-3.5 py-2.5 text-sm focus:border-pastel-blue focus:outline-none lg:col-span-3 dark:border-dream-border dark:bg-dream-surface dark:text-white">
-            <option value="">{t('notifications.filter_all_servers')}</option>
-            {servers.map((server) => <option key={server.id} value={server.id}>{server.display_name || server.name}</option>)}
-          </select>
-        </div>
+        <NotificationFilters value={filters} onChange={setFilters} servers={servers} />
 
-        <div className="card-puffy p-4">
-          {loading ? (
-            <LoadingSpinner className="py-10" />
-          ) : notifications.length === 0 ? (
-            <div className="py-10 text-center text-gray-400">
-              <Bell size={40} className="mx-auto mb-2 opacity-30" />
-              <p>{t('notifications.empty')}</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {notifications.map((notif) => {
-                const { rest: meta } = parseNotificationDetail(notif.detail || '')
-                const cid = typeof meta.confirmation_id === 'string' ? meta.confirmation_id : ''
-                const incId = typeof meta.incident_id === 'string' ? meta.incident_id : ''
-                const detailOpen = actions.expandedDetails.has(notif.id)
-                return (
-                  <NotificationCardItem
-                    key={notif.id}
-                    notif={notif}
-                    layout="page"
-                    timestampLabel={formatDateTZ(notif.created_at)}
-                    serverLabel={notif.server_id ? serverNameMap[notif.server_id] : undefined}
-                    detailExpanded={detailOpen}
-                    isCancelling={actions.cancellingIds.has(notif.id)}
-                    decidedConfirmation={cid ? actions.decidingConfirmationIds[cid] : undefined}
-                    isDecidingConfirmation={cid ? actions.decidingBusyIds.has(cid) : false}
-                    decidedProposal={incId ? actions.decidedProposalIds[incId] : undefined}
-                    isDecidingProposal={incId ? actions.decidingProposalBusyIds.has(incId) : false}
-                    isRetrying={actions.retryingIds.has(notif.id)}
-                    canDelete={canDeleteNotif(notif)}
-                    isDeleting={actions.deletingIds.has(notif.id)}
-                    t={t}
-                    onToggleDetail={() => actions.toggleDetail(notif.id)}
-                    onMarkRead={() => handleMarkRead(notif.id)}
-                    onCancel={() => void actions.handleCancel(notif)}
-                    onConfirmationDecision={(c, ok) => void actions.handleConfirmationDecision(c, ok)}
-                    onProposalDecision={(i, d, a) => void actions.handleProposalDecision(i, d, a)}
-                    onRetry={(rest) => void actions.handleRetry(notif, rest)}
-                    onDelete={() => void actions.handleDelete(notif, (removedId) => {
-                      setNotifications((prev) => prev.filter((item) => item.id !== removedId))
-                    })}
-                    onNavigate={(href) => router.push(href)}
-                    onClose={() => {}}
-                  />
-                )
-              })}
-              {hasMore && (
-                <button
-                  onClick={() => loadNotifications(true, notifications.length)}
-                  disabled={loadingMore}
-                  className="mt-4 w-full rounded-xl border-2 border-pastel-blue/30 py-3 font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 disabled:opacity-50 disabled:cursor-not-allowed dark:border-dream-border dark:text-gray-300"
-                >
-                  {loadingMore ? t('common.loading') : t('notifications.load_more')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        {loading && notifications.length === 0 ? (
+          <LoadingSpinner className="py-12" />
+        ) : notifications.length === 0 ? (
+          filtered
+            ? <p className="card-puffy px-6 py-12 text-center text-sm text-gray-600 dark:text-gray-300">{t('notifications.no_match')}</p>
+            : <EmptyState pose="wave" title={t('notifications.empty')} description={t('notifications.empty_desc')} />
+        ) : (
+          days.map(({ day, items }) => (
+            <section key={day} className="space-y-2">
+              <h2 className="px-1 text-sm font-bold text-gray-600 dark:text-gray-300">{dayLabel(day)}</h2>
+              <div className="card-puffy divide-y divide-pastel-blue/25 overflow-hidden dark:divide-dream-border">
+                {items.map((notif) => {
+                  const { rest: meta } = parseNotificationDetail(notif.detail || '')
+                  const confirmationId = typeof meta.confirmation_id === 'string' ? meta.confirmation_id : ''
+                  const incidentId = typeof meta.incident_id === 'string' ? meta.incident_id : ''
+                  return (
+                    <NotificationCardItem
+                      key={notif.id}
+                      notif={notif}
+                      timestampLabel={formatDateTZ(notif.created_at, TIME_FORMAT)}
+                      serverLabel={notif.server_id ? serverNameMap[notif.server_id] : undefined}
+                      detailExpanded={actions.expandedDetails.has(notif.id)}
+                      isCancelling={actions.cancellingIds.has(notif.id)}
+                      decidedConfirmation={confirmationId ? actions.decidingConfirmationIds[confirmationId] : undefined}
+                      isDecidingConfirmation={actions.decidingBusyIds.has(confirmationId)}
+                      decidedProposal={incidentId ? actions.decidedProposalIds[incidentId] : undefined}
+                      isDecidingProposal={actions.decidingProposalBusyIds.has(incidentId)}
+                      isRetrying={actions.retryingIds.has(notif.id)}
+                      canDelete={canDeleteNotif(notif)}
+                      isDeleting={actions.deletingIds.has(notif.id)}
+                      t={t}
+                      onToggleDetail={() => {
+                        if (!notif.is_read) handleMarkRead(notif.id)
+                        actions.toggleDetail(notif.id)
+                      }}
+                      onMarkRead={() => handleMarkRead(notif.id)}
+                      onCancel={() => void actions.handleCancel(notif)}
+                      onConfirmationDecision={(id, approve) => void actions.handleConfirmationDecision(id, approve)}
+                      onProposalDecision={(id, decision, action) => void actions.handleProposalDecision(id, decision, action)}
+                      onRetry={(rest) => void actions.handleRetry(notif, rest)}
+                      onDelete={() => void actions.handleDelete(notif, (removedId) => {
+                        setNotifications((prev) => prev.filter((item) => item.id !== removedId))
+                      })}
+                      onNavigate={(href) => router.push(href)}
+                      onClose={() => {}}
+                    />
+                  )
+                })}
+              </div>
+            </section>
+          ))
+        )}
+        {hasMore && notifications.length > 0 && (
+          <button type="button" onClick={() => loadNotifications(true, notifications.length)} disabled={loadingMore} className="btn-plain min-h-11 w-full text-sm disabled:opacity-50">
+            {loadingMore ? t('common.loading') : t('notifications.load_more')}
+          </button>
+        )}
       </div>
       <ConfirmActionModal
         open={confirmClearOpen}

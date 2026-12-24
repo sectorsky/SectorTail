@@ -6,7 +6,8 @@
  * JA: ボリンジャーバンド帯域外れ点をグラフイベントマーカーへ変換する異常検知可視化モジュール。
  */
 
-import type { AdvancedPoint, ChartEvent } from '@/components/metrics/AdvancedChart'
+import type { ChartEvent } from '@/components/metrics/MetricChart'
+import type { MetricPoint } from '@/components/metrics/MetricChartGrid'
 
 export type SensitivityLevel = 'low' | 'medium' | 'high' | 'custom'
 
@@ -49,7 +50,7 @@ const EPSILON_MAP: Record<string, number> = {
  * @param k シグマ倍率 (既定 2.0)
  */
 export function calculateBollingerBands(
-  data: AdvancedPoint[],
+  data: MetricPoint[],
   field: string,
   windowSize = 15,
   k = 2.0,
@@ -116,7 +117,7 @@ export function calculateBollingerBands(
  * JA: ボリンジャーバンドの帯域外れ点を抽出し、グラフイベントマーカー配列として返す。
  */
 export function extractAnomalyEvents(
-  data: AdvancedPoint[],
+  data: MetricPoint[],
   field: string,
   bands: Map<number, BollingerBandData>,
   label: string,

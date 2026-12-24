@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BUILTIN_FALLBACK_EN, BUILTIN_FALLBACK_JA } from '@/contexts/i18nFallbacks'
 import { ADMIN_LOG_CATEGORIES } from '@/hooks/useAdminLogs'
-import { resolveAdminLogSource } from '@/components/logs/AdminLogSourceBadge'
+import { resolveAdminLogSource } from '@/lib/adminLogSource'
 
 const { mockList, mockTail } = vi.hoisted(() => ({
   mockList: vi.fn(),
@@ -131,39 +131,35 @@ describe('AdminLogsPage & log source attribution', () => {
   })
 
   it('maps active and archived log categories accurately to backend/frontend process labels', () => {
-    expect(resolveAdminLogSource('app').kind).toBe('backend')
-    expect(resolveAdminLogSource('tasks').kind).toBe('backend')
-    expect(resolveAdminLogSource('audit').kind).toBe('backend')
-    expect(resolveAdminLogSource('server').kind).toBe('frontend')
-    expect(resolveAdminLogSource('client').kind).toBe('browser')
-    expect(resolveAdminLogSource('instances').kind).toBe('minecraft')
-    expect(resolveAdminLogSource('archive', 'archive/2026-12/server_2026-12-05.zip').kind).toBe('frontend')
-    expect(resolveAdminLogSource('archive', 'archive/2026-12/app_2026-12-05.zip').kind).toBe('backend')
+    expect(resolveAdminLogSource('app')).toBe('backend')
+    expect(resolveAdminLogSource('tasks')).toBe('backend')
+    expect(resolveAdminLogSource('audit')).toBe('backend')
+    expect(resolveAdminLogSource('server')).toBe('frontend')
+    expect(resolveAdminLogSource('client')).toBe('browser')
+    expect(resolveAdminLogSource('instances')).toBe('minecraft')
+    expect(resolveAdminLogSource('archive', 'archive/2026-12/server_2026-12-05.zip')).toBe('frontend')
+    expect(resolveAdminLogSource('archive', 'archive/2026-12/app_2026-12-05.zip')).toBe('backend')
   })
 
-  it('renders localized cat_server tab, process source badges, and updates guide when switching categories', async () => {
+  it('names every category and source, and explains the chosen one', async () => {
     await act(async () => {
       root.render(<AdminLogsPage />)
       await flushPromises()
     })
-
-    const initialText = container.textContent ?? ''
-    expect(initialText).not.toContain('admin_logs.')
-    expect(initialText).toContain('Frontend Server (server)')
-    expect(initialText).toContain('sectortail-backend')
-    expect(initialText).toContain('sectortail-frontend')
-    expect(initialText).toContain(BUILTIN_FALLBACK_EN.admin_logs.cat_hint_all)
-
-    const serverBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Frontend Server (server)'),
-    )
-    expect(serverBtn).toBeTruthy()
+    const { admin_logs: texts } = BUILTIN_FALLBACK_EN
+    const select = container.querySelector('select')!
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(ADMIN_LOG_CATEGORIES.map((key) => texts[`cat_${key}`]))
+    expect(container.textContent).not.toContain('admin_logs.')
+    expect(container.textContent).toContain(texts.cat_hint_all)
+    expect(container.textContent).toContain(texts.source_backend)
+    expect(container.textContent).toContain(texts.source_frontend)
 
     await act(async () => {
-      serverBtn?.click()
+      select.value = 'server'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
       await flushPromises()
     })
-
-    expect(container.textContent).toContain(BUILTIN_FALLBACK_EN.admin_logs.cat_hint_server)
+    expect(mockList).toHaveBeenLastCalledWith('server')
+    expect(container.textContent).toContain(texts.cat_hint_server)
   })
 })

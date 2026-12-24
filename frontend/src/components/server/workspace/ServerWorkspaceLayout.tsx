@@ -14,8 +14,8 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import AppShell from '@/components/layout/AppShell'
 import { findActiveServerTab, serverHref, visibleServerTabs } from '@/components/layout/navConfig'
 import ServerIcon from '@/components/server/ServerIcon'
+import ServerPageNav from '@/components/server/workspace/ServerPageNav'
 import ServerPowerControls, { ServerPowerDialogs, useServerPower } from '@/components/server/workspace/ServerPowerControls'
-import SectionNav from '@/components/ui/SectionNav'
 import StatusPill, { StatusDot } from '@/components/ui/StatusPill'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -63,12 +63,11 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
         </div>
       }
       headerActions={<ServerPowerControls power={power} />}
-      headerBelow={
-        <SectionNav
-          fit="wide"
+      tabs={
+        <ServerPageNav
           label={t('server_tabs.label', { name })}
           active={findActiveServerTab(pathname, server.id)}
-          items={tabs.map((tab) => ({ key: tab.key, href: serverHref(server.id, tab.suffix), label: t(tab.labelKey), icon: tab.icon }))}
+          items={tabs.map((tab) => ({ key: tab.key, href: serverHref(server.id, tab.suffix), label: t(tab.labelKey), compactLabel: tab.compactLabelKey && t(tab.compactLabelKey), icon: tab.icon }))}
         />
       }
     >

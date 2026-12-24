@@ -77,7 +77,7 @@ Welcome to the official **SectorTail v0.0.11** documentation library. Every tech
 | [`docs/en/database.md`](database.md) | [`docs/ja/database.md`](../ja/database.md) | Developers | DB Owner / Model or migration changes | Synced | 2026-12-24 |
 | [`docs/en/configuration.md`](configuration.md) | [`docs/ja/configuration.md`](../ja/configuration.md) | Installers, Devs | Config Owner / Any `Settings` key edit | Synced | 2026-12-24 |
 | [`docs/en/security-model.md`](security-model.md) | [`docs/ja/security-model.md`](../ja/security-model.md) | Operators, Security | Security Owner / Auth/guard changes | Synced | 2026-12-24 |
-| [`docs/en/admin-recovery.md`](admin-recovery.md) | [`docs/ja/admin-recovery.md`](../ja/admin-recovery.md) | Operators, Maintainers | Auth Maintainer / CLI/trigger changes | Synced | 2026-12-23 |
+| [`docs/en/admin-recovery.md`](admin-recovery.md) | [`docs/ja/admin-recovery.md`](../ja/admin-recovery.md) | Operators, Maintainers | Auth Maintainer / CLI/trigger changes | Synced | 2026-12-24 |
 | [`docs/en/testing-and-licensing.md`](testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](../ja/testing-and-licensing.md) | Developers, QA | QA/Legal Owner / Test or license updates | Synced | 2026-12-24 |
 | [`docs/en/glossary.md`](glossary.md) | [`docs/ja/glossary.md`](../ja/glossary.md) | Translators, Devs | Doc Owner / New domain terms | Synced | 2026-12-24 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |

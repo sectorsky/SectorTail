@@ -56,6 +56,11 @@ tokens:
       gray-400: "#6E7687 light / #B8BDD6 dark (補助テキスト)"
       gray-500: "Tailwind 標準 light / #A5ABC6 dark"
       focus: "#6A8DFF light / #85C1FF dark (キーボード操作時のフォーカス枠)"
+    chart:
+      chart-line: "#257DE0 light / #85C1FF dark (線が 1 本のグラフ)"
+      chart-grid: "#E3E8F0 light / #565876 dark"
+      chart-1..8 light: "#257DE0, #F47230, #00B894, #F2A600, #EE7FAC, #008A17, #6A4CE2, #EC4647"
+      chart-1..8 dark: "#338CED, #E76624, #00A888, #D28E05, #E24D8B, #0AAC23, #9887EF, #EB6263"
   typography:
     font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, 同梱, 和文)"
     weights: [400, 500, 600, 700, 800, 900]
@@ -160,7 +165,13 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 | `lost` | *(バッジ表示専用状態)* | `bg-purple-100 text-purple-600` | `bg-purple-900/30 text-purple-400` |
 | `installing` | *(バッジ表示専用状態)* | `bg-blue-100 text-blue-700` | `bg-blue-900/30 text-blue-400` |
 
-### 2.4 無効化 (Disabled) 表現
+### 2.4 グラフの配色
+
+- 線が 1 本のグラフには `--chart-line`、目盛り線には `--chart-grid` を使います。
+- サーバーを並べて比べるときは `--chart-1` から `--chart-8` までをこの順に使います。色覚の違いがあっても隣り合う色を見分けられる順番のため、入れ替えや使い回しはしません。色はサーバーごとに固定し、絞り込みで変えません。
+- 色だけに頼らず、凡例を付けます。縦軸が 2 つあるグラフは作りません。
+
+### 2.5 無効化 (Disabled) 表現
 
 無機質なグレー塗りつぶしは禁止です。パステルの色相を残したまま `disabled:opacity-50`（用途に応じて 40%〜70%）と `disabled:cursor-not-allowed` で減色表現します。
 
@@ -179,6 +190,8 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 | Body | `text-base`（17px） | 強調したい本文 |
 | Title | `text-lg` / `text-xl` + `font-bold` | カード・セクション見出し |
 | Display | `text-2xl` 以上 + `font-black` | ページ見出し・KPI 指標数値 |
+
+見出しとタブの名前は、`globals.css` の `word-break: auto-phrase` により文節の区切りで改行します。
 
 文字色はライトで `text-gray-700`/`text-gray-800`、ダークで `dark:text-white`/`dark:text-gray-200`（補助は `gray-400`〜`gray-600` / `dark:text-gray-300`〜`400`）を使用します。
 
@@ -241,8 +254,8 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **コンソール窓 (`.console-window`)**: ログ可読性のため例外的に暗色端末スタイル（`bg-gray-950 text-green-400 font-mono`）を採用する領域です。
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
 - **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
-- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`Field`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CopyAddress`・`CastImage` を使います。
-- **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅では一覧ボタンになる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブは作りません。
+- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`Field`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CheckList`・`PasswordInput`・`SearchPickerDialog`・`CopyAddress`・`CopyField`・`CastImage` を使います。
+- **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅ではアイコンを上に置いたタイルになり、すべての行き先を常に見せる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブと、行き先を「ほか」にまとめるタブは作りません。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 
 ---

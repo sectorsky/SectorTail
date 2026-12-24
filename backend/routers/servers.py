@@ -3396,7 +3396,7 @@ async def _launch_after_world_reset(server_id: str, username: str, ip: str, op: 
             user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
             await _log_audit(db, user, action, server.name, ip=ip, server_id=server.id)
             await db.commit()
-            await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.name, actor=username)
+            await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.display_name or server.name, actor=username)
             await alertevt.emit_event(event, server_id=server.id, label=server.name)
     except Exception as exc:  # noqa: BLE001
         logger.error("Launch of server %s with a reserved reset failed: %s", server_id, str(exc))
@@ -3474,7 +3474,7 @@ async def start_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_START,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         await alertevt.emit_event(
@@ -3550,7 +3550,7 @@ async def stop_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_STOP,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         # 停止イベントを記録。
@@ -3675,7 +3675,7 @@ async def restart_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_RESTART,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         await alertevt.emit_event(
@@ -3795,7 +3795,7 @@ async def force_kill_server(
         await srvnotify.notify_server_event(
             srvnotify.EVENT_SERVER_FORCE_KILL,
             server_id=str(server.id),
-            server_name=server.name,
+            server_name=server.display_name or server.name,
             actor=current_user.username,
         )
         # 強制停止は停止イベントとして記録。

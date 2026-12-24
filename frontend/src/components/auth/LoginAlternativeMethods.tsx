@@ -24,8 +24,8 @@ interface LoginAlternativeMethodsProps {
 }
 
 /**
- * EN: Renders discoverable passkey authentication and admin-configured SSO provider triggers.
- * JA: パスキー認証ボタンと管理者設定済み SSO プロバイダボタンを描画し、それぞれの認証フローを開始する。
+ * EN: Ways to sign in without a password: a passkey, or an account of another service set up by an administrator.
+ * JA: パスワードを使わないログイン方法。パスキーと、管理者が設定した外部サービスのアカウントを使える。
  */
 export default function LoginAlternativeMethods({
   nextPath,
@@ -107,47 +107,18 @@ export default function LoginAlternativeMethods({
   const anyBusy = disabled || busyPasskey || Boolean(busySlug)
 
   return (
-    <div className="mt-5 space-y-3">
-      <div className="flex items-center gap-3">
-        <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
-        <span className="text-xs font-bold text-gray-400 dark:text-gray-400">
-          {t('auth.sso.or_continue_with')}
-        </span>
-        <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
-      </div>
-
+    <div className="mt-5 space-y-2.5">
+      <p className="text-center text-sm text-gray-600 dark:text-gray-300">{t('auth.sso.or_continue_with')}</p>
       {webAuthnReady && (
-        <button
-          type="button"
-          onClick={handlePasskeyLogin}
-          disabled={anyBusy}
-          className="w-full btn-puffy btn-puffy-green py-3 px-4 rounded-2xl text-sm font-black text-gray-700 dark:text-gray-900 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <KeyRound size={17} />
-          <span>{busyPasskey ? t('auth.passkey.authenticating') : t('auth.passkey.login_btn')}</span>
+        <button type="button" onClick={handlePasskeyLogin} disabled={anyBusy} className="btn-plain flex min-h-12 w-full items-center justify-center gap-2 px-4 text-base disabled:opacity-50">
+          <KeyRound size={18} aria-hidden="true" /> {t(busyPasskey ? 'auth.passkey.authenticating' : 'auth.passkey.login_btn')}
         </button>
       )}
-
-      {providers.length > 0 && (
-        <div className="grid grid-cols-1 gap-2">
-          {providers.map((provider) => (
-            <button
-              key={provider.slug}
-              type="button"
-              onClick={() => handleSsoLogin(provider.slug)}
-              disabled={anyBusy}
-              className="w-full rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface py-2.5 px-4 text-sm font-bold text-gray-700 dark:text-white shadow-soft hover:bg-pastel-blue/10 dark:hover:bg-dream-bg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <LogIn size={16} className="text-blue-500 dark:text-dream-neon-blue" />
-              <span>
-                {busySlug === provider.slug
-                  ? t('auth.sso.redirecting')
-                  : t('auth.sso.sign_in_with', { provider: provider.display_name })}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      {providers.map((provider) => (
+        <button key={provider.slug} type="button" onClick={() => handleSsoLogin(provider.slug)} disabled={anyBusy} className="btn-plain flex min-h-12 w-full items-center justify-center gap-2 px-4 text-base disabled:opacity-50">
+          <LogIn size={18} aria-hidden="true" /> {busySlug === provider.slug ? t('auth.sso.redirecting') : t('auth.sso.sign_in_with', { provider: provider.display_name })}
+        </button>
+      ))}
     </div>
   )
 }

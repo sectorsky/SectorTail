@@ -10,20 +10,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { KeyRound, ShieldAlert, X } from 'lucide-react'
+import { KeyRound, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import { securityApi } from '@/lib/api'
 import { passkeysApi } from '@/lib/api/passkeys'
 import { setReauthToken } from '@/lib/reauth'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import { extractErrorMessage } from '@/lib/utils'
+import { cn, extractErrorMessage } from '@/lib/utils'
 import { getPasskeyAssertion, isWebAuthnSupported } from '@/lib/webauthnClient'
 
 /**
- * EN: ReauthModal captures re-authentication events and exchanges credentials for short-lived reauth tokens.
- * JA: 再認証要求イベントを捕捉し、認証情報を短期再認証トークンと交換します。
+ * EN: Asks for the password or a passkey again before a sensitive operation, and trades it for a short-lived token.
+ * JA: 重要な操作の前に、パスワードかパスキーで本人かどうかを確かめ、短時間だけ有効なトークンを受け取る。
  */
 export default function ReauthModal() {
   const { t } = useI18n()
@@ -134,101 +135,41 @@ export default function ReauthModal() {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
             transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-            className="card-puffy w-full max-w-md p-6 space-y-4"
+            className="card-puffy max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto p-6"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-pastel-pink">
-                <ShieldAlert size={22} />
-                <h3 className="font-bold text-gray-800 dark:text-white text-base">
-                  {t('reauth.modal_title')}
-                </h3>
-              </div>
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('reauth.modal_title')}</h2>
               <button
                 type="button"
                 onClick={cancel}
                 disabled={submitting || passkeyBusy}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors disabled:opacity-50"
                 aria-label={t('common.cancel')}
+                className="-mr-2 -mt-1.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-2xl text-gray-500 hover:bg-pastel-blue/20 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-dream-border/50"
               >
-                <X size={18} />
+                <X size={21} aria-hidden="true" />
               </button>
             </div>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-              {t('reauth.modal_desc')}
-            </p>
-
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('reauth.modal_desc')}</p>
             {canUsePasskey && (
               <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={submitWithPasskey}
-                  disabled={submitting || passkeyBusy}
-                  className="w-full btn-puffy btn-puffy-green py-2.5 px-4 text-sm font-black text-gray-700 dark:text-gray-900 flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <KeyRound size={16} />
-                  <span>{passkeyBusy ? t('reauth.verifying') : t('reauth.passkey_btn')}</span>
+                <button type="button" onClick={submitWithPasskey} disabled={submitting || passkeyBusy} className="btn-puffy flex min-h-12 w-full items-center justify-center gap-2 px-4 text-base disabled:opacity-50">
+                  <KeyRound size={18} aria-hidden="true" /> {t(passkeyBusy ? 'reauth.verifying' : 'reauth.passkey_btn')}
                 </button>
-                <div className="flex items-center gap-2">
-                  <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
-                  <span className="text-xs font-bold text-gray-400">{t('reauth.or_password')}</span>
-                  <div className="h-px flex-1 bg-pastel-blue/25 dark:bg-dream-border" />
-                </div>
+                <p className="text-center text-sm text-gray-600 dark:text-gray-300">{t('reauth.or_password')}</p>
               </div>
             )}
-
             <form onSubmit={submit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5">
-                  {t('reauth.password_label')}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoFocus
-                  required
-                  autoComplete="current-password"
-                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors"
-                />
-              </div>
-
+              <Field label={t('reauth.password_label')}>
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus required autoComplete="current-password" className={INPUT_CLASS} />
+              </Field>
               {user?.mfa_enabled && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5">
-                    {t('reauth.totp_label')}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="text"
-                    maxLength={16}
-                    value={totp}
-                    onChange={(e) => setTotp(e.target.value.trim())}
-                    autoComplete="one-time-code"
-                    placeholder={t('mfa.code_or_recovery_placeholder') || '123456 / ABCD-EFGH'}
-                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-mono tracking-wider focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors"
-                  />
-                </div>
+                <Field label={t('reauth.totp_label')} hint={t('mfa.code_or_recovery_hint')}>
+                  <input maxLength={16} value={totp} onChange={(e) => setTotp(e.target.value.trim())} autoComplete="one-time-code" placeholder="123456" className={INPUT_CLASS} />
+                </Field>
               )}
-
-              <div className="flex gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={cancel}
-                  disabled={submitting || passkeyBusy}
-                  className="flex-1 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border font-bold text-sm text-gray-600 dark:text-gray-300 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface transition-colors disabled:opacity-60"
-                >
-                  {t('common.cancel')}
-                </button>
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  type="submit"
-                  disabled={submitting || passkeyBusy || !password}
-                  className="flex-1 py-2.5 btn-puffy btn-puffy-pink font-black text-sm text-gray-700 dark:text-gray-900 shadow-btn disabled:opacity-60"
-                >
-                  {submitting ? t('reauth.verifying') : t('reauth.confirm_btn')}
-                </motion.button>
+              <div className="flex gap-2.5 pt-1">
+                <button type="button" onClick={cancel} disabled={submitting || passkeyBusy} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+                <button type="submit" disabled={submitting || passkeyBusy || !password} className={cn(canUsePasskey ? 'btn-plain' : 'btn-puffy', 'min-h-12 flex-1 px-5 text-base disabled:opacity-50')}>{t(submitting ? 'reauth.verifying' : 'reauth.confirm_btn')}</button>
               </div>
             </form>
           </motion.div>

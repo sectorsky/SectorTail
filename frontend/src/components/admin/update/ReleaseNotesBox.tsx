@@ -61,7 +61,7 @@ function renderInline(text: string): ReactNode[] {
           className="inline-flex items-center gap-0.5 font-bold text-blue-600 dark:text-dream-neon-blue underline decoration-dotted underline-offset-2 hover:opacity-80"
         >
           <span>{linkMatch[1]}</span>
-          <ExternalLink size={11} className="flex-shrink-0" />
+          <ExternalLink size={16} className="flex-shrink-0" />
         </a>
       )
     }
@@ -73,7 +73,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   const trimmed = (markdown || '').trim()
   if (!trimmed) {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400">
+      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">
         {emptyLabel}
       </div>
     )

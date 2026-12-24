@@ -11,7 +11,7 @@ Use this guide when an administrator account is locked out, loses its password, 
 SectorTail deliberately avoids SMTP-based unauthenticated administrator password resets over the web UI. Instead, **operating-system / container host access** is the sole trust boundary for administrator recovery:
 
 - **Primary Recovery Path (`recover-admin.sh` / `recover-admin.bat`)**: Run locally on the SectorTail host or inside the container via `exec`. Interactive password entry reads from the TTY (`getpass`) and never accepts plaintext passwords on the command line (avoiding shell history and `ps` leaks).
-- **Zero-Leakage Login Help Modal**: The `"Cannot sign in? / Forgot password"` button on the login screen opens a read-only help modal containing generic host commands and a link to this guide without querying backend APIs or exposing filesystem paths or usernames.
+- **Zero-Leakage Login Help Modal**: The "Trouble signing in?" button on the login screen opens a read-only help modal containing generic host commands and a link to this guide without querying backend APIs or exposing filesystem paths or usernames.
 - **Role Boundary**: Recovery strictly targets accounts where `role == "admin"` (unless `--create-admin` explicitly restores a missing admin). Regular users should contact their server administrator.
 - **No Persistent Reset Env Vars**: Environment variables that automatically reset passwords on every boot are never used, preventing accidental re-execution on future restarts.
 

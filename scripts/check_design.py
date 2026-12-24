@@ -67,10 +67,6 @@ MAX_COMPONENT_LINES = 300
 # JA: 上限を超えているファイルと許容行数。ファイルが縮小したら値を下げるか削除し、
 #     項目の追加や値の引き上げは行わない。
 OVERSIZED_COMPONENT_BASELINE: dict[str, int] = {
-    "frontend/src/app/analytics/page.tsx": 740,
-    "frontend/src/components/TimezonePicker.tsx": 383,
-    "frontend/src/components/about/AboutAppModal.tsx": 833,
-    "frontend/src/components/metrics/PlayerUniqueRepeatPanel.tsx": 314,
 }
 
 

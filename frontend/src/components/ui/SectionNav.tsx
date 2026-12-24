@@ -3,30 +3,50 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Navigation for areas with many sections. It shows a tab row while every tab fits, and otherwise a button that
- *     names the current section and opens the whole list, so no section is ever hidden behind sideways scrolling.
- * JA: 区分が多い画面のナビゲーション。すべて収まる幅ではタブを並べ、収まらない幅では現在の区分名を示すボタンにして、
- *     押すと一覧を開く。横スクロールの先に区分が隠れることをなくす。
+ * EN: Navigation for areas with many sections. Every section is in view at any width: one row where there is room, and
+ *     otherwise a grid of two rows. A list behind a button, or sideways scrolling, would leave people guessing what is there.
+ * JA: 区分が多い画面のナビゲーション。どの幅でもすべての区分を見せる。幅があれば 1 列に、なければ 2 段に並べる。
+ *     ボタンの中の一覧や横スクロールにすると、何があるのかが見ただけでは分からなくなる。
  */
-import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ChevronDown, LayoutGrid } from 'lucide-react'
-import TabNav, { TabMark, type TabNavItem } from '@/components/ui/TabNav'
-import { useI18n } from '@/contexts/I18nContext'
+import { TabMark, type TabNavItem } from '@/components/ui/TabNav'
 import { cn } from '@/lib/utils'
 
+export interface SectionNavItem extends TabNavItem {
+  /** EN: Label with line breaks for narrow tiles. JA: 幅の狭いタイルで使う、改行を入れた名前。 */
+  compactLabel?: string
+}
+
 /**
- * EN: Width of the containing area from which the tab row fits.
- * JA: タブの列が収まるようになる、置き場所の幅。
+ * EN: Classes that apply from the container width at which one row fits. Tiles put the icon above the name.
+ * JA: 1 列に収まる幅から適用するクラス。タイルは、名前の上にアイコンを置く。
  */
 const FIT_CLASSES = {
-  small: { row: 'hidden @min-[38rem]:block', picker: '@min-[38rem]:hidden', icon: 'hidden' },
-  medium: { row: 'hidden @min-[46rem]:block', picker: '@min-[46rem]:hidden', icon: 'hidden @min-[46rem]:block' },
-  wide: { row: 'hidden @min-[54rem]:block', picker: '@min-[54rem]:hidden', icon: 'hidden @min-[66rem]:block' },
+  small: {
+    row: '@min-[38rem]:flex-nowrap @min-[38rem]:bg-transparent @min-[38rem]:p-0 @min-[38rem]:dark:bg-transparent',
+    tab: 'min-h-11 @min-[38rem]:grow-0 @min-[38rem]:basis-auto @min-[38rem]:whitespace-nowrap @min-[38rem]:gap-2 @min-[38rem]:px-3 @min-[38rem]:text-sm',
+    icon: 'hidden @min-[38rem]:block',
+    compact: '@min-[38rem]:hidden',
+    full: '@min-[38rem]:not-sr-only',
+  },
+  medium: {
+    row: '@min-[46rem]:flex-nowrap @min-[46rem]:bg-transparent @min-[46rem]:p-0 @min-[46rem]:dark:bg-transparent',
+    tab: 'min-h-11 @min-[46rem]:grow-0 @min-[46rem]:basis-auto @min-[46rem]:whitespace-nowrap @min-[46rem]:gap-2 @min-[46rem]:px-3 @min-[46rem]:text-sm',
+    icon: 'hidden @min-[46rem]:block',
+    compact: '@min-[46rem]:hidden',
+    full: '@min-[46rem]:not-sr-only',
+  },
+  tiles: {
+    row: '@min-[36rem]:flex-nowrap @min-[54rem]:bg-transparent @min-[54rem]:p-0 @min-[54rem]:dark:bg-transparent',
+    tab: 'min-h-14 flex-col @min-[36rem]:basis-0 @min-[54rem]:min-h-11 @min-[54rem]:grow-0 @min-[54rem]:basis-auto @min-[54rem]:flex-row @min-[54rem]:gap-2 @min-[54rem]:whitespace-nowrap @min-[54rem]:px-3 @min-[54rem]:text-sm',
+    icon: '@min-[54rem]:hidden @min-[66rem]:block',
+    compact: '@min-[54rem]:hidden',
+    full: '@min-[54rem]:not-sr-only',
+  },
 } as const
 
 interface SectionNavProps {
-  items: TabNavItem[]
+  items: SectionNavItem[]
   active: string
   label: string
   fit: keyof typeof FIT_CLASSES
@@ -35,116 +55,51 @@ interface SectionNavProps {
 }
 
 export default function SectionNav({ items, active, label, fit, onSelect, className }: SectionNavProps) {
-  const { t } = useI18n()
-  const panelId = useId()
-  const rootRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  const current = items.find((item) => item.key === active) ?? items[0]
-  const otherMark = items.find((item) => item.mark && item.key !== current?.key)?.mark
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      setOpen(false)
-      triggerRef.current?.focus()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  if (!current) return null
-  const CurrentIcon = current.icon
-
-  const entryClass = (selected: boolean) =>
-    cn(
-      'flex min-h-14 w-full items-center gap-2 rounded-2xl px-2.5 py-2 text-left text-xs font-bold leading-tight transition-colors min-[380px]:text-sm sm:px-3',
-      selected
-        ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink'
-        : 'bg-pastel-blue/15 text-gray-700 hover:bg-pastel-blue/30 dark:bg-dream-bg/60 dark:text-gray-100 dark:hover:bg-dream-border/60',
-    )
+  const asLinks = items.every((item) => item.href)
+  const Row = asLinks ? 'nav' : 'div'
+  const style = FIT_CLASSES[fit]
+  // EN: Five or six sections make two even rows of three; four share one row, and eight make two rows of four.
+  // JA: 5〜6 個は 3 個ずつの 2 段、4 個までは 1 段、7〜8 個は 4 個ずつの 2 段にそろえる。
+  const basis = items.length === 5 || items.length === 6 ? 'basis-[30%]' : 'basis-[22%]'
 
   return (
-    <div ref={rootRef} className={cn('@container relative', className)}>
-      <div className={FIT_CLASSES[fit].row}>
-        <TabNav items={items} active={active} label={label} onSelect={onSelect} iconClassName={FIT_CLASSES[fit].icon} />
-      </div>
-      <div className={FIT_CLASSES[fit].picker}>
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          aria-label={t('ui.section_switch', { name: current.label })}
-          onClick={() => setOpen((value) => !value)}
-          className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl border-2 border-pastel-blue/60 bg-white px-3 text-left text-base font-extrabold text-gray-800 dark:border-dream-border dark:bg-dream-bg/60 dark:text-white"
-        >
-          {CurrentIcon && <CurrentIcon size={18} className="shrink-0" />}
-          <span className="min-w-0 flex-1 truncate">
-            {current.label}
-            {current.count !== undefined && <span className="ml-2 text-sm font-bold tabular-nums text-gray-600 dark:text-gray-300">{current.count}</span>}
-          </span>
-          {current.mark && <TabMark text={current.mark} />}
-          {!current.mark && otherMark && <TabMark text={otherMark} />}
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-blue-600 dark:text-dream-neon-blue">
-            <LayoutGrid size={16} aria-hidden="true" />
-            {t('ui.section_list')}
-            <ChevronDown size={18} aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} />
-          </span>
-        </button>
-        {open && (
-          <nav
-            id={panelId}
-            aria-label={label}
-            className="card-puffy absolute inset-x-0 top-full z-20 mt-2 max-h-[70dvh] overflow-y-auto rounded-3xl p-2.5"
-          >
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {items.map((item) => {
-                const Icon = item.icon
-                const selected = item.key === active
-                const body = (
-                  <>
-                    {Icon && <Icon size={18} className="shrink-0" />}
-                    <span className="min-w-0 flex-1 break-words">{item.label}</span>
-                    {item.count !== undefined && <span className="shrink-0 text-xs font-bold tabular-nums opacity-80">{item.count}</span>}
-                    {item.mark && <TabMark text={item.mark} />}
-                  </>
-                )
-                return (
-                  <li key={item.key}>
-                    {item.href ? (
-                      <Link href={item.href} aria-current={selected ? 'page' : undefined} onClick={() => setOpen(false)} className={entryClass(selected)}>
-                        {body}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        aria-current={selected ? 'true' : undefined}
-                        onClick={() => {
-                          setOpen(false)
-                          triggerRef.current?.focus()
-                          onSelect?.(item.key)
-                        }}
-                        className={entryClass(selected)}
-                      >
-                        {body}
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </nav>
-        )}
-      </div>
+    <div className={cn('@container', className)}>
+      <Row
+        role={asLinks ? undefined : 'tablist'}
+        aria-label={label}
+        className={cn('flex flex-wrap gap-1 rounded-3xl bg-pastel-blue/20 p-1 dark:bg-dream-bg/60', style.row)}
+      >
+        {items.map((item) => {
+          const Icon = item.icon
+          const selected = item.key === active
+          const classes = cn(
+            'relative flex grow items-center justify-center gap-1 rounded-2xl px-0 py-1 text-center text-xs font-bold leading-tight transition-colors',
+            basis,
+            style.tab,
+            selected
+              ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink'
+              : 'text-gray-700 hover:bg-pastel-blue/30 dark:text-gray-100 dark:hover:bg-dream-border/50',
+          )
+          const body = (
+            <>
+              {Icon && <Icon size={18} className={cn('shrink-0', style.icon)} />}
+              {item.compactLabel && <span aria-hidden="true" className={cn('whitespace-pre-line', style.compact)}>{item.compactLabel}</span>}
+              <span className={cn(item.compactLabel && 'sr-only', item.compactLabel && style.full)}>{item.label}</span>
+              {item.count !== undefined && <span className="text-xs font-bold tabular-nums opacity-80">{item.count}</span>}
+              {item.mark && <TabMark text={item.mark} />}
+            </>
+          )
+          return item.href ? (
+            <Link key={item.key} href={item.href} aria-current={selected ? 'page' : undefined} className={classes}>
+              {body}
+            </Link>
+          ) : (
+            <button key={item.key} type="button" role="tab" aria-selected={selected} onClick={() => onSelect?.(item.key)} className={classes}>
+              {body}
+            </button>
+          )
+        })}
+      </Row>
     </div>
   )
 }

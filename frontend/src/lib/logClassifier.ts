@@ -50,12 +50,29 @@ const LOG_LINE_COLOR_RULES: Array<[RegExp, string]> = [
   [/\[INFO\]|\bINFO\b/i, LOG_LEVEL_TEXT_CLS.INFO],
 ]
 
+const STATED_LEVEL = /\[(?:[^\]\s]*[ \w-]*\/)?(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|SEVERE|FATAL|CRITICAL)\]/i
+const LEVEL_NAMES: Record<string, ServerLogLevel> = { TRACE: 'DEBUG', WARNING: 'WARN', SEVERE: 'ERROR', FATAL: 'ERROR', CRITICAL: 'ERROR' }
+
+/**
+ * EN: Level written in brackets, such as "[INFO]" or "[Server thread/WARN]". It outranks words like "error" that merely
+ *     appear in a logger's name or in the message.
+ * JA: 「[INFO]」や「[Server thread/WARN]」のように、行に明記されたレベル。ロガー名や本文にたまたま含まれる
+ *     「error」などの言葉より優先する。
+ */
+export function getStatedLogLevel(line: string): ServerLogLevel | null {
+  const found = STATED_LEVEL.exec(line)?.[1]?.toUpperCase()
+  return found ? LEVEL_NAMES[found] ?? (found as ServerLogLevel) : null
+}
+
 /**
  * EN: Resolve light/dark text color class for a console or archive log line.
  * JA: コンソールや過去ログ行に適用するライト・ダーク両対応の文字色クラスを解決する。
  */
 export function getLogLineColorClass(line: string, fallbackLevel?: ServerLogLevel): string {
+  const stated = getStatedLogLevel(line)
+  if (stated === 'ERROR' || stated === 'WARN') return LOG_LEVEL_TEXT_CLS[stated]
   for (const [re, cls] of LOG_LINE_COLOR_RULES) {
+    if (stated && (cls === LOG_LEVEL_TEXT_CLS.ERROR || cls === LOG_LEVEL_TEXT_CLS.WARN)) continue
     if (re.test(line)) return cls
   }
   if (fallbackLevel && LOG_LEVEL_TEXT_CLS[fallbackLevel]) {

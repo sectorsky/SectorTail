@@ -2,23 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Pure calculation helpers and source badge mappings for user effective permission previews.
- * JA: ユーザー実効権限プレビューの計算ロジックおよび付与元バッジスタイル定義。
+ * EN: Works out what a user can do with the changes on screen, before they are saved.
+ * JA: 画面での変更を保存する前に、保存後にできることを計算する。
  */
 import type { EffectivePermission, UserPermissionGrant } from '@/types'
-import type { PendingUserGrantPayload } from '@/components/users/UserGrantForm'
-
-export const SOURCE_BADGE_MAP: Record<string, { key: string; cls: string }> = {
-  admin: { key: 'users.effective_source_admin', cls: 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-dream-neon-purple' },
-  disabled: { key: 'users.effective_source_disabled', cls: 'bg-gray-200 dark:bg-dream-bg text-gray-600 dark:text-gray-400' },
-  role: { key: 'users.effective_source_role', cls: 'bg-pastel-blue/30 text-blue-700 dark:text-dream-neon-blue' },
-  grant_allow: { key: 'users.effective_source_grant_allow', cls: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' },
-  grant_deny: { key: 'users.effective_source_grant_deny', cls: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' },
-  group_role: { key: 'users.effective_source_group_role', cls: 'bg-cyan-100 dark:bg-cyan-900/30 text-cyan-700 dark:text-cyan-300' },
-  group_grant_allow: { key: 'users.effective_source_group_grant_allow', cls: 'bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300' },
-  group_grant_deny: { key: 'users.effective_source_group_grant_deny', cls: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300' },
-  none: { key: 'users.effective_source_none', cls: 'bg-gray-100 dark:bg-dream-surface text-gray-500 dark:text-gray-400' },
-}
+import type { GrantDraft } from '@/components/rbac/grantTypes'
 
 /**
  * EN: Combines saved grants and staged additions/deletions to compute an effective permission preview.
@@ -27,7 +15,7 @@ export const SOURCE_BADGE_MAP: Record<string, { key: string; cls: string }> = {
 export function computeMergedEffective(
   effective: EffectivePermission[],
   grants: UserPermissionGrant[],
-  pendingAdds: PendingUserGrantPayload[],
+  pendingAdds: GrantDraft[],
   pendingDeletes: Set<string>,
   dirty: boolean,
   isAdminUser: boolean,

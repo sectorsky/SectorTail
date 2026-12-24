@@ -3,185 +3,64 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: JVM heap memory usage, garbage collection latency, and world loaded chunk metrics panel.
- * JA: JVM ヒープ使用量、ガベージコレクション停止時間、およびロード済みチャンク数を表示するパネル。
+ * EN: Java memory, cleanup time, and world load. Explains what is needed when a value cannot be measured.
+ * JA: Java のメモリ、掃除にかかった時間、ワールドの負荷を示す。計測できない場合は、必要なものを説明する。
  */
-
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { ReactNode } from 'react'
+import MetricChart from '@/components/metrics/MetricChart'
+import type { MetricPoint } from '@/components/metrics/MetricChartGrid'
 import { useI18n } from '@/contexts/I18nContext'
-import { useAppSettings } from '@/contexts/SettingsContext'
-import { DESIGN_HEX } from '@/lib/designTokens'
-import { formatCount, formatMb, formatMs } from '@/lib/metricsFormat'
-import { langToBcp47, translateKeySafe } from '@/lib/utils'
-import type { Metric, MetricsCapabilities } from '@/types'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
-import { MetricFieldIcon } from '@/components/icons/semanticIcons'
-
-type Cap = { supported: boolean; reason?: string | null; note?: string | null }
+import { formatMb, formatMs, type MetricUnit } from '@/lib/metricsFormat'
+import { translateKeySafe } from '@/lib/utils'
+import type { MetricCapability, MetricsCapabilities } from '@/types'
 
 interface Props {
-  data: (Metric & { time?: string })[]
+  data: MetricPoint[]
   caps: MetricsCapabilities | null
-  t: (key: string, params?: Record<string, string | number>) => string
-  /**
-   * EN: Chart height override for compact embedded views.
-   * JA: 埋め込み表示時のチャート高さ指定。
-   */
-  height?: number
+  formatTime: (epoch: number) => string
 }
 
-function withFormattedTime(
-  rows: (Metric & { time?: string })[],
-  timezone: string,
-  locale: string,
-): (Metric & { time: string })[] {
-  return rows.map((row) => {
-    if (row.time) return row as Metric & { time: string }
-    let label = ''
-    const ts = row.sampled_at || row.timestamp
-    if (ts) {
-      const dt = new Date(ts)
-      if (!Number.isNaN(dt.getTime())) {
-        try {
-          label = new Intl.DateTimeFormat(locale, {
-            timeZone: timezone,
-            hour: '2-digit',
-            minute: '2-digit',
-          }).format(dt)
-        } catch {
-          label = new Intl.DateTimeFormat(locale, {
-            timeZone: 'UTC',
-            hour: '2-digit',
-            minute: '2-digit',
-          }).format(dt)
-        }
-      }
-    }
-    return { ...row, time: label }
-  })
-}
+const HEIGHT = 160
+const PANELS: { key: 'jvm_heap_used_mb' | 'gc_time_ms' | 'tile_entity_count' | 'loaded_chunks_count'; labelKey: string; unit: MetricUnit; capability: string }[] = [
+  { key: 'jvm_heap_used_mb', labelKey: 'analytics.jvm_heap_used', unit: 'mb', capability: 'jvm_heap' },
+  { key: 'gc_time_ms', labelKey: 'analytics.jvm_gc_title', unit: 'ms', capability: 'jvm_heap' },
+  { key: 'tile_entity_count', labelKey: 'analytics.tile_entities', unit: 'count', capability: 'tile_entity_count' },
+  { key: 'loaded_chunks_count', labelKey: 'analytics.loaded_chunks', unit: 'count', capability: 'tile_entity_count' },
+]
 
-/**
- * EN: JVM heap memory, garbage collection, and world chunk metrics breakdown panel.
- * JA: JVM ヒープメモリ、GC レイテンシ、およびワールドチャンク統計の内訳パネル。
- */
-export default function JvmWorldPanel({ data, caps, t, height = 220 }: Props) {
-  const { lang } = useI18n()
-  const { timezone } = useAppSettings()
-  const chartData = withFormattedTime(data, timezone, langToBcp47(lang))
-  const capOf = (key: string): Cap | undefined => caps?.metrics?.[key] as Cap | undefined
-  const reasonText = (c?: Cap): string => {
-    if (!c) return t('analytics.not_measured')
-    if (c.supported) return ''
-    const base = c.reason ? translateKeySafe(t, `analytics.cap_reason_${c.reason}`, c.reason) : t('analytics.not_supported')
-    const note = c.note ? ` (${translateKeySafe(t, `analytics.cap_note_${c.note}`, c.note)})` : ''
-    return `${base}${note}`
+export default function JvmWorldPanel({ data, caps, formatTime }: Props) {
+  const { t } = useI18n()
+  const latest = data[data.length - 1]
+  const reasonOf = (capability?: MetricCapability): string => {
+    if (!capability || capability.supported) return t('analytics.not_measured')
+    const reason = capability.reason ? translateKeySafe(t, `analytics.cap_reason_${capability.reason}`, capability.reason) : t('analytics.not_supported')
+    return capability.note ? `${reason} (${translateKeySafe(t, `analytics.cap_note_${capability.note}`, capability.note)})` : reason
   }
-  const notMeasured = t('analytics.not_measured')
-  const latest = data.length > 0 ? data[data.length - 1] : null
-
-  const jvmCap = capOf('jvm_heap')
-  const worldCap = capOf('tile_entity_count')
-  const hasJvm = data.some(d => d.jvm_heap_used_mb != null || d.jvm_heap_max_mb != null)
-  const hasGc = data.some(d => d.gc_time_ms != null)
-  const hasWorld = data.some(d => d.tile_entity_count != null || d.loaded_chunks_count != null)
-
-  const noteBox = (text: string) => (
-    <div className="py-8 text-center text-sm text-amber-500 font-semibold">
-      {t('analytics.integration_unavailable', { reason: text })}
-    </div>
-  )
+  const noteOf = (key: string): ReactNode => {
+    if (key === 'jvm_heap_used_mb' && latest?.jvm_heap_max_mb != null) return t('analytics.jvm_heap_limit', { value: formatMb(latest.jvm_heap_max_mb) })
+    if (key === 'loaded_chunks_count' && latest?.world_load_time_ms != null) return t('analytics.world_load_time_latest', { value: formatMs(latest.world_load_time_ms) })
+    return null
+  }
 
   return (
-    <div className="space-y-4">
-      <h2 className="font-black text-gray-800 dark:text-white flex items-center gap-2">
-        <YumekawaIcon name="cpu" tone="purple" size={18} />
-        <span>{t('analytics.section_jvm_world')}</span>
-      </h2>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        {/* EN: JVM Heap memory usage (MB axis). JA: JVM ヒープメモリ使用量 (MB 軸)。 */}
-        <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_heap_title')}`}>
-          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words flex items-center gap-2">
-            <MetricFieldIcon i18nKey="analytics.jvm_heap_title" size={16} />
-            <span>{t('analytics.jvm_heap_title')}</span>
-          </h3>
-          {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasJvm ? (
-            <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
-                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} unit="MB" />
-                <Tooltip
-                  contentStyle={{ borderRadius: '12px' }}
-                  formatter={(v) => [v == null ? notMeasured : formatMb(Number(v)), '']}
-                />
-                <Legend />
-                <Line type="monotone" dataKey="jvm_heap_used_mb" name={t('analytics.jvm_heap_used')} stroke={DESIGN_HEX.pastelPurple} strokeWidth={2} dot={false} connectNulls={false} />
-                <Line type="monotone" dataKey="jvm_heap_max_mb" name={t('analytics.jvm_heap_max')} stroke={DESIGN_HEX.neonPurple} strokeWidth={2} strokeDasharray="6 4" dot={false} connectNulls={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* EN: Garbage collection pause latency (ms axis). JA: ガベージコレクション停止時間 (ms 軸)。 */}
-        <div className="card-puffy p-6 min-w-0" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.jvm_gc_title')}`}>
-          <h3 className="mb-3 font-black text-gray-800 dark:text-white break-words flex items-center gap-2">
-            <MetricFieldIcon i18nKey="analytics.jvm_gc_title" size={16} />
-            <span>{t('analytics.jvm_gc_title')}</span>
-          </h3>
-          {jvmCap && !jvmCap.supported ? noteBox(reasonText(jvmCap)) : !hasGc ? (
-            <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
-                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} unit="ms" />
-                <Tooltip
-                  contentStyle={{ borderRadius: '12px' }}
-                  formatter={(v) => [v == null ? notMeasured : formatMs(Number(v)), t('analytics.gc_time')]}
-                />
-                <Line type="monotone" dataKey="gc_time_ms" name={t('analytics.gc_time')} stroke={DESIGN_HEX.neonYellow} strokeWidth={2} dot={false} connectNulls={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* EN: Loaded chunk and tile entity count (count axis). JA: ロード済みチャンク数およびタイルエンティティ数 (個数軸)。 */}
-        <div className="card-puffy min-w-0 p-6 lg:col-span-2 xl:col-span-1" role="figure" aria-label={`${t('analytics.chart_aria_prefix')}${t('analytics.world_advanced_title')}`}>
-          <div className="mb-3 flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white break-words">
-              <MetricFieldIcon i18nKey="analytics.world_advanced_title" size={16} />
-              {t('analytics.world_advanced_title')}
-            </h3>
-            {latest?.world_load_time_ms != null && (
-              <span className="text-xs font-semibold text-gray-400">
-                {t('analytics.world_load_time_latest', { value: formatMs(latest.world_load_time_ms) })}
-              </span>
-            )}
-          </div>
-          {worldCap && !worldCap.supported ? noteBox(reasonText(worldCap)) : !hasWorld ? (
-            <div className="py-8 text-center text-sm text-gray-400">{notMeasured}</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={height}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={DESIGN_HEX.chartGrid} />
-                <XAxis dataKey="time" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={{ borderRadius: '12px' }}
-                  formatter={(v) => [v == null ? notMeasured : formatCount(Number(v)), '']}
-                />
-                <Legend />
-                <Line type="monotone" dataKey="tile_entity_count" name={t('analytics.tile_entities')} stroke={DESIGN_HEX.pastelGreen} strokeWidth={2} dot={false} connectNulls={false} />
-                <Line type="monotone" dataKey="loaded_chunks_count" name={t('analytics.loaded_chunks')} stroke={DESIGN_HEX.neonBlue} strokeWidth={2} dot={false} connectNulls={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
+    <section className="space-y-3">
+      <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('analytics.section_jvm_world')}</h3>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {PANELS.map(({ key, labelKey, unit, capability }) => {
+          const measured = data.some((row) => row[key] != null)
+          return (
+            <figure key={key} className="min-w-0 rounded-3xl border border-pastel-blue/40 bg-white p-4 dark:border-dream-border dark:bg-dream-surface">
+              <figcaption className="mb-2 text-sm font-bold text-gray-800 dark:text-white">
+                {t(labelKey)}
+                {noteOf(key) && <span className="ml-2 font-normal text-gray-600 dark:text-gray-300">{noteOf(key)}</span>}
+              </figcaption>
+              {measured
+                ? <MetricChart title={t(labelKey)} data={data} dataKey={key} unit={unit} height={HEIGHT} formatTime={formatTime} notMeasuredLabel={t('analytics.not_measured')} syncId="jvm" />
+                : <p className="px-2 py-6 text-sm text-gray-600 dark:text-gray-300">{reasonOf(caps?.metrics?.[capability] as MetricCapability | undefined)}</p>}
+            </figure>
+          )
+        })}
       </div>
-    </div>
+    </section>
   )
 }

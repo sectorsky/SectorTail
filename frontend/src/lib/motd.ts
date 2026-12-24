@@ -21,6 +21,8 @@ export interface MotdColor {
  * JA: Minecraft標準のプレビュー用フォアグラウンド色。
  */
   hex: string
+  /** EN: Same hue, dark enough to read on a light surface. JA: 明るい背景でも読める濃さにした、同じ色相の色。 */
+  onLight: string
 /**
  * EN: Translation key identifier for color name.
  * JA: カラー名のi18n翻訳キー識別子。
@@ -29,27 +31,32 @@ export interface MotdColor {
 }
 
 export const MOTD_COLORS: MotdColor[] = [
-  { code: '0', hex: '#000000', key: 'black' },
-  { code: '1', hex: '#0000AA', key: 'dark_blue' },
-  { code: '2', hex: '#00AA00', key: 'dark_green' },
-  { code: '3', hex: '#00AAAA', key: 'dark_aqua' },
-  { code: '4', hex: '#AA0000', key: 'dark_red' },
-  { code: '5', hex: '#AA00AA', key: 'dark_purple' },
-  { code: '6', hex: '#FFAA00', key: 'gold' },
-  { code: '7', hex: '#AAAAAA', key: 'gray' },
-  { code: '8', hex: '#555555', key: 'dark_gray' },
-  { code: '9', hex: '#5555FF', key: 'blue' },
-  { code: 'a', hex: '#55FF55', key: 'green' },
-  { code: 'b', hex: '#55FFFF', key: 'aqua' },
-  { code: 'c', hex: '#FF5555', key: 'red' },
-  { code: 'd', hex: '#FF55FF', key: 'light_purple' },
-  { code: 'e', hex: '#FFFF55', key: 'yellow' },
-  { code: 'f', hex: '#FFFFFF', key: 'white' },
+  { code: '0', hex: '#000000', onLight: '#000000', key: 'black' },
+  { code: '1', hex: '#0000AA', onLight: '#0000AA', key: 'dark_blue' },
+  { code: '2', hex: '#00AA00', onLight: '#007A0A', key: 'dark_green' },
+  { code: '3', hex: '#00AAAA', onLight: '#00757A', key: 'dark_aqua' },
+  { code: '4', hex: '#AA0000', onLight: '#AA0000', key: 'dark_red' },
+  { code: '5', hex: '#AA00AA', onLight: '#AA00AA', key: 'dark_purple' },
+  { code: '6', hex: '#FFAA00', onLight: '#9A5600', key: 'gold' },
+  { code: '7', hex: '#AAAAAA', onLight: '#636B7A', key: 'gray' },
+  { code: '8', hex: '#555555', onLight: '#555555', key: 'dark_gray' },
+  { code: '9', hex: '#5555FF', onLight: '#4040E8', key: 'blue' },
+  { code: 'a', hex: '#55FF55', onLight: '#16801F', key: 'green' },
+  { code: 'b', hex: '#55FFFF', onLight: '#007590', key: 'aqua' },
+  { code: 'c', hex: '#FF5555', onLight: '#C9202C', key: 'red' },
+  { code: 'd', hex: '#FF55FF', onLight: '#B519AE', key: 'light_purple' },
+  { code: 'e', hex: '#FFFF55', onLight: '#7F6200', key: 'yellow' },
+  { code: 'f', hex: '#FFFFFF', onLight: '#1F2937', key: 'white' },
 ]
 
 export const MOTD_COLOR_MAP: Record<string, string> = Object.fromEntries(
   MOTD_COLORS.map(c => [c.code, c.hex]),
 )
+
+const ON_LIGHT = new Map(MOTD_COLORS.map((color) => [color.hex, color.onLight]))
+
+/** EN: Color to use for a segment on a light surface. JA: 明るい背景に表示するときの文字色。 */
+export const motdColorOnLight = (hex: string): string => ON_LIGHT.get(hex) ?? hex
 
 /**
  * EN: Minecraft MOTD formatting style codes (bold, italic, etc.).

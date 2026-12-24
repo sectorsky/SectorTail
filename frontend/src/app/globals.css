@@ -214,6 +214,20 @@
   --yk-neutral-from: #e2e8f0;
   --yk-neutral-to: #94a3b8;
   --yk-gloss: rgba(255, 255, 255, 0.72);
+  /* EN: Chart colors. A chart with one line uses --chart-line. Servers shown together take --chart-1 to --chart-8 in
+     this order, which stays distinguishable with color vision deficiencies.
+     JA: グラフの配色。線が 1 本のグラフには --chart-line を使う。サーバーを並べるときは --chart-1 から順に使い、
+     色覚の違いがあっても見分けられるようにする。 */
+  --chart-line: #257de0;
+  --chart-grid: #e3e8f0;
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
   /* EN: Sync native form controls with application theme. /
      JA: ネイティブフォーム部品 (チェックボックス等) をアプリテーマに追従させる。 */
   color-scheme: light;
@@ -224,6 +238,16 @@
   --color-gray-400: #b8bdd6;
   --color-gray-500: #a5abc6;
   --color-focus: #85c1ff;
+  --chart-line: #85c1ff;
+  --chart-grid: #565876;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
   /* EN: Twilight neon-pastel vector icon gradient tokens for dark mode.
      JA: ダークモード向けトワイライトネオンパステルベクターアイコン変数。 */
   --yk-blue-from: #a8d4ff;
@@ -349,6 +373,15 @@ body {
   :focus-visible {
     outline: 3px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  /* EN: Breaks Japanese headings and tab names between phrases instead of in the middle of a word. /
+     JA: 日本語の見出しとタブの名前を、単語の途中ではなく文節の区切りで改行する。 */
+  h1,
+  h2,
+  h3,
+  [role='tab'] {
+    word-break: auto-phrase;
   }
 
   button:not(:disabled),

@@ -13,10 +13,10 @@ import { AnimatePresence } from 'framer-motion'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import RestoreModal from '@/components/backup/RestoreModal'
 import AppLayout from '@/components/layout/AppLayout'
+import JvmWorldPanel from '@/components/metrics/JvmWorldPanel'
 import ReportButton from '@/components/metrics/ReportButton'
 import ServerBackupQuickPanel from '@/components/server/ServerBackupQuickPanel'
 import ServerMetricsPanel from '@/components/server/ServerMetricsPanel'
-import AdvancedTelemetryAccordion from '@/components/server/detail/AdvancedTelemetryAccordion'
 import ServerCrashCard from '@/components/server/detail/ServerCrashCard'
 import ServerDetailNotices from '@/components/server/detail/ServerDetailNotices'
 import ServerSummaryCard from '@/components/server/detail/ServerSummaryCard'
@@ -29,6 +29,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useServerDetail } from '@/hooks/useServerDetail'
 import { serverApi } from '@/lib/api'
+import { formatEpochInTz } from '@/lib/datetimeTz'
 import { PERM } from '@/lib/permissions'
 
 /**
@@ -127,13 +128,12 @@ export default function ServerDetailPage() {
           />
           <ServerMetricsPanel
             metrics={detail.metrics}
-            t={t}
             loading={detail.metricsLoading}
             errorKey={detail.metricsErrorKey}
             actions={!detail.metricsErrorKey ? <ReportButton serverId={serverId} timezone={detail.timezone} /> : undefined}
           />
           {!detail.metricsLoading && !detail.metricsErrorKey && detail.metrics.length > 0 && (
-            <AdvancedTelemetryAccordion metrics={detail.metrics} caps={detail.metricsCaps} t={t} />
+            <JvmWorldPanel data={detail.metrics} caps={detail.metricsCaps} formatTime={(epoch) => formatEpochInTz(epoch, detail.timezone, detail.locale, false)} />
           )}
         </AdvancedSection>
       </div>

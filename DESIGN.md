@@ -56,6 +56,11 @@ tokens:
       gray-400: "#6E7687 light / #B8BDD6 dark (supporting text)"
       gray-500: "Tailwind default light / #A5ABC6 dark"
       focus: "#6A8DFF light / #85C1FF dark (keyboard focus ring)"
+    chart:
+      chart-line: "#257DE0 light / #85C1FF dark (charts with one line)"
+      chart-grid: "#E3E8F0 light / #565876 dark"
+      chart-1..8 light: "#257DE0, #F47230, #00B894, #F2A600, #EE7FAC, #008A17, #6A4CE2, #EC4647"
+      chart-1..8 dark: "#338CED, #E76624, #00A888, #D28E05, #E24D8B, #0AAC23, #9887EF, #EB6263"
   typography:
     font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, bundled, Japanese)"
     weights: [400, 500, 600, 700, 800, 900]
@@ -160,7 +165,13 @@ Five states define `.status-dot.<state>` classes in `globals.css`, while `Server
 | `lost` | *(badge-only state)* | `bg-purple-100 text-purple-600` | `bg-purple-900/30 text-purple-400` |
 | `installing` | *(badge-only state)* | `bg-blue-100 text-blue-700` | `bg-blue-900/30 text-blue-400` |
 
-### 2.4 Disabled Controls
+### 2.4 Chart Colors
+
+- Use `--chart-line` for a chart with one line and `--chart-grid` for grid lines.
+- When servers are compared side by side, use `--chart-1` to `--chart-8` in this order. Neighboring colors stay distinguishable with color vision deficiencies only in this order, so never reorder or repeat them. A server keeps its color when the selection changes.
+- Never rely on color alone: add a legend. Never draw a chart with two vertical axes.
+
+### 2.5 Disabled Controls
 
 Avoid flat gray disabled fills. Preserve pastel hue using `disabled:opacity-50` (within 40%–70% as needed) and `disabled:cursor-not-allowed`.
 
@@ -179,6 +190,8 @@ Avoid flat gray disabled fills. Preserve pastel hue using `disabled:opacity-50` 
 | Body | `text-base` (17px) | Emphasized body copy |
 | Title | `text-lg` / `text-xl` + `font-bold` | Card and section headers |
 | Display | `text-2xl`+ + `font-black` | Page headings and primary KPIs |
+
+Headings and tab names break between Japanese phrases (`word-break: auto-phrase` in `globals.css`).
 
 Use `text-gray-700`/`text-gray-800` in Light mode and `dark:text-white`/`dark:text-gray-200` in Dark mode (with `gray-400`–`gray-600` / `dark:text-gray-300`–`400` for secondary captions).
 
@@ -241,8 +254,8 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 - **Console (`.console-window`)**: Exceptionally dark terminal window (`bg-gray-950 text-green-400 font-mono`) for readable server logs.
 - **Loading States**: Use `LoadingSpinner` for view loaders and `.loading-dot` + `.loading-dot--1/2/3` classes for splash indicators (never combine shorthand animations with inline `animationDelay`). Respect `prefers-reduced-motion: reduce`.
 - **Toasts**: `react-hot-toast` with `16px` border radius and the shared UI font configured in layout.
-- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `SectionCard`, `EmptyState`, `TabNav`, `SectionNav`, `SegmentedTabs`, `ActionMenu`, `AdvancedSection`, `Dialog`, `Field`, `StepProgress`, `ChoiceCard`, `StatusPill`, `Switch`, `CopyAddress`, and `CastImage` before writing a new variant.
-- **Switching vs. Acting**: Move between pages or sections with `TabNav` (up to four) or `SectionNav` (five or more; it becomes a list button where the row does not fit), and switch the view of one page with `SegmentedTabs`. Keep `.btn-puffy` for actions, and give it to one main action per group; the rest use `.btn-plain` or `ActionMenu`. Never build tabs that scroll sideways.
+- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `SectionCard`, `EmptyState`, `TabNav`, `SectionNav`, `SegmentedTabs`, `ActionMenu`, `AdvancedSection`, `Dialog`, `Field`, `StepProgress`, `ChoiceCard`, `StatusPill`, `Switch`, `CheckList`, `PasswordInput`, `SearchPickerDialog`, `CopyAddress`, `CopyField`, and `CastImage` before writing a new variant.
+- **Switching vs. Acting**: Move between pages or sections with `TabNav` (up to four) or `SectionNav` (five or more; where the row does not fit, it becomes tiles with the icon on top, and every destination stays in view), and switch the view of one page with `SegmentedTabs`. Keep `.btn-puffy` for actions, and give it to one main action per group; the rest use `.btn-plain` or `ActionMenu`. Never build tabs that scroll sideways or fold destinations into "More".
 - **Vector Icons (`YumekawaIcon` & `CountryFlagIcon`)**: Avoid OS emoji inconsistency in Web UI by rendering gradient-filled `YumekawaIcon` tokens (`--yk-*`), `lucide-react` strokes, and `country-flag-icons` flags (falling back to `globe`). External Discord message templates remain exempt for Discord Unicode emoji compatibility.
 
 ---

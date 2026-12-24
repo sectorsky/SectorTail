@@ -106,7 +106,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 
 `/alerts` および `/alerts/incidents` から異常監視を行います:
 
-- **柔軟なルール定義 (`AlertRule`)**: 7 種のワンクリックプリセット（`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`）や指標・詳細項目のツールチップ付きで閾値条件と推奨是正アクションを定義でき、一時サイレンス設定（`/rules/{id}/silence`）および Dry-run 検証（`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`）を備えます。
+- **柔軟なルール定義 (`AlertRule`)**: 7 種のワンクリックプリセット（`high_cpu`, `high_memory`, `low_tps`, `low_disk`, `high_mspt`, `low_uptime`, `player_spike`）や指標・詳細項目のツールチップ付きで閾値条件と推奨是正アクションを定義でき、一時サイレンス設定（`/rules/{id}/silence`）および Dry-run 検証（`POST /api/alerts/rules/{id}/dry-run`, `POST /api/alerts/rules/dry-run`）を備えます。画面では内容を 1 文で表示します。「知らせる時間帯」は表示中のタイムゾーンで入力し、API には UTC の分（`start_minute` / `end_minute`）で保存します。
 - **インシデントライフサイクル (`AlertIncident` / `AlertIncidentEntry`)**: 検知時にインシデントが起票され、時系列メモ・確認状態・解決履歴を一元管理できます。
 - **再認証・承認付き是正アクション**: インシデント画面からの自動／手動復旧アクションは承認フロー（`/incidents/{id}/approve`）および直接実行（`/incidents/{id}/execute`）の両方で `X-Reauth-Token` 再認証と監査ログ記録を伴って安全に実行されます。
 

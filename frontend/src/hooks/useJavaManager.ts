@@ -46,7 +46,6 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null)
   const [mcVersion, setMcVersion] = useState('1.21.4')
   const [serverType, setServerType] = useState('')
-  const [isCustomMcVersion, setIsCustomMcVersion] = useState(false)
   const [requiredMajor, setRequiredMajor] = useState<number | null>(null)
   const [requiredLoading, setRequiredLoading] = useState(false)
   const [downloadVersion, setDownloadVersion] = useState('25')
@@ -190,8 +189,6 @@ export function useJavaManager(t: (key: string, params?: Record<string, string |
     setMcVersion,
     serverType,
     setServerType,
-    isCustomMcVersion,
-    setIsCustomMcVersion,
     requiredMajor,
     isRequiredInstalled,
     requiredLoading,

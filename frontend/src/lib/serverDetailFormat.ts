@@ -7,23 +7,6 @@
  */
 
 /**
- * EN: Format ISO timestamp into localized HH:mm label under the target timezone.
- * JA: ISO 日時文字列を指定タイムゾーンの「時:分」表記へフォーマット。
- */
-export function toTzLabel(iso: string, tz: string, locale: string): string {
-  if (!iso) return ''
-  try {
-    return new Intl.DateTimeFormat(locale, {
-      timeZone: tz,
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(iso))
-  } catch {
-    return iso.slice(11, 16)
-  }
-}
-
-/**
  * EN: Parse JVM memory strings (e.g. "2G", "1024M") into megabyte numbers.
  * JA: JVM メモリ設定文字列（例: "2G", "1024M"）を MB 数値へ換算。
  */

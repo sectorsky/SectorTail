@@ -12,7 +12,7 @@ import Link from 'next/link'
 import { Activity, ExternalLink } from 'lucide-react'
 import { AuditActionIcon } from '@/components/icons/semanticIcons'
 import { NotificationTypeIcon } from '@/components/notifications/NotificationMetaBadges'
-import { resolveNotificationText } from '@/components/notifications/notificationHelpers'
+import { parseNotificationDetail, resolveNotificationText } from '@/components/notifications/notificationHelpers'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { formatEpochInTz } from '@/lib/datetimeTz'
@@ -102,7 +102,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div className="mt-0.5 shrink-0">
-                      <NotificationTypeIcon type={notif.type} />
+                      <NotificationTypeIcon notif={notif} rest={parseNotificationDetail(notif.detail || '').rest} />
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-gray-800 dark:text-white truncate">

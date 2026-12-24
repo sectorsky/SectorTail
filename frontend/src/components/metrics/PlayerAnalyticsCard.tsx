@@ -3,59 +3,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Analytical card summarizing player concurrency, peak hours, and session statistics.
- * JA: 同時接続数、ピーク時間帯、およびセッション滞在統計を要約表示するプレイヤー分析カード。
+ * EN: How many people played, when it was busiest, and how long they stayed.
+ * JA: 何人が遊んだか、いちばん混んだのはいつか、どれくらい遊んだかを示す。
  */
-
-import type { PlayerAnalysis } from '@/types'
+import SectionCard from '@/components/ui/SectionCard'
+import { useI18n } from '@/contexts/I18nContext'
+import { utcHourToLocal } from '@/lib/datetimeTz'
 import { formatDuration } from '@/lib/metricsFormat'
 import { translateKeySafe } from '@/lib/utils'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
-
-/**
- * EN: Player analytics card summarizing concurrent counts, peak hours, and session length.
- * JA: 同時接続数、ピーク時間帯、および平均セッション時間を要約表示するプレイヤー分析カード。
- */
+import type { PlayerAnalysis } from '@/types'
 
 interface Props {
   data: PlayerAnalysis | null
-  t: (key: string, params?: Record<string, string | number>) => string
-  fmtTime: (iso: string | null) => string
-  fmtHour: (hour: number | null) => string
+  timezone: string
+  formatIso: (iso: string | null) => string
 }
 
-export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props) {
+export default function PlayerAnalyticsCard({ data, timezone, formatIso }: Props) {
+  const { t } = useI18n()
   if (!data) return null
-  const nm = t('analytics.not_measured')
-  const item = (label: string, value: string) => (
-    <div className="min-w-0">
-      <div className="text-xs font-semibold text-gray-400">{label}</div>
-      <div className="truncate text-lg font-black text-gray-800 dark:text-white" title={value}>{value}</div>
-    </div>
-  )
+  const missing = t('analytics.not_measured')
+  const people = (count: number | null) => (count == null ? missing : t('analytics.people', { count }))
+  const facts: [string, string][] = [
+    [t('analytics.pa_peak'), people(data.peak_concurrent)],
+    [t('analytics.pa_peak_at'), data.peak_at ? formatIso(data.peak_at) : missing],
+    [t('analytics.pa_peak_hour'), data.peak_hour == null ? missing : utcHourToLocal(data.peak_hour, timezone)],
+    [t('analytics.pa_avg'), people(data.avg_concurrent)],
+    [t('analytics.pa_sessions'), String(data.session_count)],
+    [t('analytics.pa_avg_session'), data.avg_session_seconds == null ? missing : formatDuration(data.avg_session_seconds, t)],
+  ]
   return (
-    <div className="card-puffy p-4 min-w-0" role="region" aria-label={t('analytics.players')}>
-      <h3 className="mb-3 font-black text-gray-800 dark:text-white flex items-center gap-2">
-        <YumekawaIcon name="users" tone="purple" size={16} />
-        <span>{t('analytics.player_analysis_title')}</span>
-      </h3>
+    <SectionCard title={t('analytics.player_analysis_title')}>
       {data.unavailable_reason ? (
-        <div className="py-6 text-center text-sm text-amber-500 font-semibold">
-          {t('analytics.player_analysis_unavailable', {
-            reason: translateKeySafe(t, `analytics.pa_reason_${data.unavailable_reason}`, data.unavailable_reason),
-          })}
-        </div>
+        <p className="py-4 text-center text-sm text-gray-600 dark:text-gray-300">
+          {t('analytics.player_analysis_unavailable', { reason: translateKeySafe(t, `analytics.pa_reason_${data.unavailable_reason}`, data.unavailable_reason) })}
+        </p>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {item(t('analytics.pa_avg'), data.avg_concurrent == null ? nm : String(data.avg_concurrent))}
-          {item(t('analytics.pa_peak'), data.peak_concurrent == null ? nm : String(data.peak_concurrent))}
-          {item(t('analytics.pa_peak_at'), data.peak_at ? fmtTime(data.peak_at) : nm)}
-          {item(t('analytics.pa_peak_hour'), fmtHour(data.peak_hour))}
-          {item(t('analytics.pa_sessions'), String(data.session_count))}
-          {item(t('analytics.pa_avg_session'), data.avg_session_seconds == null ? nm : formatDuration(data.avg_session_seconds, t))}
-        </div>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-6">
+          {facts.map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-gray-600 dark:text-gray-300">{label}</dt>
+              <dd className="text-lg font-black text-gray-800 dark:text-white">{value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
-      <p className="mt-3 text-xs text-gray-400 font-semibold">{t('analytics.player_analysis_note')}</p>
-    </div>
+      <p className="text-xs text-gray-600 dark:text-gray-300">{t('analytics.player_analysis_note')}</p>
+    </SectionCard>
   )
 }

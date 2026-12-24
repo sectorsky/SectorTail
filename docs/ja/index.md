@@ -77,7 +77,7 @@
 | [`docs/en/database.md`](../en/database.md) | [`docs/ja/database.md`](database.md) | 開発者 | DB 担当者 / モデル追加・移行時 | 同期済み | 2026-12-24 |
 | [`docs/en/configuration.md`](../en/configuration.md) | [`docs/ja/configuration.md`](configuration.md) | 構築・運用・開発者 | 設定担当者 / `.env` 項目追加時 | 同期済み | 2026-12-24 |
 | [`docs/en/security-model.md`](../en/security-model.md) | [`docs/ja/security-model.md`](security-model.md) | 運用・監査担当者 | セキュリティ担当者 / 防御変更時 | 同期済み | 2026-12-24 |
-| [`docs/en/admin-recovery.md`](../en/admin-recovery.md) | [`docs/ja/admin-recovery.md`](admin-recovery.md) | 運用・保守担当者 | 認証メンテナ / CLI・トリガー変更時 | 同期済み | 2026-12-23 |
+| [`docs/en/admin-recovery.md`](../en/admin-recovery.md) | [`docs/ja/admin-recovery.md`](admin-recovery.md) | 運用・保守担当者 | 認証メンテナ / CLI・トリガー変更時 | 同期済み | 2026-12-24 |
 | [`docs/en/testing-and-licensing.md`](../en/testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](testing-and-licensing.md) | 開発者・QA | QA・法務担当者 / テスト・ライセンス時 | 同期済み | 2026-12-24 |
 | [`docs/en/glossary.md`](../en/glossary.md) | [`docs/ja/glossary.md`](glossary.md) | 翻訳・AI・開発者 | 文書管理者 / 用語追加時 | 同期済み | 2026-12-24 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | リリース担当者 | リリース記録 (`v0.0.1`) | 同期済み | 2026-11-28 |

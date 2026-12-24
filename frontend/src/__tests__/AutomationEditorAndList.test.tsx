@@ -53,6 +53,7 @@ vi.mock('@/lib/api', () => ({
   serverApi: { list: vi.fn().mockResolvedValue({ data: [{ id: 'srv-1', name: 'Main' }] }) },
   serverTagApi: { listAll: vi.fn().mockResolvedValue({ data: [] }) },
   discordCredentialsApi: { listForTask: vi.fn().mockResolvedValue({ data: [] }) },
+  settingsApi: { timezones: vi.fn().mockResolvedValue({ data: { timezones: [] } }) },
   discordTemplatesApi: { listPlaceholders: vi.fn().mockResolvedValue({ data: [] }) },
 }))
 

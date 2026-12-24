@@ -3,30 +3,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Modal inspecting missing probe intervals, downsampling segments, and collector downtime details.
- * JA: 欠測データ区間、ダウンサンプリング間隔、およびプローブ停止詳細を分析する診断モーダル。
+ * EN: Which records are missing in the chosen period, and why.
+ * JA: 選んだ期間のうち、どの記録が抜けているかと、その理由を示す。
  */
-
-import { useMemo } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, X } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import Dialog from '@/components/ui/Dialog'
+import { useI18n } from '@/contexts/I18nContext'
 import type { Metric } from '@/types'
-
-/**
- * EN: Missing data diagnostic modal presenting probe status and downsampling details.
- * JA: プローブ状態およびサンプリング欠測の内訳を表示する診断モーダルダイアログ。
- */
 
 interface Props {
   open: boolean
   onClose: () => void
   metrics: Metric[]
-  t: (key: string, params?: Record<string, string | number>) => string
-  fmtTime: (iso: string | null) => string
+  formatIso: (iso: string | null) => string
 }
 
-// 指標別 実測/欠測の対象フィールド。
-// labelKey は既存の i18n キー (ja/en 対称) を再利用する。
 const FIELD_DEFS: { field: keyof Metric; labelKey: string }[] = [
   { field: 'cpu_percent', labelKey: 'analytics.cpu' },
   { field: 'memory_mb', labelKey: 'analytics.memory' },
@@ -40,11 +31,10 @@ const FIELD_DEFS: { field: keyof Metric; labelKey: string }[] = [
   { field: 'jvm_heap_used_mb', labelKey: 'analytics.jvm_heap_used' },
 ]
 
-// 収集ステータスの表示順と既存ラベルキー (quality_* は既存 i18n キー)。
 const STATUS_ORDER = ['ok', 'partial', 'failed', 'not_running', 'unreachable'] as const
 
-export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtTime }: Props) {
-  // ── 収集ステータス別件数 (出現したもののみ) ──
+export default function MissingDataDetailModal({ open, onClose, metrics, formatIso }: Props) {
+  const { t } = useI18n()
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const m of metrics) {
@@ -54,7 +44,6 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
     return counts
   }, [metrics])
 
-  // ── 指標別 実測 / 欠測 ──
   const fieldRows = useMemo(() => {
     return FIELD_DEFS.map(({ field, labelKey }) => {
       let measured = 0
@@ -68,13 +57,13 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
     })
   }, [metrics])
 
-  // TPS の「未計測 (not_measured)」件数は欠測と区別して併記する
+  // EN: "Not measured" means the server type cannot report TPS, which is different from a lost record.
+  // JA: 「計測していない」は、その種類のサーバーが TPS を出せないことを指し、記録の抜けとは区別する。
   const tpsNotMeasured = useMemo(
     () => metrics.filter(m => m.tps_status === 'not_measured').length,
     [metrics],
   )
 
-  // ── エラーコード別件数 + 代表メッセージ ──
   const errorRows = useMemo(() => {
     const map: Record<string, { count: number; sample: string }> = {}
     for (const m of metrics) {
@@ -86,7 +75,6 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
     return Object.entries(map).sort((a, b) => b[1].count - a[1].count)
   }, [metrics])
 
-  // ── 欠測サンプル時刻一覧 (新しい順・最大 100 件) ──
   const missingTimes = useMemo(() => {
     return metrics
       .filter(m => m.collection_status !== 'ok')
@@ -96,165 +84,56 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
       .slice(0, 100)
   }, [metrics])
 
+  const statuses = [...STATUS_ORDER.filter((status) => statusCounts[status]), ...Object.keys(statusCounts).filter((status) => !(STATUS_ORDER as readonly string[]).includes(status))]
+
+  const table = (title: string, columns: string[], rows: { key: string; cells: ReactNode[] }[]) => (
+    <section>
+      <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{title}</h3>
+      <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-pastel-blue/40 dark:border-dream-border">
+        <table className="w-full text-sm text-gray-800 dark:text-gray-100">
+          <thead>
+            <tr className="border-b border-pastel-blue/40 text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">
+              {columns.map((column, index) => <th key={column} scope="col" className={`px-3.5 py-2 font-bold ${index === 0 ? 'text-left' : 'text-right'}`}>{column}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-pastel-blue/25 dark:divide-dream-border">
+            {rows.map((row) => (
+              <tr key={row.key}>
+                {row.cells.map((cell, index) => index === 0
+                  ? <th key={index} scope="row" className="px-3.5 py-2 text-left font-semibold">{cell}</th>
+                  : <td key={index} className="px-3.5 py-2 text-right tabular-nums">{cell}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0, y: 15 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.95, opacity: 0, y: 15 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-            className="card-puffy w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="missing-detail-title"
-          >
-            <div className="mb-4 flex items-start justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl bg-amber-100/70 dark:bg-dream-surface p-2 text-amber-500 dark:text-dream-neon-yellow">
-                  <AlertTriangle size={22} />
-                </div>
-                <h3 id="missing-detail-title" className="font-black text-gray-800 dark:text-white text-base sm:text-lg">
-                  {t('analytics.missing_modal_title')}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl p-1.5 text-gray-400 hover:bg-pastel-blue/20 dark:hover:bg-dream-bg transition-colors"
-                aria-label={t('common.cancel')}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* 収集ステータス別件数 */}
-            <section className="mb-5">
-              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                {t('analytics.missing_section_status')}
-              </h4>
-              <div className="overflow-x-auto rounded-2xl border border-pastel-blue/30 dark:border-dream-border">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-pastel-blue/30 dark:border-dream-border text-gray-400 font-bold bg-white/60 dark:bg-dream-surface/60">
-                      <th className="px-3 py-2">{t('analytics.missing_col_status')}</th>
-                      <th className="px-3 py-2 text-right">{t('analytics.missing_col_count')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-pastel-blue/20 dark:divide-dream-border font-semibold">
-                    {STATUS_ORDER.filter(st => (statusCounts[st] ?? 0) > 0).map(st => (
-                      <tr key={st}>
-                        <td className="px-3 py-2 text-gray-700 dark:text-gray-200">
-                          <span className={`inline-block w-2 h-2 rounded-full mr-2 ${st === 'ok' ? 'bg-pastel-green' : 'bg-amber-400'}`} />
-                          {t(`analytics.quality_${st}`)}
-                        </td>
-                        <td className="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">{statusCounts[st]}</td>
-                      </tr>
-                    ))}
-                    {Object.keys(statusCounts)
-                      .filter(st => !(STATUS_ORDER as readonly string[]).includes(st))
-                      .map(st => (
-                        <tr key={st}>
-                          <td className="px-3 py-2 text-gray-700 dark:text-gray-200">
-                            <span className="inline-block w-2 h-2 rounded-full mr-2 bg-gray-400" />
-                            {st}
-                          </td>
-                          <td className="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">{statusCounts[st]}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            {/* 指標別 実測 / 欠測 */}
-            <section className="mb-5">
-              <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                {t('analytics.missing_section_fields')}
-              </h4>
-              <div className="overflow-x-auto rounded-2xl border border-pastel-blue/30 dark:border-dream-border">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-pastel-blue/30 dark:border-dream-border text-gray-400 font-bold bg-white/60 dark:bg-dream-surface/60">
-                      <th className="px-3 py-2">{t('analytics.missing_col_metric')}</th>
-                      <th className="px-3 py-2 text-right">{t('analytics.missing_col_measured')}</th>
-                      <th className="px-3 py-2 text-right">{t('analytics.missing_col_missing')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-pastel-blue/20 dark:divide-dream-border font-semibold">
-                    {fieldRows.map(({ field, labelKey, measured, missing }) => (
-                      <tr key={field}>
-                        <td className="px-3 py-2 text-gray-700 dark:text-gray-200">
-                          {t(labelKey)}
-                          {field === 'tps' && tpsNotMeasured > 0 && (
-                            <span className="ml-2 text-xs text-gray-400">
-                              ({t('analytics.missing_not_measured')}: {tpsNotMeasured})
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-right text-green-600 dark:text-dream-neon-green font-bold">{measured}</td>
-                        <td className={`px-3 py-2 text-right font-bold ${missing > 0 ? 'text-amber-500' : 'text-gray-400'}`}>{missing}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            {/* エラーコード別件数 */}
-            {errorRows.length > 0 && (
-              <section className="mb-5">
-                <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                  {t('analytics.missing_section_errors')}
-                </h4>
-                <div className="overflow-x-auto rounded-2xl border border-pastel-blue/30 dark:border-dream-border">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-pastel-blue/30 dark:border-dream-border text-gray-400 font-bold bg-white/60 dark:bg-dream-surface/60">
-                        <th className="px-3 py-2">{t('analytics.missing_col_error')}</th>
-                        <th className="px-3 py-2 text-right">{t('analytics.missing_col_count')}</th>
-                        <th className="px-3 py-2">{t('analytics.missing_col_sample')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-pastel-blue/20 dark:divide-dream-border font-semibold">
-                      {errorRows.map(([code, { count, sample }]) => (
-                        <tr key={code}>
-                          <td className="px-3 py-2 font-mono text-xs text-red-500">{code}</td>
-                          <td className="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">{count}</td>
-                          <td className="px-3 py-2 text-gray-500 dark:text-gray-400 max-w-[16rem] truncate">{sample || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            )}
-
-            {/* 欠測サンプル時刻一覧 (新しい順・最大 100 件) */}
-            {missingTimes.length > 0 && (
-              <section>
-                <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
-                  {t('analytics.missing_section_times')}
-                </h4>
-                <ul className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border divide-y divide-pastel-blue/20 dark:divide-dream-border max-h-56 overflow-y-auto text-xs font-semibold">
-                  {missingTimes.map((iso, i) => (
-                    <li key={`${iso}-${i}`} className="px-3 py-1.5 text-gray-600 dark:text-gray-300">
-                      {fmtTime(iso)}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <Dialog open={open} onClose={onClose} size="lg" title={t('analytics.missing_modal_title')} description={t('analytics.missing_modal_desc')}>
+      <div className="space-y-6">
+        {table(t('analytics.missing_section_status'), [t('analytics.missing_col_status'), t('analytics.missing_col_count')], statuses.map((status) => ({
+          key: status,
+          cells: [(STATUS_ORDER as readonly string[]).includes(status) ? t(`analytics.quality_${status}`) : status, statusCounts[status]],
+        })))}
+        {table(t('analytics.missing_section_fields'), [t('analytics.missing_col_metric'), t('analytics.missing_col_measured'), t('analytics.missing_col_missing')], fieldRows.map((row) => ({
+          key: row.field,
+          cells: [row.field === 'tps' && tpsNotMeasured > 0 ? `${t(row.labelKey)} (${t('analytics.missing_not_measured')}: ${tpsNotMeasured})` : t(row.labelKey), row.measured, row.missing],
+        })))}
+        {errorRows.length > 0 && table(t('analytics.missing_section_errors'), [t('analytics.missing_col_error'), t('analytics.missing_col_sample'), t('analytics.missing_col_count')], errorRows.map(([code, row]) => ({
+          key: code,
+          cells: [<span key="code" className="font-mono text-xs">{code}</span>, <span key="sample" className="block max-w-64 truncate" title={row.sample}>{row.sample || '—'}</span>, row.count],
+        })))}
+        {missingTimes.length > 0 && (
+          <section>
+            <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{t('analytics.missing_section_times')}</h3>
+            <ul className="custom-scrollbar max-h-56 divide-y divide-pastel-blue/25 overflow-y-auto rounded-2xl border border-pastel-blue/40 text-sm tabular-nums text-gray-700 dark:divide-dream-border dark:border-dream-border dark:text-gray-200">
+              {missingTimes.map((iso, index) => <li key={`${iso}-${index}`} className="px-3.5 py-1.5">{formatIso(iso)}</li>)}
+            </ul>
+          </section>
+        )}
+      </div>
+    </Dialog>
   )
 }

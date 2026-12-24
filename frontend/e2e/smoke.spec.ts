@@ -31,7 +31,7 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     await expect(page.locator('input[autocomplete="current-password"]')).toBeVisible()
     // EN: Chromium treats 127.0.0.1 as a secure context so the Passkey login button renders automatically.
     // JA: Chromium は 127.0.0.1 をセキュアコンテキストとして扱うため Passkey ログインボタンが表示される。
-    await expect(page.getByRole('button', { name: /Sign in with Passkey|パスキーでログイン/i })).toBeVisible({
+    await expect(page.getByRole('button', { name: /Sign in with a passkey|パスキーでログイン/i })).toBeVisible({
       timeout: 15_000,
     })
 
@@ -42,16 +42,16 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     const tracker = trackBrowserErrors(page)
 
     await page.goto('/', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /About this app|このアプリについて/i }).click()
+    await page.getByRole('button', { name: /About SectorTail|SectorTail について/i }).click()
 
     await expect(page.getByText('SectorSky', { exact: false }).first()).toBeVisible()
     await expect(page.getByText('GPL-3.0-or-later')).toBeVisible()
     await expect(page.getByText(/NOT AN OFFICIAL MINECRAFT|Mojang/i).first()).toBeVisible()
 
-    await page.getByRole('button', { name: /Frontend \(Node\.js\)|フロントエンド/i }).click()
+    await page.getByRole('tab', { name: /Used by the screens|画面で使うソフト/ }).click()
     await expect(page.getByText(/next@|react@|axios@/i).first()).toBeVisible({ timeout: 15_000 })
 
-    await page.getByRole('button', { name: /Backend \(Python\)|バックエンド/i }).click()
+    await page.getByRole('tab', { name: /Used by the core|本体で使うソフト/ }).click()
     await expect(page.getByText(/fastapi|uvicorn|pydantic/i).first()).toBeVisible({ timeout: 15_000 })
 
     await page.keyboard.press('Escape')
@@ -95,7 +95,7 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     await page.locator('form button[type="submit"]').click()
 
     // Wait for password rotation request and user state refresh to unlock navigation.
-    await expect(page.getByText('Password Change Required')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.getByText(/Change your password first|最初にパスワードを変えてください/)).toHaveCount(0, { timeout: 15_000 })
 
     await page.goto('/dashboard', { waitUntil: 'networkidle' })
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
@@ -144,49 +144,47 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     await expect.poll(() => openedEventSockets.length, { timeout: 15_000 }).toBeGreaterThan(0)
     await assertNoRawI18nKeys(page)
 
-    // EN: Verify /security renders Passkeys card and /admin/security renders WebAuthn & SSO provider settings cleanly.
-    // JA: /security の Passkeys カードおよび /admin/security の WebAuthn・SSO プロバイダ設定が正常描画されることを検証する。
+    // EN: Verify /security renders the passkeys card and /admin/security renders the passkey and SSO provider settings.
+    // JA: /security のパスキーのカードと、/admin/security のパスキー・SSO の設定が表示されることを検証する。
     await page.goto('/security', { waitUntil: 'networkidle' })
-    await expect(page.getByText(/Passkeys \/ WebAuthn/i).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: /^(Passkeys|パスキー)$/ })).toBeVisible({ timeout: 15_000 })
     await assertNoRawI18nKeys(page)
 
     await page.goto('/admin/security', { waitUntil: 'networkidle' })
-    await expect(page.getByText(/Passkeys \/ WebAuthn Settings|パスキー \/ WebAuthn 設定/i).first()).toBeVisible({
+    await expect(page.getByText(/Advanced passkey settings|パスキーのくわしい設定/).first()).toBeVisible({
       timeout: 15_000,
     })
-    await expect(page.getByText(/SSO \/ OIDC Login Providers|SSO \/ OIDC ログインプロバイダ/i).first()).toBeVisible({
+    await expect(page.getByRole('heading', { name: /Sign in with other services \(SSO\)|外部サービスでのログイン（SSO）/ })).toBeVisible({
       timeout: 15_000,
     })
     await assertNoRawI18nKeys(page)
 
-    // EN: Verify /admin/network renders Gateway Diagnostics, Tunnel Binaries, and Tunnel Endpoints cleanly.
-    // JA: /admin/network 画面にゲートウェイ診断・バイナリ管理・トンネル一覧が正常描画されることを検証する。
+    // EN: Verify /admin/network renders the connection check, the tunnels, and the programs that run them.
+    // JA: /admin/network に、回線の診断・トンネルの一覧・トンネルを動かすプログラムが表示されることを検証する。
     await page.goto('/admin/network', { waitUntil: 'networkidle' })
-    await expect(page.getByText(/Gateway & Port Diagnostics|ゲートウェイ.*ポート診断/i).first()).toBeVisible({
+    await expect(page.getByRole('heading', { name: /Does port forwarding work here|この回線でポート開放を使えるか/ })).toBeVisible({
       timeout: 15_000,
     })
-    await expect(page.getByText(/Tunnel Binaries|トンネルバイナリ/i).first()).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText(/Managed Tunnel Endpoints|マネージドトンネル一覧/i).first()).toBeVisible({
+    await expect(page.getByText(/Programs that run the tunnels|トンネルを動かすプログラム/).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: /^(Tunnels|トンネル)$/ })).toBeVisible({
       timeout: 15_000,
     })
     await assertNoRawI18nKeys(page)
 
-    // EN: Verify /admin/settings Integrations tab disables SFTP Restart when SFTP is disabled and renders no raw i18n keys.
-    // JA: /admin/settings の外部連携タブで SFTP 無効時に再起動ボタンが無効化され、生キーが露出しないことを検証する。
+    // EN: Verify the outside services tab of /admin/settings disables the SFTP restart while SFTP is off.
+    // JA: /admin/settings の外部サービスのタブで、SFTP が無効のときに再起動ボタンを押せないことを検証する。
     await page.goto('/admin/settings', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /Integrations|外部連携/i }).first().click()
-    const sftpRestartBtn = page.getByRole('button', { name: /Restart|再起動/i }).last()
+    await page.getByRole('tab', { name: /Outside services|外部サービス/ }).click()
+    const sftpRestartBtn = page.getByRole('button', { name: /Restart SFTP|SFTP を再起動/ })
     await expect(sftpRestartBtn).toBeDisabled({ timeout: 10_000 })
     await assertNoRawI18nKeys(page)
 
-    // EN: Verify /admin/logs renders localized server category tab, process source guide, and no raw admin_logs.* keys.
-    // JA: /admin/logs 画面で cat_server が正しく翻訳され、出力元ガイドが表示されることを検証する。
+    // EN: Verify /admin/logs offers translated kinds of logs and says which part of SectorTail wrote each file.
+    // JA: /admin/logs で、ログの種類が翻訳されて選べ、各ファイルを書いた部分が示されることを検証する。
     await page.goto('/admin/logs', { waitUntil: 'networkidle' })
-    await expect(page.getByRole('button', { name: /Frontend Server \(server\)|フロントエンド サーバー \(server\)/i })).toBeVisible({
-      timeout: 15_000,
-    })
-    await expect(page.getByText(/sectortail-backend/).first()).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText(/sectortail-frontend/).first()).toBeVisible({ timeout: 15_000 })
+    const logKinds = page.getByRole('main').getByRole('combobox').first()
+    await expect(logKinds.locator('option', { hasText: /Screen service|画面を表示するしくみ/ })).toHaveCount(1)
+    await expect(page.getByText(/Main \(backend\)|本体 \(backend\)/).first()).toBeVisible({ timeout: 15_000 })
     const logsText = await page.evaluate(() => document.body?.innerText || '')
     expect(logsText).not.toContain('admin_logs.cat_server')
     await assertNoRawI18nKeys(page)
@@ -268,13 +266,13 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       ['aside', '/servers'],
       ['[role="menu"]', '/files'],
       ['aside', '/servers/e2e-demo'],
-      ['header', '/servers/e2e-demo/console'],
-      ['header', '/servers/e2e-demo/players'],
-      ['header', '/servers/e2e-demo/backup'],
-      ['header', '/servers/e2e-demo/automation'],
-      ['header', '/servers/e2e-demo/files'],
-      ['header', '/servers/e2e-demo/settings'],
-      ['header', '/servers/e2e-demo/mods'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/console'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/players'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/backup'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/automation'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/files'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/settings'],
+      ['nav[aria-label*="E2E Demo Paper"]', '/servers/e2e-demo/mods'],
       ['aside', '/dashboard'],
     ]
     for (const [scope, targetPath] of clientNavTargets) {
@@ -466,16 +464,20 @@ test.describe('SectorTail phone navigation smoke flow', () => {
     await page.goto('/servers/e2e-demo/backup', { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { level: 1, name: 'E2E Demo Paper' })).toBeVisible()
 
-    // EN: On a phone every section is listed behind one button instead of a row that scrolls sideways.
-    // JA: スマホでは、横にスクロールする列ではなく、1 つのボタンからすべての区分を選ぶ。
-    await page.getByRole('button', { name: /^(Current section: Backups|いま開いている画面: バックアップ)/ }).click()
-    const sections = page.locator('header nav').filter({ visible: true })
+    // EN: On a phone every page of the server is in view at once, without a list to open or a row to scroll sideways.
+    // JA: スマホでは、一覧を開いたり横にスクロールしたりしなくても、サーバーのすべての画面が最初から見える。
+    const sections = page.getByRole('navigation', { name: /^(Menu for E2E Demo Paper|E2E Demo Paper のメニュー)$/ })
     await expect(sections.getByRole('link')).toHaveCount(8)
+    for (const link of await sections.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 })
     await expect(sections.locator('[aria-current="page"]')).toHaveAttribute('href', '/servers/e2e-demo/backup')
-    await expect(sections.locator('a[href="/servers/e2e-demo/settings"]')).toBeInViewport({ ratio: 1 })
     await sections.locator('a[href="/servers/e2e-demo/players"]').click()
     await expect(page).toHaveURL(/\/servers\/e2e-demo\/players$/)
-    await expect(page.getByRole('button', { name: /^(Current section: Players|いま開いている画面: プレイヤー)/ })).toHaveAttribute('aria-expanded', 'false')
+    await expect(sections.locator('[aria-current="page"]')).toHaveAttribute('href', '/servers/e2e-demo/players')
+    await page.getByRole('button', { name: /Close menu|メニューを閉じる/ }).click()
+    await expect(sections).toBeHidden()
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: /Open menu|メニューを開く/ }).click()
+    await expect(sections).toBeVisible()
     await expect(page.getByRole('main').getByRole('button', { name: /^(Start|起動)$/ })).toBeVisible()
 
     await tabBar.locator('a[href="/settings"]').click()
@@ -544,16 +546,14 @@ test.describe('SectorTail automation smoke flow', () => {
     await editor.locator('select:has(option[value="execution_control"])').selectOption('execution_control')
     await editor.locator('select:has(option[value="wait"])').selectOption('wait')
 
-    // EN: On phones one button lists the five parts of the editor; every entry has to fit the narrow screen.
-    // JA: スマホでは 1 つのボタンから編集画面の 5 つの区分を選ぶ。どの項目も狭い画面に収まることを確かめる。
-    const picker = editor.getByRole('button', { name: /^(Current section|いま開いている画面)/ })
+    // EN: On phones all five parts of the editor stay in view, and each name has to fit the narrow screen.
+    // JA: スマホでも編集画面の 5 つの区分をすべて見せる。どの名前も狭い画面に収まることを確かめる。
+    const entries = editor.getByRole('tab')
     const parts = [/^(Name|名前)/, /^(When|いつ)/, /^(Only if|条件)/, /^(Actions|アクション)/, /^(Fine-tuning|くわしい設定)/]
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 })
+      await expect(entries).toHaveCount(parts.length)
       for (const part of parts) {
-        await picker.click()
-        const entries = editor.getByRole('navigation').filter({ visible: true }).getByRole('button')
-        await expect(entries).toHaveCount(parts.length)
         const clipped = await entries.evaluateAll((nodes) =>
           nodes.filter((node) => node.scrollWidth > node.clientWidth || node.getBoundingClientRect().right > window.innerWidth).length,
         )

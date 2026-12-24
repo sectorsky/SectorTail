@@ -1,81 +1,48 @@
-'use client'
 // Copyright (C) 2026 SectorSky
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Shared notification type icon and server identification badge components.
- * JA: 通知センターおよび通知一覧で共有する種別アイコン・サーバー識別バッジコンポーネント。
+ * EN: Icon tile that tells a notification's kind by its shape and its outcome by its color.
+ * JA: 通知の種類を形で、結果を色で示すアイコン。
  */
+import { AlertCircle, Archive, ArchiveRestore, Bell, BellRing, FileText, Globe, Loader2, PackageOpen, RefreshCw, Server, ShieldAlert, Zap, type LucideIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { getNotificationTone } from './notificationHelpers'
 
-import Link from 'next/link'
-import {
-  AlertCircle, Archive, Bell, BellRing, Calendar, Download, Globe, Server, ShieldAlert,
-} from 'lucide-react'
-
-/**
- * EN: Render semantic icon matching the notification category type.
- * JA: 通知種別に対応するセマンティックアイコンを描画する。
- */
-export function NotificationTypeIcon({ type }: { type: string }) {
-  switch (type) {
-    case 'backup': return <Archive size={14} className="shrink-0 text-purple-500" />
-    case 'restore': return <Download size={14} className="shrink-0 text-blue-500" />
-    case 'automation':
-    case 'automation_skipped':
-    case 'automation_confirmation': return <Calendar size={14} className="shrink-0 text-yellow-500" />
-    case 'server': return <Server size={14} className="shrink-0 text-green-500" />
-    case 'server_auto_start': return <Server size={14} className="shrink-0 text-amber-500" />
-    case 'server_crash': return <AlertCircle size={14} className="shrink-0 text-red-500" />
-    case 'world_reset': return <Globe size={14} className="shrink-0 text-emerald-500" />
-    case 'file': return <Download size={14} className="shrink-0 text-indigo-500" />
-    case 'security': return <ShieldAlert size={14} className="shrink-0 text-amber-500" />
-    case 'alert': return <BellRing size={14} className="shrink-0 text-rose-500" />
-    case 'import': return <Archive size={14} className="shrink-0 text-teal-500" />
-    default: return <Bell size={14} className="shrink-0 text-gray-500" />
-  }
+const TYPE_ICONS: Record<string, LucideIcon> = {
+  backup: Archive,
+  restore: ArchiveRestore,
+  automation: Zap,
+  automation_skipped: Zap,
+  automation_confirmation: Zap,
+  automation_message: Zap,
+  server: Server,
+  server_auto_start: Server,
+  server_crash: AlertCircle,
+  world_reset: Globe,
+  file: FileText,
+  transfer: FileText,
+  security: ShieldAlert,
+  alert: BellRing,
+  import: PackageOpen,
+  system_update: RefreshCw,
+  system_rollback: RefreshCw,
 }
 
-/**
- * EN: Render clickable server pill badge identifying which server emitted a notification.
- * JA: 通知の対象サーバーを一目で識別できるクリック可能なサーバー名ピルバッジを描画する。
- */
-export function NotificationServerBadge({
-  serverId,
-  serverName,
-  onNavigateClick,
-  surfaceTone = 'light',
-}: {
-  serverId?: string | null
-  serverName: string
-  onNavigateClick?: () => void
-  surfaceTone?: 'light' | 'nested'
-}) {
-  if (!serverName) return null
-  const darkSurface = surfaceTone === 'nested'
-    ? 'dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-border/40'
-    : 'dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-border/40'
-  const baseCls = `inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-xs font-bold text-gray-600 shadow-sm ${darkSurface}`
+const TONE_CLASSES = {
+  running: 'bg-pastel-blue/40 text-blue-700 dark:bg-blue-900/40 dark:text-dream-neon-blue',
+  good: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
+  warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-dream-neon-yellow',
+  bad: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  quiet: 'bg-gray-100 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
+} as const
 
-  if (serverId) {
-    return (
-      <Link
-        href={`/servers/${serverId}`}
-        onClick={(ev) => {
-          ev.stopPropagation()
-          onNavigateClick?.()
-        }}
-        className={`${baseCls} hover:bg-pastel-blue/20`}
-      >
-        <Server size={11} className="shrink-0 text-pastel-blue dark:text-dream-neon-blue" />
-        <span className="truncate">{serverName}</span>
-      </Link>
-    )
-  }
-
+export function NotificationTypeIcon({ notif, rest }: { notif: { type: string; status: string }; rest: Record<string, any> }) {
+  const tone = getNotificationTone(notif, rest)
+  const Icon = tone === 'running' ? Loader2 : TYPE_ICONS[notif.type] ?? Bell
   return (
-    <span className={baseCls}>
-      <Server size={11} className="shrink-0 text-pastel-blue dark:text-dream-neon-blue" />
-      <span className="truncate">{serverName}</span>
+    <span aria-hidden="true" className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl', TONE_CLASSES[tone])}>
+      <Icon size={19} className={tone === 'running' ? 'animate-spin' : undefined} />
     </span>
   )
 }

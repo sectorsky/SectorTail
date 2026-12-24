@@ -3,153 +3,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Collapsible advanced configuration fields for AlertRuleModal (operators, sensitivity, hysteresis, schedule, actions).
- * JA: AlertRuleModal 向けの折りたたみ詳細設定フォーム（演算子・感度・ヒステリシス・評価スケジュール・自動対応）。
+ * EN: Finer options of a notification rule: how values are compared, when it is active, how often it repeats, and
+ *     what happens automatically.
+ * JA: 通知ルールの細かい設定。比べ方、知らせる時間帯、繰り返しの間隔、自動で行うことを決める。
  */
-
-import type { Dispatch, SetStateAction } from 'react'
-import Tooltip from '@/components/Tooltip'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
+import Field, { INPUT_CLASS, NumberInput } from '@/components/ui/Field'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
-import type { AlertRuleFormData } from './AlertRuleModal'
+import { useAppSettings } from '@/contexts/SettingsContext'
+import { isAnomalyOperator, localTimeToUtcMinute, utcMinuteToLocalTime, type AlertRuleFormData } from '@/lib/alertRules'
+import { utcOffsetMinutes } from '@/lib/datetimeTz'
 
 const OPERATORS = ['ge', 'gt', 'le', 'lt', 'eq', 'ne', 'anomaly_zscore', 'anomaly_spike'] as const
 const ACTIONS = ['none', 'warning', 'backup_proposal', 'restart_proposal'] as const
-
-const minuteToTime = (m: number | null) =>
-  m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const timeToMinute = (v: string) => {
-  if (!v) return null
-  const [h, m] = v.split(':').map(Number)
-  return Number.isNaN(h) || Number.isNaN(m) ? null : (h * 60 + m) % 1440
-}
-
-export interface AlertNumericDrafts {
-  threshold: string
-  duration: string
-  cooldown: string
-  renotify: string
-  maxNotif: string
-}
+const LEVELS = ['low', 'medium', 'high'] as const
+const SENSITIVITY = {
+  anomaly_zscore: { low: 3.5, medium: 3, high: 2 },
+  anomaly_spike: { low: 80, medium: 50, high: 30 },
+} as const
 
 interface Props {
   form: AlertRuleFormData
-  setForm: Dispatch<SetStateAction<AlertRuleFormData>>
-  drafts: AlertNumericDrafts
-  setDrafts: Dispatch<SetStateAction<AlertNumericDrafts>>
-  resolveUnit: (metric: string, operator: string) => string
-  inputCls: string
+  onChange: (patch: Partial<AlertRuleFormData>) => void
 }
 
-export default function AlertRuleAdvancedFields({
-  form, setForm, drafts, setDrafts, resolveUnit, inputCls,
-}: Props) {
+export default function AlertRuleAdvancedFields({ form, onChange }: Props) {
   const { t } = useI18n()
-  const set = <K extends keyof AlertRuleFormData>(k: K, v: AlertRuleFormData[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const { timezone } = useAppSettings()
+  const offset = utcOffsetMinutes(timezone)
+  const schedule = form.schedule_config
+  const levels = isAnomalyOperator(form.operator) ? SENSITIVITY[form.operator as keyof typeof SENSITIVITY] : null
+  const level = levels ? LEVELS.find((item) => Math.abs(form.threshold - levels[item]) < 0.05) ?? '' : ''
 
   return (
-    <div className="grid grid-cols-1 gap-3 border-t border-pastel-blue/20 p-4 sm:grid-cols-2 dark:border-dream-border">
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.operator')}</span>
-          <Tooltip text={t('alerts.tip_operator')} />
-        </label>
-        <select
-          className={inputCls}
-          value={form.operator}
-          onChange={(e) => {
-            const op = e.target.value
-            const th = op === 'anomaly_zscore' ? 3.0 : op === 'anomaly_spike' ? 50 : form.threshold
-            setForm((f) => ({ ...f, operator: op, unit: resolveUnit(f.metric, op), threshold: th }))
-            if (op === 'anomaly_zscore' || op === 'anomaly_spike') setDrafts((d) => ({ ...d, threshold: String(th) }))
-          }}
-        >
-          {OPERATORS.map((o) => <option key={o} value={o}>{t(`alerts.op_${o}`)}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.duration_seconds')}</span>
-          <Tooltip text={t('alerts.tip_duration_seconds')} />
-        </label>
-        <input type="number" min={0} className={inputCls} value={drafts.duration} onChange={(e) => setDrafts((d) => ({ ...d, duration: e.target.value }))} />
-      </div>
-      {(form.operator === 'anomaly_zscore' || form.operator === 'anomaly_spike') && (
-        <div className="sm:col-span-2 rounded-xl border border-pastel-blue/30 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-bg/50">
-          <p className="mb-1.5 text-xs font-black text-gray-600 dark:text-gray-300">{t('alerts.sensitivity')}</p>
-          <div className="flex flex-wrap gap-2">
-            {(['low', 'medium', 'high'] as const).map((lvl) => {
-              const v = form.operator === 'anomaly_zscore' ? (lvl === 'low' ? 3.5 : lvl === 'medium' ? 3.0 : 2.0) : (lvl === 'low' ? 80 : lvl === 'medium' ? 50 : 30)
-              const active = Math.abs(Number(drafts.threshold) - v) < 0.05
-              return (
-                <button
-                  key={lvl} type="button"
-                  onClick={() => { set('threshold', v); setDrafts((d) => ({ ...d, threshold: String(v) })) }}
-                  className={`rounded-xl px-3 py-1 text-xs font-bold ${active ? 'bg-pastel-blue text-gray-800 dark:bg-dream-neon-blue dark:text-gray-900' : 'bg-white text-gray-600 dark:bg-dream-surface dark:text-gray-300'}`}
-                >
-                  {form.operator === 'anomaly_zscore' ? t(`alerts.sensitivity_${lvl}`) : `${t(`alerts.sensitivity_spike_${lvl}`)} (${v}%)`}
-                </button>
-              )
-            })}
-          </div>
-          <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-            {form.operator === 'anomaly_spike' ? t('alerts.spike_hint') : t('alerts.sensitivity_hint')}
-          </p>
-        </div>
-      )}
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.recover_threshold')}</span>
-          <Tooltip text={t('alerts.tip_recover_threshold')} />
-        </label>
-        <input type="number" step="any" className={inputCls} value={form.recover_threshold ?? ''} placeholder={t('alerts.recover_hint')} onChange={(e) => set('recover_threshold', e.target.value === '' ? null : Number(e.target.value))} />
-      </div>
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.cooldown_seconds')}</span>
-          <Tooltip text={t('alerts.tip_cooldown_seconds')} />
-        </label>
-        <input type="number" min={0} className={inputCls} value={drafts.cooldown} onChange={(e) => setDrafts((d) => ({ ...d, cooldown: e.target.value }))} />
-      </div>
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.renotify_interval_seconds')}</span>
-          <Tooltip text={t('alerts.tip_renotify_interval_seconds')} />
-        </label>
-        <input type="number" min={0} className={inputCls} value={drafts.renotify} onChange={(e) => setDrafts((d) => ({ ...d, renotify: e.target.value }))} />
-      </div>
-      <div>
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.max_notifications')}</span>
-          <Tooltip text={t('alerts.tip_max_notifications')} />
-        </label>
-        <input type="number" min={0} className={inputCls} value={drafts.maxNotif} onChange={(e) => setDrafts((d) => ({ ...d, maxNotif: e.target.value }))} />
-      </div>
-      <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-xs font-black text-gray-600 dark:text-gray-300">
-          <input type="checkbox" checked={form.schedule_config.enabled} onChange={(e) => set('schedule_config', { ...form.schedule_config, enabled: e.target.checked })} />
-          {t('alerts.schedule_enabled')}
-        </label>
-        {form.schedule_config.enabled && (
-          <div className="flex flex-wrap items-center gap-2">
-            <input type="time" className={inputCls + ' !w-auto'} value={minuteToTime(form.schedule_config.start_minute)} onChange={(e) => set('schedule_config', { ...form.schedule_config, start_minute: timeToMinute(e.target.value) })} aria-label={t('alerts.schedule_start')} />
-            <span className="text-xs text-gray-400">–</span>
-            <input type="time" className={inputCls + ' !w-auto'} value={minuteToTime(form.schedule_config.end_minute)} onChange={(e) => set('schedule_config', { ...form.schedule_config, end_minute: timeToMinute(e.target.value) })} aria-label={t('alerts.schedule_end')} />
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('alerts.operator')} hint={t('alerts.tip_operator')} className="sm:col-span-2">
+          <select
+            value={form.operator}
+            onChange={({ target }) => {
+              const next = SENSITIVITY[target.value as keyof typeof SENSITIVITY]
+              onChange({ operator: target.value, ...(next && { threshold: next.medium }) })
+            }}
+            className={INPUT_CLASS}
+          >
+            {OPERATORS.map((operator) => <option key={operator} value={operator}>{t(`alerts.op_${operator}`)}</option>)}
+          </select>
+        </Field>
+        {levels && (
+          <div className="space-y-2 sm:col-span-2">
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('alerts.sensitivity')}</p>
+            <SegmentedTabs
+              label={t('alerts.sensitivity')}
+              value={level}
+              onChange={(next) => onChange({ threshold: levels[next] })}
+              options={LEVELS.map((item) => ({ key: item, label: t(`alerts.sensitivity_${item}`) }))}
+            />
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t(form.operator === 'anomaly_spike' ? 'alerts.spike_hint' : 'alerts.sensitivity_hint')}</p>
           </div>
         )}
+        <Field label={t('alerts.recover_threshold')} hint={t('alerts.tip_recover_threshold')}>
+          <input
+            type="number"
+            step="any"
+            value={form.recover_threshold ?? ''}
+            placeholder={t('alerts.recover_hint')}
+            onChange={(event) => onChange({ recover_threshold: event.target.value === '' ? null : Number(event.target.value) })}
+            className={INPUT_CLASS}
+          />
+        </Field>
+        <Field label={t('alerts.cooldown_seconds')} hint={t('alerts.tip_cooldown_seconds')}>
+          <NumberInput value={form.cooldown_seconds} min={0} onCommit={(cooldown_seconds) => onChange({ cooldown_seconds })} />
+        </Field>
+        <Field label={t('alerts.renotify_interval_seconds')} hint={t('alerts.tip_renotify_interval_seconds')}>
+          <NumberInput value={form.renotify_interval_seconds} min={0} onCommit={(renotify_interval_seconds) => onChange({ renotify_interval_seconds })} />
+        </Field>
+        <Field label={t('alerts.max_notifications')} hint={t('alerts.tip_max_notifications')}>
+          <NumberInput value={form.max_notifications} min={0} onCommit={(max_notifications) => onChange({ max_notifications })} />
+        </Field>
+        <Field label={t('alerts.action')} hint={t('alerts.tip_action')} className="sm:col-span-2">
+          <select value={form.action_config.action} onChange={(event) => onChange({ action_config: { action: event.target.value } })} className={INPUT_CLASS}>
+            {ACTIONS.map((action) => <option key={action} value={action}>{t(`alerts.action_${action}`)}</option>)}
+          </select>
+        </Field>
       </div>
-      <div className="sm:col-span-2">
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-black text-gray-500 dark:text-gray-300">
-          <span>{t('alerts.action')}</span>
-          <Tooltip text={t('alerts.tip_action')} />
-        </label>
-        <select className={inputCls} value={form.action_config.action} onChange={(e) => set('action_config', { action: e.target.value })}>
-          {ACTIONS.map((a) => <option key={a} value={a}>{t(`alerts.action_${a}`)}</option>)}
-        </select>
-      </div>
-      <label className="flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300 sm:col-span-2">
-        <input type="checkbox" checked={form.is_enabled} onChange={(e) => set('is_enabled', e.target.checked)} />
-        {t('alerts.enabled')}
-      </label>
+
+      <Switch checked={schedule.enabled} onChange={(enabled) => onChange({ schedule_config: { ...schedule, enabled } })} label={t('alerts.schedule_enabled')} />
+      {schedule.enabled && (
+        <div className="grid grid-cols-2 gap-4">
+          <Field label={t('alerts.schedule_start')}>
+            <input type="time" value={utcMinuteToLocalTime(schedule.start_minute, offset)} onChange={(event) => onChange({ schedule_config: { ...schedule, start_minute: localTimeToUtcMinute(event.target.value, offset) } })} className={INPUT_CLASS} />
+          </Field>
+          <Field label={t('alerts.schedule_end')}>
+            <input type="time" value={utcMinuteToLocalTime(schedule.end_minute, offset)} onChange={(event) => onChange({ schedule_config: { ...schedule, end_minute: localTimeToUtcMinute(event.target.value, offset) } })} className={INPUT_CLASS} />
+          </Field>
+          <p className="col-span-2 text-sm text-gray-600 dark:text-gray-300">{t('alerts.schedule_hint', { timezone })}</p>
+        </div>
+      )}
+      <Switch checked={form.is_enabled} onChange={(is_enabled) => onChange({ is_enabled })} label={t('alerts.enabled')} />
     </div>
   )
 }

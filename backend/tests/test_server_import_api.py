@@ -201,7 +201,6 @@ REQUIRED_I18N_KEYS = [
     "api.import.archive_unsupported",
     "api.import.too_large",
     "api.import.dir_running",
-    "import.title",
     "import.question",
     "import.way_archive",
     "import.way_folder",

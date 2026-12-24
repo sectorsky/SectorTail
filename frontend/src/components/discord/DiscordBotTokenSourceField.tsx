@@ -136,7 +136,7 @@ export default function DiscordBotTokenSourceField({
                     type="button"
                     disabled={disabled}
                     onClick={onOpenCredentialsPanel}
-                    className="btn-puffy btn-puffy-pink inline-flex items-center gap-1.5 rounded-xl min-h-9 px-3 py-1 text-sm font-bold text-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:text-dream-bg"
+                    className="btn-puffy inline-flex min-h-10 items-center gap-1.5 px-3.5 text-sm"
                   >
                     <KeyRound size={16} />
                     <span>{t('server_settings.discord_bot_cred_open_panel_btn')}</span>
