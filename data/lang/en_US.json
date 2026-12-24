@@ -1363,7 +1363,8 @@
     "export_sheets": "Sheets: {sheets}",
     "export_agg": "Values",
     "export_agg_raw": "As recorded",
-    "export_agg_mean": "Averaged"
+    "export_agg_mean": "Averaged",
+    "report_dialog_hint": "Sums up the last day or week on one page."
   },
   "settings": {
     "title": "Shared settings",

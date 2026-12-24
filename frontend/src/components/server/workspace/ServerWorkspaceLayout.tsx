@@ -14,8 +14,10 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import AppShell from '@/components/layout/AppShell'
 import { findActiveServerTab, serverHref, visibleServerTabs } from '@/components/layout/navConfig'
 import ServerIcon from '@/components/server/ServerIcon'
+import { ServerPageActionsProvider } from '@/components/server/workspace/ServerPageActions'
 import ServerPageNav from '@/components/server/workspace/ServerPageNav'
 import ServerPowerControls, { ServerPowerDialogs, useServerPower } from '@/components/server/workspace/ServerPowerControls'
+import type { ActionMenuItem } from '@/components/ui/ActionMenu'
 import StatusPill, { StatusDot } from '@/components/ui/StatusPill'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -28,10 +30,12 @@ interface ServerFrameProps {
   server: MinecraftServer
   live: ServerStatusInfo | null
   onRefresh: () => void
+  /** EN: Entries that the open page adds to the menu. JA: 開いている画面がメニューに加える項目。 */
+  pageActions: ActionMenuItem[]
   children: ReactNode
 }
 
-function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
+function ServerFrame({ server, live, onRefresh, pageActions, children }: ServerFrameProps) {
   const { t } = useI18n()
   const pathname = usePathname()
   const { hasPermission, hasServerPermission } = useAuth()
@@ -62,7 +66,7 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
           <span className="hidden xl:inline-flex">{players}</span>
         </div>
       }
-      headerActions={<ServerPowerControls power={power} />}
+      headerActions={<ServerPowerControls power={power} extraItems={pageActions} />}
       tabs={
         <ServerPageNav
           label={t('server_tabs.label', { name })}
@@ -77,7 +81,7 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
           <StatusPill status={server.status} />
           {players}
         </div>
-        <ServerPowerControls power={power} />
+        <ServerPowerControls power={power} extraItems={pageActions} />
       </div>
       {children}
       <ServerPowerDialogs power={power} />
@@ -100,8 +104,12 @@ export default function ServerWorkspaceLayout({ serverId, children }: { serverId
     )
   }
   return (
-    <ServerFrame key={server.id} server={server} live={live} onRefresh={refresh}>
-      {children}
-    </ServerFrame>
+    <ServerPageActionsProvider key={server.id}>
+      {(pageActions) => (
+        <ServerFrame server={server} live={live} onRefresh={refresh} pageActions={pageActions}>
+          {children}
+        </ServerFrame>
+      )}
+    </ServerPageActionsProvider>
   )
 }

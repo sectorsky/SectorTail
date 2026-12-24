@@ -1363,7 +1363,8 @@
     "export_sheets": "シート: {sheets}",
     "export_agg": "値の扱い",
     "export_agg_raw": "そのまま",
-    "export_agg_mean": "平均にする"
+    "export_agg_mean": "平均にする",
+    "report_dialog_hint": "直近 1 日または 1 週間の様子を、1 枚にまとめます。"
   },
   "settings": {
     "title": "全体の設定",

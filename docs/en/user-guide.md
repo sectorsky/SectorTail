@@ -72,7 +72,7 @@ With "No", powering off right after playing is fine: the backup runs about a min
 
 ### Arranging the Overview
 
-The cards of a server's overview are split between "Always shown" and "Show more" (folded), in any order you like. Press **Arrange** to edit them on the page itself.
+The cards of a server's overview are split between "Always shown" and "Show more" (folded), in any order you like. Open the "…" menu beside the start/stop button and choose **Arrange** to edit them on the page itself.
 
 - **Moving**: The buttons on each card change its order and place. On a computer you can drag the cards as well.
 - **Width**: On computers and tablets, each card can take the full or half width.
@@ -82,6 +82,8 @@ The cards of a server's overview are split between "Always shown" and "Show more
 Your normal page does not change until you press **Save**.
 
 The layout is saved with your account and applies to the overview of every server. Other people's pages do not change. Notices about crashes and unfinished setup always come first.
+
+**Report** in the same "…" menu sums up the last day or week on one page, to view or to save as a PDF.
 
 ### Server Types & Setup
 

@@ -5,7 +5,7 @@
  * EN: Tests that cards of the server overview are never lost or repeated, whatever is stored or however they move.
  * JA: サーバーの「概要」のカードが、保存内容や移動のしかたによらず、消えたり重複したりしないことを検証する。
  */
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,14 +14,16 @@ const stored = vi.hoisted(() => ({ layout: null as unknown, presets: [] as unkno
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 vi.mock('react-hot-toast', () => ({ default: toast }))
-vi.mock('@/contexts/I18nContext', () => ({
-  useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${Object.values(params).join(' ')}` : key) }),
-}))
+vi.mock('@/contexts/I18nContext', () => {
+  const t = (key: string, params?: Record<string, unknown>) => (params ? `${key} ${Object.values(params).join(' ')}` : key)
+  return { useI18n: () => ({ t }) }
+})
 vi.mock('@/hooks/useUiPreferences', () => ({ useUiPreferences: () => ({ preferences: { advanced_open: true, overview_layout: stored.layout, overview_presets: stored.presets }, update }) }))
-vi.mock('@/components/metrics/ReportButton', () => ({ default: () => <button>report</button> }))
+vi.mock('@/components/metrics/ReportDialog', () => ({ default: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>report dialog</button> }))
 vi.mock('@/components/metrics/MetricChart', () => ({ default: ({ title }: { title: string }) => <i data-chart={title} /> }))
 
 import OverviewCards from '@/components/server/overview/OverviewCards'
+import { ServerPageActionsProvider } from '@/components/server/workspace/ServerPageActions'
 import {
   defaultOverviewLayout, MAX_OWN_PRESETS, moveOverviewCard, normalizeOverviewLayout, normalizeOwnPresets, OVERVIEW_PRESETS, presetOverviewLayout, toggleOverviewWidth,
 } from '@/lib/overviewLayout'
@@ -68,8 +70,20 @@ describe('OverviewCards', () => {
   let root: Root
   const sample = { epoch: 1, tps: 20, player_count: 2, cpu_percent: 5, memory_mb: 100, jvm_heap_used_mb: 50, gc_time_ms: 1, tile_entity_count: 3, loaded_chunks_count: 4 }
   const cards = { now: <b data-card="now" />, invite: <b data-card="invite" />, care: <b data-card="care" />, backup: <b data-card="backup" />, basics: <b data-card="basics" /> }
+  // EN: Stands in for the frame around the page, whose menu gets the entries. JA: メニューに項目を受け取る、画面の外側の枠の代わり。
+  const show = (page: ReactNode) => act(async () => root.render(
+    <ServerPageActionsProvider>
+      {(items) => (
+        <>
+          <div role="menu">{items.filter((item) => !item.hidden).map((item) => <button key={item.key} onClick={item.onSelect}>{item.label}</button>)}</div>
+          <main>{page}</main>
+        </>
+      )}
+    </ServerPageActionsProvider>,
+  ))
+  const menu = () => Array.from(host.querySelectorAll('[role=menu] button')).map((el) => el.textContent)
   const render = (over: object = {}, withCards: object = cards) =>
-    act(async () => root.render(<OverviewCards serverId="s1" detail={{ metrics: [sample], metricsLoading: false, metricsErrorKey: null, metricsCaps: null, timezone: 'UTC', locale: 'ja-JP', ...over } as never} cards={withCards} />))
+    show(<OverviewCards serverId="s1" detail={{ metrics: [sample], metricsLoading: false, metricsErrorKey: null, metricsCaps: null, timezone: 'UTC', locale: 'ja-JP', ...over } as never} cards={withCards} />)
   const button = (name: string) => Array.from(document.querySelectorAll('button')).find((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() === name)
   const click = (name: string) => act(async () => button(name)!.click())
   const order = () => Array.from(host.querySelectorAll('[data-card],[data-chart]')).map((el) => el.getAttribute('data-card') ?? el.getAttribute('data-chart'))
@@ -95,15 +109,32 @@ describe('OverviewCards', () => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 
-  it('shows all thirteen cards once, in the initial order, with nothing for arranging but one button', async () => {
+  it('shows all thirteen cards once, in the initial order, with the other actions in the menu above', async () => {
     await render()
     expect(order()).toEqual([
       'now', 'invite', 'care', 'backup', 'basics',
       'analytics.tps', 'analytics.players', 'analytics.cpu', 'analytics.memory',
       'analytics.jvm_heap_used', 'analytics.jvm_gc_title', 'analytics.tile_entities', 'analytics.loaded_chunks',
     ])
-    expect(Array.from(host.querySelectorAll('button')).map((el) => el.textContent?.trim()).filter((text) => text?.startsWith('overview.to_') || text?.startsWith('arrange.'))).toEqual([])
-    expect(button('overview.arrange')).toBeDefined()
+    expect(Array.from(host.querySelectorAll('main button')).map((el) => el.textContent)).toEqual([expect.stringMatching(/^overview\.details/)])
+    expect(menu()).toEqual(['analytics.report_title', 'overview.arrange'])
+  })
+
+  it('takes its entries out of the menu while arranging and when another page opens', async () => {
+    await render()
+    await click('overview.arrange')
+    expect(menu()).toEqual([])
+    await click('common.cancel')
+    expect(menu()).toHaveLength(2)
+    await show(<p>console</p>)
+    expect(menu()).toEqual([])
+  })
+
+  it('opens the reports from the menu', async () => {
+    await render()
+    await click('analytics.report_title')
+    await click('report dialog')
+    expect(button('report dialog')).toBeUndefined()
   })
 
   it('arranges cards on the page and keeps nothing until it is saved', async () => {
@@ -205,6 +236,6 @@ describe('OverviewCards', () => {
   it('gives one explanation instead of eight when the records cannot be read', async () => {
     await render({ metrics: [], metricsErrorKey: 'forbidden' })
     expect(host.textContent!.split('server_detail.metrics_forbidden')).toHaveLength(2)
-    expect(button('report')).toBeUndefined()
+    expect(menu()).toEqual(['overview.arrange'])
   })
 })

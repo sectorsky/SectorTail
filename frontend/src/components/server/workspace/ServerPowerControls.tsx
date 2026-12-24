@@ -54,7 +54,7 @@ type ServerPower = ReturnType<typeof useServerPower>
 
 interface ServerPowerControlsProps {
   power: ServerPower
-  /** EN: More entries for the menu, such as clone and delete in the server list. JA: 一覧の複製・削除など、メニューに加える項目。 */
+  /** EN: More entries for the menu, such as clone and delete in the server list, or those of the open page. JA: 一覧の複製・削除や、開いている画面の操作など、メニューに加える項目。 */
   extraItems?: ActionMenuItem[]
 }
 

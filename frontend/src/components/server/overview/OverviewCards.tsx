@@ -8,11 +8,12 @@
  * JA: サーバーの「概要」のカードを、利用者が決めた順に並べる。配置はアカウントごとに保存し、すべてのサーバーで使う。
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { FileText, SlidersHorizontal } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import ReportButton from '@/components/metrics/ReportButton'
+import ReportDialog from '@/components/metrics/ReportDialog'
 import OverviewEditor from '@/components/server/overview/OverviewEditor'
+import { useServerPageActions } from '@/components/server/workspace/ServerPageActions'
 import OverviewMetricCard, { isMetricCard, metricsMessageKey } from '@/components/server/overview/OverviewMetricCard'
 import AdvancedSection from '@/components/ui/AdvancedSection'
 import { arrangeCell } from '@/components/ui/ArrangeFrame'
@@ -32,6 +33,12 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
   const { t } = useI18n()
   const { preferences, update } = useUiPreferences()
   const [arranging, setArranging] = useState(false)
+  const [reporting, setReporting] = useState(false)
+  const canReport = !detail.metricsErrorKey
+  useServerPageActions(useMemo(() => [
+    { key: 'report', label: t('analytics.report_title'), icon: FileText, onSelect: () => setReporting(true), hidden: arranging || !canReport },
+    { key: 'arrange', label: t('overview.arrange'), icon: SlidersHorizontal, onSelect: () => setArranging(true), hidden: arranging },
+  ], [t, arranging, canReport]))
   const layout = useMemo(() => normalizeOverviewLayout(preferences.overview_layout), [preferences.overview_layout])
   const unavailable = new Set([...layout.top, ...layout.details].filter((id) => !isMetricCard(id) && !cards[id]))
   const show = (id: OverviewCardId) => (isMetricCard(id) ? <OverviewMetricCard id={id} detail={detail} /> : cards[id])
@@ -65,13 +72,6 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
     <>
       {top.length > 0 && grid(top, 'gap-5')}
 
-      <div className="flex flex-wrap items-center justify-end gap-2.5">
-        <button type="button" onClick={() => setArranging(true)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
-          <SlidersHorizontal size={16} aria-hidden="true" /> {t('overview.arrange')}
-        </button>
-        {!detail.metricsErrorKey && <ReportButton serverId={serverId} timezone={detail.timezone} />}
-      </div>
-
       {details.length > 0 && (
         <AdvancedSection title={t('overview.details')} contents={details.map((id) => t(`overview.card_${id}`))}>
           {shownDetails.length > 0 && grid(shownDetails, 'gap-4')}
@@ -82,6 +82,7 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
           )}
         </AdvancedSection>
       )}
+      {reporting && <ReportDialog serverId={serverId} timezone={detail.timezone} onClose={() => setReporting(false)} />}
     </>
   )
 }
