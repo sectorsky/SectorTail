@@ -12,29 +12,26 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Search, X, CornerDownLeft } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import { serverApi } from '@/lib/api'
+import { useServerList } from '@/hooks/useServerList'
 import {
-  ADMIN_NAV_GROUPS,
-  NAV_ITEMS,
-  SERVER_SUBROUTES,
+  NOTICE_TABS,
+  SECONDARY_PAGES,
+  SERVER_DESTINATIONS,
   canViewNavItem,
-  resolveServerSubrouteHref,
-} from '@/components/layout/sidebarNavConfig'
+  resolveServerDestinationHref,
+  visiblePrimaryNav,
+  visibleSettingsGroups,
+  type NavItem,
+} from '@/components/layout/navConfig'
 
 interface CommandEntry {
   id: string
   label: string
   subtitle: string
   href: string
-  category: 'page' | 'admin' | 'server'
+  category: 'page' | 'settings' | 'server'
   icon: ComponentType<{ size?: number; className?: string }>
   keywords: string
-}
-
-interface ServerSummary {
-  id: string
-  name: string
-  status?: string
 }
 
 interface CommandPaletteModalProps {
@@ -49,15 +46,14 @@ interface CommandPaletteModalProps {
 export default function CommandPaletteModal({ open, onClose }: CommandPaletteModalProps) {
   const router = useRouter()
   const pathname = usePathname()
-  const { user, hasPermission } = useAuth()
+  const { user, hasPermission, hasServerPermission } = useAuth()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [servers, setServers] = useState<ServerSummary[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
 
   const isAdmin = user?.role === 'admin'
-  const canSeeServers = isAdmin || hasPermission('menu.servers.read')
+  const { servers } = useServerList(open && (isAdmin || hasPermission('menu.servers.read')))
 
   useEffect(() => {
     if (!open) return
@@ -67,83 +63,60 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
       inputRef.current?.focus()
     }, 30)
 
-    let cancelled = false
-    if (canSeeServers) {
-      serverApi
-        .list()
-        .then(res => {
-          if (cancelled) return
-          const rows = Array.isArray(res.data) ? res.data : (res.data?.items ?? [])
-          setServers(rows.map((s: ServerSummary) => ({ id: s.id, name: s.name, status: s.status })))
-        })
-        .catch(() => {
-          if (!cancelled) setServers([])
-        })
-    }
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(focusTimer)
-    }
-  }, [open, canSeeServers])
+    return () => window.clearTimeout(focusTimer)
+  }, [open])
 
   const allEntries = useMemo<CommandEntry[]>(() => {
     const entries: CommandEntry[] = []
-
-    NAV_ITEMS.filter(item => canViewNavItem(item, isAdmin, hasPermission)).forEach(item => {
+    const addPage = (item: NavItem, category: CommandEntry['category'], subtitle: string) => {
       const label = t(item.labelKey)
+      const alias = item.aliasKey ? t(item.aliasKey) : ''
       entries.push({
-        id: `page:${item.href}`,
+        id: `${category}:${item.href}`,
         label,
-        subtitle: item.href,
+        subtitle,
         href: item.href,
-        category: 'page',
+        category,
         icon: item.icon,
-        keywords: `${label} ${item.href}`.toLowerCase(),
+        keywords: `${label} ${alias} ${subtitle} ${item.href}`.toLowerCase(),
       })
-    })
+    }
 
-    ADMIN_NAV_GROUPS.forEach(group => {
-      const groupLabel = t(group.labelKey)
-      group.items
-        .filter(item => canViewNavItem(item, isAdmin, hasPermission))
-        .forEach(item => {
-          const label = t(item.labelKey)
-          entries.push({
-            id: `admin:${item.href}`,
-            label,
-            subtitle: `${t('nav.admin_section')} / ${groupLabel}`,
-            href: item.href,
-            category: 'admin',
-            icon: item.icon,
-            keywords: `${label} ${groupLabel} ${item.href} admin`.toLowerCase(),
-          })
-        })
+    visiblePrimaryNav(isAdmin, hasPermission)
+      .filter(item => item.key !== 'notices')
+      .forEach(item => addPage(item, 'page', item.href))
+    ;[...NOTICE_TABS, ...SECONDARY_PAGES]
+      .filter(item => canViewNavItem(item, isAdmin, hasPermission))
+      .forEach(item => addPage(item, 'page', item.href))
+    visibleSettingsGroups(isAdmin, hasPermission).forEach(group => {
+      group.items.forEach(item => addPage(item, 'settings', `${t('nav.settings_hub')} / ${t(group.labelKey)}`))
     })
 
     const hasSearchText = query.trim().length > 0
     servers.forEach(srv => {
-      SERVER_SUBROUTES.forEach((sub, idx) => {
+      const name = srv.display_name || srv.name
+      SERVER_DESTINATIONS.forEach((destination, idx) => {
         // EN: When query is empty, show only primary server overview rows to keep list scannable.
         // JA: 未入力時は各サーバーの概要ルートのみ表示し、検索入力時に配下ルートを展開。
         if (!hasSearchText && idx > 0) return
-        if (sub.requiredPermission && !isAdmin && !hasPermission(sub.requiredPermission)) return
-        const routeLabel = t(sub.labelKey)
-        const targetHref = resolveServerSubrouteHref(sub, srv.id)
+        if (destination.requiredPermission && !isAdmin && !hasPermission(destination.requiredPermission)) return
+        if (destination.permission && !hasServerPermission(destination.permission, srv.id)) return
+        const routeLabel = t(destination.labelKey)
+        const targetHref = resolveServerDestinationHref(destination, srv.id)
         entries.push({
-          id: `server:${srv.id}:${sub.suffix || 'overview'}`,
-          label: idx === 0 ? srv.name : `${srv.name} — ${routeLabel}`,
+          id: `server:${srv.id}:${destination.suffix || 'overview'}`,
+          label: idx === 0 ? name : `${name} — ${routeLabel}`,
           subtitle: targetHref,
           href: targetHref,
           category: 'server',
-          icon: sub.icon,
-          keywords: `${srv.name} ${routeLabel} server ${sub.suffix} ${targetHref}`.toLowerCase(),
+          icon: destination.icon,
+          keywords: `${name} ${srv.name} ${routeLabel} server ${destination.suffix} ${targetHref}`.toLowerCase(),
         })
       })
     })
 
     return entries
-  }, [isAdmin, hasPermission, servers, t, query])
+  }, [isAdmin, hasPermission, hasServerPermission, servers, t, query])
 
   const filteredEntries = useMemo(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -180,7 +153,7 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
   }
 
   const categoryLabel = (category: CommandEntry['category']) => {
-    if (category === 'admin') return t('command_palette.category_admin')
+    if (category === 'settings') return t('nav.settings_hub')
     if (category === 'server') return t('command_palette.category_server')
     return t('command_palette.category_page')
   }

@@ -9,9 +9,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, BellRing, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
+import NoticeTabs from '@/components/layout/NoticeTabs'
+import PageIntro from '@/components/ui/PageIntro'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
@@ -93,15 +95,8 @@ export default function AlertIncidentsPage() {
   return (
     <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_incidents')} maxWidth="standard">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <AlertTriangle size={22} /> {t('alerts.title_incidents')}
-            <span className="text-sm font-bold text-gray-400">({total})</span>
-          </h1>
-          <Link href="/alerts" className="ml-auto flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-sm font-bold text-gray-600 shadow-btn dark:bg-dream-surface dark:text-gray-300">
-            <BellRing size={16} /> {t('alerts.title_rules')}
-          </Link>
-        </div>
+        <NoticeTabs active="incidents" />
+        <PageIntro description={t('alerts.incidents_description', { total })} />
 
         <div className="card-puffy flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('alerts.status_filter')}>

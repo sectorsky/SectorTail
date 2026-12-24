@@ -3,25 +3,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server instance overview page (/servers/[id]) orchestrating status, controls, quick links, backups, and metrics.
- * JA: サーバーの稼働状態、起動/停止制御、クイック導線、バックアップ、メトリクスを統括するサーバー詳細画面。
+ * EN: Server overview page (/servers/[id]) showing what needs attention, current figures, and recent backups.
+ * JA: 対応が必要なこと、現在の状態、最近のバックアップを表示するサーバーの「ようす」画面 (/servers/[id])。
  */
 import { useParams } from 'next/navigation'
-import Link from 'next/link'
 import { AnimatePresence } from 'framer-motion'
-import { ArrowLeft } from 'lucide-react'
-import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import RestoreModal from '@/components/backup/RestoreModal'
 import AppLayout from '@/components/layout/AppLayout'
 import ReportButton from '@/components/metrics/ReportButton'
 import ServerBackupQuickPanel from '@/components/server/ServerBackupQuickPanel'
 import ServerMetricsPanel from '@/components/server/ServerMetricsPanel'
-import ServerQuickLinks from '@/components/server/ServerQuickLinks'
 import AdvancedTelemetryAccordion from '@/components/server/detail/AdvancedTelemetryAccordion'
 import ServerCrashCard from '@/components/server/detail/ServerCrashCard'
-import ServerDetailHeader from '@/components/server/detail/ServerDetailHeader'
 import ServerDetailNotices from '@/components/server/detail/ServerDetailNotices'
+import ServerSummaryCard from '@/components/server/detail/ServerSummaryCard'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerDetail } from '@/hooks/useServerDetail'
@@ -29,8 +25,8 @@ import { serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
 
 /**
- * EN: Renders server detail view with modular header, setup notices, backups, telemetry, and modal force-kill confirm.
- * JA: 分割されたヘッダー・導入案内・バックアップ・詳細アコーディオン・強制終了確認モーダルを描画。
+ * EN: Renders crash and setup notices first, then the summary, metrics, and backups.
+ * JA: クラッシュと準備の案内を先頭に置き、概要・指標・バックアップを続けて描画する。
  */
 export default function ServerDetailPage() {
   const { t } = useI18n()
@@ -57,39 +53,10 @@ export default function ServerDetailPage() {
   }
 
   const canStart = hasServerPermission(PERM.LIFECYCLE_START, serverId)
-  const canStop = hasServerPermission(PERM.LIFECYCLE_STOP, serverId)
-  const canRestart = hasServerPermission(PERM.LIFECYCLE_RESTART, serverId)
-  const canForceKill = hasServerPermission(PERM.LIFECYCLE_FORCE_STOP, serverId)
 
   return (
     <AppLayout requiredPermission="server.read" title={detail.server.display_name || detail.server.name} maxWidth="standard">
       <div className="space-y-6">
-        <div>
-          <Link href="/servers" aria-label={t('common.back_to_server_list_hint')} title={t('common.back_to_server_list_hint')}>
-            <span className="inline-flex cursor-pointer select-none items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2 text-sm font-bold text-gray-600 shadow-btn transition-all duration-150 hover:-translate-y-0.5 hover:bg-pastel-blue/10 active:translate-y-0 active:shadow-sm dark:border-dream-border dark:bg-dream-surface dark:text-gray-300">
-              <ArrowLeft size={15} className="text-blue-400" aria-hidden="true" />
-              {t('common.back_to_server_list')}
-            </span>
-          </Link>
-        </div>
-
-        <ServerDetailHeader
-          server={detail.server}
-          liveStatus={detail.liveStatus}
-          nowTick={detail.nowTick}
-          timezone={detail.timezone}
-          locale={detail.locale}
-          actionLoading={detail.actionLoading}
-          runningTasksCount={detail.runningTasks.length}
-          canStart={canStart}
-          canStop={canStop}
-          canRestart={canRestart}
-          canForceKill={canForceKill}
-          onAction={detail.serverAction}
-          onRequestForceKill={() => detail.setForceKillConfirmOpen(true)}
-          t={t}
-        />
-
         <ServerCrashCard
           server={detail.server}
           canRead={hasServerPermission(PERM.CONSOLE_READ, serverId)}
@@ -113,11 +80,13 @@ export default function ServerDetailPage() {
           t={t}
         />
 
-        <ServerQuickLinks
-          serverId={serverId}
+        <ServerSummaryCard
+          server={detail.server}
+          liveStatus={detail.liveStatus}
+          nowTick={detail.nowTick}
+          timezone={detail.timezone}
+          locale={detail.locale}
           t={t}
-          dynmapUrl={detail.server.dynmap_url}
-          serverType={detail.server.server_type}
         />
 
         <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-12">
@@ -158,19 +127,6 @@ export default function ServerDetailPage() {
           />
         )}
       </AnimatePresence>
-
-      <ConfirmActionModal
-        open={detail.forceKillConfirmOpen}
-        title={t('server.action.force_kill')}
-        description={t('server_detail.force_kill_confirm')}
-        confirmLabel={t('server.action.force_kill')}
-        tone="danger"
-        loading={detail.actionLoading === 'force_kill'}
-        onConfirm={() => void detail.confirmForceKill()}
-        onCancel={() => {
-          if (detail.actionLoading !== 'force_kill') detail.setForceKillConfirmOpen(false)
-        }}
-      />
     </AppLayout>
   )
 }

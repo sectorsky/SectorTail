@@ -13,7 +13,6 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Archive, CalendarRange, Play, Plus, Settings, Sparkles, Trash2, Upload } from 'lucide-react'
 import toast from 'react-hot-toast'
 
-import BackButton from '@/components/BackButton'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 // EN: Request immediate notification store refresh upon backup or restore trigger.
 // JA: バックアップ・リストアタスク開始直後に通知ストアへ即時更新を要求。
@@ -305,7 +304,6 @@ export default function BackupPage() {
   return (
     <AppLayout requiredPermission="server.backup.read" title={pageTitle} maxWidth="standard">
       <div className="space-y-6">
-        <BackButton serverId={serverId} />
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Archive size={20} className="text-purple-400" />

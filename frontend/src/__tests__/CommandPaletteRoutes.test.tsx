@@ -17,8 +17,9 @@ const { pushMock, serverListMock, authHolder } = vi.hoisted(() => ({
   pushMock: vi.fn(),
   serverListMock: vi.fn(),
   authHolder: {
-    user: { role: 'admin' as string },
+    user: { id: 'u1', role: 'admin' as string },
     hasPermission: (() => true) as (perm: string) => boolean,
+    hasServerPermission: (() => true) as (perm: string, serverId: string) => boolean,
   },
 }))
 
@@ -40,17 +41,17 @@ vi.mock('@/contexts/I18nContext', () => ({
         'command_palette.empty': 'Empty',
         'command_palette.hint_arrows': 'Hint',
         'command_palette.category_page': 'Page',
-        'command_palette.category_admin': 'Admin',
         'command_palette.category_server': 'Server',
-        'command_palette.server_overview': 'Overview',
-        'command_palette.server_console': 'Console',
-        'command_palette.server_logs': 'Logs',
-        'command_palette.server_files': 'Files',
-        'command_palette.server_mods': 'Mods/Plugins',
-        'command_palette.server_backups': 'Backups',
-        'command_palette.server_settings': 'Settings',
-        'command_palette.server_metrics': 'Metrics',
-        'nav.admin_section': 'Admin',
+        'server_tabs.overview': 'Overview',
+        'server_tabs.console': 'Console',
+        'server_tabs.logs': 'Past logs',
+        'server_tabs.files': 'Files',
+        'server_tabs.mods': 'Mods & plugins',
+        'server_tabs.backup': 'Backups',
+        'server_tabs.settings': 'Settings',
+        'nav.analytics': 'Analytics',
+        'nav.alerts': 'Notification rules',
+        'nav.alias.alerts': 'Alert rules',
         'common.close': 'Close',
       }
       return labels[key] ?? key
@@ -59,6 +60,7 @@ vi.mock('@/contexts/I18nContext', () => ({
 }))
 
 vi.mock('@/lib/api', () => ({
+  isDocumentHidden: () => false,
   serverApi: {
     list: () => serverListMock(),
   },
@@ -81,11 +83,19 @@ vi.mock('framer-motion', () => ({
 
 import CommandPaletteModal from '@/components/layout/CommandPaletteModal'
 import {
-  ADMIN_NAV_GROUPS,
-  NAV_ITEMS,
-  SERVER_SUBROUTES,
-  resolveServerSubrouteHref,
-} from '@/components/layout/sidebarNavConfig'
+  NOTICE_TABS,
+  PRIMARY_NAV,
+  SECONDARY_PAGES,
+  SERVER_DESTINATIONS,
+  SETTINGS_GROUPS,
+  findActivePrimary,
+  findActiveServerTab,
+  resolveServerDestinationHref,
+  visiblePrimaryNav,
+  visibleServerTabs,
+  visibleSettingsGroups,
+} from '@/components/layout/navConfig'
+import { setServerListOwner } from '@/lib/serverListStore'
 
 /**
  * EN: Recursively collect App Router page paths defined under frontend/src/app.
@@ -144,7 +154,9 @@ describe('sidebar & command palette route integrity', () => {
     serverListMock.mockResolvedValue({
       data: [{ id: 'srv-1', name: 'Survival', status: 'running' }],
     })
-    authHolder.user = { role: 'admin' }
+    authHolder.user = { id: 'u1', role: 'admin' }
+    authHolder.hasServerPermission = () => true
+    setServerListOwner(null)
     authHolder.hasPermission = () => true
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -158,31 +170,64 @@ describe('sidebar & command palette route integrity', () => {
     container.remove()
   })
 
-  it('maps every NAV_ITEMS, ADMIN_NAV_GROUPS, and SERVER_SUBROUTES destination to a real page.tsx', () => {
-    const appDir = path.resolve(__dirname, '../app')
-    const actualRoutes = collectActualAppRoutes(appDir)
-
-    const normalizeRoute = (href: string) => href.split('?')[0].replace(/demo-id/g, '[id]')
-
-    for (const item of NAV_ITEMS) {
-      expect(actualRoutes.has(item.href), `Missing NAV_ITEMS route: ${item.href}`).toBe(true)
+  it('maps every navigation destination to a real page.tsx', () => {
+    const actualRoutes = collectActualAppRoutes(path.resolve(__dirname, '../app'))
+    const items = [...PRIMARY_NAV, ...NOTICE_TABS, ...SECONDARY_PAGES, ...SETTINGS_GROUPS.flatMap((group) => group.items)]
+    for (const item of items) {
+      expect(actualRoutes.has(item.href), `Missing route: ${item.href}`).toBe(true)
     }
-    for (const group of ADMIN_NAV_GROUPS) {
-      for (const item of group.items) {
-        expect(actualRoutes.has(item.href), `Missing ADMIN_NAV_GROUPS route: ${item.href}`).toBe(true)
-      }
-    }
-    for (const sub of SERVER_SUBROUTES) {
-      const resolved = resolveServerSubrouteHref(sub, 'demo-id')
-      const normalized = normalizeRoute(resolved)
-      expect(
-        actualRoutes.has(normalized),
-        `Missing SERVER_SUBROUTES target: ${resolved} (normalized: ${normalized})`,
-      ).toBe(true)
+    for (const destination of SERVER_DESTINATIONS) {
+      const href = resolveServerDestinationHref(destination, 'demo-id')
+      expect(actualRoutes.has(href.split('?')[0].replace('demo-id', '[id]')), `Missing server route: ${href}`).toBe(true)
     }
   })
 
-  it('navigates Backups to /servers/[id]/backup and Metrics to /analytics?server=[id]', async () => {
+  it('reaches every signed-in page from the navigation', () => {
+    const reachable = new Set([
+      ...[...PRIMARY_NAV, ...NOTICE_TABS, ...SECONDARY_PAGES, ...SETTINGS_GROUPS.flatMap((group) => group.items)].map((item) => item.href),
+      ...SERVER_DESTINATIONS.map((item) => `/servers/[id]${item.suffix}`),
+    ])
+    // EN: Opened from another page's content, or shown outside the signed-in area.
+    // JA: 他の画面の内容から開く画面と、ログイン前後の処理で表示する画面。
+    const elsewhere = ['/', '/~offline', '/auth/sso/callback', '/oauth/callback', '/alerts/incidents/[id]', '/servers/[id]/edit', '/servers/[id]/automation/test', '/admin/automation/test']
+    const missing = [...collectActualAppRoutes(path.resolve(__dirname, '../app'))].filter((route) => !reachable.has(route) && !elsewhere.includes(route))
+    expect(missing).toEqual([])
+  })
+
+  it('shows only what a limited account may open', () => {
+    const only = (...keys: string[]) => (perm: string) => keys.includes(perm)
+    const hrefs = (perms: string[]) => visiblePrimaryNav(false, only(...perms)).map((item) => item.href)
+    expect(hrefs(['menu.dashboard.read', 'menu.servers.read'])).toEqual(['/dashboard', '/servers', '/settings'])
+    expect(hrefs(['menu.alerts.read'])).toEqual(['/alerts/incidents', '/settings'])
+    expect(visibleSettingsGroups(false, only()).flatMap((group) => group.items.map((item) => item.href))).toEqual(['/security', '/support', '/contributors'])
+    expect(visibleSettingsGroups(false, only('user.read')).flatMap((group) => group.items.map((item) => item.href))).toContain('/admin/users')
+
+    const tabs = (type: string, allowed: string[]) =>
+      visibleServerTabs('s1', type, () => true, (perm) => allowed.includes(perm)).map((tab) => tab.key)
+    expect(tabs('paper', ['server.read', 'server.file.read'])).toEqual(['overview', 'mods', 'files'])
+    expect(tabs('viaproxy', ['server.read', 'server.file.read'])).toEqual(['overview', 'files'])
+    expect(tabs('velocity', ['server.read', 'server.file.read'])).toEqual(['overview', 'mods', 'files'])
+  })
+
+  it('keeps the right destination highlighted on nested pages', () => {
+    expect(findActivePrimary('/admin/users')).toBe('settings')
+    expect(findActivePrimary('/alerts/incidents/7')).toBe('notices')
+    expect(findActivePrimary('/files')).toBe('servers')
+    expect(findActiveServerTab('/servers/s1', 's1')).toBe('overview')
+    expect(findActiveServerTab('/servers/s1/logs', 's1')).toBe('console')
+    expect(findActiveServerTab('/servers/s1/automation/test', 's1')).toBe('automation')
+  })
+
+  it('finds a renamed page by its former name', async () => {
+    await act(async () => {
+      root.render(React.createElement(CommandPaletteModal, { open: true, onClose: vi.fn() }))
+    })
+    await flushAsync()
+    await setInputValue(container.querySelector('input[type="text"]') as HTMLInputElement, 'alert rules')
+    expect(findButtonByText(container, 'Notification rules')).toBeDefined()
+  })
+
+  it('navigates Backups to /servers/[id]/backup and Analytics to /analytics?server=[id]', async () => {
     const onClose = vi.fn()
     await act(async () => {
       root.render(React.createElement(CommandPaletteModal, { open: true, onClose }))
@@ -207,7 +252,7 @@ describe('sidebar & command palette route integrity', () => {
     expect(pushMock).toHaveBeenCalledWith('/servers/srv-1/backup')
 
     pushMock.mockReset()
-    const metricsBtn = findButtonByText(container, 'Survival — Metrics')
+    const metricsBtn = findButtonByText(container, 'Survival — Analytics')
     expect(metricsBtn).toBeDefined()
     await act(async () => {
       metricsBtn?.click()
@@ -215,8 +260,8 @@ describe('sidebar & command palette route integrity', () => {
     expect(pushMock).toHaveBeenCalledWith('/analytics?server=srv-1')
   })
 
-  it('hides server Metrics command entry when non-admin lacks menu.metrics.read', async () => {
-    authHolder.user = { role: 'user' }
+  it('hides the server Analytics entry when non-admin lacks menu.metrics.read', async () => {
+    authHolder.user = { id: 'u2', role: 'user' }
     authHolder.hasPermission = (perm: string) => perm === 'menu.servers.read'
 
     await act(async () => {
@@ -228,6 +273,6 @@ describe('sidebar & command palette route integrity', () => {
     await setInputValue(input, 'Survival')
 
     expect(findButtonByText(container, 'Survival — Backups')).toBeDefined()
-    expect(findButtonByText(container, 'Survival — Metrics')).toBeUndefined()
+    expect(findButtonByText(container, 'Survival — Analytics')).toBeUndefined()
   })
 })

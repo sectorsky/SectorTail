@@ -12,7 +12,6 @@ import { useParams } from 'next/navigation'
 import { Package, Layers } from 'lucide-react'
 
 import AppLayout from '@/components/layout/AppLayout'
-import BackButton from '@/components/BackButton'
 import ModsTabContent from '@/components/server/ModsTabContent'
 import DatapacksTabView from '@/components/server/datapacks/DatapacksTabView'
 import { useI18n } from '@/contexts/I18nContext'
@@ -72,7 +71,6 @@ export default function ServerModsPage() {
     return (
       <AppLayout title={pageTitle} maxWidth="standard">
         <div className="mx-auto max-w-6xl space-y-6">
-          <BackButton serverId={serverId} />
           <h2 className="text-2xl font-black text-gray-800 dark:text-white">{t('nav.mods')}</h2>
           <div className="card-puffy p-12 text-center font-bold text-gray-500">{t('common.access_denied')}</div>
         </div>
@@ -83,7 +81,6 @@ export default function ServerModsPage() {
   return (
     <AppLayout title={pageTitle} maxWidth="standard">
       <div className="mx-auto max-w-6xl space-y-5">
-        <BackButton serverId={serverId} />
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="flex items-center gap-2 text-2xl font-black text-gray-800 dark:text-white">

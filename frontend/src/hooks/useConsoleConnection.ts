@@ -231,7 +231,14 @@ export function useConsoleConnection(
 
       const isStopped = isStoppedServerStatus(meta.status)
       serverStoppedRef.current = isStopped
-      if (prevStatusRef.current && prevStatusRef.current !== 'starting' && meta.status === 'starting') {
+      // EN: The server is started from the page header, so detect a launch here even when it finishes between two polls.
+      // JA: 起動はページ上部のボタンから行われるため、確認の合間に起動が終わった場合もここで検知する。
+      const previous = prevStatusRef.current
+      const launched = previous !== null && !isStopped
+        && (isStoppedServerStatus(previous) || (previous !== 'starting' && meta.status === 'starting'))
+      const socketState = wsRef.current?.readyState
+      const socketAlive = socketState === WebSocket.OPEN || socketState === WebSocket.CONNECTING
+      if (launched || (previous !== null && !isStopped && !socketAlive && !wsFallbackRef.current)) {
         historyLoadedRef.current = false
         setLogs([])
         wsRef.current?.close()
@@ -293,14 +300,6 @@ export function useConsoleConnection(
     t,
     logs,
     setLogs,
-    setServerStatus,
-    setConnected,
-    serverStoppedRef,
-    historyLoadedRef,
-    wsRef,
-    resetWsFallback,
-    connect,
-    pollStatus,
   })
 
   return {

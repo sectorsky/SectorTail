@@ -778,7 +778,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          // NavigationOverlay (z-[9999]) より上位に配置し、モバイルドロワーからも開けるようにする。
+          // 画面切り替えの進行バー (z-[9999]) より上位に配置する。
           className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/40 backdrop-blur-sm lg:items-center lg:p-4"
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >

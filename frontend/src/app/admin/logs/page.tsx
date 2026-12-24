@@ -63,7 +63,7 @@ export default function AdminLogsPage() {
 
   return (
     <AppLayout title={t('admin_logs.title')} adminOnly maxWidth="wide">
-      <div className="space-y-3 xl:flex xl:h-[calc(100vh-8.5rem)] xl:flex-col xl:space-y-3">
+      <div className="space-y-3 xl:flex xl:h-[calc(100vh-var(--shell-offset))] xl:flex-col xl:space-y-3">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <FileText size={18} className="shrink-0 text-blue-400" />

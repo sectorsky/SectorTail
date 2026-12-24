@@ -188,8 +188,8 @@ Use `text-gray-700`/`text-gray-800` in Light mode and `dark:text-white`/`dark:te
 
 - **Screen Composition**: Stack every screen as *result → main action → advanced settings*. Show one primary button (`.btn-puffy`) per area, use `.btn-plain` beside it, put the rest into `ActionMenu`, and move settings that most people never touch into `AdvancedSection`. Its closed heading always lists what is inside, so no feature is hidden.
 - **Spacing Grid**: Use Tailwind's 4px grid (`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`); avoid arbitrary pixel spacing values.
-- **Application Shell**: `AppLayout` (header + collapsible mobile drawer sidebar) frames `.card-puffy` grids cleanly across `sm:`, `md:`, and `lg:` breakpoints.
-- **z-index Hierarchy**: Page content < Sidebar/drawer (`z-40`) < Standard modals (`z-50`) < Nested confirmation modals (`z-[60]`–`z-[70]`) < Navigation/splash/priority modals (`z-[9999]`–`z-[10000]`) < Fullscreen update overlay (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`). Component-level details live in [frontend/AGENTS.md](frontend/AGENTS.md) Section 1.
+- **Application Shell**: `AppLayout` draws the shared frame (`AppShell`). There are only five destinations, defined in `navConfig.ts`; they appear in the sidebar from `lg:` up and in a bottom tab bar below it. The top bar already shows the page name, so do not repeat it in the content. For pages inside a server, `app/servers/[id]/layout.tsx` keeps the name, state, main action, and tabs in place. Give sticky footers `bottom-tabbar` so the tab bar never covers them.
+- **z-index Hierarchy**: Page content < Top bar (`z-30`) < Tab bar (`z-40`) < Standard modals (`z-50`) < Action menus (`z-[55]`) < Nested confirmation modals (`z-[60]`–`z-[70]`) < Navigation/splash/priority modals (`z-[9999]`–`z-[10000]`) < Fullscreen update overlay (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`). Component-level details live in [frontend/AGENTS.md](frontend/AGENTS.md) Section 1.
 
 ---
 
@@ -241,7 +241,7 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 - **Console (`.console-window`)**: Exceptionally dark terminal window (`bg-gray-950 text-green-400 font-mono`) for readable server logs.
 - **Loading States**: Use `LoadingSpinner` for view loaders and `.loading-dot` + `.loading-dot--1/2/3` classes for splash indicators (never combine shorthand animations with inline `animationDelay`). Respect `prefers-reduced-motion: reduce`.
 - **Toasts**: `react-hot-toast` with `16px` border radius and the shared UI font configured in layout.
-- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageHeader`, `TabNav`, `ActionMenu`, `AdvancedSection`, `StatusPill`, and `CastImage` before writing a new variant.
+- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `TabNav`, `ActionMenu`, `AdvancedSection`, `StatusPill`, `Switch`, and `CastImage` before writing a new variant.
 - **Vector Icons (`YumekawaIcon` & `CountryFlagIcon`)**: Avoid OS emoji inconsistency in Web UI by rendering gradient-filled `YumekawaIcon` tokens (`--yk-*`), `lucide-react` strokes, and `country-flag-icons` flags (falling back to `globe`). External Discord message templates remain exempt for Discord Unicode emoji compatibility.
 
 ---

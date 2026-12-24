@@ -15,6 +15,8 @@ import toast from 'react-hot-toast'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AppLayout from '@/components/layout/AppLayout'
+import NoticeTabs from '@/components/layout/NoticeTabs'
+import PageIntro from '@/components/ui/PageIntro'
 import NotificationCardItem from '@/components/notifications/NotificationCardItem'
 import { parseNotificationDetail, type NotificationItem } from '@/components/notifications/notificationHelpers'
 import { useAuth } from '@/contexts/AuthContext'
@@ -137,12 +139,11 @@ export default function NotificationsPage() {
   return (
     <AppLayout requiredPermission="menu.notifications.read" title={t('nav.notifications')} maxWidth="narrow">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Bell size={20} className="text-pastel-pink" />
-            <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('nav.notifications')}</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <NoticeTabs active="inbox" />
+        <PageIntro
+          description={t('notifications.page_description')}
+          actions={
+            <>
             {unreadCount > 0 && (
               <button
                 type="button"
@@ -164,8 +165,9 @@ export default function NotificationsPage() {
             <button onClick={handleExport} className="btn-plain flex items-center gap-2 px-4 py-2 text-sm font-bold">
               <Download size={16} /> {t('common.export')} CSV
             </button>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         <div className="card-puffy grid grid-cols-1 gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-12">
           <div className="relative sm:col-span-2 lg:col-span-4">

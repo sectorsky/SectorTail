@@ -10,7 +10,6 @@
 import { useParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import AppLayout from '@/components/layout/AppLayout'
-import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
@@ -40,7 +39,6 @@ export default function FilesPage() {
   return (
     <AppLayout requiredPermission="server.file.read" title={pageTitle} maxWidth="wide">
       <div className="mx-auto w-full max-w-[1440px] space-y-4">
-        <BackButton serverId={serverId} />
         <FileManager serverId={serverId} serverName={serverName} t={t} />
       </div>
     </AppLayout>

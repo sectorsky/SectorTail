@@ -68,7 +68,7 @@ MAX_COMPONENT_LINES = 300
 #     項目の追加や値の引き上げは行わない。
 OVERSIZED_COMPONENT_BASELINE: dict[str, int] = {
     "frontend/src/app/analytics/page.tsx": 740,
-    "frontend/src/app/servers/[id]/backup/page.tsx": 458,
+    "frontend/src/app/servers/[id]/backup/page.tsx": 456,
     "frontend/src/components/TimezonePicker.tsx": 383,
     "frontend/src/components/about/AboutAppModal.tsx": 841,
     "frontend/src/components/backup/BackupStorageTargetsEditor.tsx": 924,

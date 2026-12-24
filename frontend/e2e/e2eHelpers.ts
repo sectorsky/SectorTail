@@ -132,6 +132,43 @@ export async function mockE2eDemoServerApis(page: Page): Promise<void> {
     if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {})
   })
 
+  await page.context().route(/\/api\/servers\/?(?:\?|$)/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([demoServer]) })
+      : route.fallback(),
+  )
+
+  await page.context().route(/\/api\/console\/e2e-demo\//, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(route.request().url().includes('ws-ticket') ? { ticket: '' } : { logs: [] }),
+    }),
+  )
+
+  await page.context().route(/\/api\/alerts\/incidents\/e2e-incident/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        incident: {
+          id: 'e2e-incident',
+          server_id: 'e2e-demo',
+          server_name: 'E2E Demo Paper',
+          metric: 'tps',
+          severity: 'warning',
+          status: 'resolved',
+          fired_at: '2026-01-01T00:00:00Z',
+          resolved_at: '2026-01-01T00:10:00Z',
+          fire_value: 12,
+          resolve_value: 20,
+          notify_count: 1,
+        },
+        entries: [],
+      }),
+    }),
+  )
+
   await page.context().route(/\/api\/servers\/e2e-demo(?:[/?#]|$)/, (route) => {
     const pathname = new URL(route.request().url()).pathname
     if (pathname.endsWith('/mods')) {

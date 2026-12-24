@@ -28,7 +28,7 @@ Global automations (`/admin/automation`) and per-server automations (`/servers/[
 
 Variables such as `{player}` or the backup file name can be selected only if the chosen trigger provides them. A variable that only some of the registered events provide is marked "Empty for some events".
 
-### Notification Center Display
+### Display in Notifications
 
 Each automation has a `notification_center_mode`.
 
@@ -38,11 +38,11 @@ Each automation has a `notification_center_mode`.
 | `on_error` (Failures only) | Failures only | New event automations |
 | `none` (Never) | None | - |
 
-- Only the notification center display changes. Run history (`AutomationExecutionLog`), logs, and Discord or other deliveries are unaffected.
+- Only the display in Notifications changes. Run history (`AutomationExecutionLog`), logs, and Discord or other deliveries are unaffected.
 - Approval requests and notifications from the in-app notification (`notify`) action are always shown.
 - When an event fires but the conditions are not met, the skipped run appears only in the history.
-- With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from the notification center.
-- The dashboard's action-needed list also reads notifications, so failures hidden by `none` do not appear there.
+- With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from Notifications.
+- The attention list on Home also reads notifications, so failures hidden by `none` do not appear there.
 
 ### Automated World Resets (`world_reset`)
 
@@ -68,7 +68,7 @@ Reset resource worlds and event servers on any schedule. Start from **Set up aut
 - An automated reset is skipped if the last one on that server succeeded less than an hour ago. **Run now** is not limited.
 - If there is no terrain data to erase, the reset finishes without changing anything and does not keep the server from starting.
 - During a reset, the server cannot be started or backed up, and manual resets, world imports, and restores are refused.
-- Failures and skipped resets are always notified, whatever the notification center setting is.
+- Failures and skipped resets are always notified, whatever the notification display setting is.
 - Creating, changing, duplicating, importing, enabling, running, and approving a reset requires `server.settings.write` and reauthentication.
 
 **Edition differences**

@@ -11,7 +11,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowLeft } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
@@ -140,11 +139,12 @@ export default function AlertIncidentDetailPage() {
     return proposed === 'backup' || proposed === 'restart' ? proposed : null
   })()
 
+  const back = { href: '/alerts/incidents', label: t('alerts.title_incidents') }
   if (view === 'loading') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><LoadingSpinner className="py-12" /></AppLayout>
+    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} back={back} maxWidth="standard"><LoadingSpinner className="py-12" /></AppLayout>
   }
   if (view === 'error') {
-    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard"><div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div></AppLayout>
+    return <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} back={back} maxWidth="standard"><div className="card-puffy p-6 text-center text-sm font-bold text-red-500 dark:text-red-300" role="alert">{error}</div></AppLayout>
   }
 
   const isOpen = ['open', 'acknowledged', 'in_progress'].includes(incident.status)
@@ -156,12 +156,8 @@ export default function AlertIncidentDetailPage() {
   }
 
   return (
-    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} maxWidth="standard">
+    <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.detail_title')} back={back} maxWidth="standard">
       <div className="space-y-6">
-        <Link href="/alerts/incidents" className="inline-flex items-center gap-1 text-sm font-bold text-gray-500 hover:text-gray-700 dark:text-gray-300 dark:hover:text-white">
-          <ArrowLeft size={16} /> {t('alerts.title_incidents')}
-        </Link>
-
         <div className={hasRightRail ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : 'space-y-6'}>
           <div className={hasRightRail ? 'min-w-0 space-y-6 xl:col-span-8' : 'space-y-6'}>
             <div className="card-puffy p-6">

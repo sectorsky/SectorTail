@@ -9,7 +9,6 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import BackButton from '@/components/BackButton'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AppLayout from '@/components/layout/AppLayout'
 import ServerCloneModal from '@/components/server/ServerCloneModal'
@@ -76,13 +75,10 @@ function ServerSettingsContent() {
   return (
     <AppLayout requiredPermission="server.settings.read" title={pageTitle} maxWidth="form">
       <div className="space-y-6">
-        <BackButton serverId={serverId} />
 
         <ServerSettingsTabBar
-          server={server}
           activeTab={activeTab}
           dirtyMap={settings.dirtyMap}
-          iconRefreshKey={settings.iconRefreshKey}
           onSelectTab={settings.setActiveTab}
         />
 

@@ -8,9 +8,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { BellRing, History, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { AnimatePresence } from 'framer-motion'
 
 import AlertChannelSettingsCard from '@/components/alerts/AlertChannelSettingsCard'
@@ -19,6 +18,8 @@ import AlertRuleDryRunModal from '@/components/alerts/AlertRuleDryRunModal'
 import AlertRuleModal, { type AlertRuleFormData } from '@/components/alerts/AlertRuleModal'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import AppLayout from '@/components/layout/AppLayout'
+import NoticeTabs from '@/components/layout/NoticeTabs'
+import PageIntro from '@/components/ui/PageIntro'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -136,18 +137,11 @@ export default function AlertsPage() {
   return (
     <AppLayout requiredPermission="menu.alerts.read" title={t('alerts.title_rules')} maxWidth="standard">
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-black text-gray-800 dark:text-white">
-            <BellRing size={22} /> {t('alerts.title_rules')}
-          </h1>
-          <div className="ml-auto flex gap-2">
-            <Link
-              href="/alerts/incidents"
-              className="flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-sm font-bold text-gray-600 shadow-btn dark:bg-dream-surface dark:text-gray-300"
-            >
-              <History size={16} /> {t('alerts.title_incidents')}
-            </Link>
-            {canWrite && (
+        <NoticeTabs active="rules" />
+        <PageIntro
+          description={t('alerts.rules_description')}
+          actions={
+            canWrite && (
               <button
                 type="button"
                 onClick={() => { setEditing(null); setModalOpen(true) }}
@@ -155,9 +149,9 @@ export default function AlertsPage() {
               >
                 <Plus size={16} /> {t('alerts.create_rule')}
               </button>
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
         <div className={canSettings ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : ''}>
           <div className={canSettings ? 'min-w-0 space-y-3 xl:col-span-8' : 'space-y-3'}>

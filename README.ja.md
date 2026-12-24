@@ -39,7 +39,7 @@
 
 **SectorTail** は、Minecraft（**Java Edition / Bedrock Edition**）のサーバー構築から日常運用までをブラウザひとつで完結できる、セルフホスト型の統合管理コントロールパネルです。
 
-- **サーバー管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
+- **サーバーの管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
 - **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、時刻やイベントで動くオートメーション、指標レポート、アラート、Discord / SMTP 通知を備えています。
 - **堅牢なセキュリティとチーム運用**: Passkeys、OIDC SSO、TOTP MFA、サーバー単位の細粒度 RBAC、操作監査ログ、内蔵 SFTP（既定ループバック）で安全に複数人運用できます。
 - **親しみやすいパステル PWA UI**: ゆめかわ調の Daydream ライト／Twilight ダークテーマと日英バイリンガル UI に対応し、PWA としても快適に扱えます。

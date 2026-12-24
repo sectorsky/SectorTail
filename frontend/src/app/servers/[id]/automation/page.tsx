@@ -11,7 +11,6 @@ import { useParams } from 'next/navigation'
 import { Suspense } from 'react'
 
 import AutomationListView from '@/components/automation/AutomationListView'
-import BackButton from '@/components/BackButton'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
@@ -26,7 +25,6 @@ export default function ServerAutomationPage() {
   return (
     <AppLayout requiredPermission="server.automation.read" title={title} maxWidth="standard">
       <div className="space-y-5">
-        <BackButton serverId={serverId} />
         <Suspense fallback={<LoadingSpinner className="py-12" />}>
           <AutomationListView
             serverId={serverId}

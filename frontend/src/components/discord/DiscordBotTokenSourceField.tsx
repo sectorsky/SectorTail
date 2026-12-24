@@ -143,7 +143,7 @@ export default function DiscordBotTokenSourceField({
                   </button>
                 )}
                 <Link
-                  href="/settings"
+                  href="/admin/settings"
                   className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-gray-700 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
                 >
                   <ExternalLink size={11} />

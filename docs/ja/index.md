@@ -32,7 +32,7 @@
 | 7 | [operations.md](operations.md) | 起動・停止制御、ログ API 8 種、7 ディレクトリ、SFTP、DB保守、鍵更新 | 運用担当者 |
 | 8 | [updating-and-rollback.md](updating-and-rollback.md) | 環境別アップデート手順、UI/CLI ロールバック、SSOT、`.sha256`/SBOM | 運用・リリース担当者 |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | ヘルスゲート、ポート競合、WS ポーリング、Java、Windows/Termux FAQ | 利用者・運用担当者 |
-| 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、50 ルーター / 39 画面 | 開発者・AI エージェント |
+| 10 | [architecture.md](architecture.md) | 全体構成、バックグラウンドタスク、スーパーバイザー、50 ルーター / 40 画面 | 開発者・AI エージェント |
 | 11 | [development.md](development.md) | 開発環境、デバッグ、EN/JA コメント規約、i18n ルール、デザイン連携 | 開発者・貢献者 |
 | 12 | [api-and-websocket.md](api-and-websocket.md) | 50 ルーター（58 マウント）、Cookie/CSRF/再認証/SSO/Passkeys、WS 仕様 | 開発者 |
 | 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`、全 46 ORM モデル一覧、起動時マイグレーション | 開発者 |

@@ -46,7 +46,7 @@ export default function ServerSettingsTabFooter({
   }
 
   return (
-    <div className="sticky bottom-4 z-20 flex justify-end pointer-events-none">
+    <div className="sticky bottom-tabbar z-20 lg:bottom-4 flex justify-end pointer-events-none">
       <div
         className={
           isDirty

@@ -11,7 +11,6 @@ import { useState } from 'react'
 import { useParams } from 'next/navigation'
 import { Crown, Eye, RefreshCw, Search, ShieldBan, Star, Users, UserX, X } from 'lucide-react'
 
-import BackButton from '@/components/BackButton'
 import ConfirmActionModal, { type ConfirmModalInputConfig } from '@/components/ConfirmActionModal'
 import AppLayout from '@/components/layout/AppLayout'
 import PlayerInventoryModal from '@/components/player/PlayerInventoryModal'
@@ -79,7 +78,6 @@ export default function PlayersPage() {
     <AppLayout requiredPermission="server.player.read" title={pageTitle} maxWidth="form">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <BackButton serverId={serverId} />
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[200px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />

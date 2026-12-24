@@ -11,7 +11,6 @@ import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import { FileText, Terminal } from 'lucide-react'
 
-import BackButton from '@/components/BackButton'
 import AppLayout from '@/components/layout/AppLayout'
 import LogCrashAnalysisPanel from '@/components/logs/LogCrashAnalysisPanel'
 import ServerLogsToolbar from '@/components/logs/ServerLogsToolbar'
@@ -79,10 +78,9 @@ export default function ServerLogsPage() {
 
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle} maxWidth="wide">
-      <div className="space-y-3 lg:flex lg:h-[calc(100vh-8.5rem)] lg:flex-col lg:space-y-3">
+      <div className="space-y-3 lg:flex lg:h-[calc(100vh-var(--shell-offset))] lg:flex-col lg:space-y-3">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <BackButton serverId={serverId} />
             <FileText size={20} className="text-blue-400" />
             <h2 className="font-black text-gray-800 dark:text-white">{t('server_logs.title')}</h2>
             <span className="hidden text-xs font-semibold text-gray-500 dark:text-gray-400 sm:inline">

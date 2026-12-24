@@ -76,7 +76,7 @@ export default function EditorPage() {
   return (
     <PermissionGate permission={PERM.FILE_READ}>
 
-    <div className="w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
+    <main className="w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
       <EditorContainer
         serverId={serverId}
         initialPath={initialPath}
@@ -84,7 +84,7 @@ export default function EditorPage() {
         isDark={isDark}
         onToggleTheme={toggleTheme}
       />
-    </div>
+    </main>
     </PermissionGate>
   )
 }

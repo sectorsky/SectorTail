@@ -108,7 +108,7 @@ export default function AdminSettingsPage() {
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-none sticky bottom-4 z-30 flex justify-end"
+              className="pointer-events-none sticky bottom-tabbar z-30 lg:bottom-4 flex justify-end"
             >
               <div className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center gap-3 rounded-2xl border-2 border-pastel-pink/55 bg-white/95 px-4 py-2.5 shadow-puffy-pink backdrop-blur-md dark:border-dream-neon-pink/45 dark:bg-dream-surface/95 dark:shadow-puffy-dark">
                 <span className="inline-flex items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-200">

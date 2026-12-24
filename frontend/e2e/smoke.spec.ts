@@ -233,40 +233,44 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     tracker.assertNoErrors()
   })
 
-  test('verifies client-side navigation and direct reload return 200 without Next.js 404 across core and admin routes', async ({
-    page,
-  }) => {
-    test.setTimeout(180_000)
+  test('moves through the sidebar, settings hub, and server tabs without a Next.js 404', async ({ page }) => {
+    test.setTimeout(120_000)
     test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
     const tracker = trackBrowserErrors(page)
-
     await mockE2eDemoServerApis(page)
     await page.setViewportSize({ width: 1440, height: 900 })
-
-    await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('input[autocomplete="username"]')).toBeVisible({ timeout: 20_000 })
-    await page.locator('input[autocomplete="username"]').fill('admin')
-    await page.locator('input[autocomplete="current-password"]').fill(ROTATED_PASSWORD)
-    await page.locator('form button[type="submit"]').click()
-
-    const skipMfaButton = page.getByRole('button', { name: /Skip for now|今は設定しない/i })
-    await expect(skipMfaButton).toBeVisible({ timeout: 20_000 })
-    await skipMfaButton.click()
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
     await assertRenderedWithoutNext404(page, /\/dashboard$/, 'post-login /dashboard')
 
-    // EN: 1) Verify client-side navigation via rendered sidebar links.
-    // JA: 1) サイドバーリンクのクリックによるクライアントサイド遷移を検証する。
-    const clientNavTargets = [
-      '/servers',
-      '/files',
-      '/analytics',
-      '/alerts',
-      '/admin/logs',
-      '/admin/update',
+    // EN: Verify client-side navigation through the sidebar, the settings hub, and the tabs inside a server.
+    // JA: サイドバー・設定の入口・サーバー内のタブによるクライアントサイド遷移を検証する。
+    const clientNavTargets: Array<[scope: string, targetPath: string]> = [
+      ['aside', '/analytics'],
+      ['aside', '/notifications'],
+      ['main', '/alerts/incidents'],
+      ['main', '/alerts'],
+      ['aside', '/settings'],
+      ['main', '/admin/logs'],
+      ['header', '/settings'],
+      ['main', '/admin/update'],
+      ['aside', '/servers'],
+      ['[role="menu"]', '/files'],
+      ['aside', '/servers/e2e-demo'],
+      ['header', '/servers/e2e-demo/console'],
+      ['header', '/servers/e2e-demo/players'],
+      ['header', '/servers/e2e-demo/backup'],
+      ['header', '/servers/e2e-demo/automation'],
+      ['header', '/servers/e2e-demo/files'],
+      ['header', '/servers/e2e-demo/settings'],
+      ['header', '/servers/e2e-demo/mods'],
+      ['aside', '/dashboard'],
     ]
-    for (const targetPath of clientNavTargets) {
-      const link = page.locator(`aside a[href="${targetPath}"], nav a[href="${targetPath}"]`).first()
-      await expect(link, `sidebar link missing for ${targetPath}`).toBeVisible({ timeout: 10_000 })
+    for (const [scope, targetPath] of clientNavTargets) {
+      if (scope === '[role="menu"]') {
+        await page.getByRole('main').getByRole('button', { name: /More actions|そのほかの操作/ }).first().click()
+      }
+      const link = page.locator(`${scope} a[href="${targetPath}"]`).first()
+      await expect(link, `link to ${targetPath} missing in ${scope}`).toBeVisible({ timeout: 10_000 })
       await link.click()
       await page.waitForLoadState('networkidle')
       await assertRenderedWithoutNext404(
@@ -276,54 +280,101 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       )
     }
 
-    // EN: 2) Verify direct URL visits return HTTP 200 without Next.js 404 across static and dynamic routes.
-    // JA: 2) 静的・動的ルートへの直接 URL アクセスで HTTP 200 かつ Next.js 404 非表示であることを検証する。
-    const directRoutes = [
-      '/dashboard',
-      '/servers',
-      '/files',
-      '/analytics',
-      '/alerts',
-      '/alerts/incidents',
-      '/notifications',
-      '/security',
-      '/admin/logs',
-      '/admin/audit',
-      '/admin/users',
-      '/admin/roles',
-      '/admin/groups',
-      '/admin/delegation',
-      '/admin/java',
-      '/admin/network',
-      '/admin/automation',
-      '/admin/automation/test',
-      '/admin/security',
-      '/admin/settings',
-      '/admin/update',
-      '/support',
-      '/contributors',
-      '/servers/e2e-demo',
-      '/servers/e2e-demo/logs',
-      '/servers/e2e-demo/files',
-      '/servers/e2e-demo/backup',
-      '/servers/e2e-demo/players',
-      '/servers/e2e-demo/automation',
-      '/servers/e2e-demo/automation/test',
-      '/servers/e2e-demo/settings',
-    ]
-    for (const routePath of directRoutes) {
-      const resp = await page.goto(routePath, { waitUntil: 'networkidle' })
-      expect(resp?.status(), `direct GET ${routePath} status`).toBe(200)
-      await assertRenderedWithoutNext404(
-        page,
-        new RegExp(`${routePath.replace(/\//g, '\\/')}(?:\\?.*)?$`),
-        `direct ${routePath}`,
-      )
+    tracker.assertNoErrors()
+  })
+
+  // EN: Every page opened by URL returns HTTP 200, renders its own content, and fits a narrow phone.
+  // JA: すべての画面について、URL を直接開いて HTTP 200 と本文の表示を確認し、幅の狭いスマホに収まることを検証する。
+  const directRouteGroups: Record<string, string[]> = {
+    'account and administration pages': [
+        '/dashboard',
+        '/settings',
+        '/alerts/incidents/e2e-incident',
+        '/servers',
+        '/files',
+        '/analytics',
+        '/alerts',
+        '/alerts/incidents',
+        '/notifications',
+        '/security',
+        '/admin/logs',
+        '/admin/audit',
+        '/admin/users',
+        '/admin/roles',
+        '/admin/groups',
+        '/admin/delegation',
+        '/admin/java',
+        '/admin/network',
+        '/admin/automation',
+        '/admin/automation/test',
+        '/admin/security',
+        '/admin/settings',
+        '/admin/update',
+        '/support',
+        '/contributors',
+    ],
+    'server pages': [
+        '/servers/e2e-demo',
+        '/servers/e2e-demo/console',
+        '/servers/e2e-demo/mods',
+        '/servers/e2e-demo/edit',
+        '/servers/e2e-demo/logs',
+        '/servers/e2e-demo/files',
+        '/servers/e2e-demo/backup',
+        '/servers/e2e-demo/players',
+        '/servers/e2e-demo/automation',
+        '/servers/e2e-demo/automation/test',
+        '/servers/e2e-demo/settings',
+    ],
+  }
+  for (const [group, routes] of Object.entries(directRouteGroups)) {
+    test(`opens ${group} directly and on a narrow phone`, async ({ page }) => {
+      test.setTimeout(150_000)
+      test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+      const tracker = trackBrowserErrors(page)
+      await mockE2eDemoServerApis(page)
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+      for (const routePath of routes) {
+        const resp = await page.goto(routePath, { waitUntil: 'networkidle' })
+        expect(resp?.status(), `direct GET ${routePath} status`).toBe(200)
+        await assertRenderedWithoutNext404(
+          page,
+          new RegExp(`${routePath.replace(/\//g, '\\/')}(?:\\?.*)?$`),
+          `direct ${routePath}`,
+        )
+        // EN: No screen may scroll sideways on a narrow phone.
+        // JA: 幅の狭いスマホで、どの画面も横にはみ出さないことを確認する。
+        await page.setViewportSize({ width: 360, height: 740 })
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+            message: `horizontal overflow on ${routePath}`,
+            timeout: 5_000,
+          })
+          .toBeLessThanOrEqual(0)
+        await page.setViewportSize({ width: 1440, height: 900 })
+      }
+
+      tracker.assertNoErrors()
+    })
+  }
+
+  test('reloads key pages and answers the sign-in return pages', async ({ page }) => {
+    test.setTimeout(90_000)
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await mockE2eDemoServerApis(page)
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+
+    // EN: These pages forward the visitor as soon as they load, so only their response is checked.
+    // JA: 表示直後に別の画面へ移動するページのため、応答だけを確認する。
+    for (const forwardingPath of ['/', '/~offline', '/auth/sso/callback', '/oauth/callback']) {
+      expect((await page.request.get(forwardingPath)).status(), `GET ${forwardingPath}`).toBe(200)
     }
 
-    // EN: 3) Verify full page reload (F5) on formerly affected routes returns HTTP 200 without 404.
-    // JA: 3) 404 発生対象だった主要ルートでのリロード（F5 相当）が HTTP 200 かつ正常描画されることを検証する。
-    for (const reloadPath of ['/servers', '/admin/logs', '/servers/e2e-demo/logs']) {
+    // EN: Verify full page reload (F5) on formerly affected routes returns HTTP 200 without 404.
+    // JA: 404 発生対象だった主要ルートでのリロード（F5 相当）が HTTP 200 かつ正常描画されることを検証する。
+    for (const reloadPath of ['/servers', '/settings', '/admin/logs', '/servers/e2e-demo/logs']) {
       const goResp = await page.goto(reloadPath, { waitUntil: 'networkidle' })
       expect(goResp?.status(), `pre-reload GET ${reloadPath} status`).toBe(200)
       const reloadResp = await page.reload({ waitUntil: 'networkidle' })
@@ -335,6 +386,40 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       )
     }
 
+    tracker.assertNoErrors()
+  })
+})
+
+test.describe('SectorTail phone navigation smoke flow', () => {
+  test('uses the bottom tab bar, keeps server controls reachable, and remembers the advanced settings choice', async ({ page }) => {
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await mockE2eDemoServerApis(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+
+    const tabBar = page.getByRole('navigation', { name: /Main menu|メインメニュー/ })
+    await expect(tabBar.getByRole('link')).toHaveCount(5)
+    await expect(page.locator('aside')).toBeHidden()
+    await tabBar.locator('a[href="/servers"]').click()
+    await expect(page).toHaveURL(/\/servers$/)
+
+    await page.goto('/servers/e2e-demo/backup', { waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { level: 1, name: 'E2E Demo Paper' })).toBeVisible()
+    await expect(page.locator('header [aria-current="page"]')).toBeInViewport()
+    await expect(page.getByRole('main').getByRole('button', { name: /^(Start|起動)$/ })).toBeVisible()
+
+    await tabBar.locator('a[href="/settings"]').click()
+    await expect(page).toHaveURL(/\/settings$/)
+    const advanced = page.getByRole('switch', { name: /Always open advanced settings|くわしい設定をいつも開く/ })
+    await expect(advanced).not.toBeChecked()
+    await Promise.all([page.waitForResponse((res) => res.url().endsWith('/api/users/me/ui-preferences') && res.ok()), advanced.check({ force: true })])
+    await page.reload({ waitUntil: 'networkidle' })
+    await expect(advanced).toBeChecked()
+
+    await page.getByRole('searchbox').fill('java')
+    await expect(page.locator('main a[href="/admin/java"]')).toBeVisible()
+    await expect(page.locator('main a[href="/admin/users"]')).toHaveCount(0)
     tracker.assertNoErrors()
   })
 })

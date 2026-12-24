@@ -6,9 +6,37 @@ This guide covers day-to-day server administration features available inside the
 
 ---
 
-## 1. Dashboard & All 16 Supported Server Types
+## 1. Finding Your Way & All 16 Supported Server Types
 
-From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with appropriate RBAC permissions can create, start, stop, force-stop, restart, clone, tag, and remove server instances.
+### Finding Your Way
+
+There are five destinations on every device. They are on the left on a computer and at the bottom on a phone.
+
+| Destination | What it is for |
+|---|---|
+| **Home** (`/dashboard`) | Check your servers and anything that needs attention |
+| **Servers** (`/servers`) | Add, import, start, and stop servers |
+| **Notifications** (`/notifications`) | Switch between the inbox, the trouble log, and notification rules with tabs |
+| **Analytics** (`/analytics`) | See how player counts and load change over time |
+| **Settings** (`/settings`) | One entry point for your own settings, app-wide settings, users and permissions, and records. Only items you may open are shown |
+
+- Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. Restart and force stop are in the "…" menu.
+- Settings that most people never change are folded into "Advanced settings". The closed heading still names what is inside. Turn on **Always open advanced settings** on the settings page to see them from the start on every device.
+- Press **Ctrl+K** (⌘K on a Mac) to jump to a page or server by name. Page names used up to `v0.0.11` work too.
+
+| Name up to `v0.0.11` | Current name |
+|---|---|
+| Dashboard | Home |
+| Server Management | Servers |
+| Analytics & Metrics | Analytics |
+| Alert rules | Notifications → Notification rules |
+| Incident history | Notifications → Trouble log |
+| Access Control (RBAC) | Settings → Users & permissions |
+| File Manager | Servers → "…" → File Manager |
+
+### Server Types & Setup
+
+From **Home** (`/dashboard`) and **Servers** (`/servers`), operators with appropriate RBAC permissions can create, start, stop, force-stop, restart, clone, tag, and remove server instances.
 
 | Category | Type Identifier | Notes |
 |---|---|---|
@@ -20,7 +48,7 @@ From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with a
 | **Hybrid** | `youer` | Hybrid Forge + Paper runtime supporting dual mod/plugin ecosystems |
 
 - **Minecraft EULA**: Before starting Java Edition servers requiring Mojang EULA acceptance, SectorTail prompts and manages `eula.txt` explicitly upon user confirmation.
-- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click **Retry Download** directly from an incomplete stopped server card (`ServerCard`), click **Retry** on the failed notification card, or re-download from server settings. Retrying clears stale `.part` files and supersedes earlier failed setup notices, and any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are reconciled to `failed` on startup. Dashboard **Status & Attention** hides failed notifications once acknowledged (via **Acknowledge** or marking read) or superseded, and administrators (or owners of personal notifications) can delete individual finished notifications or bulk **Clear finished** entries from the Notification Center and `/notifications`.
+- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click **Retry Download** directly from an incomplete stopped server card (`ServerCard`), click **Retry** on the failed notification card, or re-download from server settings. Retrying clears stale `.part` files and supersedes earlier failed setup notices, and any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are reconciled to `failed` on startup. Home **Status & Attention** hides failed notifications once acknowledged (via **Acknowledge** or marking read) or superseded, and administrators (or owners of personal notifications) can delete individual finished notifications or bulk **Clear finished** entries from the Notification Center and `/notifications`.
 - **Java Runtimes (`/admin/java` & Server Settings)**: Inspect detected system JDKs, determine the required Java major version per Minecraft release, and install isolated Eclipse Adoptium runtimes into `JAVA_DIR` (`java_runtimes/`, unavailable on Termux where system `pkg` OpenJDK is used).
 
 ---
@@ -30,7 +58,7 @@ From **Dashboard** (`/dashboard`) and **Servers** (`/servers`), operators with a
 Open `/servers/[id]/console` or `/servers/[id]/logs` to observe and control running instances:
 
 - **Single-Use Ticket WebSocket Streaming**: The browser obtains a short-lived ticket via `POST /api/console/{server_id}/ws-ticket` and establishes `WS /api/console/{server_id}/ws?ticket=...` over the same origin by default (`NEXT_PUBLIC_WS_URL` or `NEXT_PUBLIC_API_URL` may target direct port `11443`).
-- **Shared Realtime Event Bus (`/api/events/ws`)**: Authenticated dashboard, notification bell, background task progress, alert incident, and server/host metrics views subscribe over one shared WebSocket connection (`POST /api/events/ws-ticket` -> `WS /api/events/ws?ticket=...`) for instant state updates without opening extra per-panel sockets.
+- **Shared Realtime Event Bus (`/api/events/ws`)**: Authenticated Home, notification bell, background task progress, alert incident, and server/host metrics views subscribe over one shared WebSocket connection (`POST /api/events/ws-ticket` -> `WS /api/events/ws?ticket=...`) for instant state updates without opening extra per-panel sockets.
 - **Automatic HTTP Polling Fallback**: If WebSocket upgrading (`Upgrade` headers) or configured WS connectivity fails in your network path, both the live console and the shared event bus transparently degrade to HTTP polling so operation remains uninterrupted.
 - **Stopped-Server Inspection**: Stopped Java servers display trailing lines from `latest.log`; Bedrock servers report live stream status explicitly when file logging is unavailable.
 - **Crash Details**: After a crash, the server page shows the probable cause, suspected mods or plugins, and what to do next. The log viewer also analyzes the selected crash report. Servers that keep crashing are no longer started automatically (see [Automation & Monitoring](automation-and-monitoring.md)).

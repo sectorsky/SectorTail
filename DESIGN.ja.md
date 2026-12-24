@@ -188,8 +188,8 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 - **画面の組み立て**: どの画面も「結論 → 主な操作 → くわしい設定」の順に重ねます。主ボタン（`.btn-puffy`）は 1 つの領域に 1 つとし、並べる操作は `.btn-plain`、残りは `ActionMenu`、多くの人が触らない設定は `AdvancedSection` に入れます。閉じた見出しには必ず中の項目名を示し、機能を隠しません。
 - **スペーシンググリッド**: Tailwind の 4px グリッド（`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`）を使用し、端数 px 指定を避けます。
-- **画面シェル**: `AppLayout`（ヘッダー＋モバイルドロワー対応サイドバー）を基盤に `sm:` / `md:` / `lg:` ブレークポイントで `.card-puffy` グリッドを配置します。
-- **z-index 階層**: 本文 < サイドバー／ドロワー (`z-40`) < 標準モーダル (`z-50`) < ネスト確認モーダル (`z-[60]`〜`z-[70]`) < 画面遷移・スプラッシュ・高優先モーダル (`z-[9999]`〜`z-[10000]`) < 全画面更新オーバーレイ (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`)。対象コンポーネントの詳細は [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) 第 1 節を参照してください。
+- **画面シェル**: `AppLayout` が共通の枠（`AppShell`）を描画します。行き先は `navConfig.ts` で定義する 5 つだけとし、`lg:` 以上ではサイドバー、それ未満では画面下のタブバーに表示します。画面名は上部バーに出すため、本文には繰り返しません。サーバー内の画面は `app/servers/[id]/layout.tsx` が名前・状態・主な操作・タブを固定表示します。追従表示する要素の下端には `bottom-tabbar` を使い、タブバーに隠れないようにします。
+- **z-index 階層**: 本文 < 上部バー (`z-30`) < タブバー (`z-40`) < 標準モーダル (`z-50`) < 操作メニュー (`z-[55]`) < ネスト確認モーダル (`z-[60]`〜`z-[70]`) < 画面遷移・スプラッシュ・高優先モーダル (`z-[9999]`〜`z-[10000]`) < 全画面更新オーバーレイ (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`)。対象コンポーネントの詳細は [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) 第 1 節を参照してください。
 
 ---
 
@@ -241,7 +241,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **コンソール窓 (`.console-window`)**: ログ可読性のため例外的に暗色端末スタイル（`bg-gray-950 text-green-400 font-mono`）を採用する領域です。
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
 - **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
-- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageHeader`・`TabNav`・`ActionMenu`・`AdvancedSection`・`StatusPill`・`CastImage` を使います。
+- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`TabNav`・`ActionMenu`・`AdvancedSection`・`StatusPill`・`Switch`・`CastImage` を使います。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 
 ---
