@@ -543,18 +543,26 @@ test.describe('SectorTail phone navigation smoke flow', () => {
     await page.reload({ waitUntil: 'networkidle' })
     await expect(advanced).toBeChecked()
 
-    // EN: A graph put on top of the overview stays there after a reload, and one press brings the initial layout back.
-    // JA: 「概要」の上に出したグラフは再読み込み後も残り、1 回の操作で初期の配置に戻せる。
+    // EN: The overview is arranged on the page itself; the result survives a reload, and "Basic" brings the start back.
+    // JA: 「概要」は画面の上で並べ替える。結果は再読み込み後も残り、「基本」を選ぶと初期の配置に戻せる。
     await page.goto('/servers/e2e-demo', { waitUntil: 'networkidle' })
     const saved = () => page.waitForResponse((res) => res.url().endsWith('/api/users/me/ui-preferences') && res.ok())
-    const details = page.getByRole('button', { name: /^(More details|くわしい状態)/ })
-    if (await details.getAttribute('aria-expanded') === 'false') await details.click()
-    await Promise.all([saved(), page.getByRole('button', { name: /Show "Basic information" on top|「基本の情報」を上に出す/ }).click()])
+    const arrange = page.getByRole('button', { name: /^(Change layout|Arrange|配置を変える)/ })
+    const always = page.getByRole('region', { name: /^(Always shown|いつも表示)$/ })
+    const save = page.getByRole('main').getByRole('button', { name: /^(Save|保存)$/ })
+    await expect(page.getByRole('button', { name: /Show on top|上に出す/ })).toHaveCount(0)
+    await arrange.click()
+    await page.getByRole('button', { name: /^(Minimal|最小限)$/ }).click()
+    await expect(always.getByRole('group')).toHaveCount(1)
+    await page.getByRole('button', { name: /^(Show on top|上に出す): (Basic information|基本の情報)$/ }).click()
+    await expect(always.getByRole('group')).toHaveCount(2)
+    await Promise.all([saved(), save.click()])
     await page.reload({ waitUntil: 'networkidle' })
-    const reset = page.getByRole('button', { name: /Reset to the initial layout|初期の配置に戻す/ })
-    await expect(page.getByRole('button', { name: /Show "Basic information" on top|「基本の情報」を上に出す/ })).toHaveCount(0)
-    await Promise.all([saved(), reset.click()])
-    await expect(reset).toHaveCount(0)
+    await arrange.click()
+    await expect(always.getByRole('group')).toHaveCount(2)
+    await page.getByRole('button', { name: /^(Basic|基本)$/ }).click()
+    await Promise.all([saved(), save.click()])
+    await expect(arrange).toBeVisible()
     await page.goto('/settings', { waitUntil: 'networkidle' })
 
     await page.getByRole('searchbox').fill('java')

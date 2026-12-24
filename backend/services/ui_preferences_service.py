@@ -12,7 +12,7 @@ import json
 from datetime import datetime
 from typing import Annotated, Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 GuideId = Annotated[str, Field(pattern=r"^[a-z0-9_.:-]{1,80}$")]
 MAX_DISMISSED_GUIDES = 200
@@ -30,6 +30,30 @@ class OverviewLayout(BaseModel):
 
     top: CardList
     details: CardList
+    # EN: Cards that take the full width on larger screens. Layouts saved without it use the initial widths.
+    # JA: 広い画面で全幅にするカード。この指定がない配置では、初期の幅を使う。
+    wide: Optional[CardList] = None
+
+
+class OverviewPreset(BaseModel):
+    """
+    EN: A layout of the server overview that the user has named.
+    JA: 利用者が名前を付けた、サーバーの「概要」の配置。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    layout: OverviewLayout
+
+
+def _refuse_repeated_names(presets: list[OverviewPreset]) -> list[OverviewPreset]:
+    if len({preset.name for preset in presets}) != len(presets):
+        raise ValueError("Preset names must be unique")
+    return presets
+
+
+OverviewPresets = Annotated[list[OverviewPreset], Field(max_length=5), AfterValidator(_refuse_repeated_names)]
 
 
 class UiPreferences(BaseModel):
@@ -44,6 +68,7 @@ class UiPreferences(BaseModel):
     dismissed_guides: list[GuideId] = Field(default_factory=list, max_length=MAX_DISMISSED_GUIDES)
     home_seen_at: Optional[datetime] = None
     overview_layout: Optional[OverviewLayout] = None
+    overview_presets: OverviewPresets = Field(default_factory=list)
 
 
 class UiPreferencesUpdate(BaseModel):
@@ -58,6 +83,7 @@ class UiPreferencesUpdate(BaseModel):
     dismissed_guides: Optional[list[GuideId]] = Field(default=None, max_length=MAX_DISMISSED_GUIDES)
     home_seen_at: Optional[datetime] = None
     overview_layout: Optional[OverviewLayout] = None
+    overview_presets: Optional[OverviewPresets] = None
 
 
 def load_ui_preferences(raw: Optional[str]) -> UiPreferences:

@@ -17,7 +17,7 @@ from services.ui_preferences_service import load_ui_preferences
 from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-DEFAULTS = {"advanced_open": False, "dismissed_guides": [], "home_seen_at": None, "overview_layout": None}
+DEFAULTS = {"advanced_open": False, "dismissed_guides": [], "home_seen_at": None, "overview_layout": None, "overview_presets": []}
 
 
 @pytest.mark.asyncio
@@ -76,7 +76,7 @@ async def test_existing_database_gains_the_preferences_column(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_overview_layout_is_saved_and_reset_without_touching_other_choices(async_client):
-    layout = {"top": ["players", "now"], "details": ["basics"]}
+    layout = {"top": ["players", "now"], "details": ["basics"], "wide": ["players"]}
     url = "/api/users/me/ui-preferences"
     await async_client.patch(url, json={"advanced_open": True})
     assert (await async_client.patch(url, json={"overview_layout": layout})).json()["overview_layout"] == layout
@@ -88,8 +88,27 @@ async def test_overview_layout_is_saved_and_reset_without_touching_other_choices
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "layout", [{"top": []}, {"top": ["Bad Id"], "details": []}, {"top": ["a"] * 61, "details": []}, {"top": [], "details": [], "x": 1}]
+    "layout", [{"top": []}, {"top": ["Bad Id"], "details": []}, {"top": ["a"] * 61, "details": []}, {"top": [], "details": [], "x": 1}, {"top": [], "details": [], "wide": "now"}]
 )
 async def test_malformed_overview_layouts_are_rejected(async_client, layout):
     response = await async_client.patch("/api/users/me/ui-preferences", json={"overview_layout": layout})
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_named_layouts_are_kept_apart_from_the_current_one(async_client):
+    layout = {"top": ["now"], "details": [], "wide": None}
+    url = "/api/users/me/ui-preferences"
+    await async_client.patch(url, json={"overview_layout": layout})
+    saved = (await async_client.patch(url, json={"overview_presets": [{"name": " Night ", "layout": layout}]})).json()
+    assert (saved["overview_presets"], saved["overview_layout"]) == ([{"name": "Night", "layout": layout}], layout)
+    assert (await async_client.patch(url, json={"advanced_open": True})).json()["overview_presets"] == saved["overview_presets"]
+    assert (await async_client.patch(url, json={"overview_presets": []})).json()["overview_presets"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("names", [["a", "a "], [""], ["x" * 41], list("abcdef")])
+async def test_unusable_named_layouts_are_rejected(async_client, names):
+    presets = [{"name": name, "layout": {"top": [], "details": []}} for name in names]
+    response = await async_client.patch("/api/users/me/ui-preferences", json={"overview_presets": presets})
     assert response.status_code == 422

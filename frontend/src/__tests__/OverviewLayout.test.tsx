@@ -10,20 +10,24 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const update = vi.hoisted(() => vi.fn())
-const stored = vi.hoisted(() => ({ layout: null as unknown }))
+const stored = vi.hoisted(() => ({ layout: null as unknown, presets: [] as unknown }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+vi.mock('react-hot-toast', () => ({ default: toast }))
 vi.mock('@/contexts/I18nContext', () => ({
   useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${Object.values(params).join(' ')}` : key) }),
 }))
-vi.mock('@/hooks/useUiPreferences', () => ({ useUiPreferences: () => ({ preferences: { advanced_open: true, overview_layout: stored.layout }, update }) }))
+vi.mock('@/hooks/useUiPreferences', () => ({ useUiPreferences: () => ({ preferences: { advanced_open: true, overview_layout: stored.layout, overview_presets: stored.presets }, update }) }))
 vi.mock('@/components/metrics/ReportButton', () => ({ default: () => <button>report</button> }))
 vi.mock('@/components/metrics/MetricChart', () => ({ default: ({ title }: { title: string }) => <i data-chart={title} /> }))
 
 import OverviewCards from '@/components/server/overview/OverviewCards'
-import { defaultOverviewLayout, moveOverviewCard, normalizeOverviewLayout } from '@/lib/overviewLayout'
+import {
+  defaultOverviewLayout, MAX_OWN_PRESETS, moveOverviewCard, normalizeOverviewLayout, normalizeOwnPresets, OVERVIEW_PRESETS, presetOverviewLayout, toggleOverviewWidth,
+} from '@/lib/overviewLayout'
 
-const ALL = Object.values(defaultOverviewLayout()).flat().sort()
 const ids = (layout: ReturnType<typeof defaultOverviewLayout>) => [...layout.top, ...layout.details].sort()
+const ALL = ids(defaultOverviewLayout())
 
 describe('stored layouts', () => {
   it.each([null, undefined, 'x', 3, [], {}, { top: 'now' }, { top: [1, null, 'gone'], details: {} }])('falls back to the initial layout for %j', (value) => {
@@ -42,6 +46,23 @@ describe('stored layouts', () => {
   })
 })
 
+describe('ready-made and named layouts', () => {
+  it.each(OVERVIEW_PRESETS)('keeps every card exactly once in "%s"', (id) => {
+    const layout = presetOverviewLayout(id)
+    expect(ids(layout)).toEqual(ALL)
+    expect(layout.top.length).toBeGreaterThan(0)
+    expect(normalizeOverviewLayout(layout)).toEqual(layout)
+  })
+  it('uses the initial widths for a layout saved without them, and keeps the chosen ones otherwise', () => {
+    expect(normalizeOverviewLayout({ top: ['now'], details: [] }).wide).toEqual(['basics'])
+    expect(normalizeOverviewLayout({ top: ['now'], details: [], wide: null }).wide).toEqual(['basics'])
+    expect(normalizeOverviewLayout({ top: ['now'], details: [], wide: ['gone', 'cpu', 'now'] }).wide).toEqual(['now', 'cpu'])
+    const layout = defaultOverviewLayout()
+    expect(toggleOverviewWidth(toggleOverviewWidth(layout, 'now'), 'now')).toEqual(layout)
+  })
+  it.each([null, 'x', {}, [null, 1, {}, { name: '' }]])('ignores damaged named layouts: %j', (value) => expect(normalizeOwnPresets(value)).toEqual([]))
+})
+
 describe('OverviewCards', () => {
   let host: HTMLDivElement
   let root: Root
@@ -55,7 +76,9 @@ describe('OverviewCards', () => {
 
   beforeEach(() => {
     stored.layout = null
-    update.mockClear()
+    stored.presets = []
+    vi.clearAllMocks()
+    update.mockResolvedValue(true)
     host = document.body.appendChild(document.createElement('div'))
     root = createRoot(host)
   })
@@ -64,50 +87,119 @@ describe('OverviewCards', () => {
     host.remove()
   })
 
-  it('shows all thirteen cards once, in the initial order, without a reset button', async () => {
+  const frames = (place: string) => Array.from(host.querySelector(`section[aria-label="overview.place_${place}"]`)!.querySelectorAll('[role=group]')).map((el) => el.getAttribute('aria-label')!.replace('overview.card_', ''))
+  const saved = () => update.mock.calls.at(-1)![0]
+  const typeName = (value: string) => act(async () => {
+    const input = document.querySelector<HTMLInputElement>('#overview-preset-form input')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+  it('shows all thirteen cards once, in the initial order, with nothing for arranging but one button', async () => {
     await render()
     expect(order()).toEqual([
       'now', 'invite', 'care', 'backup', 'basics',
       'analytics.tps', 'analytics.players', 'analytics.cpu', 'analytics.memory',
       'analytics.jvm_heap_used', 'analytics.jvm_gc_title', 'analytics.tile_entities', 'analytics.loaded_chunks',
     ])
-    expect(host.textContent).not.toContain('analytics.section_jvm_world')
-    expect(button('overview.reset')).toBeUndefined()
+    expect(Array.from(host.querySelectorAll('button')).map((el) => el.textContent?.trim()).filter((text) => text?.startsWith('overview.to_') || text?.startsWith('arrange.'))).toEqual([])
+    expect(button('overview.arrange')).toBeDefined()
   })
 
-  it('puts a folded card on top without showing it twice, and resets with one press', async () => {
-    await render()
-    await click('overview.to_top_name overview.card_players')
-    const saved = update.mock.calls[0][0].overview_layout
-    expect(saved.top[0]).toBe('players')
-    stored.layout = saved
-    await render()
-    expect(order()[0]).toBe('analytics.players')
-    expect(order()).toHaveLength(13)
-    await click('overview.reset')
-    expect(update).toHaveBeenLastCalledWith({ overview_layout: null })
-  })
-
-  it('saves the order made in the dialog only when it is confirmed', async () => {
+  it('arranges cards on the page and keeps nothing until it is saved', async () => {
     await render()
     await click('overview.arrange')
-    await click('overview.move_down overview.card_now')
-    await click('overview.to_details_name overview.card_backup')
+    expect([frames('top'), frames('details')[0]]).toEqual([['now', 'invite', 'care', 'backup'], 'basics'])
+    await click('arrange.move_next overview.card_now')
+    await click('overview.to_details: overview.card_backup')
     await click('common.cancel')
     expect(update).not.toHaveBeenCalled()
+    expect(order()[0]).toBe('now')
+
     await click('overview.arrange')
-    await click('overview.move_down overview.card_now')
-    await click('overview.to_details_name overview.card_backup')
+    await click('arrange.move_next overview.card_now')
+    await click('overview.to_details: overview.card_backup')
+    await click('overview.to_top: overview.card_cpu')
+    await click('arrange.wide_name overview.card_cpu')
+    expect([frames('top'), frames('details')[0]]).toEqual([['invite', 'now', 'care', 'cpu'], 'backup'])
     await click('common.save')
-    expect(update.mock.calls[0][0].overview_layout).toMatchObject({ top: ['invite', 'now', 'care'] })
-    expect(update.mock.calls[0][0].overview_layout.details[0]).toBe('backup')
+    expect(saved().overview_layout).toMatchObject({ top: ['invite', 'now', 'care', 'cpu'], wide: ['basics', 'cpu'] })
+    expect(ids(saved().overview_layout)).toEqual(ALL)
   })
 
-  it('leaves out a card the server does not have, but keeps its place in what is saved', async () => {
+  it('cannot use a card while arranging, not even with the keyboard', async () => {
+    await render()
+    await click('overview.arrange')
+    const contents = Array.from(host.querySelectorAll('[role=group] [data-card], [role=group] [data-chart]'))
+    expect(contents).toHaveLength(13)
+    expect(contents.every((el) => el.closest('[inert]'))).toBe(true)
+  })
+
+  it('starts from a ready-made layout, and saving "basic" goes back to the initial one', async () => {
+    stored.layout = presetOverviewLayout('minimal')
+    await render()
+    expect(order()[0]).toBe('now')
+    await click('overview.arrange')
+    await click('overview.preset_monitoring')
+    expect(frames('top')).toEqual(presetOverviewLayout('monitoring').top)
+    await click('overview.preset_basic')
+    await click('common.save')
+    expect(saved()).toEqual({ overview_layout: null })
+  })
+
+  it('says when saving failed', async () => {
+    update.mockResolvedValue(false)
+    await render()
+    await click('overview.arrange')
+    await click('common.save')
+    expect(toast.error).toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('names the current arrangement, replaces one of the same name, and applies and deletes it', async () => {
+    await render()
+    await click('overview.arrange')
+    await click('overview.preset_minimal')
+    await click('overview.own_add')
+    await typeName(' Night ')
+    await act(async () => document.querySelector<HTMLButtonElement>('button[form="overview-preset-form"]')!.click())
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(saved()).toEqual({ overview_presets: [{ name: 'Night', layout: presetOverviewLayout('minimal') }] })
+
+    stored.presets = saved().overview_presets
+    await render()
+    await click('overview.preset_friends')
+    await click('overview.own_add')
+    await typeName('Night')
+    await click('overview.own_replace')
+    expect(saved().overview_presets).toEqual([{ name: 'Night', layout: presetOverviewLayout('friends') }])
+    await click('Night')
+    expect(frames('top')).toEqual(['now'])
+    await click('overview.own_delete_name Night')
+    await click('common.delete')
+    expect(saved()).toEqual({ overview_presets: [] })
+  })
+
+  it('keeps no more than the allowed number of named layouts', async () => {
+    stored.presets = Array.from({ length: MAX_OWN_PRESETS }, (_, index) => ({ name: `p${index}`, layout: defaultOverviewLayout() }))
+    await render()
+    await click('overview.arrange')
+    await click('overview.own_add')
+    await typeName('one more')
+    expect(document.querySelector<HTMLButtonElement>('button[form="overview-preset-form"]')!.disabled).toBe(true)
+    await typeName('p1')
+    expect(document.querySelector<HTMLButtonElement>('button[form="overview-preset-form"]')!.disabled).toBe(false)
+  })
+
+  it('leaves out a card the server does not have, but lets the reader place it', async () => {
     await render({}, { ...cards, invite: null })
     expect(order()).not.toContain('invite')
-    await click('overview.to_top_name overview.card_cpu')
-    expect(ids(update.mock.calls[0][0].overview_layout)).toEqual(ALL)
+    await click('overview.arrange')
+    expect(host.textContent).toContain('overview.card_unavailable')
+    await click('overview.to_details: overview.card_invite')
+    await click('common.save')
+    expect(saved().overview_layout.details[0]).toBe('invite')
+    expect(ids(saved().overview_layout)).toEqual(ALL)
   })
 
   it('gives one explanation instead of eight when the records cannot be read', async () => {

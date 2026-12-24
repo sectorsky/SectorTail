@@ -19,6 +19,9 @@ export interface PermissionGrantBrief {
   server_id?: string | null
 }
 
+/** EN: Cards of the server overview as stored; the page completes it. JA: 保存された「概要」の配置。足りない分は画面側で補う。 */
+export interface StoredOverviewLayout { top: string[]; details: string[]; wide?: string[] | null }
+
 /**
  * EN: Display preferences stored with the account and shared across devices.
  * JA: アカウントに保存し、端末間で共有する表示設定。
@@ -28,7 +31,9 @@ export interface UiPreferences {
   dismissed_guides: string[]
   home_seen_at: string | null
   /** EN: Cards of the server overview; null means the initial layout. JA: サーバーの「概要」の配置。null は初期の配置。 */
-  overview_layout: { top: string[]; details: string[] } | null
+  overview_layout: StoredOverviewLayout | null
+  /** EN: Layouts the user has named. JA: 利用者が名前を付けた配置。 */
+  overview_presets: { name: string; layout: StoredOverviewLayout }[]
 }
 
 export interface AuthUser {

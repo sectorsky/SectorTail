@@ -13,7 +13,6 @@ import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import DashboardEditTray from '@/components/dashboard/DashboardEditTray'
 import DashboardHeader from '@/components/dashboard/DashboardHeader'
-import DashboardWidgetFrame from '@/components/dashboard/DashboardWidgetFrame'
 import ActivityTimelineWidget from '@/components/dashboard/widgets/ActivityTimelineWidget'
 import AwayDigestWidget from '@/components/dashboard/widgets/AwayDigestWidget'
 import BackupScheduleWidget from '@/components/dashboard/widgets/BackupScheduleWidget'
@@ -26,10 +25,12 @@ import QuickActionsWidget from '@/components/dashboard/widgets/QuickActionsWidge
 import ServicesHostWidget from '@/components/dashboard/widgets/ServicesHostWidget'
 import StorageBreakdownWidget from '@/components/dashboard/widgets/StorageBreakdownWidget'
 import TriageWidget from '@/components/dashboard/widgets/TriageWidget'
+import { ArrangeActions } from '@/components/ui/ArrangeBar'
+import ArrangeFrame, { arrangeCell } from '@/components/ui/ArrangeFrame'
 import { useI18n } from '@/contexts/I18nContext'
 import { useDashboard } from '@/hooks/useDashboard'
 import { DashboardWidgetId, DashboardWidgetWidth } from '@/types'
-import { LayoutGrid, SlidersHorizontal } from 'lucide-react'
+import { EyeOff, LayoutGrid, SlidersHorizontal } from 'lucide-react'
 
 function Home() {
   const { t } = useI18n()
@@ -127,8 +128,6 @@ function Home() {
         onRefresh={refresh}
         onChangeRefreshInterval={setRefreshIntervalSec}
         onStartEditing={startEditing}
-        onCancelEditing={cancelEditing}
-        onSaveLayout={() => void saveLayout()}
         onApplyPreset={applyPresetDraft}
       />
 
@@ -164,29 +163,34 @@ function Home() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
           {enabledWidgets.map((item, idx) => (
-            <DashboardWidgetFrame
-              key={item.id}
-              item={item}
-              index={idx}
-              totalEnabled={enabledWidgets.length}
-              isEditing={isEditing}
-              isDragging={draggedWidgetId === item.id}
-              isDragOver={dragOverWidgetId === item.id}
-              disabled={savingLayout}
-              onMovePrev={movePrev}
-              onMoveNext={moveNext}
-              onToggleWidth={toggleWidth}
-              onHide={toggleWidget}
-              onDragStart={handleDragStart}
-              onDragOver={handleDragOver}
-              onDrop={handleDrop}
-              onDragEnd={handleDragEnd}
-            >
-              {renderWidget(item.id, item.width)}
-            </DashboardWidgetFrame>
+            isEditing ? (
+              <ArrangeFrame
+                key={item.id}
+                id={item.id}
+                name={t(`dashboard.widget_${item.id}`)}
+                index={idx}
+                count={enabledWidgets.length}
+                wide={item.width === 'full'}
+                dragging={draggedWidgetId === item.id}
+                over={dragOverWidgetId === item.id}
+                disabled={savingLayout}
+                onMove={(delta) => (delta < 0 ? movePrev(item.id) : moveNext(item.id))}
+                onToggleWidth={() => toggleWidth(item.id)}
+                exit={{ label: t('dashboard.hide_widget'), icon: EyeOff, onSelect: () => toggleWidget(item.id) }}
+                onDragStart={() => handleDragStart(item.id)}
+                onDragOver={() => handleDragOver(item.id)}
+                onDrop={() => handleDrop(item.id)}
+                onDragEnd={handleDragEnd}
+              >
+                {renderWidget(item.id, item.width)}
+              </ArrangeFrame>
+            ) : (
+              <div key={item.id} className={arrangeCell(item.width === 'full')}>{renderWidget(item.id, item.width)}</div>
+            )
           ))}
         </div>
       )}
+      {isEditing && <ArrangeActions saving={savingLayout} onCancel={cancelEditing} onSave={() => void saveLayout()} />}
     </div>
   )
 }

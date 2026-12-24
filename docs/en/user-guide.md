@@ -72,11 +72,14 @@ With "No", powering off right after playing is fine: the backup runs about a min
 
 ### Arranging the Overview
 
-The cards of a server's overview are split between "Always shown" and "More details", in any order you like.
+The cards of a server's overview are split between "Always shown" and "Show more" (folded), in any order you like. Press **Arrange** to edit them on the page itself.
 
-- Press **Show on top** below a card in "More details" to move it to the very top.
-- **Arrange** sets the order and place of every card. On a computer you can drag them as well.
-- **Reset to the initial layout** brings back the original order at once.
+- **Moving**: The buttons on each card change its order and place. On a computer you can drag the cards as well.
+- **Width**: On computers and tablets, each card can take the full or half width.
+- **Suggested layouts**: Start from "Basic", "Monitoring", "Playing with friends", "Minimal", or "Show everything" and adjust it. "Basic" is the original layout.
+- **My layouts**: **Keep this layout** gives the current arrangement a name. You can keep up to 5 and bring one back by selecting its name.
+
+Your normal page does not change until you press **Save**.
 
 The layout is saved with your account and applies to the overview of every server. Other people's pages do not change. Notices about crashes and unfinished setup always come first.
 

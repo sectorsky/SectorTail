@@ -23,7 +23,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Back up after playing (`play_time.py`)**: An automation template for machines that are switched off when not in use. It uses the new condition "play time since the last success", and catches up at the next start if the power went off right after playing.
 - **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else. For friends elsewhere, it explains port forwarding (automatic or by hand) and tunnels.
 - **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
-- **Arranging the overview (`OverviewCards.tsx`)**: Put the 13 cards of a server's overview in any order, including each graph from "More details". The layout is saved with your account, and one press brings back the initial one.
+- **Arranging the overview (`OverviewEditor.tsx`)**: The order and width of the 13 cards of a server's overview can be changed on the page itself, just like the home screen. Choose from five ready-made layouts, or name and keep up to five of your own. The layout is saved with your account.
 - **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
 - **Search in server settings (`SettingsSearch.tsx`)**: Search by name or by `server.properties` key to open the right tab and see where the setting is.
 - **Install the recommended version (`ModDetailView.tsx`)**: The details of a mod or plugin offer the release that fits the server in one click. Every other version is still listed.
@@ -55,7 +55,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Server settings (`ServerSettingsTabs`)**: `server.properties` entries have explanations and named choices. The save button stays at the bottom of the screen only while there are unsaved changes.
 - **Discord connections**: What was called a "credential set" is now called a "connection".
 - **Default Home layout**: Home shows what needs attention, the servers, what happened while you were away, and what to do next. The former layout is available as "Cockpit", and layouts you have changed stay as they are.
-- **Server overview**: The current state comes first in one sentence, followed by inviting friends and what is looked after automatically. Figures, graphs, and the MOTD are under "More details".
+- **Server overview**: The current state comes first in one sentence, followed by inviting friends and what is looked after automatically. Figures, graphs, and the MOTD are under "Show more".
 - **Cards in the server list (`ServerCard.tsx`)**: Cards show the number of players and one main button. Everything else is in the "…" menu.
 - **Importing a server (`ImportModal.tsx`)**: It asks where the files are first, and keeps settings that rarely need changing under "Advanced settings".
 - **Starting during a backup (`useServerCardActions.ts`)**: Starting a stopped server while it is being backed up asks for confirmation first.

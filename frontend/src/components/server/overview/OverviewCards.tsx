@@ -8,17 +8,18 @@
  * JA: サーバーの「概要」のカードを、利用者が決めた順に並べる。配置はアカウントごとに保存し、すべてのサーバーで使う。
  */
 import { useMemo, useState, type ReactNode } from 'react'
-import { LayoutList, Pin, RotateCcw } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import ReportButton from '@/components/metrics/ReportButton'
-import OverviewLayoutDialog from '@/components/server/overview/OverviewLayoutDialog'
+import OverviewEditor from '@/components/server/overview/OverviewEditor'
 import OverviewMetricCard, { isMetricCard, metricsMessageKey } from '@/components/server/overview/OverviewMetricCard'
 import AdvancedSection from '@/components/ui/AdvancedSection'
+import { arrangeCell } from '@/components/ui/ArrangeFrame'
 import { useI18n } from '@/contexts/I18nContext'
 import type { useServerDetail } from '@/hooks/useServerDetail'
 import { useUiPreferences } from '@/hooks/useUiPreferences'
-import { defaultOverviewLayout, moveOverviewCard, normalizeOverviewLayout, sameOverviewLayout, type OverviewCardId, type OverviewLayout } from '@/lib/overviewLayout'
+import { defaultOverviewLayout, normalizeOverviewLayout, sameOverviewLayout, type OverviewCardId, type OverviewLayout } from '@/lib/overviewLayout'
 
 interface OverviewCardsProps {
   serverId: string
@@ -32,14 +33,19 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
   const { preferences, update } = useUiPreferences()
   const [arranging, setArranging] = useState(false)
   const layout = useMemo(() => normalizeOverviewLayout(preferences.overview_layout), [preferences.overview_layout])
-  const customized = !sameOverviewLayout(layout, defaultOverviewLayout())
   const unavailable = new Set([...layout.top, ...layout.details].filter((id) => !isMetricCard(id) && !cards[id]))
-
-  const save = (next: OverviewLayout) => {
-    setArranging(false)
-    void update({ overview_layout: sameOverviewLayout(next, defaultOverviewLayout()) ? null : next })
-  }
   const show = (id: OverviewCardId) => (isMetricCard(id) ? <OverviewMetricCard id={id} detail={detail} /> : cards[id])
+
+  const save = async (next: OverviewLayout) => {
+    setArranging(false)
+    const saved = await update({ overview_layout: sameOverviewLayout(next, defaultOverviewLayout()) ? null : next })
+    if (saved) toast.success(t('overview.saved'))
+    else toast.error(t('common.error'))
+  }
+
+  if (arranging) {
+    return <OverviewEditor layout={layout} unavailable={unavailable} show={show} onCancel={() => setArranging(false)} onSave={(next) => void save(next)} />
+  }
 
   const top = layout.top.filter((id) => !unavailable.has(id))
   const details = layout.details.filter((id) => !unavailable.has(id))
@@ -48,58 +54,27 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
   const message = detail.metricsLoading ? '' : metricsMessageKey(detail)
   const graphsMissing = Boolean(message) || detail.metricsLoading
   const shownDetails = graphsMissing ? details.filter((id) => !isMetricCard(id)) : details
-  // EN: The first half fills the left column, so the order reads the same on a phone and on a computer.
-  // JA: 前半を左の列に入れることで、スマホと PC のどちらでも同じ順に読めるようにする。
-  const half = Math.ceil(top.length / 2)
-  const columns = top.length > 1 ? [top.slice(0, half), top.slice(half)] : [top]
+  // EN: A card with nothing next to it takes the whole row. JA: 隣に並ぶカードがなければ、1 行をすべて使う。
+  const grid = (ids: OverviewCardId[], gap: string) => (
+    <div className={`grid grid-cols-1 items-start md:grid-cols-2 ${gap}`}>
+      {ids.map((id) => <div key={id} className={arrangeCell(ids.length === 1 || layout.wide.includes(id))}>{show(id)}</div>)}
+    </div>
+  )
 
   return (
     <>
-      {top.length > 0 && (
-        <div className="grid items-start gap-6 xl:grid-cols-12">
-          {columns.map((ids, column) => (
-            <div key={column} className={`min-w-0 space-y-6 ${columns.length === 1 ? 'xl:col-span-12' : column === 0 ? 'xl:col-span-7' : 'xl:col-span-5'}`}>
-              {ids.map((id) => <div key={id}>{show(id)}</div>)}
-            </div>
-          ))}
-        </div>
-      )}
+      {top.length > 0 && grid(top, 'gap-5')}
 
       <div className="flex flex-wrap items-center justify-end gap-2.5">
-        {customized && (
-          <button
-            type="button"
-            onClick={() => { save(defaultOverviewLayout()); toast.success(t('overview.reset_done')) }}
-            className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm"
-          >
-            <RotateCcw size={16} aria-hidden="true" /> {t('overview.reset')}
-          </button>
-        )}
         <button type="button" onClick={() => setArranging(true)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
-          <LayoutList size={16} aria-hidden="true" /> {t('overview.arrange')}
+          <SlidersHorizontal size={16} aria-hidden="true" /> {t('overview.arrange')}
         </button>
         {!detail.metricsErrorKey && <ReportButton serverId={serverId} timezone={detail.timezone} />}
       </div>
 
       {details.length > 0 && (
         <AdvancedSection title={t('overview.details')} contents={details.map((id) => t(`overview.card_${id}`))}>
-          <div className="grid items-start gap-x-4 gap-y-5 md:grid-cols-2">
-            {shownDetails.map((id) => (
-              <div key={id} className={id === 'basics' ? 'min-w-0 md:col-span-2' : 'min-w-0'}>
-                {show(id)}
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => save(moveOverviewCard(layout, id, 'top', 0))}
-                    aria-label={t('overview.to_top_name', { name: t(`overview.card_${id}`) })}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-2xl px-3 text-sm font-bold text-blue-700 hover:bg-pastel-blue/40 dark:text-dream-neon-blue dark:hover:bg-dream-border/50"
-                  >
-                    <Pin size={15} aria-hidden="true" /> {t('overview.to_top')}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          {shownDetails.length > 0 && grid(shownDetails, 'gap-4')}
           {graphsMissing && details.length > shownDetails.length && (
             detail.metricsLoading
               ? <LoadingSpinner size="sm" className="py-6" />
@@ -107,7 +82,6 @@ export default function OverviewCards({ serverId, detail, cards }: OverviewCards
           )}
         </AdvancedSection>
       )}
-      <OverviewLayoutDialog open={arranging} layout={layout} unavailable={unavailable} onClose={() => setArranging(false)} onSave={save} />
     </>
   )
 }

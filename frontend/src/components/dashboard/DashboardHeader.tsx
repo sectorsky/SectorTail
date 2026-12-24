@@ -6,8 +6,9 @@
  * EN: Top of the home screen: the overall state in one sentence, and the controls for rearranging the page.
  * JA: ホームの先頭部分。全体の状態を 1 文で伝え、表示の配置を変える操作を置く。
  */
-import { Check, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { RefreshCw, SlidersHorizontal } from 'lucide-react'
 import ActionMenu from '@/components/ui/ActionMenu'
+import ArrangeBar from '@/components/ui/ArrangeBar'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { DASHBOARD_REFRESH_INTERVALS, type DashboardRefreshInterval } from '@/hooks/useDashboard'
@@ -26,12 +27,8 @@ interface DashboardHeaderProps {
   onRefresh: () => void
   onChangeRefreshInterval: (sec: DashboardRefreshInterval) => void
   onStartEditing: () => void
-  onCancelEditing: () => void
-  onSaveLayout: () => void
   onApplyPreset: (preset: DashboardPresetId) => void
 }
-
-const BUTTON = 'inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50'
 
 export default function DashboardHeader({
   servers,
@@ -44,8 +41,6 @@ export default function DashboardHeader({
   onRefresh,
   onChangeRefreshInterval,
   onStartEditing,
-  onCancelEditing,
-  onSaveLayout,
   onApplyPreset,
 }: DashboardHeaderProps) {
   const { t, lang } = useI18n()
@@ -61,27 +56,15 @@ export default function DashboardHeader({
 
   if (isEditing) {
     return (
-      <section aria-label={t('dashboard.edit_mode')} className="card-puffy space-y-4 p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 basis-60 text-sm font-medium text-gray-700 dark:text-gray-200">{t('dashboard.edit_hint')}</p>
-          <button type="button" onClick={onCancelEditing} disabled={savingLayout} className={`btn-plain ${BUTTON}`}>
-            <X size={16} aria-hidden="true" /> {t('dashboard.edit_cancel')}
-          </button>
-          <button type="button" onClick={onSaveLayout} disabled={savingLayout} className={`btn-puffy ${BUTTON}`}>
-            <Check size={16} aria-hidden="true" /> {savingLayout ? t('dashboard.edit_saving') : t('dashboard.edit_save')}
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('dashboard.presets_label')}</span>
-          {presets.map((preset) => (
-            <button key={preset} type="button" onClick={() => onApplyPreset(preset)} disabled={savingLayout} className={`btn-plain ${BUTTON}`}>
-              {t(`dashboard.preset_${preset}`)}
-            </button>
-          ))}
-          <button type="button" onClick={() => onApplyPreset('home')} disabled={savingLayout} className={`btn-plain ${BUTTON}`}>
-            <RotateCcw size={16} aria-hidden="true" /> {t('dashboard.edit_reset')}
-          </button>
-        </div>
+      <ArrangeBar
+        label={t('dashboard.edit_mode')}
+        hint={t('dashboard.edit_hint')}
+        disabled={savingLayout}
+        presets={[
+          ...presets.map((preset) => ({ key: preset, label: t(`dashboard.preset_${preset}`), onSelect: () => onApplyPreset(preset) })),
+          { key: 'reset', label: t('dashboard.edit_reset'), onSelect: () => onApplyPreset('home') },
+        ]}
+      >
         <label className="flex flex-wrap items-center gap-2.5 text-sm font-bold text-gray-600 dark:text-gray-300">
           {t('dashboard.refresh_interval_label')}
           <select
@@ -94,7 +77,7 @@ export default function DashboardHeader({
             ))}
           </select>
         </label>
-      </section>
+      </ArrangeBar>
     )
   }
 
