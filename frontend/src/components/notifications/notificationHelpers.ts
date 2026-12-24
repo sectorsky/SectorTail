@@ -91,7 +91,9 @@ export function resolveNotificationText(
     try {
       const sp = new URLSearchParams(body.slice(qIndex + 1))
       sp.forEach((value, name) => {
-        params[name] = value
+        // EN: A reason carries its own translation key so that the cause is shown in the viewer's language.
+        // JA: reason には翻訳キーが入る。原因も閲覧者の言語で表示するため、ここで解決する。
+        params[name] = name === 'reason' && value.startsWith('i18n:') ? resolveNotificationText(value, t) : value
       })
     } catch {
       /* noop */
@@ -138,6 +140,7 @@ export function resolveApiErrorDetail(
 export const EVENT_NOTIFICATION_TYPES = new Set([
   'alert',
   'server_crash',
+  'world_reset',
   'automation_confirmation',
   'automation_skipped',
 ])

@@ -13,7 +13,8 @@ import { useRealtime } from '@/contexts/RealtimeContext'
 import { dashboardApi, isBackgroundNetworkError, isDocumentHidden, automationApi, serverApi } from '@/lib/api'
 import { buildPresetDraftLayout, moveEnabledWidget, reorderEnabledWidgets } from '@/lib/dashboardLayoutUtils'
 import { markNotificationRead } from '@/lib/notificationStore'
-import { extractErrorMessage } from '@/lib/utils'
+import { isReauthCancelled } from '@/lib/reauth'
+import { extractErrorMessage, resolveLaunchMessage } from '@/lib/utils'
 import {
   DashboardCatalogItem,
   DashboardLayoutItem,
@@ -243,8 +244,7 @@ export function useDashboard({ t }: UseDashboardOptions) {
       if (busyServerIds[serverId]) return
       setBusyServerIds((prev) => ({ ...prev, [serverId]: true }))
       try {
-        await serverApi[action](serverId)
-        toast.success(t('dashboard.action_success'))
+        toast.success(resolveLaunchMessage(await serverApi[action](serverId), t('dashboard.action_success'), t))
         await loadOverview(enabledIdsRef.current, false)
       } catch (e: any) {
         toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
@@ -264,7 +264,7 @@ export function useDashboard({ t }: UseDashboardOptions) {
         else { await automationApi.rejectConfirmation(confirmationId); toast.success(t('dashboard.triage_confirm_rejected')) }
         await loadOverview(enabledIdsRef.current, false)
       } catch (e: any) {
-        toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
+        if (!isReauthCancelled(e)) toast.error(extractErrorMessage(e, t('dashboard.action_failed'), t))
       } finally {
         setBusyConfirmIds((prev) => ({ ...prev, [confirmationId]: false }))
       }

@@ -28,6 +28,8 @@ export type AutomationTemplateId =
   | 'player_join_discord_welcome'
   | 'crash_discord_alert'
   | 'empty_server_backup'
+  | 'monthly_world_reset'
+  | 'weekly_world_reset'
   | 'blank_custom'
 
 /**
@@ -94,6 +96,18 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
     types: ['event'],
   },
   {
+    id: 'monthly_world_reset',
+    titleKey: 'automation.templates.monthly_world_reset_title',
+    descKey: 'automation.templates.monthly_world_reset_desc',
+    types: ['schedule'],
+  },
+  {
+    id: 'weekly_world_reset',
+    titleKey: 'automation.templates.weekly_world_reset_title',
+    descKey: 'automation.templates.weekly_world_reset_desc',
+    types: ['schedule'],
+  },
+  {
     id: 'blank_custom',
     titleKey: 'automation.templates.blank_custom_title',
     descKey: 'automation.templates.blank_custom_desc',
@@ -124,6 +138,37 @@ function dailyAt(hour: number): AutomationTrigger {
       fields: { ...defaultCronFields(), hour: { mode: 'single', value: hour } },
     },
   }
+}
+
+const RESET_HOUR = 4
+
+function monthlyReset(): AutomationTrigger {
+  const hour = { mode: 'single' as const, value: RESET_HOUR }
+  const day = { mode: 'single' as const, value: 1 }
+  return {
+    ...defaultSchedule(),
+    cron: `0 ${RESET_HOUR} 1 * *`,
+    builder_state: { mode: 'easy', fields: { ...defaultCronFields(), hour, day } },
+  }
+}
+
+function weeklyReset(): AutomationTrigger {
+  const hour = { mode: 'single' as const, value: RESET_HOUR }
+  const weekday = { mode: 'single' as const, value: 1 }
+  return {
+    ...defaultSchedule(),
+    cron: `0 ${RESET_HOUR} * * 1`,
+    builder_state: { mode: 'easy', fields: { ...defaultCronFields(), hour, weekday } },
+  }
+}
+
+const WORLD_RESET_DEFAULTS = {
+  mode: 'terrain',
+  targets: ['overworld', 'nether', 'the_end'],
+  announce_minutes: 5,
+  backup_enabled: true,
+  backup_keep: 3,
+  on_start_failure: 'block',
 }
 
 const DISCORD_EMBED_DEFAULTS = {
@@ -215,6 +260,14 @@ export function buildFormStateFromTemplate(templateId: AutomationTemplateId, opt
           embed_color: '#ED4245', // design-allow: discord 埋め込み赤 (外部固定色)
         }),
       ],
+    }),
+    monthly_world_reset: () => ({
+      trigger: monthlyReset(),
+      tasks: [task('world_reset', { ...WORLD_RESET_DEFAULTS, timing: 'next_start' })],
+    }),
+    weekly_world_reset: () => ({
+      trigger: weeklyReset(),
+      tasks: [task('world_reset', { ...WORLD_RESET_DEFAULTS, timing: 'scheduled' })],
     }),
     empty_server_backup: () => ({ trigger: onEvent('player.last_left'), tasks: [backupTask()] }),
   }

@@ -22,7 +22,7 @@ from core.config import settings
 from services import sevenzip
 from services.backup_archiver import calculate_hashes
 from services.backup_scope import is_trusted_archive
-from services.backup_state import get_lock
+from services.backup_state import hold_lock
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
 from services.path_safety import (
@@ -738,8 +738,7 @@ async def restore_backup(
     JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
     """
     _emit_restore_automation_event(server_id, "restore_started")
-    lock = get_lock(server_id)
-    async with lock:
+    async with hold_lock(server_id):
         source = options.get("source") or {"kind": "local"}
 
         # ===========================================================

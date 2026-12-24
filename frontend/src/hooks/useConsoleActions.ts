@@ -13,7 +13,7 @@ import toast from 'react-hot-toast'
 import { stripAnsi } from '@/lib/ansiParser'
 import { consoleApi, serverApi } from '@/lib/api'
 import { isReauthCancelled } from '@/lib/reauth'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, resolveLaunchMessage } from '@/lib/utils'
 import type { ConsoleServerStatus } from '@/hooks/useConsoleConnection'
 
 interface UseConsoleActionsParams {
@@ -82,8 +82,7 @@ export function useConsoleActions({
     setActionLoading(action)
     setServerStatus(action === 'start' ? 'starting' : 'stopping')
     try {
-      await fn()
-      toast.success(t(successKey))
+      toast.success(resolveLaunchMessage(await fn(), t(successKey), t))
       if (action !== 'stop') {
         serverStoppedRef.current = false
         setLogs([])

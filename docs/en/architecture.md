@@ -13,7 +13,7 @@ flowchart LR
     Browser["Browser / Serwist PWA"] -->|"Same-Origin HTTP + Default WS (/api/*)"| Frontend["Next.js 16 Frontend (Port 3000)"]
     Frontend -->|"HTTP & WS Rewrite Proxy"| Backend["FastAPI / Uvicorn (Port 11443)"]
     Browser -.->|"Optional Direct WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (45 Models)"]
+    Backend --> SQLite["SQLite WAL (46 Models)"]
     Backend --> MC["Managed Minecraft Processes (16 Types)"]
     Backend --> SFTP["Optional Embedded SFTP (Port 2222 / Loopback Default)"]
     Backend --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
@@ -31,11 +31,11 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # Config SSOT, Argon2/joserfc auth, CSRF middleware, rate limiter, logging
-│   ├── routers/       # 48 HTTP/WS router modules (+ sftp_router = 49 routers / 57 mounts)
+│   ├── routers/       # 49 HTTP/WS router modules (+ sftp_router = 50 routers / 58 mounts)
 │   ├── services/      # Business logic (MC lifecycle, Passkeys/SSO, UPnP/tunnels, event bus, backups, SFTP, updater)
 │   ├── tests/         # Pytest unit and integration test suite
 │   ├── main.py        # FastAPI entrypoint, middleware stack, lifespan worker orchestration
-│   ├── models.py      # 45 SQLAlchemy ORM models
+│   ├── models.py      # 46 SQLAlchemy ORM models
 │   ├── database.py    # Async SQLite engine, WAL pragmas, idempotent startup migrations
 │   └── requirements*.txt
 ├── frontend/
@@ -45,7 +45,7 @@ SectorTail/
 │   │   ├── app/       # 39 App Router pages + @serwist/next service worker source
 │   │   ├── components/# Pastel UI components
 │   │   ├── contexts/  # AuthContext, I18nContext, SettingsContext, RealtimeContext
-│   │   ├── hooks/     # 52 hook/helper modules for domain state
+│   │   ├── hooks/     # 53 hook/helper modules for domain state
 │   │   └── lib/       # Axios CSRF/reauth API client, WebAuthn helper, logger, design/server tokens
 │   ├── e2e/           # Playwright E2E smoke suite
 │   └── next.config.js # Security headers/CSP, /api rewrite, Serwist PWA, Termux memory cache

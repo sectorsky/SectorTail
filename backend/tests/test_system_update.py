@@ -1741,3 +1741,56 @@ def test_v009_to_v010_update_is_detected_and_replaces_scheduler_sources(tmp_path
     update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
     assert [rel for rel in former if not (proj / rel).is_file()] == []
     assert not (proj / "backend/services/automation_migration.py").exists()
+
+
+def test_v010_to_v011_update_adds_new_packages_and_rollback_removes_them(tmp_path: Path):
+    """
+    EN: Verify that syncing the real archive over v0.0.10 adds the new backend package and modules without touching
+        runtime data, and that restoring the snapshot removes everything the update added.
+    JA: 実際の配布物を v0.0.10 へ同期すると、実行時データに触れずに新しいパッケージとモジュールが追加されること、
+        およびスナップショットからの復元で、更新が追加したものがすべて取り除かれることを検証する。
+    """
+    assert update_service.compare_versions("v0.0.11", "0.0.10") == 1
+    assert update_service.compare_versions("0.0.10", "0.0.11") == -1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.11.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.11")
+    package = sorted(
+        p.relative_to(repo_root).as_posix() for p in (repo_root / "backend/services/world_reset").glob("*.py")
+    )
+    added = (
+        *package,
+        "backend/routers/world_resets.py",
+        "backend/services/backup_scope.py",
+        "backend/services/crash_analysis_service.py",
+        "backend/services/crash_guard_service.py",
+        "frontend/src/components/server/WorldResetScheduleSection.tsx",
+        "frontend/src/components/server/detail/ServerCrashCard.tsx",
+    )
+    assert "backend/services/world_reset/__init__.py" in package
+
+    runtime = {
+        "servers/s1/world/level.dat": b"WORLD_V10",
+        "backups/s1/b1.zip": b"BACKUP_V10",
+        "backups/dimension_resets/s1/b2.zip": b"RESET_BACKUP_V10",
+        ".env": b"SECRET_KEY=keep-me\n",
+        "data/lang/custom_XX.json": b'{"hello":"custom"}',
+    }
+    proj = tmp_path / "proj"
+    for rel, content in {**_base_archive_files("0.0.10"), **runtime}.items():
+        target = proj / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+    extracted = tmp_path / "extracted_v011"
+    update_archive.safe_extract_archive(out_zip, extracted)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.10", keep_generations=2)
+    update_archive.apply_clean_sync(extracted, proj)
+    assert [rel for rel in added if not (proj / rel).is_file()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+
+    update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
+    assert [rel for rel in added if (proj / rel).exists()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+    assert update_service.get_current_version(proj) == "0.0.10"

@@ -7,6 +7,7 @@
  */
 
 import { I18nContextType } from '@/contexts/I18nContext'
+import { describeTaskItem } from '@/lib/automation/describe'
 import { resolveTaskType } from '@/lib/automation/taskDefinitions'
 import type { AutomationTaskItem, TaskFieldDef } from '@/lib/automation/taskTypes'
 
@@ -46,7 +47,8 @@ export function isCompactAutomationTaskField(field: TaskFieldDef): boolean {
     field.value_type === 'textarea' ||
     field.value_type === 'embed_fields' ||
     field.value_type === 'headers' ||
-    field.value_type === 'weekdays'
+    field.value_type === 'weekdays' ||
+    field.value_type === 'world_targets'
   ) {
     return false
   }
@@ -131,6 +133,8 @@ export function summarizeAutomationTask(
     detail = host ? `${method} ${host}` : method
   } else if (resolved === 'clone_server') {
     detail = truncateSummary(params.name_template, 36)
+  } else if (resolved === 'world_reset') {
+    detail = describeTaskItem(t, { task_type: resolved, params })
   } else if (resolved.startsWith('server_') && (task?.server_id || params.server_id)) {
     const sid = task?.server_id || params.server_id
     const srv = options?.servers?.find((s) => s.id === sid)

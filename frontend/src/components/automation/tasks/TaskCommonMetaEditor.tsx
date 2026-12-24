@@ -23,6 +23,9 @@ const INPUT_CLS =
 
 export default function TaskCommonMetaEditor({ task, onChange }: Props) {
   const { t } = useI18n()
+  // EN: The server ignores retry and timeout for world resets, so the inputs are not offered.
+  // JA: ワールドリセットの再試行とタイムアウトはサーバー側で無効になるため、入力欄を表示しない。
+  const allowsRetry = task.task_type !== 'world_reset'
 
   return (
     <div className="space-y-2.5">
@@ -69,6 +72,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
           />
         </div>
 
+        {allowsRetry && (<>
         <div className="min-w-0">
           <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
             <span className="truncate">{t('automation.task_retry_count')}</span>
@@ -113,6 +117,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
             ariaLabel={t('automation.task_timeout_seconds')}
           />
         </div>
+        </>)}
       </div>
     </div>
   )

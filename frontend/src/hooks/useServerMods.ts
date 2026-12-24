@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, resolveLaunchMessage } from '@/lib/utils'
 import { InstalledMod, ModInstallTask, UpdateInfo } from '@/types/mods'
 import { useServerModTasks } from '@/hooks/useServerModTasks'
 import { requestServerModJson, uploadServerModFiles } from '@/hooks/serverModsRequest'
@@ -269,8 +269,7 @@ export function useServerMods(serverId: string, canRead: boolean, canWrite: bool
   const handleRestartServer = async () => {
     setRestarting(true)
     try {
-      await serverApi.restart(serverId)
-      toast.success(t('server_detail.restart_success'))
+      toast.success(resolveLaunchMessage(await serverApi.restart(serverId), t('server_detail.restart_success'), t))
       setNeedsRestart(false)
       refreshServer()
     } catch (e: unknown) {

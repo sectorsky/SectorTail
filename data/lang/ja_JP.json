@@ -2539,7 +2539,11 @@
       "event_filter": "{body}（{value} {op}）",
       "event_occurred": "直近 {seconds} 秒以内に「{event}」が発生",
       "event_not_occurred": "直近 {seconds} 秒以内に「{event}」が発生していない",
-      "event_min_count": "{body}（{count} 回以上）"
+      "event_min_count": "{body}（{count} 回以上）",
+      "task_world_reset_terrain_scheduled": "地形を予定時刻にリセット",
+      "task_world_reset_terrain_next_start": "地形を次の起動直前にリセット",
+      "task_world_reset_recreate_scheduled": "ワールドを予定時刻に作り直す",
+      "task_world_reset_recreate_next_start": "ワールドを次の起動直前に作り直す"
     },
     "cond": {
       "host": {
@@ -2762,7 +2766,8 @@
       "http_request": "HTTP リクエスト",
       "automation_enable": "オートメーションを有効化",
       "automation_disable": "オートメーションを無効化",
-      "clone_server": "サーバー複製"
+      "clone_server": "サーバー複製",
+      "world_reset": "ワールドリセット"
     },
     "task_desc": {
       "server_start": "対象サーバーを起動します。既に起動中ならスキップされます。",
@@ -2780,7 +2785,8 @@
       "http_request": "任意の HTTP リクエストを送信します。レスポンスのステータスコードで成否を判定します。",
       "automation_enable": "別のオートメーションを有効化します。以後、再び発火するようになります。",
       "automation_disable": "別のオートメーションを無効化します。実行中のものは最後まで続き、以後は発火しません。",
-      "clone_server": "サーバーのデータと設定を複製して新しいサーバーインスタンスまたは同期クローンを作成します。"
+      "clone_server": "サーバーのデータと設定を複製して新しいサーバーインスタンスまたは同期クローンを作成します。",
+      "world_reset": "ワールドを定時にリセットするか、次の起動直前のリセットを予約します。"
     },
     "task_tip": {
       "server_start": "対象サーバーを起動します。",
@@ -2798,7 +2804,8 @@
       "http_request": "任意の HTTP リクエスト。レスポンスはステータスコードで判定します。",
       "automation_enable": "指定したオートメーションを有効化します。自分自身を指定した場合は何もせず成功になります。",
       "automation_disable": "指定したオートメーションを無効化します。自分自身も指定できます（実行中の処理は最後まで続きます）。",
-      "clone_server": "元サーバーのワールドや設定を別名サーバーへ複製します。稼働中の場合は一時的に書き込みが安全にフラッシュされます。"
+      "clone_server": "元サーバーのワールドや設定を別名サーバーへ複製します。稼働中の場合は一時的に書き込みが安全にフラッシュされます。",
+      "world_reset": "実行中は、起動やバックアップと重ならないように調整します。途中で失敗した場合は元のワールドに戻します。"
     },
     "task_result_msg": {
       "started": "起動しました",
@@ -2889,7 +2896,19 @@
       "discord_footer_icon": "Embed フッターアイコン URL",
       "discord_webhook_username": "Webhook 表示名",
       "discord_webhook_avatar": "Webhook アバター URL",
-      "discord_allow_mentions": "メンションを許可"
+      "discord_allow_mentions": "メンションを許可",
+      "timing": "実行タイミング",
+      "world_mode": "リセット方法",
+      "targets": "対象",
+      "seed_mode": "シード値",
+      "seed": "指定するシード値",
+      "keep_player_data": "プレイヤーデータ",
+      "keep_packs": "データパックと設定",
+      "announce_minutes": "予告（分前）",
+      "backup_keep": "バックアップの保存数",
+      "backup_enabled": "リセット前のバックアップ",
+      "backup_disabled_ack": "復元できないことの確認",
+      "on_start_failure": "起動直前のリセットに失敗した場合"
     },
     "task_field_tip": {
       "server_id": "実行対象のサーバーを選択します (全体管理画面のみ表示)。",
@@ -2967,7 +2986,19 @@
       "discord_footer_icon": "フッター左横に表示するアイコン URL（{server_icon_url} 添付に対応）。",
       "discord_webhook_username": "Webhook 送信時の表示名を上書きします（{player} / {server_name} 対応、予約語は自動無害化）。",
       "discord_webhook_avatar": "Webhook の送信者アイコンを HTTPS URL で上書きします（attachment:// サーバーアイコンは Discord 仕様上ここでは省略）。",
-      "discord_allow_mentions": "ON の場合、ユーザーおよびロールへのメンション通知を許可します（安全のため既定は OFF）。"
+      "discord_allow_mentions": "ON の場合、ユーザーおよびロールへのメンション通知を許可します（安全のため既定は OFF）。",
+      "timing": "「次の起動直前」は、予定時刻に予約だけを行い、次にサーバーを起動するときにリセットします。クラッシュ後の自動再起動では実行しません。",
+      "world_mode": "「地形のみ」は同じシード値で地形を作り直します。「ワールド全体を作り直す」はゲームルールなども初期状態に戻します。",
+      "targets": "選んだ対象の地形、建築物、エンティティを消去します。プレイヤーの持ち物は残ります。",
+      "seed_mode": "新しいワールドに使うシード値です。server.properties の level-seed を書き換えます。",
+      "seed": "64 文字以内の半角英数字で入力します。",
+      "keep_player_data": "持ち物、進捗、統計を新しいワールドへ引き継ぎます。",
+      "keep_packs": "データパックとワールド設定ファイルを新しいワールドへ引き継ぎます。",
+      "announce_minutes": "稼働中の場合、停止の何分前からゲーム内で予告するかを指定します。0 で予告しません。",
+      "backup_keep": "このサーバーの自動リセットで作成した分だけを数えます。古いものから削除します。",
+      "backup_enabled": "リセットする部分を ZIP に保存し、内容を確認してから消去します。",
+      "backup_disabled_ack": "バックアップがない場合、リセット後に元へ戻す方法はありません。",
+      "on_start_failure": "容量不足などでリセットできなかったときの動作です。"
     },
     "task_field_ph": {
       "server_id": "サーバーを選択",
@@ -3046,7 +3077,19 @@
       "discord_footer_icon": "{server_icon_url}",
       "discord_webhook_username": "{player}",
       "discord_webhook_avatar": "{player_avatar_2d_url}",
-      "discord_allow_mentions": ""
+      "discord_allow_mentions": "",
+      "seed": "例: 12345",
+      "keep_player_data": "持ち物や進捗を残す",
+      "keep_packs": "データパックと設定ファイルを残す",
+      "backup_enabled": "バックアップを作成する",
+      "backup_disabled_ack": "リセット後に復元できないことを理解しました",
+      "timing": "次の起動直前",
+      "world_mode": "地形のみ",
+      "targets": "オーバーワールド、ネザー",
+      "seed_mode": "毎回ランダム",
+      "announce_minutes": "5",
+      "backup_keep": "3",
+      "on_start_failure": "起動しない"
     },
     "task_common_meta": "共通設定",
     "task_common_meta_tip": "このタスクの有効/無効・失敗時継続可否・再試行・タイムアウトなど、種別共通の項目です。",
@@ -3092,7 +3135,9 @@
         "datetime": "指定日時",
         "weekly": "指定曜日・時刻",
         "webhook": "Webhook 方式",
-        "bot": "Bot 方式"
+        "bot": "Bot 方式",
+        "terrain": "地形のみ",
+        "recreate": "ワールド全体を作り直す"
       },
       "notify_category": {
         "info": "情報",
@@ -3135,7 +3180,20 @@
         "backup_failed": "バックアップ失敗",
         "custom": "カスタム"
       },
-      "empty_choice": "(未選択)"
+      "empty_choice": "(未選択)",
+      "timing": {
+        "scheduled": "予定時刻に実行",
+        "next_start": "次の起動直前"
+      },
+      "seed_mode": {
+        "random": "毎回ランダム",
+        "current": "現在と同じ",
+        "fixed": "指定する"
+      },
+      "on_start_failure": {
+        "block": "起動しない（推奨）",
+        "start": "予約を取り消して起動"
+      }
     },
     "task_advanced_section": "詳細設定",
     "task_advanced_section_tip": "通常は変更不要な詳細項目です。必要に応じて開いて編集してください。",
@@ -3272,7 +3330,13 @@
       "crash_discord_alert_name": "クラッシュ通知",
       "empty_server_backup_title": "無人になったらバックアップ",
       "empty_server_backup_desc": "最後のプレイヤーが退出したらバックアップを作成します。",
-      "empty_server_backup_name": "無人時バックアップ"
+      "empty_server_backup_name": "無人時バックアップ",
+      "monthly_world_reset_title": "毎月のワールドリセット",
+      "monthly_world_reset_desc": "毎月 1 日の午前 4 時以降、最初に起動する直前に地形をリセットします。",
+      "monthly_world_reset_name": "毎月のワールドリセット",
+      "weekly_world_reset_title": "毎週のワールドリセット",
+      "weekly_world_reset_desc": "毎週月曜の午前 4 時に予告して停止し、地形をリセットして再び起動します。",
+      "weekly_world_reset_name": "毎週のワールドリセット"
     },
     "draft_dry_run_btn": "下書きをドライラン検証",
     "draft_dry_run_default_name": "下書きプロファイル",
@@ -3394,7 +3458,14 @@
       "webhook_url_required": "Discord Webhook URL が未設定です。",
       "conditions_not_met": "実行条件を満たしていないためスキップされました。",
       "secret_empty": "資格情報セットの機密値が空です。",
-      "crash_guard_open": "クラッシュによる遮断中のため見送りました"
+      "crash_guard_open": "クラッシュによる遮断中のため見送りました",
+      "world_reset_done": "ワールドをリセットしました",
+      "world_reset_reserved": "次の起動直前のリセットを予約しました",
+      "world_reset_too_soon": "前回の自動リセットから 1 時間以内のため見送りました",
+      "world_reset_missed": "SectorTail の停止中に予定時刻を過ぎたため見送りました",
+      "world_reset_restart_failed": "リセットは完了しましたが、サーバーを起動できませんでした",
+      "simulated_world_reset_no_io": "リセット内容を確認しました（ファイルは変更していません）",
+      "world_reset_empty": "消去する地形データがなかったため、ワールドは変更していません。"
     },
     "cond_op_tip": "AND はグループ内の全条件一致、OR はいずれか 1 つ以上の条件一致で発火します。",
     "cond_negate_tip": "このグループ全体の評価結果を反転します（論理 NOT）。",
@@ -3694,7 +3765,19 @@
     "suppressed_reason_chain_depth_exceeded": "オートメーション同士の連鎖が上限に達したためスキップしました",
     "notif_cancelled": "実行が中断されました",
     "toggled_on": "オートメーションを有効にしました",
-    "toggled_off": "オートメーションを無効にしました"
+    "toggled_off": "オートメーションを無効にしました",
+    "world_reset": {
+      "select_server": "対象を選ぶには、先にサーバーを選択してください。",
+      "load_error": "ワールドの一覧を取得できませんでした。",
+      "extra_worlds": "追加のワールド",
+      "missing_target": "{name}（見つかりません）",
+      "ambiguous_target": "{name}（判別できません）",
+      "bedrock_note": "統合版は地形とプレイヤーデータを一緒に保存するため、どちらの方法でもプレイヤーデータは消えます。",
+      "player_position_note": "プレイヤーは以前と同じ座標に現れるため、新しい地形に埋まることがあります。",
+      "no_backup_warning": "バックアップを作成しないため、リセット後は元に戻せません。",
+      "start_anyway_warning": "容量不足などの問題が残ったまま起動するため、ワールドの保存に失敗するおそれがあります。元に戻す処理にも失敗した場合は起動しません。",
+      "ack_required": "アクション {index}: バックアップを作成しない場合は、復元できないことを確認してください。"
+    }
   },
   "players": {
     "title": "プレイヤー管理",
@@ -4163,7 +4246,19 @@
     "crash_guard_unrecoverable": "サーバー「{server}」のクラッシュは、再起動しても解消しない原因と判断しました。設定や導入ファイルを確認してください。",
     "crash_guard_recurred": "サーバー「{server}」は手動で起動した後、安定する前に再びクラッシュしました。",
     "crash_guard_restart_failed": "サーバー「{server}」の自動再起動に失敗しました。",
-    "crash_open_server": "サーバー画面で確認"
+    "crash_open_server": "サーバー画面で確認",
+    "type_world_reset": "ワールドリセット",
+    "world_reset_title": "ワールドリセット: {server}",
+    "world_reset_done": "ワールドをリセットしました。バックアップ: {backup}",
+    "world_reset_done_no_backup": "ワールドをリセットしました。バックアップは作成していません。",
+    "world_reset_failed": "リセットできませんでした。{reason}",
+    "world_reset_failed_blocked": "リセットに失敗したため、起動しませんでした。{reason} 原因を解消して再度起動するか、予約を取り消してください。",
+    "world_reset_failed_started": "リセットに失敗したため、予約を取り消して元のワールドで起動しました。{reason}",
+    "world_reset_rollback_failed": "ワールドを元の状態に戻せなかったため、起動を止めています。{reason}",
+    "world_reset_interrupted": "リセットが中断されました。{reason}",
+    "world_reset_missed": "SectorTail の停止中に予定時刻を過ぎたため、「{automation}」のリセットを見送りました。次回の予定時刻に実行します。",
+    "world_reset_launch_failed": "サーバーを起動できませんでした。コンソールで原因を確認してください。",
+    "world_reset_empty": "消去する地形データがなかったため、ワールドは変更していません。"
   },
   "server_detail": {
     "title": "サーバー詳細",
@@ -5309,6 +5404,50 @@
     "events": {
       "ticket_failed": "リアルタイムイベント用 WebSocket チケットの取得に失敗しました。",
       "unauthorized": "リアルタイムイベントストリームへのアクセス権限がありません。"
+    },
+    "world_reset": {
+      "unsupported_server_type": "この種別のサーバーにはワールドがありません。",
+      "server_dir_missing": "サーバーのフォルダが見つかりません。",
+      "server_required": "リセットするサーバーを選択してください。",
+      "properties_unreadable": "server.properties からワールド名を読み取れません。",
+      "unsafe_level_name": "server.properties の level-name に使用できない文字が含まれています。",
+      "unsafe_path": "サーバーフォルダの外は操作できません。",
+      "symlink_unsupported": "シンボリックリンクを含むワールドはリセットできません。",
+      "world_not_found": "ワールドが見つかりません。一度起動して生成してください。",
+      "layout_ambiguous": "新旧 2 つの保存形式のデータがあり、対象を判別できません。",
+      "target_missing": "選択したワールドが見つかりません。設定を見直してください。",
+      "nothing_to_reset": "リセットする地形データがありません。",
+      "seed_unknown": "現在のシード値を読み取れません。",
+      "seed_invalid": "シード値は 64 文字以内の半角英数字と空白、_ + . - で入力してください。",
+      "insufficient_space": "バックアップの保存先の空き容量が足りません。",
+      "backup_failed": "バックアップを作成または検証できませんでした。",
+      "backup_unreadable": "バックアップを読み取れません。",
+      "backup_layout_mismatch": "バックアップの保存形式が現在のワールドと異なるため、復元できません。",
+      "backup_running": "バックアップが長時間終わらないため、中止しました。",
+      "rollback_failed": "ワールドを元の状態に戻せませんでした。サーバーフォルダの .sectortail-world-reset に退避したファイルがあります。",
+      "move_failed": "ファイルを移動できませんでした。ワールドは元の状態です。",
+      "verification_failed": "リセット後の確認に失敗しました。ワールドは元の状態です。",
+      "world_in_use": "別のプロセスがワールドを使用しています。",
+      "server_busy": "サーバーが起動中または停止中のため、実行できませんでした。",
+      "stop_failed": "サーバーを停止できませんでした。",
+      "already_running": "ワールドのリセットを実行中です。",
+      "no_reservation": "予約はありません。",
+      "reservation_cancelled": "予約を取り消しました。",
+      "resetting_before_start": "予約に従い、ワールドをリセットしてから起動します。結果は通知でお知らせします。",
+      "options_invalid": "ワールドリセットの設定が正しくありません。",
+      "targets_required": "リセットする対象を 1 つ以上選択してください。",
+      "bedrock_targets_unsupported": "統合版では、ワールドの一部だけをリセットできません。",
+      "bedrock_player_data_unsupported": "統合版では、プレイヤーデータを残せません。",
+      "backup_ack_required": "バックアップを作成しない場合は、復元できないことへの確認が必要です。",
+      "interrupted": "SectorTail の終了によって中断されました。ワールドは元の状態です。",
+      "unexpected": "予期しないエラーが発生しました。詳細はシステムログを確認してください。",
+      "start": {
+        "world_busy": "ワールドを処理中です。完了してから操作してください。",
+        "backup_running": "バックアップの完了後に、もう一度起動してください。予約したリセットは起動時に実行します。",
+        "reset_failed": "予約したワールドのリセットに失敗したため、起動しませんでした。通知で原因を確認してください。",
+        "rollback_failed": "ワールドを元の状態に戻せなかったため、起動できません。通知で原因を確認してください。",
+        "cancelled": "起動を取り消しました。"
+      }
     }
   },
   "auth": {
@@ -6838,7 +6977,7 @@
     "bedrock_world": "Bedrock ワールド",
     "reset_btn": "リセット",
     "reset_confirm_title": "{dimension} のリセット確認",
-    "reset_confirm_desc": "{dimension} の地形・建築データを完全に削除し、次回起動時に新規再生成します。リセット直前のデータは安全バックアップ (backups/dimension_resets/) に自動保存されます。",
+    "reset_confirm_desc": "{dimension} の地形・建築物・エンティティを消去し、次回の起動時に同じシード値で作り直します。消去する前に、復元用のバックアップを作成します。",
     "reset_confirm_running": "サーバー起動中はディメンションをリセットできません。サーバーを停止してから実行してください。",
     "reset_executing": "リセット中...",
     "reset_success": "{dimension} をリセットしました。安全バックアップを作成しました。",
@@ -6865,7 +7004,27 @@
     "restore_backup_confirm_desc": "バックアップ「{filename}」からディメンション ({dimension}) を復元しますか？現在の該当ディメンションデータは上書きされます。",
     "restore_backup_confirm_title": "リセット前バックアップから復元しますか？",
     "restore_backup_failed": "ワールドバックアップからの復元に失敗しました",
-    "restore_backup_success": "バックアップ「{filename}」からワールドを復元しました"
+    "restore_backup_success": "バックアップ「{filename}」からワールドを復元しました",
+    "announce_minutes": "{minutes}分後にサーバーを停止し、ワールドをリセットします。",
+    "announce_seconds": "{seconds}秒後にサーバーを停止し、ワールドをリセットします。",
+    "auto_reset_title": "自動リセット",
+    "auto_reset_desc": "周期とタイミングを決めて、ワールドを自動でリセットします。",
+    "auto_reset_setup": "自動リセットを設定",
+    "auto_reset_none": "自動リセットの予定はありません。",
+    "auto_reset_reserved": "次の起動直前にワールドをリセットします",
+    "auto_reset_running": "ワールドをリセットしています",
+    "auto_reset_reserved_by": "予約元: {name}",
+    "auto_reset_last_error": "前回の失敗: {reason}",
+    "auto_reset_cancel": "予約を取り消す",
+    "auto_reset_cancel_confirm": "次の起動ではワールドをリセットしません。オートメーションの設定は残るため、次回の予定時刻に再び予約されます。",
+    "auto_reset_next": "次回: {date}",
+    "auto_reset_no_schedule": "イベントまたは手動で実行",
+    "auto_reset_history": "自動リセットの履歴",
+    "auto_reset_status_succeeded": "成功",
+    "auto_reset_status_failed": "失敗",
+    "auto_reset_status_cancelled": "取り消し",
+    "auto_terrain": "自動リセット（地形のみ）",
+    "auto_recreate": "自動リセット（ワールド全体）"
   },
   "server_upgrade": {
     "title": "バージョン・サーバーコア アップグレード",

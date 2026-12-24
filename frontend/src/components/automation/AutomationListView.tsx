@@ -11,13 +11,14 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { FlaskConical, History, Plus, Upload, Workflow } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import AutomationConfirmationsBanner from '@/components/automation/AutomationConfirmationsBanner'
 import AutomationExecutionHistoryDrawer from '@/components/automation/AutomationExecutionHistoryDrawer'
 import AutomationProfileCard from '@/components/automation/AutomationProfileCard'
 import AutomationProfileModal from '@/components/automation/AutomationProfileModal'
 import AutomationRunNowModal from '@/components/automation/AutomationRunNowModal'
+import type { AutomationTemplateId } from '@/components/automation/automationTemplates'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useI18n } from '@/contexts/I18nContext'
@@ -55,6 +56,17 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
   const filter: Filter = requested === 'schedule' || requested === 'event' ? requested : 'all'
   const setFilter = (next: Filter) =>
     router.replace(next === 'all' ? pathname : `${pathname}?type=${next}`, { scroll: false })
+  // EN: Lets other pages link straight to a prefilled editor. The parameter is dropped so a reload does not reopen it.
+  // JA: 他の画面から入力済みの編集画面へ直接移動できるようにする。再読み込みで再び開かないよう、パラメータは取り除く。
+  const [initialTemplate, setInitialTemplate] = useState<AutomationTemplateId | undefined>()
+  const createRequested = searchParams.get('create')
+  useEffect(() => {
+    if (createRequested !== 'world_reset' || api.loading || !canWrite) return
+    setInitialTemplate('monthly_world_reset')
+    setEditing({ automation: null })
+    router.replace(pathname, { scroll: false })
+  }, [createRequested, api.loading, canWrite, router, pathname])
+  const closeEditor = () => { setEditing(null); setInitialTemplate(undefined) }
   const countOf = (type: Filter) =>
     type === 'all' ? api.automations.length : api.automations.filter((a) => a.trigger.type === type).length
   const visible = api.automations.filter((a) => filter === 'all' || a.trigger.type === filter)
@@ -170,8 +182,9 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
             serverId={serverId}
             servers={api.servers}
             backupProfiles={api.backupProfiles}
-            onSave={async (data) => { if (await api.save(data, editing.automation?.id)) setEditing(null) }}
-            onClose={() => setEditing(null)}
+            initialTemplate={initialTemplate}
+            onSave={async (data) => { if (await api.save(data, editing.automation?.id)) closeEditor() }}
+            onClose={closeEditor}
           />
         )}
         {historyTarget && (

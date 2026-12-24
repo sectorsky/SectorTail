@@ -9,7 +9,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, Filter, FlaskConical, ListOrdered, Save, Settings, SlidersHorizontal, X, Zap } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import AutomationDraftDryRunModal from '@/components/automation/AutomationDraftDryRunModal'
@@ -32,6 +32,8 @@ interface Props {
   serverId?: string
   servers: any[]
   backupProfiles: any[]
+  /** EN: Skip the choice steps and open the editor with this template. / JA: 選択画面を飛ばし、このテンプレートで編集画面を開く。 */
+  initialTemplate?: AutomationTemplateId
   onSave: (data: AutomationPayload) => void
   onClose: () => void
 }
@@ -41,7 +43,7 @@ type Step = 'type' | 'template' | 'editor'
 const TAB_ACTIVE = 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn dark:from-dream-neon-blue/40 dark:to-dream-neon-pink/40 dark:text-white'
 const TAB_IDLE = 'bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
 
-export default function AutomationProfileModal({ profile, serverId, servers, backupProfiles, onSave, onClose }: Props) {
+export default function AutomationProfileModal({ profile, serverId, servers, backupProfiles, initialTemplate, onSave, onClose }: Props) {
   const { t } = useI18n()
   const form = useAutomationProfileForm(profile, serverId)
   const { state } = form
@@ -55,6 +57,11 @@ export default function AutomationProfileModal({ profile, serverId, servers, bac
     setTab('basic')
     setStep('editor')
   }
+
+  useEffect(() => {
+    if (initialTemplate) selectTemplate(initialTemplate)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTemplate])
 
   const runValidation = () => {
     const check = form.validateForm(t)

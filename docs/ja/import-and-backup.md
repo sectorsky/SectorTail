@@ -19,7 +19,7 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 
 ### インポートセッションの流れ
 1. セッション作成（`POST /api/v1/import/sessions`）により、空き容量検証・サーバー名候補生成・非競合ポート予約（`IMPORT_PORT_SCAN_LIMIT=200`）・上限返却を行います。
-2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、`v0.0.9` 実行時の強制上限・帯域制御は未適用です。）
+2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、実行時の強制上限・帯域制御は未適用です。）
 3. 確定（`POST .../commit`）後にバックグラウンドワーカー（`import_execution_worker.py` / `ImportTask`）がエディション自動判定・必要 Java 解決・`server.properties` 同期・登録完了処理を行い、`gc_loop` が無通信セッション（`IMPORT_INTERRUPT_MINUTES=30`）および完了履歴（`IMPORT_COMPLETED_RETENTION_DAYS=7`）を自動整理します。
 
 ---
@@ -66,4 +66,5 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 1. **アーカイブ内容プレビュー (`/api/backup/{server_id}/preview`)**: 上書き前にアーカイブ内ファイル一覧を事前確認できます。
 2. **POST ワンタイムチケットによる安全・復号ダウンロード**: 復号パスワードを URL クエリへ露出させないため、`POST /api/backup/{server_id}/download-ticket`（ボディ `{ path, decrypt, password }`）で一時チケットを取得し、`GET /api/backup/{server_id}/download?ticket=...` からダウンロードします（要 `server.backup.read` 権限および発行ユーザー一致。クエリに `password` を付けると HTTP `400` で拒否されます）。
 3. **停止時安全リストア (`/api/backup/{server_id}/restore`)**: ワールド破損を防ぐため、復元時は対象サーバー状態が検証されます。リストア後は初回起動ログでワールド整合性を確認してください。
-4. **起動ファイルの扱い**: 非管理者が、手動でアップロードしたアーカイブなど SectorTail の作成物と確認できないものを復元した場合、`run.sh` や `user_jvm_args.txt` などの起動ファイルは復元されず、現在のファイルが残ります。除外した件数は完了通知に表示されます。起動ファイルも復元する場合は、管理者が実行してください。
+4. **ワールドリセット前のバックアップ (`BACKUP_DIR/dimension_resets/`)**: 手動リセットと自動リセットの前に作成され、ワールド管理画面から復元できます。通常のバックアップ履歴には表示されません。手動リセットの分は自動では削除されません。自動リセットの分は、設定した数を超えると古いものから削除されます。26.1 より前の保存形式で作成した地形だけのバックアップは、26.1 以降の形式に移行したワールドには復元できません。
+5. **起動ファイルの扱い**: 非管理者が、手動でアップロードしたアーカイブなど SectorTail の作成物と確認できないものを復元した場合、`run.sh` や `user_jvm_args.txt` などの起動ファイルは復元されず、現在のファイルが残ります。除外した件数は完了通知に表示されます。起動ファイルも復元する場合は、管理者が実行してください。

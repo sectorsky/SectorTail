@@ -35,6 +35,7 @@ export const SERVER_REQUIRED_TASK_TYPES: ReadonlySet<string> = new Set([
   'backup_run_profile',
   'clone_server',
   'command',
+  'world_reset',
 ])
 
 /**
@@ -181,6 +182,9 @@ export function validateProfileForm({
           tab: 'tasks',
         }
       }
+    }
+    if (task.task_type === 'world_reset' && task.params?.backup_enabled === false && !task.params?.backup_disabled_ack) {
+      return { error: t('automation.world_reset.ack_required', { index: i + 1 }), tab: 'tasks' }
     }
     if (task.task_type === 'discord_send') {
       const p = task.params || {}

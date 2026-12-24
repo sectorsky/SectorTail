@@ -248,6 +248,7 @@ class MinecraftProcess:
         self._crash_detected_by_log = False
         self.status = "stopped"
         self.last_exit_code: Optional[int] = None
+        self.last_start_error = ""
         self.restart_count = 0
         self.consecutive_crashes: int = 0
         self._reader_task: Optional[asyncio.Task] = None
@@ -697,10 +698,44 @@ class MinecraftProcess:
         finally:
             release_process_cpu_quota(monitored_pid)
 
-    async def start(self) -> bool:
+    async def start(self, *, crash_recovery: bool = False) -> bool:
+        """
+        EN: Launch the server. Every launch passes through here, so a reserved world reset runs right before it.
+            When the launch is refused, last_start_error holds the reason and no process is created.
+        JA: サーバーを起動する。すべての起動がここを通るため、予約済みのワールドリセットは必ず起動直前に行われる。
+            起動を断った場合は last_start_error に理由を設定し、プロセスは生成しない。
+        """
+        from services.world_reset import service as world_reset
+
+        self.last_start_error = ""
         if self.process and self.process.returncode is None:
             return False
+        lock = world_reset.world_lock(self.server_id)
+        if lock.locked():
+            # EN: Another launch of this same process may hold the lock, so its status must not be overwritten.
+            # JA: 同じプロセスの別の起動処理がロックを保持している場合があるため、その状態表示を上書きしない。
+            self.last_start_error = world_reset.START_WORLD_BUSY
+            if crash_recovery:
+                self.status = "stopped"
+        else:
+            async with lock:
+                try:
+                    self.last_start_error = await world_reset.prepare_start(self, crash_recovery=crash_recovery)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("World preparation of server %s failed: %s", self.server_id, str(exc))
+                    self.last_start_error = world_reset.START_RESET_FAILED
+                if not self.last_start_error:
+                    return await self._launch()
+                self.status = "stopped"
+        logger.warning("Start of server %s refused: %s", self.server_id, self.last_start_error)
+        await self._broadcast(_i18n_msg(f"api.world_reset.start.{self.last_start_error}"))
+        return False
 
+    async def _launch(self) -> bool:
+        """
+        EN: Spawn the server process; subclasses override this for their own launch commands.
+        JA: サーバープロセスを生成する。種別ごとの起動方法はサブクラスで上書きする。
+        """
         self._reset_lifecycle_flags()
 
         # 起動コマンドは単一ソース (build_launch_argv) から生成する。
@@ -926,7 +961,9 @@ class MinecraftProcess:
             if MinecraftManager.get(self.server_id) not in (None, self):
                 return
             self.status = "starting"
-            ok = await self.start()
+            ok = await self.start(crash_recovery=True)
+            if not ok and self.last_start_error:
+                return
             if not ok:
                 logger.error(f"Server {self.server_id} auto-restart failed")
                 await self._broadcast(_i18n_msg("console.auto_restart_failed"))
@@ -1270,10 +1307,7 @@ class BedrockProcess(MinecraftProcess):
                 os.chmod(exe_path, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
                 logger.info(f"chmod +x applied to {exe_path}")
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
         #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
         #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
@@ -1404,10 +1438,7 @@ class FabricProcess(MinecraftProcess):
     Fabric サーバー専用プロセス管理。
     """
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         # EN: Delegate launch argv construction (filtering internal meta-tokens) to build_launch_argv.
@@ -1492,10 +1523,7 @@ class ForgeProcess(MinecraftProcess):
         # 完全に一致する (ランタイム識別子優先 → glob フォールバックは同一)。
         return find_modded_argfile("forge", self.server_dir, self.jar_file)
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         mc_version = self._detect_mc_version()
@@ -1625,14 +1653,11 @@ class NeoForgeProcess(ForgeProcess):
         """
         return find_modded_argfile("neoforge", self.server_dir, self.jar_file)
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求だが、Forge 1.21+ と仕様が近いため
-        # Java 25 取得ロジックを ForgeProcess.start と揃えておく。
+        # Java 25 取得ロジックを ForgeProcess._launch と揃えておく。
         mc_version = self._detect_mc_version()
         if mc_version.startswith("26."):
             logger.info(f"NeoForge runtime mc={mc_version} detected, ensuring Java 25...")

@@ -343,6 +343,7 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "minecraft_servers", "crash_guard_reason", "VARCHAR(32) NOT NULL DEFAULT ''")
     await _ensure_column(conn, "minecraft_servers", "crash_guard_tripped_at", "DATETIME")
     await _ensure_column(conn, "minecraft_servers", "crash_guard_reset_at", "DATETIME")
+    await _ensure_column(conn, "automation_profiles", "schedule_checked_at", "DATETIME")
     try:
         await conn.execute(
             text(

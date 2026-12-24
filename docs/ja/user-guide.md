@@ -47,7 +47,8 @@
 - **外部公開・トンネリング (`/servers/[id]/settings`・`/admin/network`)**: サーバーごとの **UPnP / NAT-PMP / PCP** 自動ポートマッピング（リース自動更新・ゲートウェイ／CGNAT 診断付）、および SHA-256 検証済み公式バイナリを `data/tunnels/bin/` へ導入して管理する 3 方式トンネル（`playit.gg`・Cloudflare `cloudflared`・FRP `frpc`、操作は `X-Reauth-Token` 必須）を構成できます。
 - **ファイルマネージャー**: 一覧閲覧、UTF-8 テキスト編集、アップロード、移動/改名/コピー/削除、`.zip` / `.tar.gz` 圧縮および `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` 展開（ZipSlip・Symlink・展開容量攻撃を遮断）、単体ファイルの短命ワンタイムチケット経由ダウンロード（`POST /api/files/{server_id}/download-ticket`）および `POST /api/files/{server_id}/batch-download` 直接ストリーミングに対応します。すべてのパスは `resolve_within` によりサーバー配下に隔離されます。
 - **サーバー間ファイル転送**: `/files` 画面（`/api/transfer/...`）から管理中の別サーバーへワールドや設定、JAR を直接コピー・移動できます。
-- **ワールド・ディメンション操作**: 停止状態のサーバーにおいてディメンションリセット（エディションに応じた Overworld / Nether / End）やワールド ZIP のインポート／エクスポートを行えます。
+- **ワールド・ディメンション操作**: 停止状態のサーバーにおいてディメンションリセット（エディションに応じた Overworld / Nether / End）やワールド ZIP のインポート／エクスポートを行えます。リセットは同じシード値で地形だけを作り直し、事前のバックアップから復元できます。
+- **自動ワールドリセット**: 毎月・毎週などの周期で、予定時刻または次の起動直前にワールドをリセットできます。ワールド管理画面から設定し、予約の確認と取り消しもできます。詳細は [自動化ガイド](automation-and-monitoring.md#自動ワールドリセットworld_reset) を参照してください。
 
 ---
 
@@ -73,10 +74,10 @@
 <a id="既知の制約とロードマップ"></a>
 ## 6. 既知の制約とロードマップ
 
-**SectorTail v0.0.10** における環境・運用上の主な制約は以下のとおりです:
+**SectorTail v0.0.11** における環境・運用上の主な制約は以下のとおりです:
 
 - **Passkeys / WebAuthn の実行要件**: ブラウザ標準の WebAuthn API は HTTPS（または `localhost` / `127.0.0.1`）でのみ動作します。リバースプロキシ配下で公開する場合は `WEBAUTHN_RP_ID` と `WEBAUTHN_ORIGINS`（または `/admin/security`）を公開ドメインと一致させてください。
 - **UPnP / NAT-PMP / PCP のネットワーク要件**: ルーター側で UPnP IGD または NAT-PMP/PCP が有効であり CGNAT や二重ルーター配下でない環境が必要です（Docker コンテナから SSDP マルチキャスト探索を行う場合は `--network host` が必要）。利用できない環境では `/admin/network` の内蔵 **トンネリング**（`playit.gg`・`cloudflared`・`frpc`）をご利用ください。
 - **CurseForge API キー**: CurseForge 検索・導入には任意の `CURSEFORGE_API_KEY` 設定が必要です（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
 - **Android Termux（実験的対応）の制限**: Mojang Bedrock Dedicated Server および Eclipse Adoptium 自動取得は非対応であり（`pkg` OpenJDK を使用）、Android SELinux 制約により一部プロセス CPU 指標が制限されます。
-- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.10` では同時実行数・帯域のハード制限は適用されません。
+- **未強制の予約済み環境変数**: `IMPORT_MAX_SESSIONS` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES` は設定値検証のみ実施され、`v0.0.11` では同時実行数・帯域のハード制限は適用されません。

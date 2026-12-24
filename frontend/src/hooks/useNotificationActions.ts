@@ -73,6 +73,7 @@ export function useNotificationActions(t: TFn, onAfterNavigate?: () => void) {
       }
       refreshNotificationsNow()
     } catch (exc: any) {
+      if (isReauthCancelled(exc)) return
       toast.error(resolveApiErrorDetail(exc?.response?.data?.detail, 'automation.confirmation_action_failed', t))
     } finally {
       setDecidingBusyIds((prev) => { const n = new Set(prev); n.delete(confirmationId); return n })

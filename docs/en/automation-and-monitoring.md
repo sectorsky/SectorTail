@@ -14,7 +14,7 @@ Global automations (`/admin/automation`) and per-server automations (`/servers/[
 |---|---|---|
 | **Trigger** | What starts a run | A **schedule** (`cron` / `interval` / `once` / manual-only `manual`), or up to 20 **events**, running once each time any of them occurs |
 | **Conditions** | Checked when it fires (optional) | AND / OR / NOT combinations of states such as player count, server status, maintenance mode, time of day, CPU, and TPS, and of "event occurred / did not occur within the last N seconds" |
-| **Actions** | Actions run in order | `server_{start,stop,restart,force_stop,force_restart}`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
+| **Actions** | Actions run in order | `server_{start,stop,restart,force_stop,force_restart}`, `world_reset`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
 
 ### How Events Behave
 
@@ -44,6 +44,41 @@ Each automation has a `notification_center_mode`.
 - With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from the notification center.
 - The dashboard's action-needed list also reads notifications, so failures hidden by `none` do not appear there.
 
+### Automated World Resets (`world_reset`)
+
+Reset resource worlds and event servers on any schedule. Start from **Set up automated reset** in the World tab of the server settings, or from an automation template.
+
+| Setting | Choices |
+|---|---|
+| **When to reset** | **At the scheduled time**: If the server is running, warns players (from 5 minutes before by default, 0–60), stops it, backs up, resets, and starts it again. A server that was stopped stays stopped.<br>**Right before the next start**: Only makes a reservation at the scheduled time, and resets the world the next time the server starts. |
+| **Reset method** | **Terrain only** (default): Erases terrain, builds, and entities in the selected targets and regenerates them with the same seed.<br>**Recreate the world**: Also resets game rules and other world data. You choose the seed (random every time, same as now, or a value) and whether to keep player data and data packs. |
+| **Targets** (terrain only) | Overworld, Nether, End, and any plugin worlds or mod dimensions found in the server |
+| **Backup** | Saves the parts being reset to a ZIP file and verifies it before erasing anything. Only backups made by automated resets are pruned, keeping the newest ones (3 by default). The backup can be turned off after a confirmation. |
+| **If the reset before start fails** (advanced) | **Do not start** (default): Keeps the reservation and notifies you of the cause.<br>**Cancel the reservation and start**: Starts with the existing world. The problem is still there, so for example a full disk can prevent the world from being saved. |
+
+**Reservations**
+
+- Each server has at most one reservation. It survives a restart of SectorTail, and you can check or cancel it on the world management screen.
+- Manual starts, restarts, auto-start at SectorTail boot, automations, and Discord all trigger the reset. Automatic restarts after a crash do not, and the reservation stays.
+- If the scheduled time passes while SectorTail is not running, **Right before the next start** makes one reservation for all missed times. **At the scheduled time** is skipped, and you are notified.
+
+**Safety**
+
+- If anything fails, or SectorTail crashes partway, the original world is put back. If that is not possible, the server is not started, whatever the setting says.
+- An automated reset is skipped if the last one on that server succeeded less than an hour ago. **Run now** is not limited.
+- If there is no terrain data to erase, the reset finishes without changing anything and does not keep the server from starting.
+- During a reset, the server cannot be started or backed up, and manual resets, world imports, and restores are refused.
+- Failures and skipped resets are always notified, whatever the notification center setting is.
+- Creating, changing, duplicating, importing, enabling, running, and approving a reset requires `server.settings.write` and reauthentication.
+
+**Edition differences**
+
+- **Bedrock Edition**: Terrain and player data share one database, so targets cannot be selected and player data cannot be kept.
+- **Java Edition before 26.1**: Whether the Ender Dragon was defeated is stored in `level.dat`, so a terrain-only reset of the End does not bring it back. Use **Recreate the world** instead.
+- **Plugin servers on Java Edition 26.1 or later**: Additional worlds are kept when the world is recreated. `paper-world.yml` of the Nether and End returns to its defaults.
+- **Recreating with player data kept**: Players appear at their previous coordinates and may end up inside new terrain.
+- Worlds that contain symbolic links, or that mix the old and new storage formats, cannot be reset.
+
 ### Testing, Approval, and Reuse
 
 - **Test pages (`/admin/automation/test`, `/servers/[id]/automation/test`)**: Choose virtual events and server states to see whether an automation would fire and what it would do, without side effects (`POST /api/automations/{automation_id}/dry-run`, `POST /api/automations/dry-run/draft`). `POST /api/automations/preview` returns upcoming runs.
@@ -59,7 +94,7 @@ Background workers collect and aggregate operational metrics continuously:
 
 - **Live Sampling (`METRICS_INTERVAL_SECONDS=10`)**: Collects host and server process CPU, RAM, disk footprint, and player counts into `ServerMetric` (with Android Termux handling SELinux per-PID CPU limits gracefully).
 - **Log-Friendly Hybrid Player Monitoring & 16-Type Capability Registry (`server_capabilities.py`, `server_protocol_ping.py`)**: By default (`metrics_player_probe_mode="auto"`), SectorTail queries Java servers/proxies over TCP Server List Ping (SLP) and Bedrock servers/proxies over UDP RakNet Unconnected Ping, pairing counts with real-time join/leave log tracking (`log_event_bridge.py`) and serving `/status`, the dashboard `online_players` widget, `/api/players/{id}/*`, and Discord slash commands from a shared in-memory snapshot. For `list`-capable game servers, sustained count drift or orphan adoption triggers at most one rate-limited RCON-first `list` sync per 5 minutes. Proxies never receive console `list` commands, and non-listening auxiliary apps such as `mc_xbox_broadcast` record CPU/RAM only (`collection_status="ok"` without false `data_missing` alerts). Console TPS/MSPT/entity probes prefer RCON and throttle stdin execution to `metrics_console_probe_interval_seconds` (default `60`s). Raw console logs are never filtered.
-- **Rollups, Retention & Exports**: `metrics_downsample.rollup_loop` aggregates samples into `MetricRollup` buckets (`5m`, `1h`, `1d`) and prunes aged rollups, while **`metrics_retention.retention_cleanup_loop`** enforces daily raw `ServerMetric` and `PlayerSessionHash` cleanup (`AppSetting["metrics_retention_days_default"]` default `30`, customizable globally or per server; note `METRICS_RETENTION_DAYS` in `.env` is not automatically synced to `metrics_retention_days_default` in `v0.0.9`). Export time-series metrics cleanly via `GET /api/metrics/{server_id}/export` (CSV, JSON, XLSX) alongside `aggregate`, `baseline`, `forecast`, `anomalies`, and `heatmap` endpoints.
+- **Rollups, Retention & Exports**: `metrics_downsample.rollup_loop` aggregates samples into `MetricRollup` buckets (`5m`, `1h`, `1d`) and prunes aged rollups, while **`metrics_retention.retention_cleanup_loop`** enforces daily raw `ServerMetric` and `PlayerSessionHash` cleanup (`AppSetting["metrics_retention_days_default"]` default `30`, customizable globally or per server; note `METRICS_RETENTION_DAYS` in `.env` is not automatically synced to `metrics_retention_days_default`). Export time-series metrics cleanly via `GET /api/metrics/{server_id}/export` (CSV, JSON, XLSX) alongside `aggregate`, `baseline`, `forecast`, `anomalies`, and `heatmap` endpoints.
 - **Event Markers & Saved Views**: Annotate performance charts with `ServerMetricEvent` lifecycle events and persist custom dashboard layouts in `SavedView`.
 - **Privacy-Safe Player Telemetry**: Player activity statistics aggregate hashed player identifiers (`PlayerSessionHash`) to avoid exposing raw PII unnecessarily.
 - **HTML & PDF Reports (`/api/metrics/{server_id}/report`, `/api/metrics/{server_id}/report/pdf`, `/api/reports/{daily,weekly}/pdf`)**: Export HTML/printable server reports or scheduled PDF daily/weekly summaries.

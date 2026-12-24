@@ -50,7 +50,7 @@ from services.backup_staging import (
 from services.backup_state import (
     BackupCancelled,
     clear_cancel_event,
-    get_lock,
+    hold_lock,
     is_cancelled,
     mark_job_running,
     mark_job_terminated,
@@ -704,7 +704,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     staging_dir: Optional[str] = None
     archive_path: Optional[str] = None
 
-    async with get_lock(server.id):
+    async with hold_lock(server.id):
         proc = MinecraftManager.get(server.id)
         record = None
         try:
@@ -1457,6 +1457,11 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
                 await proc.start()
         elif task_type == "command" and task.get("command"):
             await run_shell_command(task["command"])
+        refused = getattr(proc, "last_start_error", "") if task_type in ("start_server", "restart_server") else ""
+        if isinstance(refused, str) and refused:
+            logger.warning(
+                "backup task %s could not start server %s: %s", task_type, getattr(proc, "server_id", ""), refused
+            )
         await asyncio.sleep(0.2)
 
 

@@ -31,6 +31,8 @@ import { isCompactAutomationTaskField } from '@/lib/automationUi'
 import DiscordSendTaskEnhancer from './DiscordSendTaskEnhancer'
 import NonDiscordTaskPresetsBar from './NonDiscordTaskPresetsBar'
 import TaskFieldRow, { computeChannelIdHelper } from './TaskFieldRow'
+import { useWorldResetTargets } from './useWorldResetTargets'
+import WorldResetTaskNotes from './WorldResetTaskNotes'
 
 interface Props {
   task: AutomationTaskItem
@@ -63,11 +65,25 @@ export default function TaskDynamicForm({
   const [showAdvanced, setShowAdvanced] = useState(false)
   const advancedPanelId = useId()
   const isDiscordSend = definition.task_type === 'discord_send'
+  const isWorldReset = definition.task_type === 'world_reset'
 
   const effectiveBackups = useMemo(() => {
     if (!task.server_id) return backupProfiles
     return backupProfiles.filter((bp: any) => bp.server_id === task.server_id)
   }, [backupProfiles, task.server_id])
+
+  const replaceParams = (nextParams: Record<string, any>) => {
+    if (onParamsReplace) {
+      onParamsReplace(nextParams)
+      return
+    }
+    for (const [k, v] of Object.entries(nextParams)) {
+      if ((task.params || {})[k] !== v) onParamChange(k, v)
+    }
+  }
+
+  const worldTargets = useWorldResetTargets(isWorldReset ? task.server_id || task.params?.server_id : null, task.params || {}, replaceParams)
+  const isBedrockReset = isWorldReset && worldTargets.isBedrock
 
   // EN: Hide the legacy template dropdown on discord_send because DiscordTemplateBar replaces it cleanly.
   // JA: discord_send では共通 DiscordTemplateBar へ一本化するため重複する旧 template 項目を非表示にする。
@@ -75,9 +91,10 @@ export default function TaskDynamicForm({
     () =>
       fields.filter((f) => {
         if (isDiscordSend && f.name === 'template') return false
+        if (isBedrockReset && (f.name === 'targets' || f.name === 'keep_player_data')) return false
         return isShowWhenSatisfied(f.show_when, task.params || {})
       }),
-    [fields, isDiscordSend, task.params],
+    [fields, isDiscordSend, isBedrockReset, task.params],
   )
   const { basic, advanced } = useMemo(
     () => splitBasicAdvanced(visibleFields),
@@ -110,16 +127,6 @@ export default function TaskDynamicForm({
     [task, credentials, t],
   )
 
-  const replaceParams = (nextParams: Record<string, any>) => {
-    if (onParamsReplace) {
-      onParamsReplace(nextParams)
-      return
-    }
-    for (const [k, v] of Object.entries(nextParams)) {
-      if ((task.params || {})[k] !== v) onParamChange(k, v)
-    }
-  }
-
   if (visibleFields.length === 0) {
     return (
       <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
@@ -141,6 +148,7 @@ export default function TaskDynamicForm({
         credentials={credentials}
         automationProfiles={automationProfiles}
         channelIdHelper={channelIdHelper}
+        worldTargets={worldTargets}
         onParamChange={onParamChange}
         onServerIdChange={onServerIdChange}
       />
@@ -196,6 +204,7 @@ export default function TaskDynamicForm({
             onParamsReplace={replaceParams}
           />
           {fieldsBlock}
+          {isWorldReset && <WorldResetTaskNotes params={task.params || {}} isBedrock={isBedrockReset} />}
         </>
       )}
 

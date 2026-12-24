@@ -14,7 +14,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 |---|---|---|
 | **トリガー** | 実行のきっかけ | **スケジュール**（`cron` / `interval` / `once` / 手動のみの `manual`）、または **イベント**（最大 20 件。いずれかが発生するたびに 1 回実行） |
 | **条件** | 発火時点の確認（任意） | プレイヤー数、サーバーの稼働状態、メンテナンスモード、時間帯、CPU・TPS などの状態と、「直近 N 秒以内にイベントが発生した／していない」の AND / OR / 否定の組み合わせ |
-| **アクション** | 順番に実行するアクション | `server_{start,stop,restart,force_stop,force_restart}`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
+| **アクション** | 順番に実行するアクション | `server_{start,stop,restart,force_stop,force_restart}`, `world_reset`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
 
 ### イベントの扱い
 
@@ -44,6 +44,41 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 - `on_error` と `none` ではバックアップの進捗も表示しないため、実行中に通知センターからキャンセルできません。
 - ダッシュボードの「対応が必要な項目」も通知を参照するため、`none` にした失敗は表示されません。
 
+### 自動ワールドリセット（`world_reset`）
+
+資源ワールドや企画サーバーのワールドを、好きな周期でリセットできます。サーバー設定の「ワールド」タブにある「自動リセットを設定」か、オートメーションのテンプレートから始められます。
+
+| 設定 | 選択肢 |
+|---|---|
+| **実行タイミング** | **予定時刻に実行**: 稼働中なら予告（初期値は 5 分前から、0〜60 分）、停止、バックアップ、リセット、起動を続けて行います。停止中だったサーバーは起動しません。<br>**次の起動直前**: 予定時刻には予約だけを行い、次にサーバーを起動するときにリセットします。 |
+| **リセット方法** | **地形のみ**（初期値）: 選んだ対象の地形、建築物、エンティティを消去し、同じシード値で作り直します。<br>**ワールド全体を作り直す**: ゲームルールなども初期状態に戻します。シード値（毎回ランダム、現在と同じ、指定）と、プレイヤーデータ、データパックを残すかを選べます。 |
+| **対象**（地形のみ） | オーバーワールド、ネザー、エンド、およびサーバー内で見つかったプラグインのワールドと Mod の次元 |
+| **バックアップ** | リセットする部分を ZIP に保存し、内容を確認してから消去します。自動リセットで作成した分だけを、新しいものから指定数（初期値 3）残します。確認のうえで作成しない設定にもできます。 |
+| **起動直前のリセットに失敗した場合**（詳細設定） | **起動しない**（初期値）: 予約を残し、原因を通知します。<br>**予約を取り消して起動**: 元のワールドで起動します。容量不足などの問題が残ったまま起動するため、保存に失敗するおそれがあります。 |
+
+**予約の扱い**
+
+- 予約は 1 サーバーにつき 1 件です。SectorTail を再起動しても残ります。ワールド管理画面で確認と取り消しができます。
+- 手動の起動、再起動、SectorTail 起動時の自動起動、オートメーション、Discord からの起動のいずれでもリセットします。クラッシュ後の自動再起動ではリセットせず、予約を残します。
+- SectorTail の停止中に予定時刻を過ぎた場合、「次の起動直前」は 1 件にまとめて予約します。「予定時刻に実行」は見送って通知します。
+
+**安全のための動作**
+
+- 途中で失敗した場合や SectorTail が異常終了した場合は、元のワールドに戻します。戻せなかった場合は、設定にかかわらずサーバーを起動しません。
+- 同じサーバーの自動リセットは、前回の成功から 1 時間以内なら見送ります。「今すぐ実行」はこの制限を受けません。
+- 消去する地形データがない場合は、何も変更せずに完了とします。サーバーの起動は妨げません。
+- リセット中は、起動、バックアップ、手動リセット、ワールドの取り込みと復元を受け付けません。
+- 失敗と見送りは、通知センターの表示設定にかかわらず通知します。
+- 設定の作成、変更、複製、取り込み、有効化、即時実行、承認には、`server.settings.write` 権限と再認証が必要です。
+
+**エディションごとの違い**
+
+- **統合版**: 地形とプレイヤーデータが同じデータベースに保存されるため、対象を選べず、プレイヤーデータも残せません。
+- **Java 版 26.1 より前**: エンダードラゴンの討伐状況は `level.dat` に保存されるため、「地形のみ」でエンドをリセットしても復活しません。「ワールド全体を作り直す」を使ってください。
+- **Java 版 26.1 以降のプラグインサーバー**: ワールド全体を作り直しても、追加のワールドは残ります。ネザーとエンドの `paper-world.yml` は初期設定に戻ります。
+- **プレイヤーデータを残した作り直し**: プレイヤーは以前と同じ座標に現れるため、新しい地形に埋まることがあります。
+- シンボリックリンクを含むワールドと、新旧 2 つの保存形式が混在するワールドはリセットできません。
+
 ### テスト・承認・再利用
 
 - **テスト画面 (`/admin/automation/test`, `/servers/[id]/automation/test`)**: 仮想のイベントやサーバー状態を指定し、発火するかと実行内容を副作用なしで確認できます（`POST /api/automations/{automation_id}/dry-run`, `POST /api/automations/dry-run/draft`）。次回の実行予定は `POST /api/automations/preview` で取得できます。
@@ -59,7 +94,7 @@ SectorTail は定例メンテナンスの自動実行、リアルタイムおよ
 
 - **リアルタイム収集 (`METRICS_INTERVAL_SECONDS=10`)**: ホストおよび各 Minecraft プロセスの CPU、メモリ、ディスク使用量、オンラインプレイヤー数を `ServerMetric` へ記録します（Android Termux では SELinux 制約に安全対応）。
 - **ログ無汚染ハイブリッドプレイヤー監視と 16 種別ケイパビリティ制御 (`server_capabilities.py`, `server_protocol_ping.py`)**: 既定（`metrics_player_probe_mode="auto"`）では、Java 系サーバー／プロキシを TCP Server List Ping (SLP)、Bedrock 系サーバー／プロキシを UDP RakNet Unconnected Ping で照会し、入退室ログ追跡（`log_event_bridge.py`）と統合した共有インメモリスナップショットを `/status`・ダッシュボード `online_players` ウィジェット・`/api/players/{id}/*`・Discord スラッシュコマンドから参照します。`list` 対応ゲームサーバーでは、連続乖離またはオーファン回収直後のみ最短 5 分クールダウンで 1 回だけ RCON 優先 `list` 同期を行います。プロキシ群には `list` を一切送信せず、`mc_xbox_broadcast` 等の非待受補助アプリは CPU/RAM のみ収集して `collection_status="ok"` 扱い（`data_missing` 誤警告を防止）とします。また TPS/MSPT/エンティティ等の監視コマンドは RCON を優先し、stdin 経由時のみ `metrics_console_probe_interval_seconds`（既定 `60` 秒）で間引きます（コンソール生ログの隠蔽フィルタは行いません）。
-- **ロールアップ集約・保持期間制御・エクスポート**: `metrics_downsample.rollup_loop` がサンプルを `MetricRollup`（`5m` / `1h` / `1d`）へ集約して過去ロールアップを整理し、別途日次ループ **`metrics_retention.retention_cleanup_loop`** が生の `ServerMetric` および `PlayerSessionHash` を `AppSetting["metrics_retention_days_default"]`（既定 `30` 日、サーバー個別設定も可。※`v0.0.9` では `.env` の `METRICS_RETENTION_DAYS` とは自動連動しない）に従って整理します。時系列データは `GET /api/metrics/{server_id}/export`（CSV / JSON / XLSX）や `aggregate`, `baseline`, `forecast`, `anomalies`, `heatmap` エンドポイントで取得できます。
+- **ロールアップ集約・保持期間制御・エクスポート**: `metrics_downsample.rollup_loop` がサンプルを `MetricRollup`（`5m` / `1h` / `1d`）へ集約して過去ロールアップを整理し、別途日次ループ **`metrics_retention.retention_cleanup_loop`** が生の `ServerMetric` および `PlayerSessionHash` を `AppSetting["metrics_retention_days_default"]`（既定 `30` 日、サーバー個別設定も可。※`.env` の `METRICS_RETENTION_DAYS` とは自動連動しない）に従って整理します。時系列データは `GET /api/metrics/{server_id}/export`（CSV / JSON / XLSX）や `aggregate`, `baseline`, `forecast`, `anomalies`, `heatmap` エンドポイントで取得できます。
 - **イベントマーカー・保存済みビュー**: ライフサイクルイベント（`ServerMetricEvent`）の可視化やカスタム分析画面構成（`SavedView`）の保存に対応します。
 - **プライバシー配慮済み統計**: プレイヤーセッション記録はハッシュ化済み識別子（`PlayerSessionHash`）で集計します。
 - **HTML・PDF レポート (`GET /api/metrics/{server_id}/report`, `.../report/pdf`, `/api/reports/{daily,weekly}/pdf`)**: サーバー別の HTML／印刷用・PDF レポートや日次・週次 PDF サマリーを出力できます。

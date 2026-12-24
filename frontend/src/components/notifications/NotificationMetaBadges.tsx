@@ -9,7 +9,7 @@
 
 import Link from 'next/link'
 import {
-  AlertCircle, Archive, Bell, BellRing, Calendar, Download, Server, ShieldAlert,
+  AlertCircle, Archive, Bell, BellRing, Calendar, Download, Globe, Server, ShieldAlert,
 } from 'lucide-react'
 
 /**
@@ -26,6 +26,7 @@ export function NotificationTypeIcon({ type }: { type: string }) {
     case 'server': return <Server size={14} className="shrink-0 text-green-500" />
     case 'server_auto_start': return <Server size={14} className="shrink-0 text-amber-500" />
     case 'server_crash': return <AlertCircle size={14} className="shrink-0 text-red-500" />
+    case 'world_reset': return <Globe size={14} className="shrink-0 text-emerald-500" />
     case 'file': return <Download size={14} className="shrink-0 text-indigo-500" />
     case 'security': return <ShieldAlert size={14} className="shrink-0 text-amber-500" />
     case 'alert': return <BellRing size={14} className="shrink-0 text-rose-500" />

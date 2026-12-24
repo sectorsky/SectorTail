@@ -23,6 +23,7 @@ import tempfile
 
 # EN: Used to record server last started timestamp.
 # JA: サーバー最終起動日時の記録用。
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional
@@ -2218,6 +2219,21 @@ async def update_server_properties_endpoint(
         raise HTTPException(400, detail=str(exc)) from exc
 
 
+@asynccontextmanager
+async def _exclusive_world_access(server_id: str):
+    """
+    EN: Hold the backup and world locks so that no launch, backup, or other reset overlaps a manual operation.
+    JA: 手動操作中に起動・バックアップ・別のリセットが重ならないよう、バックアップとワールドのロックを保持する。
+    """
+    from services.backup_state import get_lock, hold_lock
+    from services.world_reset.service import world_lock
+
+    if get_lock(server_id).locked() or world_lock(server_id).locked():
+        raise HTTPException(409, detail="i18n:api.world_reset.start.world_busy")
+    async with hold_lock(server_id), world_lock(server_id):
+        yield
+
+
 @router.get("/{server_id}/world", response_model=ServerWorldInfoOut)
 async def get_server_world_endpoint(
     *,
@@ -2236,7 +2252,10 @@ async def get_server_world_endpoint(
 
     from services.world_manager import get_world_info
 
-    return ServerWorldInfoOut(**get_world_info(server))
+    try:
+        return ServerWorldInfoOut(**await asyncio.to_thread(get_world_info, server))
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.post("/{server_id}/world/reset-dimension")
@@ -2260,7 +2279,8 @@ async def reset_world_dimension_endpoint(
     from services.world_manager import reset_dimension
 
     try:
-        res = reset_dimension(server, payload.dimension_id)
+        async with _exclusive_world_access(server.id):
+            res = await asyncio.to_thread(reset_dimension, server, payload.dimension_id)
         await _log_audit(
             db,
             current_user,
@@ -2312,7 +2332,8 @@ async def import_world_endpoint(
 
         from services.world_manager import import_world_archive
 
-        updated = await asyncio.to_thread(import_world_archive, server, tmp_path)
+        async with _exclusive_world_access(server.id):
+            updated = await asyncio.to_thread(import_world_archive, server, tmp_path)
         await _log_audit(
             db,
             current_user,
@@ -2420,7 +2441,8 @@ async def restore_world_reset_backup_endpoint(
     from services.world_manager import restore_dimension_backup
 
     try:
-        res = restore_dimension_backup(server, payload.filename)
+        async with _exclusive_world_access(server.id):
+            res = await asyncio.to_thread(restore_dimension_backup, server, payload.filename)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -2970,6 +2992,7 @@ async def delete_server(
         ServerPortMapping,
         TunnelEndpoint,
         UserPermissionGrant,
+        WorldResetJob,
     )
     from services import port_mapping_manager, tunnel_manager
     from sqlalchemy import delete as _sql_delete
@@ -2984,6 +3007,7 @@ async def delete_server(
     await db.execute(_sql_delete(MetricRollup).where(MetricRollup.server_id == server_id))
     await db.execute(_sql_delete(ServerMetricEvent).where(ServerMetricEvent.server_id == server_id))
     await db.execute(_sql_delete(ServerCrashRecord).where(ServerCrashRecord.server_id == server_id))
+    await db.execute(_sql_delete(WorldResetJob).where(WorldResetJob.server_id == server_id))
     await db.execute(_sql_delete(ServerMetric).where(ServerMetric.server_id == server_id))
     await db.execute(_sql_delete(PlayerSessionHash).where(PlayerSessionHash.server_id == server_id))
 
@@ -3313,10 +3337,72 @@ async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) ->
         if server.status != "stopped":
             server.status = "stopped"
             await db.commit()
+        if proc.last_start_error:
+            raise HTTPException(409, detail=f"i18n:api.world_reset.start.{proc.last_start_error}")
         _reason = "spawn_failed" if getattr(proc, "status", "") == "crashed" else ""
         if _reason:
             raise HTTPException(500, detail="i18n:api.servers.start_failed_spawn?reason=spawn_failed")
         raise HTTPException(500, detail="i18n:api.servers.start_failed")
+
+
+# EN: Strong references keep background launches from being garbage collected before they finish.
+# JA: 裏で続行する起動処理が、完了前にガベージコレクションされることを防ぐための参照。
+_BACKGROUND_LAUNCHES: set[asyncio.Task[Any]] = set()
+
+
+async def _launch_after_world_reset(server_id: str, username: str, ip: str, op: str) -> None:
+    """
+    EN: Finish a launch whose reserved world reset may outlast the HTTP request, then release the lifecycle slot.
+    JA: 予約済みワールドリセットが HTTP リクエストより長くかかる起動を最後まで行い、操作スロットを解放する。
+    """
+    import database as db_module
+    from services.minecraft_control import perform_server_restart, perform_server_start
+    from services.world_reset.service import report_launch_failure
+
+    try:
+        async with db_module.AsyncSessionLocal() as db:
+            run = perform_server_restart if op == "restarting" else perform_server_start
+            result = await run(db, server_id)
+            server = await db.get(MinecraftServer, server_id)
+            if not result.ok or server is None:
+                logger.warning("Launch of server %s with a reserved reset failed: %s", server_id, result.message)
+                # EN: Reset failures are already reported with their cause; other launch failures would go unnoticed.
+                # JA: リセットの失敗は原因つきで通知済みのため、それ以外の起動失敗だけを知らせる。
+                if server is not None and not result.message.startswith("world_reset_start_"):
+                    await report_launch_failure(server)
+                return
+            action, notice, event = (
+                ("server_restart", srvnotify.EVENT_SERVER_RESTART, alertevt.EVT_SERVER_RESTART)
+                if op == "restarting"
+                else ("server_start", srvnotify.EVENT_SERVER_START, alertevt.EVT_SERVER_START)
+            )
+            user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
+            await _log_audit(db, user, action, server.name, ip=ip, server_id=server.id)
+            await db.commit()
+            await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.name, actor=username)
+            await alertevt.emit_event(event, server_id=server.id, label=server.name)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Launch of server %s with a reserved reset failed: %s", server_id, str(exc))
+    finally:
+        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
+
+
+async def _defer_launch_if_reserved(
+    db: AsyncSession, server_id: str, current_user: User, request: Request, op: str
+) -> Optional[dict[str, Any]]:
+    """
+    EN: Continue in the background when the launch must reset the world first; the task then owns the slot.
+    JA: 起動前にワールドのリセットが必要な場合は裏で続行する。以後、操作スロットはそのタスクが保持する。
+    """
+    from services.world_reset.service import has_reservation
+
+    if not await has_reservation(db, server_id):
+        return None
+    ip = request.client.host if request.client else ""
+    task = asyncio.create_task(_launch_after_world_reset(server_id, current_user.username, ip, op))
+    _BACKGROUND_LAUNCHES.add(task)
+    task.add_done_callback(_BACKGROUND_LAUNCHES.discard)
+    return {"message": "i18n:api.world_reset.resetting_before_start", "background": True}
 
 
 @router.post("/{server_id}/start")
@@ -3332,6 +3418,7 @@ async def start_server(
     JA: 起動前条件とポート空き状態を検証し、対象サーバープロセスを起動する。
     """
     _acquire_lifecycle_slot(server_id, "starting")
+    deferred: Optional[dict[str, Any]] = None
     try:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
         server = result.scalar_one_or_none()
@@ -3347,6 +3434,9 @@ async def start_server(
         if busy_port is not None:
             raise HTTPException(409, detail=f"i18n:api.servers.port_in_use?port={busy_port}")
 
+        deferred = await _defer_launch_if_reserved(db, server_id, current_user, request, "starting")
+        if deferred is not None:
+            return deferred
         await _launch_prepared_process(server, db)
 
         server.status = "running"
@@ -3406,7 +3496,8 @@ async def start_server(
             pass
         return {"message": "i18n:api.servers.started"}
     finally:
-        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
+        if deferred is None:
+            _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
 
 
 @router.post("/{server_id}/stop")
@@ -3493,6 +3584,7 @@ async def restart_server(
     JA: 稼働中プロセスを停止してポート解放を待機・再検証したうえで、DB の最新設定を用いてサーバーを再起動する。
     """
     _acquire_lifecycle_slot(server_id, "restarting")
+    deferred: Optional[dict[str, Any]] = None
     try:
         result = await db.execute(select(MinecraftServer).where(MinecraftServer.id == server_id))
         server = result.scalar_one_or_none()
@@ -3508,6 +3600,10 @@ async def restart_server(
         # EN: Reject before stopping this server if another managed server already holds an overlapping port.
         # JA: 他の管理対象サーバーとポートが競合する場合は、自サーバーを停止させる前に 409 Conflict で拒否する。
         await _assert_no_managed_port_conflict(db, server)
+
+        deferred = await _defer_launch_if_reserved(db, server_id, current_user, request, "restarting")
+        if deferred is not None:
+            return deferred
 
         # EN: Stop and remove any existing process first so OS sockets are freed before checking host port availability.
         # JA: 自サーバー自身がポートを保持しているため、OS ポート検査の前に既存プロセスを停止・破棄する。
@@ -3601,7 +3697,8 @@ async def restart_server(
             pass
         return {"message": "i18n:api.servers.restarted"}
     finally:
-        _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
+        if deferred is None:
+            _IN_FLIGHT_LIFECYCLE.pop(server_id, None)
 
 
 @router.post("/{server_id}/rcon/regenerate")

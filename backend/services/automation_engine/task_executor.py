@@ -24,9 +24,11 @@ from . import (
     task_handler_discord,  # noqa: F401
     task_handler_io,  # noqa: F401
     task_handler_wait,  # noqa: F401
+    task_handler_world,  # noqa: F401
 )
 from .task_handlers import TaskExecContext, TaskExecResult, run_task
 from .task_normalize import (
+    WORLD_RESET_TASK,
     mask_task_for_log,
     parse_tasks_field,
     task_summary_for_log,
@@ -70,6 +72,10 @@ async def run_profile_tasks(
 
     # enabled かつ task_type を持つものだけが実行対象
     runnable = [t for t in tasks if t.get("enabled", True) and t.get("task_type")]
+    if (trigger_meta or {}).get("missed"):
+        # EN: Catching up on a missed schedule only makes a reservation; announcements and other steps are stale.
+        # JA: 取りこぼした予定では予約だけを行う。告知などの他のアクションは時機を逸しているため実行しない。
+        runnable = [t for t in runnable if t["task_type"] == WORLD_RESET_TASK]
     total = max(1, len(runnable))
 
     # EN: Suppress notifications during safe test runs so they leave no operational trace.

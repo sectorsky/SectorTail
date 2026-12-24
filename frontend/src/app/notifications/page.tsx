@@ -27,7 +27,7 @@ import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
 
 const NOTIFICATION_TYPES = [
   'backup', 'restore', 'automation', 'automation_confirmation', 'automation_skipped',
-  'server', 'server_auto_start', 'server_crash', 'file', 'alert', 'import',
+  'server', 'server_auto_start', 'server_crash', 'world_reset', 'file', 'alert', 'import',
 ] as const
 const NOTIFICATION_STATUSES = ['running', 'cancelling', 'success', 'failed', 'cancelled'] as const
 

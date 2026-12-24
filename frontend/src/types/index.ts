@@ -1282,6 +1282,59 @@ export interface ServerCrashOverview {
   items: ServerCrashRecord[]
 }
 
+/**
+ * EN: Response of start and restart. background means a reserved world reset continues before the launch.
+ * JA: 起動・再起動の応答。background は、起動前に予約済みのワールドリセットを続行中であることを表す。
+ */
+export interface ServerLaunchResponse {
+  message: string
+  background?: boolean
+}
+
+export interface WorldResetTarget {
+  id: string
+  label: string
+  kind: 'main' | 'dimension' | 'world'
+  ambiguous: boolean
+}
+
+export interface WorldResetTargets {
+  supported: boolean
+  is_bedrock: boolean
+  level_name: string
+  targets: WorldResetTarget[]
+  error: string
+}
+
+export interface WorldResetJob {
+  id: string
+  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+  timing: 'scheduled' | 'next_start'
+  mode: 'terrain' | 'recreate'
+  automation_id: string | null
+  automation_name: string
+  error: string
+  backup_filename: string
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface WorldResetPlanned {
+  automation_id: string
+  automation_name: string
+  is_global: boolean
+  timing: 'scheduled' | 'next_start'
+  mode: 'terrain' | 'recreate'
+  next_run: string | null
+}
+
+export interface WorldResetOverview {
+  active: WorldResetJob | null
+  planned: WorldResetPlanned[]
+  history: WorldResetJob[]
+}
+
 export type DashboardWidgetId =
   | 'triage'
   | 'kpi_host'

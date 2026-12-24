@@ -2,17 +2,17 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **49 router modules** (`48` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **57 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **50 router modules** (`49` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **58 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (57 Mounts)
+## 1. Router Mount Inventory (58 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
 | **Auth, Passkeys, SSO & Security** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys` (3 mounts), `sso` (3 mounts), `users_me`, `users`, `security` |
 | **RBAC, Groups & Delegation** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **Servers, Mods, Datapacks & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `player_item_icons` |
+| **Servers, Mods, Datapacks & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
 | **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
@@ -26,6 +26,14 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 - `GET /api/servers/{server_id}/logs/analysis?log_id=...`: Analysis of the given log (`server.console.read`).
 - `POST /api/servers/{server_id}/crash-guard/reset`: Removes the block without starting the server (`server.lifecycle.start`).
 - `crash_guard_state` in server responses is `closed` (normal), `half_open` (checking stability after a manual start), or `open` (blocked).
+
+**World reset API (`world_resets`)**:
+
+- `GET /api/servers/{server_id}/world/reset-targets`: Dimensions and additional worlds an automated reset can select (`server.settings.read`).
+- `GET /api/servers/{server_id}/world/reset-jobs`: The reserved or running reset, upcoming ones, and recent results (`server.settings.read`; upcoming resets also need `server.automation.read`).
+- `DELETE /api/servers/{server_id}/world/reset-jobs/active`: Cancels the reservation (`server.settings.write`). Returns `409` while a reset is running and `404` without a reservation.
+- `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification.
+- Creating, updating, duplicating, importing, enabling, running, and approving an automation that contains `world_reset` requires `X-Reauth-Token`. Running it returns `{"status": "queued"}`.
 
 ---
 

@@ -2,17 +2,17 @@
 
 > **Language / 言語**: [English](../en/api-and-websocket.md) | **日本語**
 
-SectorTail のバックエンドは、FastAPI 製の **49 ルーターモジュール**（`backend/routers/` 配下の `48` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **57 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
+SectorTail のバックエンドは、FastAPI 製の **50 ルーターモジュール**（`backend/routers/` 配下の `49` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **58 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
 
 ---
 
-## 1. 登録ルーター構成一覧（57 マウント）
+## 1. 登録ルーター構成一覧（58 マウント）
 
 | 機能領域 | プレフィックス | ルーターモジュール |
 |---|---|---|
 | **認証・Passkeys・SSO・個人セキュリティ** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys`（3 マウント）, `sso`（3 マウント）, `users_me`, `users`, `security` |
 | **RBAC・グループ・権限委任** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **サーバー・Mod・データパック・ワールド** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `player_item_icons` |
+| **サーバー・Mod・データパック・ワールド** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **ネットワーク・UPnP・トンネリング** | `/api/network`, `/api/servers` | `network`（`network_router` ＋ `server_network_router`） |
 | **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
@@ -26,6 +26,14 @@ SectorTail のバックエンドは、FastAPI 製の **49 ルーターモジュ�
 - `GET /api/servers/{server_id}/logs/analysis?log_id=...`: 指定したログの解析結果（`server.console.read`）。
 - `POST /api/servers/{server_id}/crash-guard/reset`: 起動せずに遮断を解除（`server.lifecycle.start`）。
 - サーバー情報の `crash_guard_state` は `closed`（通常）、`half_open`（手動起動後の確認中）、`open`（遮断中）のいずれかです。
+
+**ワールドリセット API（`world_resets`）**:
+
+- `GET /api/servers/{server_id}/world/reset-targets`: 自動リセットで選べる次元と追加ワールド（`server.settings.read`）。
+- `GET /api/servers/{server_id}/world/reset-jobs`: 予約中・実行中のリセット、次回の予定、最近の結果（`server.settings.read`。予定の表示には `server.automation.read` も必要）。
+- `DELETE /api/servers/{server_id}/world/reset-jobs/active`: 予約の取り消し（`server.settings.write`）。実行中は `409`、予約がなければ `404` を返します。
+- 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。
+- `world_reset` を含むオートメーションの作成、更新、複製、取り込み、有効化、即時実行、承認には `X-Reauth-Token` が必要です。即時実行は `{"status": "queued"}` を返します。
 
 ---
 

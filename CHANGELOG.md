@@ -11,11 +11,20 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+---
+
+## [0.0.11] - 2026-12-24
+
 ### Added
 - **Crash Analysis (`crash_analysis_service.py`, `ServerCrashCard.tsx`, `LogCrashAnalysisPanel.tsx`)**: After a crash, SectorTail shows the probable cause from the crash report and logs (Java mismatch, out of memory, missing mods, and so on) with up to three suspected mods or plugins. Results appear on the server page, the log viewer, notifications, and Discord.
 - **Automatic Starts Blocked for Servers That Keep Crashing (`crash_guard_service.py`)**: Automatic starts and restarts stop when crashes within 30 minutes exceed the limit, or when a restart cannot resolve the cause. Starting the server manually, or unblocking it on the server page, restores them.
+- **Automated World Resets (`world_reset/`, `WorldResetScheduleSection.tsx`)**: Reset a world monthly, weekly, or on any other schedule, either at the scheduled time or right before the next start. You can reset only the terrain or recreate the whole world, including worlds added by plugins. A backup is made first, and the original world is put back if anything fails.
+- **World Reset Templates (`automationTemplates.ts`)**: Start from **Monthly world reset** or **Weekly world reset**.
 
 ### Fixed
+- **World Resets on Minecraft 26.1 or later (`world_manager.py`)**: Resetting the Overworld of a 26.1 or later world erased nothing but reported success, and the Nether and End could not be reset. The seed is now shown as well.
+- **Failed World Resets (`world_manager.py`)**: A reset reported success even when files could not be deleted. The original world is now put back on failure. Resets also no longer overlap with server starts and backups, and an unusual `level-name` line no longer makes a different world the target.
+- **Restoring Backups Made Before a Reset (`world_manager.py`)**: Restoring a backup that was made before a Nether or End restore replaced the entire world.
 - **Automatic Restart After a Crash (`minecraft.py`)**: Servers with "Restart automatically on crash" enabled were not restarted and stayed in "Starting", where they could not be operated. The same defect also interrupted the shutdown triggered by the physical memory limit.
 - **Crashes Mistaken for a Normal Stop (`minecraft.py`)**: A server that saves a crash report and then exits with code 0 is now treated as crashed.
 - **Names and Versions of NeoForge Mods (`mod_parser.py`)**: Mods that only contain `neoforge.mods.toml` now show their details in the mod list.
@@ -24,6 +33,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Backup Overwritten by an Upload of the Same Name (`backup.py`)**: Uploading a backup whose name already exists no longer replaces the stored file silently. It now returns HTTP 409.
 
 ### Changed
+- **Manual World Resets (`world_manager.py`)**: On Paper-based servers before 26.1, resetting the Nether or End now erases only the terrain and keeps the seed and settings. The whole folder used to be erased, which could change the seed.
 - **Crash Notifications (`crash_guard_service.py`)**: Crashes now appear in the notification center even when automatic restart is disabled.
 - **Automations While Blocked (`minecraft_control.py`)**: While starts are blocked after crashes, automations, backup tasks, and boot auto-start skip starting the server.
 - **Delegation Rules Are Evaluated One by One (`delegation_service.py`)**: Permissions and servers from different rules are no longer combined; an operation must fit into a single rule. Removing a role now needs the same delegation as assigning it, and the servers on which the role takes effect are checked too.
@@ -40,6 +50,14 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Credential Reset of More Privileged Users (`users.py`)**: Non-admins cannot reset the password or MFA of a user who holds permissions they lack.
 - **Importing a Folder of Another Server (`import_local.py`)**: `orphan` imports only accept folders directly under `SERVERS_DIR`.
 - **File Download Tickets Are Rechecked (`files.py`)**: Using a ticket now verifies that its issuer is still active and may still read the files.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.8`–`v0.0.10` to `v0.0.11`**: Update directly from the Web UI **`/admin/update`** (Online or Manual ZIP). From `v0.0.9` and `v0.0.10`, Python and Node.js dependencies are unchanged, so offline hosts need no extra preparation. From `v0.0.8`, `npm ci --include=dev` runs automatically, so offline hosts should prepare their npm cache first.
+- **Local Backup Destinations**: Profiles that store backups in another server's backup folder fail to save to that destination after the update. Choose a different destination.
+- **Delegation Rules**: Operations that were allowed only by combining several rules are now refused. Put the required permissions and servers into a single rule.
+- **Blocked Automatic Starts**: Servers that keep crashing no longer start automatically. Resolve the cause, then start them manually.
+- **Returning to `v0.0.10`**: Choose code + DB. Cancel any world reset reservation first, and make sure that no reset is running. After a code-only rollback, automated world resets do nothing but are still recorded as successful.
+- **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.11`**: To avoid the former `apply_clean_sync()` exclusion defect in `v0.0.7` and earlier, perform a one-time update through the CLI, installer, or Docker (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, or `docker compose up -d --build`).
 
 ---
 

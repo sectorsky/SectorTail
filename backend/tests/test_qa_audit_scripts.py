@@ -11,6 +11,7 @@ JA: コメント規約検査、i18n 対称性検査、バイリンガル文書�
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -356,7 +357,10 @@ def test_doc_facts_report_reworded_statement_and_index_mismatch(docs_tree: Path)
     EN: Verify a reworded statement and missing or unequal index rows are reported instead of skipped.
     JA: 記載文の書き換えや、対応表の行の欠落・日付不一致が見逃されず報告されることを検証する。
     """
-    _replace(docs_tree / "docs/en/architecture.md", "52 hook/helper modules", "hook/helper modules")
+    guide = docs_tree / "docs/en/architecture.md"
+    stated = re.search(r"\d+ hook/helper modules", guide.read_text(encoding="utf-8"))
+    assert stated is not None
+    _replace(guide, stated.group(0), "hook/helper modules")
     assert any("no statement found for hook modules" in e for e in doc_facts.check_doc_facts(docs_tree))
 
     index = docs_tree / "docs/ja/index.md"

@@ -15,7 +15,19 @@ from datetime import datetime, timezone
 
 from core.ids import new_uuid7
 from database import Base
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -311,6 +323,38 @@ class ServerCrashRecord(Base):
     analysis_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
 
 
+class WorldResetJob(Base):
+    """
+    EN: One world reset, from reservation to result. A partial unique index allows one active job per server.
+    JA: 予約から結果までのワールドリセット 1 件。部分一意インデックスで、実行前・実行中は 1 サーバー 1 件に限る。
+    """
+
+    __tablename__ = "world_reset_jobs"
+    __table_args__ = (
+        Index("ix_world_reset_jobs_server_time", "server_id", "created_at"),
+        Index(
+            "uq_world_reset_jobs_active",
+            "server_id",
+            unique=True,
+            sqlite_where=text("status IN ('pending', 'running')"),
+        ),
+    )
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"))
+    # EN: Kept without a foreign key so that the history survives deletion of the automation.
+    # JA: オートメーションを削除しても履歴が残るよう、外部キーを設定しない。
+    automation_id: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
+    automation_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    timing: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    options_json: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    error_code: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    backup_filename: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+
+
 class ServerTag(Base):
     """
     EN: Tag label entity for organizing, filtering, and categorizing Minecraft servers.
@@ -466,6 +510,11 @@ class AutomationProfile(Base):
     notification_center_mode: Mapped[str] = mapped_column(String(16), default="always", server_default="always")
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # EN: Schedule times up to this moment have been handled; later ones that passed unnoticed count as missed.
+    # JA: この時刻までの予定は処理済みとし、これより後に過ぎた予定を取りこぼしとして扱う。
+    schedule_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=utcnow
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="automation_profiles")
 

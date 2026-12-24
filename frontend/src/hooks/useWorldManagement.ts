@@ -18,6 +18,7 @@ export interface DimensionInfo {
   name: string
   path: string
   exists: boolean
+  resettable: boolean
   size_mb: number
 }
 

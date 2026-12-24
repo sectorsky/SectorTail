@@ -43,6 +43,8 @@ import {
   TimeInput,
   WeekdaysInput,
 } from './TaskFieldInputs'
+import type { WorldResetTargetsState } from './useWorldResetTargets'
+import WorldTargetsInput from './WorldTargetsInput'
 
 export interface ChannelIdHelper {
   mode: 'inherited' | 'manual' | 'missing' | 'na'
@@ -95,6 +97,7 @@ interface Props {
   credentials: DiscordCredentialSetSafe[]
   automationProfiles: AutomationProfileLite[]
   channelIdHelper: ChannelIdHelper
+  worldTargets?: WorldResetTargetsState
   onParamChange: (key: string, value: any) => void
   onServerIdChange: (value: string) => void
 }
@@ -107,6 +110,7 @@ export default function TaskFieldRow({
   credentials,
   automationProfiles,
   channelIdHelper,
+  worldTargets,
   onParamChange,
   onServerIdChange,
 }: Props) {
@@ -205,6 +209,9 @@ export default function TaskFieldRow({
       break
     case 'weekdays':
       input = <WeekdaysInput field={field} value={value} onChange={(v) => onParamChange(field.name, v)} disabled={disabled} />
+      break
+    case 'world_targets':
+      input = <WorldTargetsInput value={value} info={worldTargets ?? null} onChange={(v) => onParamChange(field.name, v)} disabled={disabled} />
       break
     case 'headers':
       input = <HeadersInput field={field} value={value} onChange={(v) => onParamChange(field.name, v)} disabled={disabled} />

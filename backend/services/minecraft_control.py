@@ -375,6 +375,15 @@ async def _skip_when_crash_guard_open(db: Any, server_id: str) -> Optional[Serve
     )
 
 
+def _start_failure_code(proc: Any) -> str:
+    """
+    EN: Name the world reset reason that refused a launch, or the generic failure code.
+    JA: ワールドリセットの都合で起動を断った場合はその理由を、それ以外は汎用の失敗コードを返す。
+    """
+    reason = getattr(proc, "last_start_error", "")
+    return f"world_reset_start_{reason}" if isinstance(reason, str) and reason else "start_failed"
+
+
 async def perform_server_start(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
     """
     EN: Execute server startup with managed-server and host OS port conflict verification.
@@ -463,7 +472,7 @@ async def perform_server_start(db: Any, server_id: str, *, unattended: bool = Fa
 
     return ServerControlResult(
         ok=bool(ok),
-        message="started" if ok else "start_failed",
+        message="started" if ok else _start_failure_code(proc),
         detail=detail,
     )
 
@@ -659,7 +668,7 @@ async def _execute_restart_workflow(
     success_msg = "force_restarted" if force_kill_existing else "restarted"
     return ServerControlResult(
         ok=started,
-        message=success_msg if started else "start_failed",
+        message=success_msg if started else _start_failure_code(proc),
         detail=detail,
     )
 

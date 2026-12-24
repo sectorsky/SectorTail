@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Annotated, Any, List, Optional
 
 from core.dependencies import CurrentUser, DbSession
 from core.logging import get_logger
+from core.security import require_reauth
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from models import AutomationConfirmation, AutomationExecutionLog, AutomationProfile, MinecraftServer, User
@@ -71,9 +73,13 @@ from services.automation_engine.task_normalize import (
     DEFAULT_META as TASK_DEFAULT_META,
 )
 from services.automation_engine.task_normalize import (
+    contains_world_reset,
     parse_tasks_field,
     resolve_task_type,
+    visible_params,
 )
+from services.world_reset.errors import WorldResetError
+from services.world_reset.options import parse_options
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,6 +173,7 @@ _TASK_SERVER_PERM_MAP: dict[str, tuple[str, ...]] = {
     "server_force_restart": ("server.lifecycle.force_stop", "server.lifecycle.restart"),
     "command": ("server.console.write",),
     "backup_run_profile": ("server.backup.create",),
+    "world_reset": ("server.settings.write",),
 }
 
 
@@ -204,6 +211,8 @@ async def _validate_task_permissions(
             ch_id = str(params.get("channel_id") or "").strip()
             if ch_id and not re.match(r"^\d{17,20}$", ch_id):
                 raise HTTPException(400, detail="i18n:automation.validation.discord_channel_invalid")
+        elif ttype == "world_reset":
+            await _validate_world_reset(db, t, server_id)
 
         if is_admin:
             continue
@@ -225,6 +234,32 @@ async def _validate_task_permissions(
                     if existing_srv is not None:
                         await _require_server_perm(db, current_user, existing_srv.id, "server.settings.write")
                         await _require_server_perm(db, current_user, existing_srv.id, "server.file.write")
+
+
+async def _validate_world_reset(db: AsyncSession, task: dict[str, Any], server_id: Optional[str]) -> None:
+    """
+    EN: Reject reset settings that could never run on the target server.
+    JA: 対象サーバーでは実行できないリセット設定を保存時に拒否する。
+    """
+    target_id = str(task.get("server_id") or server_id or "").strip()
+    server = await db.get(MinecraftServer, target_id) if target_id else None
+    if server is None:
+        raise HTTPException(400, detail="i18n:api.world_reset.server_required")
+    try:
+        parse_options(visible_params(task), server.server_type)
+    except WorldResetError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
+
+
+async def _require_reauth_for_world_reset(
+    request: Request, current_user: User, tasks_raw: Any, server_id: Optional[str]
+) -> None:
+    """
+    EN: Demand step-up reauthentication before anything that lets an automation erase a world.
+    JA: オートメーションによるワールドの消去につながる操作の前に、再認証を要求する。
+    """
+    if contains_world_reset(tasks_raw, server_id):
+        await require_reauth(current_user, request.headers.get("X-Reauth-Token"))
 
 
 def _check_script_task_permission(current_user, tasks_raw: Any, server_id: Optional[str] = None) -> None:
@@ -283,7 +318,7 @@ def _to_out(profile: AutomationProfile) -> AutomationOut:
 
 
 async def _authorize_write(
-    db: AsyncSession, current_user: User, payload: AutomationCreate, server_id: Optional[str]
+    request: Request, db: AsyncSession, current_user: User, payload: AutomationCreate, server_id: Optional[str]
 ) -> AutomationDefinition:
     """
     EN: Run every permission and safety check required before storing an automation.
@@ -294,6 +329,7 @@ async def _authorize_write(
     definition = _definition_of(payload)
     _validate_scope(definition, payload.tasks, server_id)
     await _validate_task_permissions(db, current_user, payload.tasks, server_id)
+    await _require_reauth_for_world_reset(request, current_user, payload.tasks, server_id)
     return definition
 
 
@@ -309,7 +345,7 @@ async def _store_new(
     EN: Authorize, insert, audit, and activate a new automation.
     JA: 権限を確認して新しいオートメーションを登録し、監査記録と有効化まで行う。
     """
-    definition = await _authorize_write(db, current_user, payload, server_id)
+    definition = await _authorize_write(request, db, current_user, payload, server_id)
     profile = AutomationProfile(
         server_id=server_id,
         name=payload.name,
@@ -416,12 +452,13 @@ async def update_automation(
     JA: オートメーションの定義を更新する。通知表示モードの省略時は保存済みの値を維持する。
     """
     profile = await _resolve_automation(db, automation_id)
-    definition = await _authorize_write(db, current_user, payload, profile.server_id)
+    definition = await _authorize_write(request, db, current_user, payload, profile.server_id)
     for column, value in dump_definition(definition).items():
         setattr(profile, column, value)
     profile.name = payload.name
     profile.tasks = json.dumps(payload.tasks, ensure_ascii=False)
     profile.is_enabled = payload.is_enabled
+    profile.schedule_checked_at = datetime.now(timezone.utc)
     if payload.notification_center_mode is not None:
         profile.notification_center_mode = payload.notification_center_mode
     _audit(db, request, current_user, AuditAction.AUTOMATION_PROFILE_UPDATE, profile)
@@ -455,6 +492,13 @@ async def toggle_automation(*, automation_id: str, request: Request, db: DbSessi
     """
     profile = await _resolve_automation(db, automation_id)
     await _require_access(db, current_user, profile.server_id, "write")
+    if not profile.is_enabled:
+        if contains_world_reset(profile.tasks, profile.server_id):
+            await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
+            await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
+        # EN: Times that passed while the automation was off are not missed runs.
+        # JA: 無効だった間に過ぎた予定は、取りこぼしとして扱わない。
+        profile.schedule_checked_at = datetime.now(timezone.utc)
     profile.is_enabled = not profile.is_enabled
     _audit(
         db, request, current_user, AuditAction.AUTOMATION_PROFILE_TOGGLE, profile, {"is_enabled": profile.is_enabled}
@@ -543,13 +587,17 @@ async def run_now(
     await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
     options = payload or AutomationRunNowRequest()
     is_test = options.run_mode == "test_safe"
+    in_background = not is_test and contains_world_reset(profile.tasks, profile.server_id)
     if not is_test:
+        await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
         _record_lifecycle_event("manual_run", profile)
-    outcome = await request.app.state.automation.run_now(
-        automation_id,
-        run_mode=options.run_mode,
-        bypass_conditions=options.bypass_conditions,
+    service = request.app.state.automation
+    run = service.run_now(
+        automation_id, run_mode=options.run_mode, bypass_conditions=options.bypass_conditions
     )
+    # EN: Announcements and backups outlast an HTTP request, so the result is reported in the notification center.
+    # JA: 予告と退避は HTTP リクエストより長くかかるため、結果は通知センターで知らせる。
+    outcome = service.run_in_background(run) if in_background else await run
     _audit(
         db,
         request,
@@ -809,6 +857,14 @@ async def _load_confirmation_and_authorize(
     return conf, profile
 
 
+async def _authorize_approval(
+    request: Request, db: AsyncSession, current_user: User, profile: AutomationProfile
+) -> None:
+    if contains_world_reset(profile.tasks, profile.server_id):
+        await _validate_task_permissions(db, current_user, profile.tasks, profile.server_id)
+        await _require_reauth_for_world_reset(request, current_user, profile.tasks, profile.server_id)
+
+
 @router.post("/confirmations/{confirmation_id}/approve", response_model=AutomationConfirmationOut)
 async def approve_confirmation(
     *,
@@ -822,6 +878,7 @@ async def approve_confirmation(
     JA: 承認待ちのスケジュール実行リクエストを承認し、対象プロファイルのタスクを即時実行する。
     """
     conf, profile = await _load_confirmation_and_authorize(db, confirmation_id, current_user)
+    await _authorize_approval(request, db, current_user, profile)
     sched = getattr(request.app.state, "automation", None)
     if sched is None or not hasattr(sched, "approve_confirmation"):
         raise HTTPException(503, detail="i18n:api.automation.unavailable")
