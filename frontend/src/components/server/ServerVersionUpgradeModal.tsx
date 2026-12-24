@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, ArrowUpCircle, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import CreateServerBuildFields from '@/components/server/CreateServerBuildFields'
 import CreateServerVersionFields from '@/components/server/CreateServerVersionFields'
 import type { DownloadPreviewStatus } from '@/components/server/DownloadUrlPreview'
 import ServerUpgradeNotices from '@/components/server/ServerUpgradeNotices'
@@ -226,6 +227,12 @@ export default function ServerVersionUpgradeModal({
                 serverType={effectiveServerType}
                 mcVersion={targetVersion}
                 onChangeMcVersion={setTargetVersion}
+                verState={verState}
+                inputClassName={INPUT_CLS}
+              />
+              <CreateServerBuildFields
+                serverType={effectiveServerType}
+                mcVersion={targetVersion}
                 verState={verState}
                 inputClassName={INPUT_CLS}
                 onPreviewStatusChange={setPreviewStatus}

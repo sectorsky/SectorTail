@@ -12,14 +12,9 @@ import { AlertTriangle, CheckCircle2, FolderUp, HardDriveDownload, Loader2, Uplo
 
 import { serverApi } from '@/lib/api'
 import { useI18n } from '@/contexts/I18nContext'
-import { SUPPORTED_JAVA_LTS_VERSIONS, getRecommendedJava } from '@/lib/serverTypes'
 import { formatBytes } from '@/lib/utils'
-import ServerCategoryAppSelector from '@/components/server/ServerCategoryAppSelector'
-import McVersionSelector from '@/components/server/McVersionSelector'
+import ImportServerFields, { type ImportServerValues } from './ImportServerFields'
 import { TERMINAL_IMPORT_STATES, type useImportUpload } from './useImportUpload'
-
-const INPUT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm'
 
 function CompletedMessage({ session }: { session: any }) {
   const { t } = useI18n()
@@ -35,38 +30,49 @@ function CompletedMessage({ session }: { session: any }) {
   return <>{t('notif.import_completed', { name: session.display_name || session.target_server_name, port: port ?? '' })}</>
 }
 
+const optionalPort = (value: string) => (value ? Number(value) : undefined)
+
+/**
+ * EN: Translate edited fields into the names used by the import session. Choosing another type clears the version on
+ *     screen only, so the detected version is kept until a new one is picked.
+ * JA: 編集した項目を、インポートセッションで使う名前に置き換える。種別を変えたときのバージョンの消去は画面だけに
+ *     とどめ、新しいバージョンが選ばれるまでは自動判定の結果を残す。
+ */
+export function toSessionPatch(patch: Partial<ImportServerValues>, bedrock: boolean): Record<string, unknown> {
+  const { name, port, port_secondary, mc_version, java_version, ...rest } = patch
+  return {
+    ...rest,
+    ...(name !== undefined && { target_server_name: name }),
+    ...(port !== undefined && { assigned_port: optionalPort(port) }),
+    ...(port_secondary !== undefined && { port_secondary: optionalPort(port_secondary) }),
+    ...(mc_version !== undefined && patch.server_type === undefined && { mc_version }),
+    ...(java_version !== undefined && { java_version: bedrock ? '' : java_version }),
+  }
+}
+
 export default function ImportUploadTab({ state }: { state: ReturnType<typeof useImportUpload> }) {
   const { t } = useI18n()
   const {
-    kind, setKind, archiveFile, setArchiveFile, folderEntries, setFolderEntries,
+    kind, archiveFile, setArchiveFile, folderEntries, setFolderEntries,
     dragOver, setDragOver, processingFiles, sessionId, storage,
     form, setForm, showSnapshot, setShowSnapshot, versionsLoading, setVersionsLoading,
     eulaChecked, setEulaChecked, error, showDetail, setShowDetail, uploading,
-    session, busy, patchError, isBedrock, isProxy, status, eulaKnown, warnings, sanitized,
+    session, busy, patchError, isProxy, status, eulaKnown, warnings, sanitized,
     userTouchedServerType, selectSource, onDrop, onPickFolder, patchField,
     handleCommit, handleDiscard, handleBackgroundClose,
   } = state
+
+  const changeSettings = (patch: Partial<ImportServerValues>) => {
+    if (patch.server_type !== undefined) userTouchedServerType.current = true
+    setForm((current) => ({ ...current, ...patch }))
+    patchField(toSessionPatch(patch, (patch.server_type ?? form.server_type) === 'bedrock'))
+  }
 
   const commitLabel = uploading ? t('import.commit_uploading') : t('import.commit_button')
   const showCommitPending = status === 'commit_pending'
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        {(['archive', 'folder'] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setKind(k)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl border-2 text-sm font-bold transition-colors ${
-              kind === k ? 'border-pastel-blue bg-pastel-blue/10 text-gray-700 dark:text-white' : 'border-gray-200 dark:border-dream-border text-gray-400'
-            }`}
-          >
-            {k === 'archive' ? <><Upload size={14} /> {t('import.kind_archive')}</> : <><FolderUp size={14} /> {t('import.kind_folder')}</>}
-          </button>
-        ))}
-      </div>
-
       <div
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
@@ -120,92 +126,14 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
 
       {sessionId && session && (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.server_name')} *</label>
-              <input value={form.name} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, name: v })); patchField({ target_server_name: v }) }} />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.display_name')}</label>
-              <input value={form.display_name} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, display_name: v })); patchField({ display_name: v }) }} />
-            </div>
-          </div>
-
-          <ServerCategoryAppSelector
-            value={form.server_type}
-            onChange={(nextType) => {
-              userTouchedServerType.current = true
-              const nextJava = String(getRecommendedJava('', nextType))
-              setForm((f) => ({ ...f, server_type: nextType, mc_version: '', java_version: nextJava }))
-              patchField({ server_type: nextType, java_version: nextType === 'bedrock' ? '' : nextJava })
-            }}
-          />
-          <McVersionSelector
-            value={form.mc_version}
-            serverType={form.server_type}
-            onChange={(v) => {
-              const nextJava = String(getRecommendedJava(v, form.server_type))
-              setForm((f) => ({ ...f, mc_version: v, java_version: nextJava }))
-              patchField({ mc_version: v, java_version: isBedrock ? '' : nextJava })
-            }}
+          <ImportServerFields
+            values={form}
+            onChange={changeSettings}
             showSnapshot={showSnapshot}
             setShowSnapshot={setShowSnapshot}
-            onLoadingChange={setVersionsLoading}
+            onVersionsLoading={setVersionsLoading}
           />
 
-          {!isBedrock && (
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('server_settings.java_version')}
-              </label>
-              <select
-                value={form.java_version}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setForm((f) => ({ ...f, java_version: v }))
-                  patchField({ java_version: v })
-                }}
-                className={INPUT_CLS}
-              >
-                {SUPPORTED_JAVA_LTS_VERSIONS.map((ver) => {
-                  const rec = getRecommendedJava(form.mc_version, form.server_type)
-                  const baseLabel = ver === 25 ? t('java.option_lts_latest', { version: ver }) : t('java.option_lts', { version: ver })
-                  return (
-                    <option key={ver} value={String(ver)}>
-                      {baseLabel}{ver === rec ? ` — ${t('servers.java_recommended')}` : ''}
-                    </option>
-                  )
-                })}
-              </select>
-            </div>
-          )}
-
-          <div className={`grid gap-3 ${isBedrock ? 'grid-cols-1 sm:grid-cols-2' : isProxy ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
-            {!isBedrock && (
-              <>
-                <div>
-                  <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.max_memory')}</label>
-                  <input value={form.max_memory} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, max_memory: v })); patchField({ max_memory: v }) }} />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-gray-500 mb-1 block">{t('servers.min_memory')}</label>
-                  <input value={form.min_memory} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, min_memory: v })); patchField({ min_memory: v }) }} />
-                </div>
-              </>
-            )}
-            <div>
-              <label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv4') : t('servers.port')}</label>
-              <input type="number" value={form.port} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, port: v })); patchField({ assigned_port: v ? Number(v) : undefined }) }} />
-            </div>
-            {!isProxy && (
-              <div>
-                <label className="text-xs font-bold text-gray-500 mb-1 block">{isBedrock ? t('servers.port_ipv6') : t('servers.query_port')}</label>
-                <input type="number" value={form.port_secondary} className={INPUT_CLS} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, port_secondary: v })); patchField({ port_secondary: v ? Number(v) : undefined }) }} />
-              </div>
-            )}
-          </div>
-
-          {isBedrock && <p className="text-xs text-gray-400">{t('servers.memory_not_required_bedrock')}</p>}
           {patchError && (
             <div className="rounded-xl px-3 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-500 text-sm font-semibold">
               {t(patchError.i18nKey, patchError.params)} ({patchError.code})

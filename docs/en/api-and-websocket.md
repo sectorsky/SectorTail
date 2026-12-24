@@ -35,6 +35,12 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 - `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification.
 - Creating, updating, duplicating, importing, enabling, running, and approving an automation that contains `world_reset` requires `X-Reauth-Token`. Running it returns `{"status": "queued"}`.
 
+**Values for display**:
+
+- `online_players` in `GET /api/servers`: Players on a running server, taken from the values already collected. It is `null` when unknown or without `server.lifecycle.read`.
+- `backup_running` in `GET /api/servers/{server_id}/status`: `true` while a backup is in progress (`server.lifecycle.read`).
+- `GET /api/dashboard/overview?widgets=...&digest_since=...`: Includes `away_digest` (events since the given time, up to seven days back, or the last 24 hours by default) and `next_steps` (suggested next actions). Figures the user may not read are `null` or left out.
+
 ---
 
 ## 2. Authentication, CSRF & Step-Up Re-Authentication

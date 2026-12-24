@@ -11,11 +11,19 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+> **Going back to an earlier version**: Automations that use the condition "play time since the last success", such as automatic backups set up with "No, only while we play", do not run on `v0.0.11` or earlier. If you roll back the code only, switch them to an automation that runs at a fixed time.
+
 ### Added
 - **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
 - **Rounded Japanese typeface (`frontend/src/app/fonts/`)**: Japanese text uses Rounded M+ 1c, the same typeface as the official website. It is bundled, so it also works offline.
 - **Settings hub (`/settings`)**: Every setting is reached from one page, grouped by purpose in its own color, explained in plain words, and searchable. Only items the user may open are shown.
 - **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary. On phones, a button with the current page name opens the list of every destination.
+- **Creating a server in three questions (`CreateServerModal.tsx`)**: Choose how to play, then the name and version, then what to leave to SectorTail. A single page with every field is available too.
+- **Looked after for you (`autoBackup.ts`, `ServerCareCard.tsx`)**: Creating a server offers restarting after an error and automatic backups, both already selected. Existing servers can turn them on from the overview. API defaults are unchanged.
+- **Back up after playing (`play_time.py`)**: An automation template for machines that are switched off when not in use. It uses the new condition "play time since the last success", and catches up at the next start if the power went off right after playing.
+- **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else.
+- **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
+- **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
 - **Bottom tab bar on phones (`BottomNav.tsx`)**: The main destinations are always within reach of the thumb, replacing the slide-out menu.
 
 ### Changed
@@ -26,12 +34,19 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **One main button per server (`ServerPowerControls.tsx`)**: Start or stop is shown as the main action. Restart, force stop, the map, and analytics are in the "…" menu.
 - **Search and bulk actions in the server list (`ServerFilterBar.tsx`, `ServerBulkBar.tsx`)**: Search, filters, and actions on several servers open from the "…" menu. If you leave search and filters open, they are open the next time as well.
 - **Switching between mods and datapacks (`SegmentedTabs.tsx`)**: The switch no longer looks like the action buttons, and only the main action, finding and adding, has a strong color.
+- **Default Home layout**: Home shows what needs attention, the servers, what happened while you were away, and what to do next. The former layout is available as "Cockpit", and layouts you have changed stay as they are.
+- **Server overview**: The current state comes first in one sentence, followed by inviting friends and what is looked after automatically. Figures, graphs, and the MOTD are under "More details".
+- **Cards in the server list (`ServerCard.tsx`)**: Cards show the number of players and one main button. Everything else is in the "…" menu.
+- **Importing a server (`ImportModal.tsx`)**: It asks where the files are first, and keeps settings that rarely need changing under "Advanced settings".
+- **Starting during a backup (`useServerCardActions.ts`)**: Starting a stopped server while it is being backed up asks for confirmation first.
 - **Page changes (`NavigationProgress.tsx`)**: A thin bar at the top shows progress instead of covering the whole screen.
 
 ### Fixed
 - **Typeface (`layout.tsx`)**: The app's own typeface was never applied and the device's default font was shown instead.
 - **Broken link in Discord Bot settings**: The link to the settings page led to a 404 page.
 - **Console of a stopped server**: Opening it no longer shows the same pop-up every time. The explanation appears only inside the console.
+- **Address to share with friends**: When SectorTail was opened as `localhost`, it showed an address that other people could not use.
+- **Setup guide that never opened**: After a standard installation, the guide did not appear at all.
 - **Console after a quick start (`useConsoleConnection.ts`)**: The console now reconnects even when a server finishes starting between two status checks.
 - **Sideways scrolling on phones**: Long text no longer pushes the notifications and security pages wider than the screen.
 

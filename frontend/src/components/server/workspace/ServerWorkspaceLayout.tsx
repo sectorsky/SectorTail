@@ -19,6 +19,7 @@ import StatusPill, { StatusDot } from '@/components/ui/StatusPill'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerWorkspace } from '@/hooks/useServerWorkspace'
+import { useTaskPoller } from '@/hooks/useTaskPoller'
 import { getServerIconRevision, subscribeServerList } from '@/lib/serverListStore'
 import type { MinecraftServer, ServerStatusInfo } from '@/types'
 
@@ -33,7 +34,8 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
   const { t } = useI18n()
   const pathname = usePathname()
   const { hasPermission, hasServerPermission } = useAuth()
-  const power = useServerPower(server, onRefresh)
+  const { tasks } = useTaskPoller()
+  const power = useServerPower(server, onRefresh, tasks)
   const iconRevision = useSyncExternalStore(subscribeServerList, () => getServerIconRevision(server.id), () => 0)
   const name = server.display_name || server.name
   const tabs = visibleServerTabs(server.id, server.server_type, hasPermission, hasServerPermission)

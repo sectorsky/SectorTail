@@ -15,7 +15,7 @@ import NavigationProgress from '@/components/layout/NavigationProgress'
 import Sidebar from '@/components/layout/Sidebar'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import FirstRunSetupWizard from '@/components/onboarding/FirstRunSetupWizard'
+import SetupGuide from '@/components/onboarding/SetupGuide'
 // EN: High-security re-authentication modal triggered by withReauth().
 // JA: withReauth() からのイベントで起動される高危険操作の再認証モーダル。
 import ReauthModal from '@/components/ReauthModal'
@@ -64,8 +64,7 @@ export default function AppShell({
   const pathname = usePathname()
   const [userSettingsOpen, setUserSettingsOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
-  const [setupWizardOpen, setSetupWizardOpen] = useState(false)
-  const setupWizardAutoShownRef = useRef(false)
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false)
   // EN: Stabilize router and pathname references via refs to avoid redirect loops in React 19.
   // JA: React 19 での無限リダイレクトループを防ぐため router と pathname 参照を ref で安定化。
   const routerRef = useRef(router)
@@ -104,21 +103,7 @@ export default function AppShell({
     }
   }, [user, isLoading])
 
-  useEffect(() => {
-    if (!user || user.role !== 'admin' || !user.default_password_active || user.must_change_password || setupWizardAutoShownRef.current) return
-    let dismissed = false
-    try {
-      dismissed = sessionStorage.getItem('sectortail_setup_wizard_dismissed') === '1'
-    } catch {
-      dismissed = false
-    }
-    if (dismissed) return
-    setupWizardAutoShownRef.current = true
-    const timer = window.setTimeout(() => setSetupWizardOpen(true), 0)
-    return () => window.clearTimeout(timer)
-  }, [user])
-
-  const shell = useMemo<AppShellActions>(() => ({ openAccountSettings: () => setUserSettingsOpen(true), openSetupGuide: () => setSetupWizardOpen(true) }), [])
+  const shell = useMemo<AppShellActions>(() => ({ openAccountSettings: () => setUserSettingsOpen(true), openSetupGuide: () => setSetupGuideOpen(true) }), [])
 
   if (isLoading) {
     return <LoadingSpinner fullPage />
@@ -210,9 +195,7 @@ export default function AppShell({
         {/* EN: Cmd+K / Ctrl+K quick navigation palette. JA: Cmd+K / Ctrl+K クイック移動コマンドパレット。 */}
         <CommandPaletteModal open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
         <UserSettingsModal open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
-        {/* EN: First-run admin onboarding wizard retained across Step 1 password update.
-            JA: パスワード更新後もステップ 2・3 を継続できるよう管理者権限のみでマウント維持。 */}
-        {user.role === 'admin' && <FirstRunSetupWizard open={setupWizardOpen} onClose={() => setSetupWizardOpen(false)} />}
+        {user.role === 'admin' && <SetupGuide open={setupGuideOpen} onOpenChange={setSetupGuideOpen} />}
         <ReauthModal />
       </div>
     </AppShellContext.Provider>

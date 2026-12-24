@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import time
 from collections.abc import Coroutine
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -35,6 +36,7 @@ from services.automation_engine.event_matching import collect_log_filters
 from services.automation_engine.loader import collect_referenced_server_ids, context_availability, load_definition
 from services.automation_engine.log_event_bridge import scan_logs_and_record
 from services.automation_engine.models import AutomationDefinition, ExecutionControl, ScheduleTrigger
+from services.automation_engine.play_time import load_play_time, play_time_server_ids
 from services.automation_engine.runtime_resolver import build_runtime_state
 from services.automation_engine.server_status_bridge import check_server_tag_filter, emit_server_status_change
 from services.automation_engine.state_tracker import AutomationStateTracker
@@ -63,6 +65,9 @@ _PLAYER_META_KEYS = ("player", "xuid", "uuid", "edition")
 _MAX_PENDING_EVENT_WAITERS = 32
 _LOG_SCAN_SECONDS = 2
 _STATE_POLL_SECONDS = 5
+# EN: Counting play time reads many samples, so condition polling reuses a result for this long.
+# JA: 遊ばれた時間の集計は多くの記録を読むため、条件の定期確認ではこの秒数だけ結果を使い回す。
+_PLAY_TIME_CACHE_SECONDS = 30
 
 # EN: Automations can trigger each other, so runs carry their chain depth and stop past this limit.
 # JA: オートメーション同士は連鎖し得るため、連鎖の深さを引き継ぎ、この上限を超えたら停止する。
@@ -86,7 +91,8 @@ class AutomationService:
             )
             self.scheduler = AsyncIOScheduler(timezone=resolve_tz("UTC"))
         self.tracker = tracker or AutomationStateTracker.instance()
-        self.dispatcher = EventDispatcher(self.tracker, self.execute, self._runtime_extras)
+        self.dispatcher = EventDispatcher(self.tracker, self.execute, self._runtime_extras, self._polled_play_time)
+        self._play_time_cache: dict[str, tuple[float, dict[str, float]]] = {}
         self._loops: list[asyncio.Task[Any]] = []
         self._running = False
         self._boot_seq: Optional[int] = None
@@ -336,6 +342,20 @@ class AutomationService:
                 "dependencies": dict(self._run_history_status),
             }
 
+    async def _polled_play_time(self, automation: ActiveAutomation, server_ids: set[str]) -> dict[str, float]:
+        import database as db_module
+        from models import AutomationProfile
+
+        now = time.monotonic()
+        cached_at, values = self._play_time_cache.get(automation.id, (0.0, {}))
+        if server_ids <= values.keys() and now - cached_at < _PLAY_TIME_CACHE_SECONDS:
+            return values
+        async with db_module.AsyncSessionLocal() as db:
+            profile = await db.get(AutomationProfile, automation.id)
+            values = await load_play_time(db, profile, server_ids) if profile is not None else {}
+        self._play_time_cache[automation.id] = (now, values)
+        return values
+
     # ------------------------------------------------------------------ execute
 
     async def execute(
@@ -467,8 +487,10 @@ class AutomationService:
                 return await self._skip(db, profile, blocked, run_mode, meta)
 
         if not skip_conditions:
+            default_id = profile.server_id or (referenced[0] if len(referenced) == 1 else "")
+            play_time = await load_play_time(db, profile, play_time_server_ids(definition.conditions, default_id))
             met, reasons, extra = self._evaluate_if(
-                definition, profile, servers, referenced, meta, app_tz, read_only=run_mode == "test_safe"
+                definition, profile, servers, referenced, meta, app_tz, play_time, read_only=run_mode == "test_safe"
             )
             if not met:
                 logger.info("Automation %s skipped: conditions not met %s", profile.id, reasons)
@@ -501,6 +523,7 @@ class AutomationService:
         referenced: list[str],
         meta: dict[str, Any],
         app_tz: str,
+        play_time: dict[str, float],
         *,
         read_only: bool = False,
     ) -> tuple[bool, list[str], dict[str, Any]]:
@@ -519,6 +542,7 @@ class AutomationService:
                 "timezone": app_tz,
                 "dependencies": dict(self._run_history_status),
                 "maintenance_by_server": {sid: bool(srv.maintenance_mode) for sid, srv in servers.items()},
+                "played_minutes": play_time,
                 "_matched_metas": matched,
             }
         )
@@ -583,6 +607,7 @@ class AutomationService:
 
         status = str(outcome.get("status") or "success")
         self._run_history_status[profile.id] = {"status": status, "started_at": started_at.isoformat()}
+        self._play_time_cache.pop(profile.id, None)
         self.tracker.mark_run(profile.id)
         self._record_run_event("finished", profile, depth)
         detail = str(outcome.get("error_message") or "")

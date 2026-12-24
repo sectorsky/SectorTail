@@ -178,6 +178,16 @@ def is_job_running(notif_id: str) -> bool:
     return notif_id in _running_jobs
 
 
+def is_server_backup_running(server_id: str) -> bool:
+    """
+    EN: Whether any backup of the server is in progress. A stopped server may be started meanwhile, which would mix
+        newly written files into the copy, so the UI warns about it.
+    JA: サーバーのバックアップが進行中かどうか。停止中のサーバーは保存中でも起動できるが、書き込み中のファイルが
+        混ざるおそれがあるため、画面で注意を促すために使う。
+    """
+    return server_id in _running_jobs.values()
+
+
 def get_job_server_id(notif_id: str) -> Optional[str]:
     return _running_jobs.get(notif_id)
 
@@ -196,5 +206,6 @@ __all__ = [
     "mark_job_running",
     "mark_job_terminated",
     "is_job_running",
+    "is_server_backup_running",
     "get_job_server_id",
 ]

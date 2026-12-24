@@ -13,7 +13,7 @@ import { useServerCardActions } from '@/components/server/useServerCardActions'
 import ActionMenu, { type ActionMenuItem } from '@/components/ui/ActionMenu'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
-import { useTaskPoller } from '@/hooks/useTaskPoller'
+import type { BgTask } from '@/hooks/useTaskPoller'
 import { PERM } from '@/lib/permissions'
 import { isProxyServerType } from '@/lib/serverTypes'
 import { cn } from '@/lib/utils'
@@ -44,16 +44,21 @@ function startBlockedReason(server: MinecraftServer, preparing: boolean, t: (key
  * EN: Lifecycle state of one server. Held once per page and drawn wherever the layout has room for the buttons.
  * JA: 1 台のサーバーの電源操作の状態。画面ごとに 1 つだけ持ち、ボタンはレイアウト上の置き場所に応じて描画する。
  */
-export function useServerPower(server: MinecraftServer, onRefresh: () => void) {
-  const { tasks } = useTaskPoller()
+export function useServerPower(server: MinecraftServer, onRefresh: () => void, tasks: BgTask[]) {
   const actions = useServerCardActions(server, onRefresh)
-  const preparing = tasks.some((task) => task.server_id === server.id && task.status === 'running' && SETUP_TASKS.includes(task.type))
-  return { server, actions, preparing }
+  const setupTask = tasks.find((task) => task.server_id === server.id && ['running', 'cancelling'].includes(task.status) && SETUP_TASKS.includes(task.type))
+  return { server, actions, setupTask, preparing: Boolean(setupTask) }
 }
 
 type ServerPower = ReturnType<typeof useServerPower>
 
-export default function ServerPowerControls({ power }: { power: ServerPower }) {
+interface ServerPowerControlsProps {
+  power: ServerPower
+  /** EN: More entries for the menu, such as clone and delete in the server list. JA: 一覧の複製・削除など、メニューに加える項目。 */
+  extraItems?: ActionMenuItem[]
+}
+
+export default function ServerPowerControls({ power, extraItems = [] }: ServerPowerControlsProps) {
   const { server, actions, preparing } = power
   const { t } = useI18n()
   const { hasPermission, hasServerPermission } = useAuth()
@@ -69,6 +74,7 @@ export default function ServerPowerControls({ power }: { power: ServerPower }) {
     { key: 'restart', label: t('server.action.restart'), icon: RotateCcw, onSelect: () => void actions.requestStopOrRestart('restart'), hidden: !running || !can(PERM.LIFECYCLE_RESTART), disabled: busy },
     { key: 'map', label: t('server_detail.link_map'), icon: MapIcon, href: safeMapUrl(server.dynmap_url), external: true, hidden: !safeMapUrl(server.dynmap_url) },
     { key: 'analytics', label: t('server_tabs.open_analytics'), icon: BarChart3, href: `/analytics?server=${encodeURIComponent(server.id)}`, hidden: !hasPermission(PERM.MENU_METRICS_READ) },
+    ...extraItems,
     { key: 'kill', label: t('server.action.force_kill'), icon: Zap, danger: true, onSelect: () => actions.setConfirmKill(true), hidden: !(running || moving) || !can(PERM.LIFECYCLE_FORCE_STOP), disabled: actions.actionLoading === 'force_kill' },
   ]
 
@@ -78,7 +84,7 @@ export default function ServerPowerControls({ power }: { power: ServerPower }) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       {stopped && can(PERM.LIFECYCLE_START) && (
-        <button type="button" disabled={busy || Boolean(blocked)} title={blocked || undefined} onClick={() => void actions.runLifecycle('start')} className={cn('btn-puffy btn-puffy-green', mainClass)}>
+        <button type="button" disabled={busy || Boolean(blocked)} title={blocked || undefined} onClick={() => void actions.requestStart()} className={cn('btn-puffy btn-puffy-green', mainClass)}>
           {actions.actionLoading === 'start' ? spinner : <Play size={16} aria-hidden="true" />}
           {t('server.action.start')}
         </button>
@@ -109,12 +115,18 @@ export function ServerPowerDialogs({ power }: { power: ServerPower }) {
       actionLoading={actions.actionLoading}
       confirmKill={actions.confirmKill}
       confirmEula={actions.confirmEula}
+      confirmStart={actions.confirmStart}
       confirmPower={actions.confirmPower}
       t={t}
       onCancelKill={() => actions.setConfirmKill(false)}
       onConfirmKill={actions.executeForceKill}
       onCancelEula={() => actions.setConfirmEula(false)}
       onConfirmEula={actions.executeAcceptEula}
+      onCancelStart={() => actions.setConfirmStart(false)}
+      onConfirmStart={async () => {
+        actions.setConfirmStart(false)
+        await actions.runLifecycle('start')
+      }}
       onCancelPower={() => actions.setConfirmPower(null)}
       onConfirmPower={async () => {
         const pending = actions.confirmPower

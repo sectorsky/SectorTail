@@ -106,7 +106,22 @@ async def test_dashboard_layout_defaults_save_presets_and_validation(async_clien
     body = init_resp.json()
     enabled_ids = [item["id"] for item in body["items"] if item["enabled"]]
     disabled_ids = [item["id"] for item in body["items"] if not item["enabled"]]
-    assert enabled_ids == [
+    assert enabled_ids == ["triage", "live_servers", "away_digest", "next_steps"]
+    assert set(disabled_ids) == {
+        "kpi_host",
+        "backup_schedule",
+        "activity_timeline",
+        "quick_actions",
+        "online_players",
+        "storage_breakdown",
+        "services_host",
+        "port_map",
+    }
+    assert body["presets"] == ["home", "cockpit", "monitoring", "minimal", "all"]
+
+    # EN: The former default stays available as a preset. JA: 以前の既定の配置は、プリセットとして残る。
+    cockpit = await async_client.put("/api/dashboard/layout", json={"preset": "cockpit"})
+    assert [item["id"] for item in cockpit.json()["items"] if item["enabled"]] == [
         "triage",
         "kpi_host",
         "live_servers",
@@ -114,8 +129,6 @@ async def test_dashboard_layout_defaults_save_presets_and_validation(async_clien
         "activity_timeline",
         "quick_actions",
     ]
-    assert set(disabled_ids) == {"online_players", "storage_breakdown", "services_host", "port_map"}
-    assert body["presets"] == ["cockpit", "monitoring", "minimal", "all"]
 
     # EN: Persist custom layout with duplicate/unknown entries removed cleanly and missing widgets appended disabled.
     # JA: 重複や未知 ID を自動除去し、未指定ウィジェットを無効として末尾補完しつつ永続化できることを検証する。
@@ -134,7 +147,7 @@ async def test_dashboard_layout_defaults_save_presets_and_validation(async_clien
     saved_items = save_resp.json()["items"]
     assert saved_items[0] == {"id": "port_map", "enabled": True, "width": "full"}
     assert saved_items[1] == {"id": "kpi_host", "enabled": True, "width": "half"}
-    assert len(saved_items) == 10
+    assert len(saved_items) == 12
 
     reloaded = await async_client.get("/api/dashboard/layout")
     assert reloaded.status_code == 200

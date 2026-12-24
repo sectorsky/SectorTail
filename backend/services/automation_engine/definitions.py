@@ -210,6 +210,7 @@ CONDITION_KINDS: list[dict] = [
     _condition("player", "count", "number", "ge"),
     _condition("player", "count_change", "number", "ne"),
     _condition("player", "specific_player", "string", "eq"),
+    _condition("player", "played_minutes", "number", "ge", unit="min"),
     _condition(
         "server_state",
         "status",

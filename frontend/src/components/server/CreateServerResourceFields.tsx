@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Resource allocation, Java runtime selection, and port configuration fields for server creation modal.
- * JA: サーバー新規作成モーダルにおけるリソース割り当て、Javaバージョン選択、およびポート設定フィールドコンポーネント。
+ * EN: Java version, ports, description, world seed, and start-up fields of the server creation dialog.
+ * JA: サーバー作成ダイアログの、Java のバージョン・ポート・説明文・シード値・自動起動の入力欄。
  */
 
 import { AlertTriangle, Coffee, RotateCcw } from 'lucide-react'
@@ -18,8 +18,6 @@ interface Props {
   setForm: React.Dispatch<React.SetStateAction<CreateServerFormState>>
   isBedrock: boolean
   isProxy: boolean
-  hideMemory?: boolean
-  showMotd?: boolean
   inputClassName: string
   existingServers?: MinecraftServer[]
   recommendedJava?: number
@@ -33,8 +31,6 @@ export default function CreateServerResourceFields({
   setForm,
   isBedrock,
   isProxy,
-  hideMemory = false,
-  showMotd = false,
   inputClassName,
   existingServers = [],
   recommendedJava,
@@ -119,33 +115,7 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
-      <div className={`grid grid-cols-1 ${hideMemory ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
-        {!isBedrock && !hideMemory && (
-          <>
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('servers.max_memory')}
-              </label>
-              <input
-                value={form.max_memory}
-                onChange={(e) => setForm({ ...form, max_memory: e.target.value })}
-                placeholder="2G"
-                className={inputClassName}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
-                {t('servers.min_memory')}
-              </label>
-              <input
-                value={form.min_memory}
-                onChange={(e) => setForm({ ...form, min_memory: e.target.value })}
-                placeholder="1G"
-                className={inputClassName}
-              />
-            </div>
-          </>
-        )}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
             {portLabel}
@@ -191,7 +161,7 @@ export default function CreateServerResourceFields({
         </div>
       )}
 
-      {showMotd && !isProxy && (
+      {!isProxy && (
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">
             {t('server_settings.motd')}
@@ -257,33 +227,6 @@ export default function CreateServerResourceFields({
             id="create_auto_start_on_boot"
             checked={Boolean(form.auto_start_on_boot)}
             onChange={(e) => setForm({ ...form, auto_start_on_boot: e.target.checked })}
-            className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <label
-              htmlFor="create_auto_restart_on_crash"
-              className="text-xs font-bold text-gray-700 dark:text-gray-300 cursor-pointer block"
-            >
-              {t('server_settings.auto_restart_on_crash')}
-            </label>
-            <p className="text-xs text-gray-400 dark:text-gray-500">
-              {t('server_settings.auto_restart_on_crash_desc')}
-            </p>
-          </div>
-          <input
-            type="checkbox"
-            id="create_auto_restart_on_crash"
-            checked={Boolean(form.auto_restart_on_crash)}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                auto_restart_on_crash: e.target.checked,
-                auto_restart: e.target.checked,
-              })
-            }
             className="w-4 h-4 rounded accent-pastel-blue cursor-pointer"
           />
         </div>

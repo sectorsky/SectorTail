@@ -79,6 +79,18 @@ export const MEMORY_PRESET_TIERS: readonly MemoryPresetTier[] = [
 ] as const
 
 /**
+ * EN: Memory for a preset, lowered when it would take more than about 60% of the machine.
+ * JA: プリセットのメモリ容量。端末全体の約 6 割を超える場合は、収まる容量まで下げる。
+ */
+export function fitPresetMemory(preset: CreateServerPreset, hostMemoryTotalMb: number | null): { min_memory: string; max_memory: string } {
+  const wanted = { min_memory: preset.minMemory, max_memory: preset.maxMemory }
+  const wantedMb = parseJvmMemoryMb(preset.maxMemory) ?? 0
+  if (hostMemoryTotalMb === null || wantedMb <= hostMemoryTotalMb * 0.6) return wanted
+  const tier = [...MEMORY_PRESET_TIERS].reverse().find((item) => item.maxMb <= hostMemoryTotalMb * 0.6) ?? MEMORY_PRESET_TIERS[0]
+  return tier.maxMb < wantedMb ? { min_memory: tier.minMemory, max_memory: tier.maxMemory } : wanted
+}
+
+/**
  * EN: Companion server types that operate without requiring Minecraft EULA acceptance.
  * JA: Minecraft EULA 同意を必要としないプロキシ・補助サーバー種別。
  */

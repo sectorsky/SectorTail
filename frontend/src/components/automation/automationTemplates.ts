@@ -13,7 +13,9 @@ import {
   FALLBACK_TASK_META,
   migrateTaskArray,
   newConditionLeaf,
+  newConditionGroup,
   newEventSpec,
+  STATE_CHANGED,
   type AutomationTrigger,
   type ConditionLeaf,
   type TriggerType,
@@ -27,6 +29,7 @@ export type AutomationTemplateId =
   | 'discord_daily_report'
   | 'player_join_discord_welcome'
   | 'crash_discord_alert'
+  | 'after_play_backup'
   | 'empty_server_backup'
   | 'monthly_world_reset'
   | 'weekly_world_reset'
@@ -90,6 +93,13 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplateMeta[] = [
     types: ['event'],
   },
   {
+    id: 'after_play_backup',
+    titleKey: 'automation.templates.after_play_backup_title',
+    descKey: 'automation.templates.after_play_backup_desc',
+    types: ['event'],
+    hasConditionBadge: true,
+  },
+  {
     id: 'empty_server_backup',
     titleKey: 'automation.templates.empty_server_backup_title',
     descKey: 'automation.templates.empty_server_backup_desc',
@@ -137,6 +147,30 @@ function dailyAt(hour: number): AutomationTrigger {
       mode: 'easy',
       fields: { ...defaultCronFields(), hour: { mode: 'single', value: hour } },
     },
+  }
+}
+
+const EMPTY_SECONDS = 5 * 60
+const STOPPED_SECONDS = 60
+const MIN_PLAYED_MINUTES = 10
+
+/**
+ * EN: Fires when nobody has been online for five minutes, or a minute after the server stopped. The delay keeps a quick
+ *     reconnect from counting, and a stop missed by powering off is noticed at the next start.
+ * JA: 5 分間だれもいない場合と、停止して 1 分たった場合に発火する。待ち時間を置くことで一瞬の再接続を除き、
+ *     電源を切って見逃した停止も、次に起動したときに検知する。
+ */
+function afterPlay(targetServerId: string): AutomationTrigger {
+  const when = (leaf: Partial<ConditionLeaf>) => ({
+    ...newEventSpec(STATE_CHANGED, targetServerId),
+    condition: { ...newConditionGroup(), children: [newConditionLeaf({ target_server_id: targetServerId, ...leaf })] },
+  })
+  return {
+    type: 'event',
+    events: [
+      when({ operator: 'eq', value: 0, duration_seconds: EMPTY_SECONDS }),
+      when({ category: 'server_state', kind: 'status', operator: 'one_of', value: 'stopped,crashed', debounce_seconds: STOPPED_SECONDS }),
+    ],
   }
 }
 
@@ -268,6 +302,11 @@ export function buildFormStateFromTemplate(templateId: AutomationTemplateId, opt
     weekly_world_reset: () => ({
       trigger: weeklyReset(),
       tasks: [task('world_reset', { ...WORLD_RESET_DEFAULTS, timing: 'scheduled' })],
+    }),
+    after_play_backup: () => ({
+      trigger: afterPlay(eventTarget),
+      conditions: [newConditionLeaf({ kind: 'played_minutes', operator: 'ge', value: MIN_PLAYED_MINUTES, target_server_id: eventTarget })],
+      tasks: [backupTask()],
     }),
     empty_server_backup: () => ({ trigger: onEvent('player.last_left'), tasks: [backupTask()] }),
   }

@@ -19,6 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
 from services.app_settings_helper import get_app_setting, get_app_setting_int
+from services.dashboard_guide_service import (
+    build_away_digest_widget,
+    build_next_steps_widget,
+    resolve_away_since,
+)
 from services.dashboard_layout_service import VALID_WIDGET_IDS, get_user_dashboard_layout
 from services.dashboard_ops_builders import build_activity_timeline_widget, build_services_host_widget
 from services.dashboard_storage_service import get_storage_breakdown
@@ -190,6 +195,7 @@ async def build_dashboard_overview(
     current_user: User,
     request: Request,
     requested_widgets: Optional[set[str]] = None,
+    digest_since: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """
     EN: Construct aggregated dashboard widget payloads strictly for requested, authorized widgets.
@@ -245,6 +251,18 @@ async def build_dashboard_overview(
         overview["live_servers"] = await _build_live_servers_widget(
             db, current_user, scoped_servers, latest_metrics, is_admin=is_admin
         )
+
+    if "away_digest" in active_widgets:
+        overview["away_digest"] = await build_away_digest_widget(
+            db,
+            current_user,
+            scoped_servers,
+            resolve_away_since(digest_since, datetime.now(timezone.utc)),
+            is_admin=is_admin,
+        )
+
+    if "next_steps" in active_widgets:
+        overview["next_steps"] = await build_next_steps_widget(db, current_user, scoped_servers, is_admin=is_admin)
 
     if "online_players" in active_widgets:
         overview["online_players"] = await build_online_players_widget(

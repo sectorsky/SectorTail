@@ -13,13 +13,14 @@ Global automations (`/admin/automation`) and per-server automations (`/servers/[
 | Part | Role | Options |
 |---|---|---|
 | **Trigger** | What starts a run | A **schedule** (`cron` / `interval` / `once` / manual-only `manual`), or up to 20 **events**, running once each time any of them occurs |
-| **Conditions** | Checked when it fires (optional) | AND / OR / NOT combinations of states such as player count, server status, maintenance mode, time of day, CPU, and TPS, and of "event occurred / did not occur within the last N seconds" |
+| **Conditions** | Checked when it fires (optional) | AND / OR / NOT combinations of states such as player count, play time since the last success, server status, maintenance mode, time of day, CPU, and TPS, and of "event occurred / did not occur within the last N seconds" |
 | **Actions** | Actions run in order | `server_{start,stop,restart,force_stop,force_restart}`, `world_reset`, `backup_run_profile`, `clone_server`, `command`, `script`, `wait`, `notify`, `webhook`, `http_request`, `discord_send`, `automation_{enable,disable}` |
 
 ### How Events Behave
 
 - Each occurrence starts exactly one run. Events from before an automation was saved or enabled never start one.
 - **State changes (`state.changed`)** run once when a condition such as "CPU is at least 90%" becomes true. They do not run if the condition is already true when saved or at startup. Set a repeat interval to run again while it stays true.
+- **Play time since the last success (`player.played_minutes`)** is the total number of minutes with someone online since that automation last succeeded. It is counted from the stored player samples (`server_metrics`), so it survives restarts, and play time not covered by a failed run stays counted until one succeeds. The "Back Up After Playing" template uses it.
 - To run when events A and B have both happened, register A and B as triggers, and add "A occurred within N seconds" and "B occurred within N seconds" as conditions.
 - Automations can trigger each other. A chain stops after 8 runs so it cannot loop forever.
 - External systems can push events with `POST /api/automations/events`, for example `{"kind": "webhook", "value": "ci-passed"}`.
@@ -42,7 +43,7 @@ Each automation has a `notification_center_mode`.
 - Approval requests and notifications from the in-app notification (`notify`) action are always shown.
 - When an event fires but the conditions are not met, the skipped run appears only in the history.
 - With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from Notifications.
-- The attention list on Home also reads notifications, so failures hidden by `none` do not appear there.
+- "Needs attention" on Home also reads notifications, so failures hidden by `none` do not appear there.
 
 ### Automated World Resets (`world_reset`)
 

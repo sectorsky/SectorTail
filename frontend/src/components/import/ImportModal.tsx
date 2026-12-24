@@ -3,14 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server import modal wizard container with isolated Upload and Local Registration tabs.
- * JA: 独立した状態を持つアップロードタブとローカル登録タブを切り替えるサーバーインポートウィザード。
+ * EN: Dialog for bringing in a server that already exists. It first asks where the files are, then opens the matching
+ *     form. An upload that is still in progress is shown directly.
+ * JA: すでにあるサーバーを取り込むダイアログ。最初にファイルの場所を尋ね、それに合う入力欄を開く。
+ *     アップロードの途中であれば、質問を省いてその続きを表示する。
  */
 import { useState } from 'react'
-import { motion } from 'framer-motion'
-import { FolderOpen, Upload, X } from 'lucide-react'
+import { ArrowLeft, FileArchive, FolderUp, HardDrive } from 'lucide-react'
 import toast from 'react-hot-toast'
-
+import ChoiceCard from '@/components/ui/ChoiceCard'
+import Dialog from '@/components/ui/Dialog'
 import { useI18n } from '@/contexts/I18nContext'
 import ImportLocalTab from './ImportLocalTab'
 import ImportUploadTab from './ImportUploadTab'
@@ -21,75 +23,60 @@ interface Props {
   onImported: () => void
 }
 
+type Way = 'archive' | 'folder' | 'local'
+const WAYS = [
+  { key: 'archive', icon: FileArchive },
+  { key: 'folder', icon: FolderUp },
+  { key: 'local', icon: HardDrive },
+] as const
+
 export default function ImportModal({ onClose, onImported }: Props) {
   const { t } = useI18n()
-  const [tab, setTab] = useState<'upload' | 'local'>('upload')
+  const [way, setWay] = useState<Way | null>(null)
   const uploadState = useImportUpload({ onClose, onImported, t })
+  const uploading = Boolean(uploadState.sessionId)
+  const current = uploading && way !== 'local' ? uploadState.kind : way
+
+  const choose = (next: Way) => {
+    if (next !== 'local') uploadState.setKind(next)
+    setWay(next)
+  }
 
   const handleClose = () => {
-    if (['created', 'uploading'].includes(uploadState.status)) {
-      toast.success(t('import.bg_continue_toast'))
-    }
+    if (['created', 'uploading'].includes(uploadState.status)) toast.success(t('import.bg_continue_toast'))
     onClose()
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+    <Dialog
+      open
+      onClose={handleClose}
+      closeOnBackdrop={false}
+      size="lg"
+      title={current ? t(`import.way_${current}`) : t('import.question')}
     >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy w-full max-w-lg p-8 relative max-h-[90vh] overflow-y-auto"
-      >
-        <button
-          onClick={handleClose}
-          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-dream-surface"
-          aria-label={t('common.close')}
-        >
-          <X size={18} />
-        </button>
-        <h2 className="text-2xl font-black text-gray-800 dark:text-white mb-2">{t('import.title')}</h2>
-        <p className="text-sm text-gray-400 mb-5">{t('import.desc')}</p>
-
-        <div className="flex gap-2 mb-5 p-1 bg-pastel-blue/10 rounded-2xl">
-          {(['upload', 'local'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setTab(m)}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl font-bold text-sm transition-all ${
-                tab === m
-                  ? 'bg-white dark:bg-dream-surface shadow-btn text-gray-700 dark:text-white'
-                  : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              {m === 'upload' ? (
-                <>
-                  <Upload size={14} /> {t('import.tab_upload')}
-                </>
-              ) : (
-                <>
-                  <FolderOpen size={14} /> {t('import.tab_local')}
-                </>
-              )}
-            </button>
+      {!current ? (
+        <div className="grid gap-3">
+          {WAYS.map(({ key, icon: Icon }) => (
+            <ChoiceCard
+              key={key}
+              onSelect={() => choose(key)}
+              title={t(`import.way_${key}`)}
+              description={t(`import.way_${key}_desc`)}
+              icon={<Icon size={26} className="text-blue-600 dark:text-dream-neon-blue" />}
+            />
           ))}
         </div>
-
-        <div className={tab === 'upload' ? 'block' : 'hidden'}>
-          <ImportUploadTab state={uploadState} />
+      ) : (
+        <div className="space-y-4">
+          {!uploading && (
+            <button type="button" onClick={() => setWay(null)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+              <ArrowLeft size={16} aria-hidden="true" /> {t('import.choose_again')}
+            </button>
+          )}
+          {current === 'local' ? <ImportLocalTab onClose={onClose} onImported={onImported} /> : <ImportUploadTab state={uploadState} />}
         </div>
-        <div className={tab === 'local' ? 'block' : 'hidden'}>
-          <ImportLocalTab onClose={onClose} onImported={onImported} />
-        </div>
-      </motion.div>
-    </motion.div>
+      )}
+    </Dialog>
   )
 }

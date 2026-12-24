@@ -7,7 +7,7 @@
  * JA: Playwright E2E テスト共通ヘルパー（ブラウザエラー監視、未翻訳 i18n キー検出、
  *     Next.js 404 画面検出、およびモック用デモサーバー API 応答）。
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * EN: Attach browser console, uncaught pageerror, and HTTP 5xx listeners to enforce zero runtime failures.
@@ -97,6 +97,61 @@ export async function signInAndSkipMfa(page: Page, username: string, password: s
   await page.locator('form button[type="submit"]').click()
   await page.getByRole('button', { name: /Skip for now|今は設定しない/i }).click({ timeout: 20_000 })
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
+  // EN: Close the setup guide where it opens, so it does not cover the screens under test.
+  // JA: 「はじめの案内」が開く条件のときは閉じ、テスト対象の画面を覆わないようにする。
+  const guideExpected = await page.evaluate(async () => {
+    const read = (path: string) => fetch(path).then((response) => response.json())
+    const [servers, user] = await Promise.all([read('/api/servers'), read('/api/auth/me')])
+    return servers.length === 0 && !user.ui_preferences.dismissed_guides.includes('setup')
+  })
+  if (guideExpected) await setupGuide(page).getByRole('button', { name: /^(Later|あとで)$/ }).click({ timeout: 20_000 })
+}
+
+/**
+ * EN: A service worker answers requests itself, which hides them from the mocks, and can stall the next navigation
+ *     while it activates. Leaving its registration pending keeps it out of mocked tests; the other tests cover it.
+ * JA: Service Worker は自分で通信に応答するため、モックが効かなくなり、有効化の途中では次の画面遷移が止まることも
+ *     ある。モックを使うテストでは登録を完了させないことで動作させない。実際の動作は他のテストで検証する。
+ */
+async function keepServiceWorkerOut(page: Page): Promise<void> {
+  await page.context().addInitScript(() => {
+    if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {})
+  })
+}
+
+export function setupGuide(page: Page): Locator {
+  return page.getByRole('dialog', { name: /Welcome to SectorTail|SectorTail へようこそ/ })
+}
+
+/**
+ * EN: Answer the requests made while creating a server without downloading anything, and record what was sent.
+ * JA: サーバー作成中の通信に、ダウンロードを行わずに応答し、送信された内容を記録する。
+ */
+export async function mockServerCreation(page: Page): Promise<Record<'server' | 'backup' | 'automation', unknown>> {
+  const sent: Record<'server' | 'backup' | 'automation', unknown> = { server: null, backup: null, automation: null }
+  await keepServiceWorkerOut(page)
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  await page.route(/\/api\/servers\/[a-z-]+-(?:versions|builds)(?:\?|$)/, (route) => {
+    const builds = route.request().url().includes('-builds')
+    return route.fulfill(json(builds ? { builds: [{ build: 7, channel: 'STABLE' }], latest: 7 } : { versions: ['1.21.4'], stable_versions: ['1.21.4'] }))
+  })
+  await page.route(/\/api\/servers\/download-preview/, (route) => route.fulfill(json({})))
+  await page.route(/\/api\/servers\/?(?:\?|$)/, (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.server = route.request().postDataJSON()
+    return route.fulfill(json({ id: 'e2e-new', name: 'First World', display_name: '' }))
+  })
+  await page.route(/\/api\/servers\/e2e-new$/, (route) => route.fulfill(json({ id: 'e2e-new', jar_ready: true })))
+  await page.route(/\/api\/backup\/e2e-new\/profiles/, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill(json([]))
+    sent.backup = route.request().postDataJSON()
+    return route.fulfill(json({ id: 'e2e-profile' }))
+  })
+  await page.route(/\/api\/automations\/?\?server_id=e2e-new/, (route) => {
+    sent.automation = route.request().postDataJSON()
+    return route.fulfill(json({ id: 'e2e-automation' }))
+  })
+  return sent
 }
 
 /**
@@ -124,13 +179,7 @@ export async function mockE2eDemoServerApis(page: Page): Promise<void> {
     tags: [],
   }
 
-  // EN: A service worker that activates while requests are intercepted can stall the next navigation. Leaving its
-  //     registration pending keeps it out of mocked tests; the other tests cover the real worker.
-  // JA: 通信の差し替え中に Service Worker が有効化されると、次の画面遷移が止まることがある。モックを使うテストでは
-  //     登録を完了させないことで動作させない。実際の Service Worker は他のテストで検証する。
-  await page.context().addInitScript(() => {
-    if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {})
-  })
+  await keepServiceWorkerOut(page)
 
   await page.context().route(/\/api\/servers\/?(?:\?|$)/, (route) =>
     route.request().method() === 'GET'

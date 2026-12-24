@@ -15,31 +15,37 @@ interface ServerCardModalsProps {
   actionLoading: string | null
   confirmKill: boolean
   confirmEula: boolean
+  confirmStart: boolean
   confirmPower: { action: 'stop' | 'restart'; count: number } | null
   t: (key: string, params?: Record<string, string | number>) => string
   onCancelKill: () => void
   onConfirmKill: () => void | Promise<void>
   onCancelEula: () => void
   onConfirmEula: () => void | Promise<void>
+  onCancelStart: () => void
+  onConfirmStart: () => void | Promise<void>
   onCancelPower: () => void
   onConfirmPower: () => void | Promise<void>
 }
 
 /**
- * EN: Render force-kill, quick EULA acceptance, and player-online power confirmation dialogs for ServerCard.
- * JA: ServerCard 向けの強制停止・クイック EULA 同意・オンラインプレイヤー警告モーダルを描画する。
+ * EN: Confirmation dialogs shared by every place that can start, stop, or force-stop a server.
+ * JA: サーバーを起動・停止・強制停止できるすべての場所で共有する確認ダイアログ。
  */
 export default function ServerCardModals({
   server,
   actionLoading,
   confirmKill,
   confirmEula,
+  confirmStart,
   confirmPower,
   t,
   onCancelKill,
   onConfirmKill,
   onCancelEula,
   onConfirmEula,
+  onCancelStart,
+  onConfirmStart,
   onCancelPower,
   onConfirmPower,
 }: ServerCardModalsProps) {
@@ -66,6 +72,15 @@ export default function ServerCardModals({
         loading={actionLoading === 'eula'}
         onCancel={onCancelEula}
         onConfirm={onConfirmEula}
+      />
+      <ConfirmActionModal
+        open={confirmStart}
+        tone="warning"
+        title={t('server_detail.start_during_backup_title')}
+        description={t('server_detail.start_during_backup_desc')}
+        confirmLabel={t('server_detail.start_during_backup_confirm')}
+        onCancel={onCancelStart}
+        onConfirm={onConfirmStart}
       />
       <ConfirmActionModal
         open={Boolean(confirmPower)}

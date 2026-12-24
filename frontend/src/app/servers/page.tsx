@@ -9,13 +9,12 @@
 
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useTaskPoller } from '@/hooks/useTaskPoller'
-import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import CreateServerModal from '@/components/server/CreateServerModal'
 import ImportModal from '@/components/import/ImportModal'
 import ServerBulkBar, { type BulkAction } from '@/components/server/ServerBulkBar'
@@ -24,6 +23,7 @@ import ServerDeleteModal from '@/components/server/ServerDeleteModal'
 import ServerFilterBar from '@/components/server/ServerFilterBar'
 import ServerListHeader from '@/components/server/ServerListHeader'
 import SortableServerCardItem from '@/components/server/SortableServerCardItem'
+import EmptyState from '@/components/ui/EmptyState'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerFilters } from '@/hooks/useServerFilters'
@@ -203,24 +203,17 @@ export default function ServersPage() {
         {loading ? (
           <LoadingSpinner className="py-20" />
         ) : servers.length === 0 ? (
-          <div className="card-puffy p-16 text-center">
-            <img src="/images/logo.svg" alt={t('common.logo_alt')} className="mx-auto mb-4 h-16 w-16" />
-            <h3 className="mb-2 text-xl font-black text-gray-700 dark:text-white">{t('servers.no_servers')}</h3>
-            <p className="mb-6 text-gray-400">{t('servers.no_servers_hint')}</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              {canCreate && (
-                <>
-                  <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setShowCreate(true)} className="btn-puffy px-8 py-3 font-black text-gray-700">
-                    {t('servers.add_first')}
-                  </motion.button>
-                  <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setShowImport(true)} className="inline-flex items-center gap-2 rounded-2xl border-2 border-pastel-blue/40 px-8 py-3 font-black text-gray-600 shadow-sm transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-300">
-                    <YumekawaIcon name="package" tone="blue" size={16} />
-                    {t('servers.import_existing')}
-                  </motion.button>
-                </>
-              )}
-            </div>
-          </div>
+          <EmptyState
+            pose="wave"
+            title={t('servers.no_servers')}
+            description={t('servers.no_servers_hint')}
+            actions={canCreate && (
+              <>
+                <button type="button" onClick={() => setShowCreate(true)} className="btn-puffy min-h-12 px-6 text-base">{t('servers.create_btn')}</button>
+                <button type="button" onClick={() => setShowImport(true)} className="btn-plain min-h-12 px-5 text-sm">{t('servers.import_existing')}</button>
+              </>
+            )}
+          />
         ) : visibleServers.length === 0 ? (
           <div className="card-puffy p-12 text-center text-sm font-bold text-gray-400">
             {t('servers.filter_no_match')}

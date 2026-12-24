@@ -365,6 +365,19 @@ async def _load_linked_bot_credentials(
     return {str(c.id): c for c in res.scalars().all()}
 
 
+def _known_player_count(server_id: str) -> Optional[int]:
+    """
+    EN: Player count already collected by the metrics loop. The list is polled often, so servers are not asked again.
+    JA: メトリクス収集が取得済みの参加人数。一覧は頻繁に読み込まれるため、サーバーへ改めて問い合わせない。
+    """
+    from services.metrics_service import get_cached_player_snapshot, get_latest_metrics
+
+    count = (get_cached_player_snapshot(server_id) or {}).get("count")
+    if count is None:
+        count = get_latest_metrics(server_id).get("player_count")
+    return None if count is None else int(count)
+
+
 def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) -> Dict[str, Any]:
     ghost = not _dir_exists(server)
     bv = None
@@ -1511,6 +1524,10 @@ async def list_servers(
         s_cid = str(getattr(s, "discord_bot_credential_id", "") or "").strip()
         d = _server_to_dict(s, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
         d["tags"] = tags_by_server.get(s.id, [])
+        if s.status == "running" and await perms.user_has_server_permission(
+            db, current_user, "server.lifecycle.read", s.id
+        ):
+            d["online_players"] = _known_player_count(s.id)
         out.append(ServerOut(**d))
     if props_dirty:
         try:
@@ -3857,9 +3874,13 @@ async def server_status(
     current_user: Annotated[User, Depends(require_server_permission("server.lifecycle.read"))],
 ):
     """
-    EN: Return real-time runtime metrics (CPU, memory, uptime, player counts, last started timestamp).
-    JA: リアルタイムのサーバー稼働状態（CPU、メモリ、稼働時間、プレイヤー数、最終起動日時）を返す。
+    EN: Return real-time runtime metrics (CPU, memory, uptime, player counts, last started timestamp) and whether
+        a backup is in progress.
+    JA: リアルタイムのサーバー稼働状態（CPU、メモリ、稼働時間、プレイヤー数、最終起動日時）と、バックアップ中か
+        どうかを返す。
     """
+    from services.backup_state import is_server_backup_running
+
     # DB から最終起動日時を取得 (プロセスの有無に関わらず返すため先に読む)。
     last_started_at = None
     try:
@@ -3897,6 +3918,7 @@ async def server_status(
             "last_started_at": last_started_at.isoformat() if last_started_at else None,
             "online_players": None,
             "max_players": max_players,
+            "backup_running": is_server_backup_running(server_id),
         }
     usage = proc.get_resource_usage()
     uptime = 0
@@ -3940,6 +3962,7 @@ async def server_status(
         "last_started_at": last_started_at.isoformat() if last_started_at else None,
         "online_players": online_players,
         "max_players": max_players,
+        "backup_running": is_server_backup_running(server_id),
         **usage,
     }
 

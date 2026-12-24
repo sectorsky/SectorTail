@@ -14,13 +14,16 @@ import {
 } from '@/types'
 
 export const PRESET_ACTIVE_WIDGETS: Record<DashboardPresetId, DashboardWidgetId[]> = {
+  home: ['triage', 'live_servers', 'away_digest', 'next_steps'],
   cockpit: ['triage', 'kpi_host', 'live_servers', 'backup_schedule', 'activity_timeline', 'quick_actions'],
   monitoring: ['triage', 'kpi_host', 'live_servers', 'online_players', 'storage_breakdown', 'port_map'],
   minimal: ['triage', 'kpi_host', 'live_servers'],
   all: [
     'triage',
-    'kpi_host',
     'live_servers',
+    'away_digest',
+    'next_steps',
+    'kpi_host',
     'backup_schedule',
     'activity_timeline',
     'quick_actions',
@@ -88,7 +91,7 @@ export function buildPresetDraftLayout(
   presetId: DashboardPresetId,
   catalog: DashboardCatalogItem[],
 ): DashboardLayoutItem[] {
-  const orderIds = PRESET_ACTIVE_WIDGETS[presetId] ?? PRESET_ACTIVE_WIDGETS.cockpit
+  const orderIds = PRESET_ACTIVE_WIDGETS[presetId] ?? PRESET_ACTIVE_WIDGETS.home
   const widthById = new Map(catalog.map((c) => [c.id, c.default_width]))
   const seen = new Set<DashboardWidgetId>()
   const next: DashboardLayoutItem[] = []

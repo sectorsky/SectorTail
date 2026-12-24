@@ -29,6 +29,7 @@ const TEMPLATE_ICONS = {
   discord_daily_report: Bell,
   player_join_discord_welcome: MessageSquare,
   crash_discord_alert: Siren,
+  after_play_backup: HardDrive,
   empty_server_backup: HardDrive,
   monthly_world_reset: Globe,
   weekly_world_reset: Globe,

@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server overview page (/servers/[id]) showing what needs attention, current figures, and recent backups.
- * JA: 対応が必要なこと、現在の状態、最近のバックアップを表示するサーバーの「概要」画面 (/servers/[id])。
+ * EN: Server overview page (/servers/[id]): what needs attention, how the server is, how friends join, and what is
+ *     looked after automatically. Figures and graphs follow in the details section.
+ * JA: サーバーの「概要」画面 (/servers/[id])。対応が必要なこと、いまの状態、友達の呼び方、任せていることを順に示し、
+ *     数値とグラフは「くわしい状態」にまとめる。
  */
 import { useParams } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
@@ -18,15 +20,20 @@ import AdvancedTelemetryAccordion from '@/components/server/detail/AdvancedTelem
 import ServerCrashCard from '@/components/server/detail/ServerCrashCard'
 import ServerDetailNotices from '@/components/server/detail/ServerDetailNotices'
 import ServerSummaryCard from '@/components/server/detail/ServerSummaryCard'
+import InviteFriendsCard from '@/components/server/overview/InviteFriendsCard'
+import ServerCareCard from '@/components/server/overview/ServerCareCard'
+import ServerNowCard from '@/components/server/overview/ServerNowCard'
+import AdvancedSection from '@/components/ui/AdvancedSection'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { useServerDetail } from '@/hooks/useServerDetail'
 import { serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
 
 /**
- * EN: Renders crash and setup notices first, then the summary, metrics, and backups.
- * JA: クラッシュと準備の案内を先頭に置き、概要・指標・バックアップを続けて描画する。
+ * EN: Notices about crashes and unfinished setup always come first.
+ * JA: クラッシュと、終わっていない準備の案内は必ず先頭に置く。
  */
 export default function ServerDetailPage() {
   const { t } = useI18n()
@@ -35,6 +42,7 @@ export default function ServerDetailPage() {
   const { hasServerPermission } = useAuth()
 
   const detail = useServerDetail(serverId)
+  const { formatDateTZ } = useAppSettings()
 
   if (detail.loadingServer) {
     return (
@@ -53,6 +61,8 @@ export default function ServerDetailPage() {
   }
 
   const canStart = hasServerPermission(PERM.LIFECYCLE_START, serverId)
+  // EN: This companion only advertises another server, so nobody connects to it. JA: ほかのサーバーを知らせるだけの補助なので、参加先にはならない。
+  const acceptsPlayers = detail.server.server_type !== 'mc_xbox_broadcast'
 
   return (
     <AppLayout requiredPermission="server.read" title={detail.server.display_name || detail.server.name} maxWidth="standard">
@@ -80,26 +90,17 @@ export default function ServerDetailPage() {
           t={t}
         />
 
-        <ServerSummaryCard
-          server={detail.server}
-          liveStatus={detail.liveStatus}
-          nowTick={detail.nowTick}
-          timezone={detail.timezone}
-          locale={detail.locale}
-          t={t}
-        />
-
-        <div className="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-12">
-          <div className="min-w-0 xl:col-span-7">
-            <ServerMetricsPanel
-              metrics={detail.metrics}
-              t={t}
-              loading={detail.metricsLoading}
-              errorKey={detail.metricsErrorKey}
-              actions={!detail.metricsErrorKey ? <ReportButton serverId={serverId} timezone={detail.timezone} /> : undefined}
-            />
+        <div className="grid items-start gap-6 xl:grid-cols-12">
+          <div className="min-w-0 space-y-6 xl:col-span-7">
+            <ServerNowCard server={detail.server} live={detail.liveStatus} latest={detail.metrics.at(-1)} nowTick={detail.nowTick} t={t} />
+            {acceptsPlayers && <InviteFriendsCard server={detail.server} />}
           </div>
-          <div className="min-w-0 xl:col-span-5">
+          <div className="min-w-0 space-y-6 xl:col-span-5">
+            <ServerCareCard
+              server={detail.server}
+              lastBackup={detail.backups[0] ? formatDateTZ(detail.backups[0].created_at) : ''}
+              onServerChanged={() => void detail.loadServer(true)}
+            />
             <ServerBackupQuickPanel
               backups={detail.backups}
               creatingBackup={detail.creatingBackup}
@@ -112,9 +113,29 @@ export default function ServerDetailPage() {
           </div>
         </div>
 
-        {!detail.metricsLoading && !detail.metricsErrorKey && detail.metrics.length > 0 && (
-          <AdvancedTelemetryAccordion metrics={detail.metrics} caps={detail.metricsCaps} t={t} />
-        )}
+        <AdvancedSection
+          title={t('overview.details')}
+          contents={[t('overview.details_load'), t('overview.details_graph'), t('overview.details_info'), t('overview.details_motd')]}
+        >
+          <ServerSummaryCard
+            server={detail.server}
+            liveStatus={detail.liveStatus}
+            nowTick={detail.nowTick}
+            timezone={detail.timezone}
+            locale={detail.locale}
+            t={t}
+          />
+          <ServerMetricsPanel
+            metrics={detail.metrics}
+            t={t}
+            loading={detail.metricsLoading}
+            errorKey={detail.metricsErrorKey}
+            actions={!detail.metricsErrorKey ? <ReportButton serverId={serverId} timezone={detail.timezone} /> : undefined}
+          />
+          {!detail.metricsLoading && !detail.metricsErrorKey && detail.metrics.length > 0 && (
+            <AdvancedTelemetryAccordion metrics={detail.metrics} caps={detail.metricsCaps} t={t} />
+          )}
+        </AdvancedSection>
       </div>
 
       <AnimatePresence>

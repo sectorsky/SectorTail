@@ -236,12 +236,12 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
   - `.btn-puffy-violet`（`#CDB4F6 -> #B197FC`）: 強制停止等の強警告
   - `.btn-puffy-dark`（`#85C1FF -> #6AAFFF`）: ダークコンテキスト用
   新しい配色ボタンが必要な場合は必ず先に `globals.css` へバリアントを追加してください。
-- **モーダル**: 背景オーバーレイ `fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4` 内に `.card-puffy` を配置し、Framer Motion の `initial={{ scale: 0.9, y: 20, opacity: 0 }}` とスプリング（`damping: 25–28`, `stiffness: 300–320`）で開閉します。
+- **モーダル**: 新しく作る場合は `Dialog` を使います（スマホでは下から表示し、題名と操作ボタンを常に見せ、キーボードの選択を中に保つ）。既存のモーダルは、背景オーバーレイ `fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4` 内に `.card-puffy` を配置し、Framer Motion の `initial={{ scale: 0.9, y: 20, opacity: 0 }}` とスプリング（`damping: 25–28`, `stiffness: 300–320`）で開閉します。
 - **状態ドット・進捗**: `.status-dot.<state>` と `.progress-bar`（`from-pastel-blue to-pastel-pink`）。
 - **コンソール窓 (`.console-window`)**: ログ可読性のため例外的に暗色端末スタイル（`bg-gray-950 text-green-400 font-mono`）を採用する領域です。
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
 - **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
-- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`StatusPill`・`Switch`・`CastImage` を使います。
+- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CopyAddress`・`CastImage` を使います。
 - **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅では一覧ボタンになる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブは作りません。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 

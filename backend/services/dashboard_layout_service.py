@@ -22,11 +22,13 @@ VALID_WIDGET_WIDTHS: tuple[str, ...] = ("full", "half")
 # JA: 各ウィジェットの識別子・初期表示状態・既定幅を定義する正規カタログ。
 WIDGET_CATALOG: tuple[dict[str, Any], ...] = (
     {"id": "triage", "default_enabled": True, "default_width": "full"},
-    {"id": "kpi_host", "default_enabled": True, "default_width": "full"},
     {"id": "live_servers", "default_enabled": True, "default_width": "full"},
-    {"id": "backup_schedule", "default_enabled": True, "default_width": "half"},
-    {"id": "activity_timeline", "default_enabled": True, "default_width": "half"},
-    {"id": "quick_actions", "default_enabled": True, "default_width": "full"},
+    {"id": "away_digest", "default_enabled": True, "default_width": "half"},
+    {"id": "next_steps", "default_enabled": True, "default_width": "half"},
+    {"id": "kpi_host", "default_enabled": False, "default_width": "full"},
+    {"id": "backup_schedule", "default_enabled": False, "default_width": "half"},
+    {"id": "activity_timeline", "default_enabled": False, "default_width": "half"},
+    {"id": "quick_actions", "default_enabled": False, "default_width": "full"},
     {"id": "online_players", "default_enabled": False, "default_width": "half"},
     {"id": "storage_breakdown", "default_enabled": False, "default_width": "half"},
     {"id": "services_host", "default_enabled": False, "default_width": "half"},
@@ -39,6 +41,7 @@ VALID_WIDGET_IDS: frozenset[str] = frozenset(WIDGET_BY_ID.keys())
 # EN: Curated preset configurations selectable in dashboard edit mode.
 # JA: 編集モードからワンクリック適用できる用途別プリセット構成。
 DASHBOARD_PRESETS: dict[str, dict[str, Any]] = {
+    "home": {"order": [(item["id"], item["default_width"]) for item in WIDGET_CATALOG if item["default_enabled"]]},
     "cockpit": {
         "order": [
             ("triage", "full"),
@@ -74,8 +77,8 @@ DASHBOARD_PRESETS: dict[str, dict[str, Any]] = {
 
 def default_dashboard_layout() -> list[dict[str, Any]]:
     """
-    EN: Return the default operational cockpit layout with 6 enabled widgets and 4 disabled extras.
-    JA: 主要 6 種を有効・残り 4 種を無効とした既定の運用コックピットレイアウトを返す。
+    EN: Return the layout for accounts that never customized theirs: the essentials shown, everything else available.
+    JA: 配置を変更したことのないアカウント向けのレイアウト。基本の項目だけを表示し、ほかは追加できる状態にする。
     """
     return [
         {

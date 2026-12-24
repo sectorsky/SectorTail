@@ -37,6 +37,7 @@ from .models import (
     EventTrigger,
     iter_leaves,
 )
+from .play_time import PLAYED_MINUTES, load_play_time, play_time_server_ids
 from .runtime_resolver import build_runtime_state
 from .server_status_bridge import check_server_tag_filter
 from .state_tracker import AutomationStateTracker
@@ -302,6 +303,8 @@ def _build_leaf_traces(
             observed = base_tracker.consecutive_events_since(
                 server_id, ("server_state.start_failed",), "server_state.start_complete"
             )
+        elif (leaf.category, leaf.kind) == PLAYED_MINUTES:
+            observed = (runtime.get("played_minutes") or {}).get(server_id)
         traces.append(
             {
                 "index": idx,
@@ -810,6 +813,11 @@ async def simulate_profile_dry_run(
     single_target = referenced_sids[0] if sid is None and len(referenced_sids) == 1 else None
     if single_target:
         runtime["default_target_server_id"] = single_target
+    trees = [definition.conditions]
+    if isinstance(trigger, EventTrigger):
+        trees.extend(spec.condition for spec in trigger.events if spec.condition is not None)
+    play_time_servers = set().union(*(play_time_server_ids(tree, sid or single_target or "") for tree in trees))
+    runtime["played_minutes"] = await load_play_time(db, profile, play_time_servers)
     _apply_runtime_overrides(runtime, proxy, request, effective_now)
 
     if isinstance(trigger, EventTrigger):

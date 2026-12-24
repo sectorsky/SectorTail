@@ -4,6 +4,8 @@
 
 SectorTail provides resumable server import pipelines for onboarding existing Minecraft servers alongside multi-destination backup profiles supporting 10 local and remote storage providers.
 
+> The server overview shows what is looked after automatically and has a **Back up now** button. If no backup profile exists yet, the first backup creates a basic one that keeps seven copies. Starting a stopped server while it is being backed up asks for confirmation first.
+
 ---
 
 ## 1. Server Import & Re-Registration (4 Modes)

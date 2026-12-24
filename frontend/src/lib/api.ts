@@ -1654,9 +1654,12 @@ export const dashboardApi = {
   getLayout: () => api.get<DashboardLayoutResponse>('/dashboard/layout'),
   saveLayout: (payload: { items?: DashboardLayoutItem[]; preset?: DashboardPresetId }) =>
     api.put<DashboardLayoutResponse>('/dashboard/layout', payload),
-  overview: (widgets?: string[]) =>
+  overview: (widgets?: string[], digestSince?: string) =>
     api.get<DashboardOverview>('/dashboard/overview', {
-      params: widgets && widgets.length > 0 ? { widgets: widgets.join(',') } : undefined,
+      params: {
+        ...(widgets && widgets.length > 0 && { widgets: widgets.join(',') }),
+        ...(digestSince && { digest_since: digestSince }),
+      },
     }),
 }
 

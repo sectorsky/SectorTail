@@ -18,6 +18,7 @@ from .comparison import to_number as _to_number
 from .cron_utils import is_within_daily_range
 from .event_matching import is_safe_regex, matches_filter, record_kind, record_scope
 from .models import DEFAULT_EVENT_WINDOW_SECONDS, RECENT_EVENT_CATEGORY, ConditionGroup, ConditionLeaf
+from .play_time import PLAYED_MINUTES
 from .state_tracker import AutomationStateTracker
 
 logger = logging.getLogger(__name__)
@@ -228,6 +229,13 @@ def _evaluate_state(
         current: Any = tracker.consecutive_events_since(
             server_id, ("server_state.start_failed",), "server_state.start_complete"
         )
+    elif key == PLAYED_MINUTES:
+        # EN: Counted from stored samples by the caller, so it stays known while the server is stopped.
+        # JA: 呼び出し元が保存済みの記録から集計して渡すため、サーバーの停止中も値が分かる。
+        current = (runtime.get("played_minutes") or {}).get(server_id)
+        if current is None:
+            reasons.append(f"missing_metric:{leaf.category}.{leaf.kind}")
+            return None, None
     else:
         metric_key = metric_key_for(*key)
         if metric_key is None:

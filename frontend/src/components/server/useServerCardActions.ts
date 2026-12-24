@@ -24,6 +24,7 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
   const [actionLoading, setActionLoading] = useState<'start' | 'stop' | 'restart' | 'force_kill' | 'eula' | 'cancel_download' | 'retry_download' | null>(null)
   const [confirmKill, setConfirmKill] = useState(false)
   const [confirmEula, setConfirmEula] = useState(false)
+  const [confirmStart, setConfirmStart] = useState(false)
   const [confirmPower, setConfirmPower] = useState<{ action: 'stop' | 'restart'; count: number } | null>(null)
 
   const runLifecycle = async (action: 'start' | 'stop' | 'restart') => {
@@ -41,15 +42,25 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     }
   }
 
+  // EN: Starting during a backup is allowed, but the copy may then contain half-written files, so ask first.
+  // JA: 保存中でも起動はできるが、書き込み途中のファイルが保存に混ざるおそれがあるため、先に確認する。
+  const requestStart = async () => {
+    if (actionLoading) return
+    const status = await serverApi.status(server.id).catch(() => null)
+    if (status?.data?.backup_running) {
+      setConfirmStart(true)
+      return
+    }
+    await runLifecycle('start')
+  }
+
   const requestStopOrRestart = async (action: 'stop' | 'restart') => {
     if (actionLoading) return
-    let count = (server as MinecraftServer & { online_players?: number | null }).online_players ?? null
-    if (count == null) {
-      const statusRes = await serverApi.status(server.id).catch(() => null)
-      count = statusRes?.data?.online_players ?? 0
-    }
-    if ((count ?? 0) >= 1) {
-      setConfirmPower({ action, count: count ?? 1 })
+    // EN: Ask for the current figure: the one in the list may be a few seconds old. JA: 一覧の人数は数秒前のことがあるため、最新の人数を確認する。
+    const status = await serverApi.status(server.id).catch(() => null)
+    const count: number = status?.data?.online_players ?? server.online_players ?? 0
+    if (count >= 1) {
+      setConfirmPower({ action, count })
       return
     }
     await runLifecycle(action)
@@ -124,9 +135,12 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     setConfirmKill,
     confirmEula,
     setConfirmEula,
+    confirmStart,
+    setConfirmStart,
     confirmPower,
     setConfirmPower,
     runLifecycle,
+    requestStart,
     requestStopOrRestart,
     executeForceKill,
     executeAcceptEula,

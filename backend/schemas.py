@@ -528,6 +528,8 @@ class ServerOut(BaseModel):
     jar_file: str
     launch_file: str = ""
     status: str
+    # EN: Known while running and when the user may read the live state. JA: 稼働中で、稼働状態を見る権限がある場合に入る。
+    online_players: Optional[int] = None
     auto_restart: bool
     auto_start_on_boot: bool = False
     auto_restart_on_crash: bool = False

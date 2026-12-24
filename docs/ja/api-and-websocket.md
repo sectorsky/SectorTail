@@ -35,6 +35,12 @@ SectorTail のバックエンドは、FastAPI 製の **50 ルーターモジュ�
 - 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。
 - `world_reset` を含むオートメーションの作成、更新、複製、取り込み、有効化、即時実行、承認には `X-Reauth-Token` が必要です。即時実行は `{"status": "queued"}` を返します。
 
+**画面表示用の値**:
+
+- `GET /api/servers` の `online_players`: 稼働中のサーバーの参加人数。収集済みの値を返し、`server.lifecycle.read` がない場合や不明な場合は `null` です。
+- `GET /api/servers/{server_id}/status` の `backup_running`: バックアップの実行中は `true`（`server.lifecycle.read`）。
+- `GET /api/dashboard/overview?widgets=...&digest_since=...`: `away_digest`（指定時刻からの記録。過去 7 日以内、省略時は 24 時間前から）と `next_steps`（次にするとよいこと）を含みます。閲覧権限のない項目は `null` になるか、含まれません。
+
 ---
 
 ## 2. 認証方式・CSRF 防御・高権限再認証 (`X-Reauth-Token`)

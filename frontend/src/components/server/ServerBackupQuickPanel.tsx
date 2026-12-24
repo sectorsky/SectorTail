@@ -3,21 +3,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Quick backup management panel on server detail view for listing and manual backup execution.
- * JA: サーバー詳細画面においてバックアップ一覧表示および手動実行を提供するクイックパネル。
+ * EN: Recent backups on the server overview: save now, or go back to one of the last few. Saving works without any
+ *     setup, because the basic settings are created on first use.
+ * JA: 概要画面に置く最近のバックアップ。今すぐ保存する操作と、直近の保存に戻す操作を提供する。初めて使うときに
+ *     基本の設定を作るため、準備をしていなくても保存できる。
  */
-
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Archive, Lock, Play, RotateCcw } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
+import { Archive, Lock, RotateCcw, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-
 import BackupRunProfileModal from '@/components/backup/BackupRunProfileModal'
-import { backupApi } from '@/lib/api'
-import { extractErrorMessage, formatBytes } from '@/lib/utils'
+import SectionCard from '@/components/ui/SectionCard'
+import { useAuth } from '@/contexts/AuthContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
-import { Backup, BackupProfile } from '@/types'
+import { backupApi } from '@/lib/api'
+import { AUTO_BACKUP_GENERATIONS } from '@/lib/autoBackup'
+import { PERM } from '@/lib/permissions'
+import { extractErrorMessage, formatBytes } from '@/lib/utils'
+import type { Backup, BackupProfile } from '@/types'
 
 interface Props {
   backups: Backup[]
@@ -30,112 +34,80 @@ interface Props {
 }
 
 export default function ServerBackupQuickPanel({ backups, creatingBackup, loadingBackups, serverId, setCreatingBackup, t, onRestore }: Props) {
-  const [profiles, setProfiles] = useState<BackupProfile[]>([])
-  const [showModal, setShowModal] = useState(false)
-  const hasProfiles = useMemo(() => profiles.length > 0, [profiles])
-  // EN: Formats timestamps according to application timezone setting. JA: 全体設定のタイムゾーンに従って日時を書式化。
+  const { hasServerPermission } = useAuth()
   const { formatDateTZ } = useAppSettings()
+  const [choices, setChoices] = useState<BackupProfile[] | null>(null)
+  const canCreate = hasServerPermission(PERM.BACKUP_CREATE, serverId)
+  const canRestore = hasServerPermission(PERM.BACKUP_RESTORE, serverId)
 
-  const openModal = async () => {
+  const run = async (profileId: string, message: string) => {
+    await backupApi.runProfile(serverId, profileId)
+    window.dispatchEvent(new CustomEvent('task-started'))
+    toast.success(message)
+    setChoices(null)
+  }
+
+  const saveNow = async () => {
     setCreatingBackup(true)
     try {
-      const response = await backupApi.listProfiles(serverId)
-      setProfiles(response.data)
-      setShowModal(true)
-    } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.load_error'), t))
+      const profiles = (await backupApi.listProfiles(serverId)).data as BackupProfile[]
+      if (profiles.length > 1) {
+        setChoices(profiles)
+      } else if (profiles.length === 1) {
+        await run(profiles[0].id, t('server_detail.backup_started'))
+      } else {
+        const { data } = await backupApi.createProfile(serverId, { name: t('care.backup_profile_name'), max_keep_count: AUTO_BACKUP_GENERATIONS })
+        await run(data.id, t('backup.quick_first'))
+      }
+    } catch (err) {
+      toast.error(extractErrorMessage(err, t('backup.create_error'), t))
     } finally {
       setCreatingBackup(false)
     }
   }
 
-  const runProfile = async (profileId: string) => {
-    try {
-      await backupApi.runProfile(serverId, profileId)
-      window.dispatchEvent(new CustomEvent('task-started'))
-      toast.success(t('server_detail.backup_started'))
-      setShowModal(false)
-    } catch (error: any) {
-      toast.error(extractErrorMessage(error, t('backup.create_error'), t))
-    }
-  }
-
   return (
-    <>
-      <div className="card-puffy flex h-full flex-col p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 font-black text-gray-800 dark:text-white">
-            <Archive size={18} className="text-purple-400" />
-            {t('server_detail.backup_panel_title')}
-          </h3>
-          <div className="flex gap-2">
-            {/* EN: Trigger manual backup profile selection modal. JA: 手動バックアップ実行プロファイル選択モーダルを開く。 */}
-            <motion.button
-              whileHover={{ scale: 1.04, y: -1 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={openModal}
-              disabled={creatingBackup}
-              className="btn-puffy px-4 py-2 text-xs font-black text-gray-700 disabled:opacity-70"
-            >
-              <Play size={13} className="mr-1.5 inline" />
-              {creatingBackup ? t('backup.creating') : t('server_detail.backup_create_btn')}
-            </motion.button>
-            <Link href={`/servers/${serverId}/backup`}>
-              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="rounded-2xl border-2 border-pastel-blue/40 px-3 py-2 text-xs font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface">
-                {t('server_detail.backup_all_link')}
-              </motion.button>
-            </Link>
-          </div>
-        </div>
-
-        {loadingBackups ? (
-          <div className="py-6 text-center text-sm text-gray-400">{t('server_detail.backup_loading')}</div>
-        ) : backups.length === 0 ? (
-          <div className="py-8 text-center text-gray-400">
-            <Archive size={32} className="mx-auto mb-2 opacity-30" />
-            <p className="text-sm font-semibold">{t('server_detail.backup_empty')}</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {backups.slice(0, 3).map((backup) => (
-              <div key={backup.path} className="flex items-center justify-between rounded-2xl bg-pastel-blue/10 px-4 py-3 dark:bg-dream-surface">
-                <div className="flex min-w-0 items-center gap-3">
-                  <Archive size={16} className="shrink-0 text-blue-400" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-bold text-gray-700 dark:text-white">{backup.name}</p>
-                      {backup.is_encrypted && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-xs font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
-                          <Lock size={10} />
-                          {t('backup.encrypted_badge')}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-400">{formatDateTZ(backup.created_at)} · {formatBytes(backup.size_bytes)}</p>
-                  </div>
-                </div>
-                <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.95 }} onClick={() => onRestore(backup)} className="ml-2 flex shrink-0 items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-500 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300">
-                  <RotateCcw size={12} /> {t('server_detail.restore_btn')}
-                </motion.button>
+    <SectionCard
+      title={t('server_detail.backup_panel_title')}
+      icon={Archive}
+      actions={
+        <>
+          {canCreate && (
+            <button type="button" onClick={() => void saveNow()} disabled={creatingBackup} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-60">
+              <Save size={16} aria-hidden="true" /> {creatingBackup ? t('backup.creating') : t('server_detail.backup_create_btn')}
+            </button>
+          )}
+          <Link href={`/servers/${serverId}/backup`} className="btn-plain inline-flex min-h-11 items-center px-4 text-sm">{t('server_detail.backup_all_link')}</Link>
+        </>
+      }
+    >
+      {loadingBackups ? (
+        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('server_detail.backup_loading')}</p>
+      ) : backups.length === 0 ? (
+        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('server_detail.backup_empty')}</p>
+      ) : (
+        <ul className="space-y-2.5">
+          {backups.slice(0, 3).map((backup) => (
+            <li key={backup.path} className="flex items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-extrabold text-gray-800 dark:text-white">{formatDateTZ(backup.created_at)}</p>
+                <p className="flex flex-wrap items-center gap-x-2 break-all text-sm text-gray-600 dark:text-gray-300">
+                  {backup.name}{t('ui.list_separator')}{formatBytes(backup.size_bytes)}
+                  {backup.is_encrypted && <span className="inline-flex items-center gap-1 font-bold text-purple-700 dark:text-dream-neon-purple"><Lock size={13} aria-hidden="true" /> {t('backup.encrypted_badge')}</span>}
+                </p>
               </div>
-            ))}
-            {backups.length > 3 && (
-              <p className="pt-1 text-center text-xs text-gray-400">
-                {t('server_detail.more_backups', { count: backups.length - 3 })} ―
-                <Link href={`/servers/${serverId}/backup`} className="ml-1 text-blue-400 underline">{t('server_detail.all_backups_link')}</Link>
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      <AnimatePresence>
-        {showModal && <BackupRunProfileModal profiles={profiles} onClose={() => setShowModal(false)} onRun={runProfile} />}
-      </AnimatePresence>
-
-      {showModal && !hasProfiles && (
-        <div className="sr-only">{t('backup.no_profiles')}</div>
+              {canRestore && (
+                <button type="button" onClick={() => void onRestore(backup)} className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 px-3.5 text-sm">
+                  <RotateCcw size={16} aria-hidden="true" /> {t('server_detail.restore_btn')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+      <AnimatePresence>
+        {choices && <BackupRunProfileModal profiles={choices} onClose={() => setChoices(null)} onRun={(id) => void run(id, t('server_detail.backup_started')).catch((err) => toast.error(extractErrorMessage(err, t('backup.create_error'), t)))} />}
+      </AnimatePresence>
+    </SectionCard>
   )
 }

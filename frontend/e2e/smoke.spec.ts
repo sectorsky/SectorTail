@@ -12,6 +12,8 @@ import {
   assertNoRawI18nKeys,
   assertRenderedWithoutNext404,
   mockE2eDemoServerApis,
+  mockServerCreation,
+  setupGuide,
   signInAndSkipMfa,
   trackBrowserErrors,
 } from './e2eHelpers'
@@ -98,6 +100,15 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     await page.goto('/dashboard', { waitUntil: 'networkidle' })
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
     await expect(page.locator('main, [role="main"], h1').first()).toBeVisible({ timeout: 15_000 })
+
+    // EN: A new installation is greeted by the setup guide, which stays away once it has been closed.
+    // JA: 新しく導入した環境では「はじめの案内」が開き、一度閉じたあとは表示されない。
+    await expect(setupGuide(page)).toBeVisible({ timeout: 15_000 })
+    await setupGuide(page).getByRole('button', { name: /^(Later|あとで)$/ }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.reload({ waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { name: /No servers yet|サーバーはまだありません/ })).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
 
     // Log out, re-authenticate to reach the optional MFA enrollment prompt, skip it, and confirm session stays on /dashboard.
     await page.getByRole('button', { name: /Logout|ログアウト/i }).click()
@@ -386,6 +397,53 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
       )
     }
 
+    tracker.assertNoErrors()
+  })
+})
+
+test.describe('SectorTail first server smoke flow', () => {
+  test('leads from the settings page to a server that is restarted and backed up automatically', async ({ page }) => {
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const sent = await mockServerCreation(page)
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+
+    await page.goto('/settings', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: /Getting started guide|はじめの案内/ }).click()
+    await setupGuide(page).getByRole('button', { name: /^(Next|次へ)$/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /Create a new one|新しく作る/ }).click()
+
+    const dialog = page.getByRole('dialog')
+    const next = dialog.getByRole('button', { name: /^(Next|次へ)$/ })
+    await expect(dialog.getByRole('heading', { name: /How do you want to play|どう遊びますか/ })).toBeVisible()
+    await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(1)
+    await next.click()
+    await next.click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await dialog.getByRole('textbox', { name: /^(Server name|サーバーの名前)/ }).fill('First World')
+    await next.click()
+
+    // EN: Both kinds of care are already on; only the terms still need an answer.
+    // JA: 自動の世話は 2 つともオンの状態で始まり、規約への同意だけが残っている。
+    await expect(dialog.getByRole('switch', { checked: true })).toHaveCount(2)
+    const create = dialog.getByRole('button', { name: /Create the server|サーバーを作る/ })
+    await create.click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    expect(sent.server).toBeNull()
+    await dialog.getByRole('checkbox', { name: /EULA/ }).check()
+    await create.click()
+
+    await expect(dialog.getByRole('heading', { name: /First World/ })).toBeVisible()
+    await expect(dialog.getByText(/you can play with friends|友達と遊べる/)).toBeVisible()
+    expect(sent.server).toMatchObject({ name: 'First World', server_type: 'paper', mc_version: '1.21.4', eula_accepted: true, auto_restart_on_crash: true })
+    expect(sent.backup).toMatchObject({ max_keep_count: 7 })
+    expect(sent.automation).toMatchObject({
+      trigger: { type: 'event', events: [{ kind: 'state.changed' }, { kind: 'state.changed' }] },
+      conditions: { children: [{ kind: 'played_minutes', value: 10 }] },
+      tasks: [{ task_type: 'backup_run_profile', params: { profile_id: 'e2e-profile' } }],
+    })
+    await assertNoRawI18nKeys(page)
     tracker.assertNoErrors()
   })
 })

@@ -14,7 +14,7 @@ There are five destinations on every device. They are on the left on a computer 
 
 | Destination | What it is for |
 |---|---|
-| **Home** (`/dashboard`) | Check your servers and anything that needs attention |
+| **Home** (`/dashboard`) | See what needs attention, how your servers are, what happened while you were away, and what to do next |
 | **Servers** (`/servers`) | Add, import, start, and stop servers |
 | **Notifications** (`/notifications`) | Switch between the inbox, the trouble log, and notification rules with tabs |
 | **Analytics** (`/analytics`) | See how player counts and load change over time |
@@ -35,6 +35,34 @@ There are five destinations on every device. They are on the left on a computer 
 | Access Control (RBAC) | Settings → Users & permissions |
 | File Manager | Servers → "…" → File Manager |
 
+### Creating Your First Server
+
+A new installation opens the getting started guide, which you can reopen from **Settings → System → Getting started guide**. Creating a server takes three decisions.
+
+1. **How to play**: Pick one of four suggestions, or choose from all 16 types with "Choose from all 16 server types".
+2. **Name and version**: Memory, port, and the rest already have suitable values. Open "Advanced settings" to change them.
+3. **Leave it to SectorTail**: Restarting after an error and automatic backups are already selected. Turn off what you do not want.
+
+Choose "Decide everything myself" to see every field on one page. It opens this way from the start when "Always open advanced settings" is on.
+
+### When Automatic Backups Run
+
+Your answer to "Will it stay on overnight?" creates a backup profile that keeps the seven newest copies, and an automation that runs it. Both can be changed later on the backup and automation pages.
+
+| Answer | When it saves |
+|---|---|
+| Yes | Every day at 4:00 |
+| No | After five minutes with nobody online, or one minute after the server stops. It saves only if the server was played for at least 10 minutes in total since the last backup |
+
+With "No", powering off right after playing is fine: the backup runs about a minute after SectorTail starts the next time. Proxies offer only the daily schedule.
+
+### Inviting Friends
+
+**Invite friends** on a server's overview gives you the address that suits each friend.
+
+- **Same Wi-Fi**: Send the address as shown.
+- **Somewhere else**: Once, either let the router open a way in (UPnP / NAT-PMP) or set up a tunnel. The address that works from outside then appears. Only administrators can do this setup.
+
 ### Server Types & Setup
 
 From **Home** (`/dashboard`) and **Servers** (`/servers`), operators with appropriate RBAC permissions can create, start, stop, force-stop, restart, clone, tag, and remove server instances.
@@ -49,7 +77,7 @@ From **Home** (`/dashboard`) and **Servers** (`/servers`), operators with approp
 | **Hybrid** | `youer` | Hybrid Forge + Paper runtime supporting dual mod/plugin ecosystems |
 
 - **Minecraft EULA**: Before starting Java Edition servers requiring Mojang EULA acceptance, SectorTail prompts and manages `eula.txt` explicitly upon user confirmation.
-- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click **Retry Download** directly from an incomplete stopped server card (`ServerCard`), click **Retry** on the failed notification card, or re-download from server settings. Retrying clears stale `.part` files and supersedes earlier failed setup notices, and any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are reconciled to `failed` on startup. Home **Status & Attention** hides failed notifications once acknowledged (via **Acknowledge** or marking read) or superseded, and administrators (or owners of personal notifications) can delete individual finished notifications or bulk **Clear finished** entries from the Notification Center and `/notifications`.
+- **Resilient Download Setup, Cancellation & Retry**: All 16 server types download with HTTP/2 + IPv4/HTTP/1.1 fallback transport profiles and configurable connect/stall/total timeouts (`SERVER_DOWNLOAD_*`). Active downloads can be cancelled immediately without leaving the server card or Notification Center; incomplete `.part` / temporary ZIP files are cleaned up while keeping the server record intact so you can trigger a one-click **Retry Download** directly from an incomplete stopped server card (`ServerCard`), click **Retry** on the failed notification card, or re-download from server settings. Retrying clears stale `.part` files and supersedes earlier failed setup notices, and any `server`, `backup`, or `restore` jobs left running across an unexpected application restart are reconciled to `failed` on startup. Home **Needs attention** hides failed notifications once acknowledged (via **Acknowledge** or marking read) or superseded, and administrators (or owners of personal notifications) can delete individual finished notifications or bulk **Clear finished** entries from the Notification Center and `/notifications`.
 - **Java Runtimes (`/admin/java` & Server Settings)**: Inspect detected system JDKs, determine the required Java major version per Minecraft release, and install isolated Eclipse Adoptium runtimes into `JAVA_DIR` (`java_runtimes/`, unavailable on Termux where system `pkg` OpenJDK is used).
 
 ---

@@ -3,56 +3,72 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Initial password hardening form for the first-run administrator onboarding wizard.
- * JA: 初回ログイン管理者向けウィザードの初期パスワード変更フォーム。
+ * EN: Replaces the initial administrator password as one step of the setup guide.
+ * JA: はじめの案内の中で、最初に設定されている管理者パスワードを変更する手順。
  */
-import { useState } from 'react'
-import { Eye, EyeOff, KeyRound } from 'lucide-react'
+import { useId, useState, type FormEvent } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { userApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
-interface WizardPasswordStepProps {
-  onCompleted: () => void
-  onSkipAll: () => void
+const INPUT =
+  'min-h-11 w-full rounded-2xl border-2 border-pastel-blue/50 bg-white py-2 pl-3.5 pr-12 text-base font-semibold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+
+interface PasswordFieldProps {
+  label: string
+  hint?: string
+  autoComplete: 'current-password' | 'new-password'
+  value: string
+  onChange: (value: string) => void
 }
 
-const INPUT_CLS =
-  'w-full px-3.5 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border ' +
-  'bg-white/80 dark:bg-dream-surface dark:text-white font-semibold text-sm focus:outline-none focus:border-pastel-blue'
+function PasswordField({ label, hint, autoComplete, value, onChange }: PasswordFieldProps) {
+  const { t } = useI18n()
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-200">{label}</label>
+      <div className="relative">
+        <input id={id} type={visible ? 'text' : 'password'} required autoComplete={autoComplete} value={value} onChange={(event) => onChange(event.target.value)} className={INPUT} />
+        <button
+          type="button"
+          onClick={() => setVisible(!visible)}
+          aria-label={t(visible ? 'login.hide_password' : 'login.show_password')}
+          className="absolute right-1 top-1/2 inline-flex min-h-10 min-w-10 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 dark:text-gray-300"
+        >
+          {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+        </button>
+      </div>
+      {hint && <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-300">{hint}</p>}
+    </div>
+  )
+}
 
-/**
- * EN: Validates and submits administrator password update while keeping wizard mounted for next steps.
- * JA: 管理者パスワードの入力検証・変更を実行し、次のステップへ遷移させるフォームコンポーネント。
- */
-export default function WizardPasswordStep({ onCompleted, onSkipAll }: WizardPasswordStepProps) {
+export default function WizardPasswordStep({ onCompleted, onSkip }: { onCompleted: () => void; onSkip: () => void }) {
   const { refreshUser } = useAuth()
   const { t } = useI18n()
-  const [currentPw, setCurrentPw] = useState('')
-  const [newPw, setNewPw] = useState('')
-  const [confirmPw, setConfirmPw] = useState('')
-  const [showCurrentPw, setShowCurrentPw] = useState(false)
-  const [showNewPw, setShowNewPw] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirmation, setConfirmation] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (newPw !== confirmPw) {
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (next !== confirmation) {
       toast.error(t('onboarding.password_mismatch'))
       return
     }
     setSaving(true)
     try {
-      await userApi.changeMyPassword({ current_password: currentPw, new_password: newPw })
+      await userApi.changeMyPassword({ current_password: current, new_password: next })
       await refreshUser()
       toast.success(t('users.password_change_success'))
-      setCurrentPw('')
-      setNewPw('')
-      setConfirmPw('')
       onCompleted()
-    } catch (err: unknown) {
+    } catch (err) {
       toast.error(extractErrorMessage(err, t('users.password_change_error'), t))
     } finally {
       setSaving(false)
@@ -60,85 +76,13 @@ export default function WizardPasswordStep({ onCompleted, onSkipAll }: WizardPas
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="flex items-center gap-2 text-sm font-black text-gray-800 dark:text-white">
-        <KeyRound size={17} className="text-blue-500 dark:text-dream-neon-blue" />
-        <span>{t('onboarding.step1_title')}</span>
-      </div>
-      <p className="text-xs text-gray-500 dark:text-gray-400">{t('onboarding.step1_desc')}</p>
-
-      <div>
-        <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">
-          {t('users.current_password')}
-        </label>
-        <div className="relative">
-          <input
-            type={showCurrentPw ? 'text' : 'password'}
-            required
-            value={currentPw}
-            onChange={e => setCurrentPw(e.target.value)}
-            className={`${INPUT_CLS} pr-10`}
-          />
-          <button
-            type="button"
-            onClick={() => setShowCurrentPw(p => !p)}
-            aria-label={showCurrentPw ? t('login.hide_password') : t('login.show_password')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-          >
-            {showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">
-          {t('users.new_password')}
-        </label>
-        <div className="relative">
-          <input
-            type={showNewPw ? 'text' : 'password'}
-            required
-            value={newPw}
-            onChange={e => setNewPw(e.target.value)}
-            className={`${INPUT_CLS} pr-10`}
-          />
-          <button
-            type="button"
-            onClick={() => setShowNewPw(p => !p)}
-            aria-label={showNewPw ? t('login.hide_password') : t('login.show_password')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-          >
-            {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-        <p className="text-xs text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
-      </div>
-
-      <div>
-        <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">
-          {t('onboarding.confirm_password')}
-        </label>
-        <input
-          type="password"
-          required
-          value={confirmPw}
-          onChange={e => setConfirmPw(e.target.value)}
-          className={INPUT_CLS}
-        />
-      </div>
-
-      <div className="flex gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onSkipAll}
-          disabled={saving}
-          className="px-4 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border text-xs font-bold text-gray-500 dark:text-gray-300"
-        >
-          {t('onboarding.skip_all')}
-        </button>
-        <button type="submit" disabled={saving} className="flex-1 btn-puffy py-2.5 text-sm font-black text-gray-700 disabled:opacity-60">
-          {saving ? t('common.saving') : t('onboarding.save_and_next')}
-        </button>
+    <form onSubmit={submit} className="space-y-4">
+      <PasswordField label={t('users.current_password')} autoComplete="current-password" value={current} onChange={setCurrent} />
+      <PasswordField label={t('users.new_password')} autoComplete="new-password" hint={t('users.password_rules_hint')} value={next} onChange={setNext} />
+      <PasswordField label={t('onboarding.confirm_password')} autoComplete="new-password" value={confirmation} onChange={setConfirmation} />
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <button type="button" onClick={onSkip} className="btn-plain min-h-12 px-5 text-sm">{t('onboarding.skip_step')}</button>
+        <button type="submit" disabled={saving} className="btn-puffy ml-auto min-h-12 px-6 text-sm sm:text-base">{saving ? t('common.saving') : t('onboarding.save_and_next')}</button>
       </div>
     </form>
   )
