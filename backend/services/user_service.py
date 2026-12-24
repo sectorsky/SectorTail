@@ -166,6 +166,8 @@ def can_change_role(actor: User, target: User, new_role: str) -> tuple[bool, str
     """
     if target.id == actor.id and is_admin(actor) and new_role != "admin":
         return False, "users.error_cannot_self_demote"
+    if new_role == "admin" and not is_admin(actor):
+        return False, "auth.admin_required"
     if not can_edit(actor, target):
         return False, "users.error_cannot_edit_privileged"
     return True, None

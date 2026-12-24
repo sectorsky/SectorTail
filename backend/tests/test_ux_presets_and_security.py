@@ -193,7 +193,7 @@ async def test_restore_safety_backup_no_deadlock_under_server_lock(tmp_path: Pat
     EN: Verify _create_safety_backup produces a valid snapshot while caller holds the server backup lock without deadlocking.
     JA: リストア処理でサーバーロック保持中に _create_safety_backup を呼び出してもデッドロックせず安全バックアップが生成されることを検証する。
     """
-    from services import backup_restore, backup_runtime
+    from services import backup_restore, backup_state
 
     async with _isolated_db(tmp_path, monkeypatch) as session_maker:
         monkeypatch.setattr(_config_mod.settings, "BACKUP_DIR", str(tmp_path / "backups"))
@@ -216,7 +216,7 @@ async def test_restore_safety_backup_no_deadlock_under_server_lock(tmp_path: Pat
             )
             await db.commit()
 
-        async with backup_runtime.get_lock("srv-lock-1"):
+        async with backup_state.get_lock("srv-lock-1"):
             safety_info = await asyncio.wait_for(
                 backup_restore._create_safety_backup("srv-lock-1", str(srv_dir), None),
                 timeout=10.0,

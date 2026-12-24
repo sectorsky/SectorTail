@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
 from services.automation_engine.task_normalize import parse_tasks_field
+from services.crash_guard_service import STATE_OPEN
 from services.dashboard_widget_builders import as_utc, is_notification_visible, to_utc_iso
 from services.minecraft import MinecraftManager
 from services.update_service import get_cached_update_summary
@@ -207,6 +208,7 @@ async def build_triage_widget(
                     "display_name": srv.display_name or srv.name,
                     "status": status,
                     "ghost": ghost,
+                    "crash_guard_open": srv.crash_guard_state == STATE_OPEN,
                 }
             )
 

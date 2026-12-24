@@ -36,6 +36,11 @@ from services.backup_archiver import (
     verify_archive_contents,
     verify_archive_integrity,
 )
+from services.backup_scope import (
+    ensure_local_target_usable,
+    ensure_not_foreign_area,
+    remote_delete_reference,
+)
 from services.backup_staging import (
     StagingIntegrityError,
     cleanup_staging,
@@ -45,7 +50,7 @@ from services.backup_staging import (
 from services.backup_state import (
     BackupCancelled,
     clear_cancel_event,
-    get_lock,
+    hold_lock,
     is_cancelled,
     mark_job_running,
     mark_job_terminated,
@@ -699,7 +704,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
     staging_dir: Optional[str] = None
     archive_path: Optional[str] = None
 
-    async with get_lock(server.id):
+    async with hold_lock(server.id):
         proc = MinecraftManager.get(server.id)
         record = None
         try:
@@ -742,6 +747,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
             safe_profile_name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(getattr(profile, "name", "") or "backup")).strip("._") or "backup"
             archive_name = f"{safe_profile_name}_{stamp}"
             backup_dir = resolve_backup_dir(profile, server.id)
+            await ensure_not_foreign_area(db, server.id, backup_dir)
             archive_path = str(resolve_within(backup_dir, f"{archive_name}.{archive_ext(fmt)}"))
             level = resolve_level(profile.compression_mode, profile.compression_preset, profile.compression_level)
 
@@ -925,6 +931,7 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
                 archive_path,
                 targets_normalized,
                 checksums,
+                server_id=server.id,
                 task_total=task_total,
                 base_progress=82,
                 span=8,
@@ -1187,6 +1194,7 @@ async def _upload_with_progress_notifications(
     targets: list[dict],
     checksums: dict,
     task_total: int,
+    server_id: str,
     base_progress: int = 82,
     span: int = 8,
     first_task_index: int = 6,
@@ -1275,7 +1283,12 @@ async def _upload_with_progress_notifications(
         progress_task = asyncio.create_task(_ticker_loop())
 
         try:
+            await ensure_local_target_usable(db, server_id, target)
             result = await StorageService.single_upload(archive_path, target, checksums, db=db)
+        except UnsafePathError as exc:
+            # EN: Report only this target as failed so the archive and the other destinations stay valid.
+            # JA: アーカイブと他の保存先を有効に保つため、この保存先だけを失敗として扱う。
+            result = StorageService.failure_result(target, str(exc))
         finally:
             cancel_event.set()
             if progress_task is not None:
@@ -1405,11 +1418,27 @@ async def _persist_refreshed_tokens(db, profile, normalized_targets: list[dict])
         logger.warning("failed to persist refreshed tokens: %s", exc)
 
 
+async def _start_is_guarded(proc) -> bool:
+    """
+    EN: Return whether the crash guard forbids starting this inactive server from a backup task.
+    JA: 停止中のサーバーをバックアップの付随処理で起動することを、クラッシュガードが禁止しているかを返す。
+    """
+    if getattr(proc, "status", "") == "running":
+        return False
+    from services.crash_guard_service import blocks_unattended_start
+
+    return await blocks_unattended_start(str(getattr(proc, "server_id", "") or ""))
+
+
 async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
     for task in tasks:
         task_type = task.get("type")
         if task_type == "stop_server" and proc and proc.status == "running":
             await proc.stop()
+        elif task_type in ("start_server", "restart_server") and proc and await _start_is_guarded(proc):
+            logger.warning(
+                "backup task %s skipped for server %s: crash guard is open", task_type, getattr(proc, "server_id", "")
+            )
         elif task_type == "start_server" and proc and proc.status == "stopped":
             await proc.start()
         elif task_type == "restart_server" and proc:
@@ -1428,6 +1457,11 @@ async def execute_tasks(proc, tasks: list[dict[str, str]]) -> None:
                 await proc.start()
         elif task_type == "command" and task.get("command"):
             await run_shell_command(task["command"])
+        refused = getattr(proc, "last_start_error", "") if task_type in ("start_server", "restart_server") else ""
+        if isinstance(refused, str) and refused:
+            logger.warning(
+                "backup task %s could not start server %s: %s", task_type, getattr(proc, "server_id", ""), refused
+            )
         await asyncio.sleep(0.2)
 
 
@@ -1643,19 +1677,15 @@ async def cleanup_old_backups(db, server_id: str, profile) -> None:
     for backup in deleting:
         try:
             if remote_enabled and targets:
-                artifacts = parse_remote_artifacts(getattr(backup, "remote_artifacts_json", None))
-                fallback_name = os.path.basename(backup.path or "") or (
-                    f"{backup.name}.{archive_ext(backup.format)}" if backup.name else ""
-                )
                 for target in targets:
                     if not target.get("is_enabled", True):
                         continue
-                    tid = str(target.get("id") or "")
-                    art = artifacts.get(tid) or {}
-                    file_id_or_path = str(art.get("file_id") or art.get("location") or "")
-                    remote_fname = str(art.get("remote_filename") or fallback_name)
+                    file_id_or_path, remote_fname = remote_delete_reference(
+                        backup, str(target.get("id") or ""), archive_ext(backup.format)
+                    )
                     if file_id_or_path or remote_fname:
                         try:
+                            await ensure_local_target_usable(db, server_id, target)
                             await StorageService.delete_remote_file(
                                 target,
                                 file_id_or_path=file_id_or_path,

@@ -13,7 +13,7 @@ import ConfirmActionModal from '@/components/ConfirmActionModal'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import type { WorldResetBackup } from '@/hooks/useWorldManagement'
-import { formatDate, langToBcp47 } from '@/lib/utils'
+import { formatDate, langToBcp47, translateKeySafe } from '@/lib/utils'
 
 interface WorldResetBackupsSectionProps {
   backups: WorldResetBackup[]
@@ -43,6 +43,7 @@ export default function WorldResetBackupsSection({
   const { t, lang } = useI18n()
   const { timezone } = useAppSettings()
   const locale = langToBcp47(lang)
+  const label = (dimension: string) => translateKeySafe(t, `world_manager.${dimension}`, dimension)
 
   return (
     <div className="space-y-3">
@@ -66,7 +67,7 @@ export default function WorldResetBackupsSection({
                   {b.filename}
                 </p>
                 <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                  {b.dimension} · {b.size_mb} MB · {formatDate(b.created_at, timezone, locale)}
+                  {label(b.dimension)} · {b.size_mb} MB · {formatDate(b.created_at, timezone, locale)}
                 </p>
               </div>
               <button
@@ -91,7 +92,7 @@ export default function WorldResetBackupsSection({
           restoreTarget
             ? t('world_manager.restore_backup_confirm_desc', {
                 filename: restoreTarget.filename,
-                dimension: restoreTarget.dimension,
+                dimension: label(restoreTarget.dimension),
               })
             : ''
         }

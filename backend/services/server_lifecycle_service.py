@@ -21,6 +21,7 @@ from database import AsyncSessionLocal
 from models import MinecraftServer
 from sqlalchemy import select
 
+from services.crash_guard_service import STATE_OPEN
 from services.minecraft_control import find_active_port_conflict, find_conflicting_port_number, perform_server_start
 from services.notification_service import NotificationService
 from services.server_order_service import server_order_clauses
@@ -284,6 +285,24 @@ async def _auto_start_single_server(session: Any, server: MinecraftServer) -> No
     JA: 自動起動対象サーバー 1 件について管理サーバー間および OS ポート空きを検証してから起動する。
     """
     server_label = (getattr(server, "display_name", None) or server.name or str(server.id)).strip()
+    if server.crash_guard_state == STATE_OPEN:
+        logger.warning("Skipping boot auto-start for server '%s' (%s): crash guard is open", server.name, server.id)
+        await NotificationService.create(
+            session,
+            type="server_auto_start",
+            title=f"i18n:notifications.auto_start_skipped_title?server={_i18n_param(server_label)}",
+            message=f"i18n:notifications.auto_start_skipped_crash_guard?server={_i18n_param(server_label)}",
+            detail=json.dumps(
+                {"reason": "crash_guard_open", "server_id": server.id, "server_name": server_label},
+                ensure_ascii=False,
+            ),
+            server_id=server.id,
+            status="failed",
+            progress=100,
+        )
+        await session.commit()
+        return
+
     # EN: Check for active port conflicts with running managed servers.
     # JA: 稼働中の他サーバーとのポート競合検査。
     conflict = await find_active_port_conflict(session, server)
@@ -380,7 +399,7 @@ async def _auto_start_single_server(session: Any, server: MinecraftServer) -> No
         await session.commit()
         return
 
-    res = await perform_server_start(session, server.id)
+    res = await perform_server_start(session, server.id, unattended=True)
     if res.ok:
         logger.info("Boot auto-started server '%s' (%s)", server.name, server.id)
     else:

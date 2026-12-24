@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import io
 import os
+import posixpath
 import stat
 import tarfile
 import zipfile
 from pathlib import Path
-from typing import Iterable, Union
+from typing import Iterable, Iterator, Union
 
 from fastapi import HTTPException
 
@@ -24,7 +25,7 @@ I18N_PATH_TRAVERSAL = "i18n:api.files.path_traversal"
 
 # EN: Files controlling Java/server startup arguments restricted to administrators.
 # JA: サーバー起動コマンドや JVM 引数を制御するため管理者のみ編集・置換を許可する保護対象ファイル名。
-_PROTECTED_LAUNCH_BASENAMES: frozenset[str] = frozenset(
+PROTECTED_LAUNCH_BASENAMES: frozenset[str] = frozenset(
     {
         "run.sh",
         "run.bat",
@@ -77,11 +78,34 @@ def is_protected_launch_file(rel_path: str) -> bool:
     EN: Return True if normalized path refers to a protected server launch script or argfile.
     JA: 正規化後のパスまたはファイル名がサーバー起動制御ファイル（run.sh / argfile 等）に該当する場合 True を返す。
     """
-    norm = str(rel_path or "").replace("\\", "/").strip().rstrip("/")
-    if not norm:
+    raw = str(rel_path or "").replace("\\", "/").strip()
+    if not raw:
         return False
-    basename = norm.rsplit("/", 1)[-1].lower()
-    return basename in _PROTECTED_LAUNCH_BASENAMES
+    # EN: Collapse "." and ".." first because the filesystem opens "run.sh/." and "run.sh/x/.." as run.sh.
+    # JA: ファイルシステムは "run.sh/." や "run.sh/x/.." を run.sh として開くため、先に "." と ".." を畳み込む。
+    basename = posixpath.normpath(raw).rsplit("/", 1)[-1]
+    # EN: Win32 ignores trailing dots/spaces and treats ":" as an alternate data stream of the same file.
+    # JA: Win32 は末尾のドットと空白を無視し、":" 以降を同じファイルの代替データストリームとして扱う。
+    basename = basename.split(":", 1)[0].rstrip(" .").lower()
+    return basename in PROTECTED_LAUNCH_BASENAMES
+
+
+def iter_protected_launch_files(root: PathLike) -> Iterator[Path]:
+    """
+    EN: Yield protected launch files at or below root without following symbolic links.
+    JA: root 自身または配下にある保護対象の起動ファイルを、シンボリックリンクを辿らずに列挙する。
+    """
+    root_p = Path(root)
+    if root_p.is_symlink():
+        return
+    if root_p.is_file():
+        if is_protected_launch_file(root_p.name):
+            yield root_p
+        return
+    for current, _dirs, files in os.walk(root_p, followlinks=False):
+        for name in files:
+            if is_protected_launch_file(name):
+                yield Path(current) / name
 
 
 def ensure_no_symlink_ancestors(base_resolved: Path, target_path: Path) -> None:
@@ -223,13 +247,16 @@ def safe_extract_zip(
     max_ratio: int,
     reject_symlinks: bool = True,
     reject_launch_files: bool = False,
+    skipped_launch_files: list[str] | None = None,
     include_prefixes: Iterable[str] | None = None,
     ratio_threshold_bytes: int = 1_048_576,
     chunk_size: int = 65536,
 ) -> tuple[int, int]:
     """
     EN: Safely extract a ZIP archive with symlink rejection, Zip Slip validation, entry caps, and real streamed byte limits.
+        When skipped_launch_files is given, protected launch files are left out and appended to it instead of extracted.
     JA: シンボリックリンク拒否・Zip Slip 検証・エントリ数上限・実展開バイト数・圧縮率検証付きで ZIP を安全に展開する。
+        skipped_launch_files を渡した場合、保護対象の起動ファイルは展開せず、そのリストへ追加する。
     """
     dest_resolved = Path(dest_dir).resolve()
     dest_resolved.mkdir(parents=True, exist_ok=True)
@@ -284,6 +311,9 @@ def safe_extract_zip(
 
             if reject_launch_files and is_protected_launch_file(clean_rel):
                 raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+            if skipped_launch_files is not None and is_protected_launch_file(clean_rel):
+                skipped_launch_files.append(clean_rel)
+                continue
 
             if info.is_dir():
                 ensure_no_symlink_ancestors(dest_resolved, target)
@@ -323,13 +353,16 @@ def safe_extract_tar(
     max_entries: int,
     max_ratio: int,
     reject_launch_files: bool = False,
+    skipped_launch_files: list[str] | None = None,
     include_prefixes: Iterable[str] | None = None,
     ratio_threshold_bytes: int = 1_048_576,
     chunk_size: int = 65536,
 ) -> tuple[int, int]:
     """
     EN: Incrementally extract TAR/compressed TAR archives enforcing symlink/hardlink rejection, entry caps, and real streamed byte limits.
+        When skipped_launch_files is given, protected launch files are left out and appended to it instead of extracted.
     JA: TAR 系アーカイブを逐次走査で展開し、シンボリック/ハードリンク拒否・エントリ数上限・実展開バイト数上限を強制する。
+        skipped_launch_files を渡した場合、保護対象の起動ファイルは展開せず、そのリストへ追加する。
     """
     src_path = Path(tar_path)
     dest_resolved = Path(dest_dir).resolve()
@@ -362,6 +395,9 @@ def safe_extract_tar(
 
             if reject_launch_files and is_protected_launch_file(clean_rel):
                 raise UnsafePathError("i18n:api.files.launch_script_admin_only")
+            if skipped_launch_files is not None and is_protected_launch_file(clean_rel):
+                skipped_launch_files.append(clean_rel)
+                continue
 
             if member.isdir():
                 ensure_no_symlink_ancestors(dest_resolved, target)

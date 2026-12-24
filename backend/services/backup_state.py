@@ -8,6 +8,9 @@ JA: 実行中バックアップジョブのインメモリ状態管理および�
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -20,6 +23,40 @@ def get_lock(server_id: str) -> asyncio.Lock:
     if server_id not in _backup_locks:
         _backup_locks[server_id] = asyncio.Lock()
     return _backup_locks[server_id]
+
+
+# EN: Backup hooks may start the server while the job still holds its lock. The token identifies that job, so code
+#     it calls can tell its own lock from another job's; background tasks that outlive the job hold a stale token.
+# JA: バックアップの付随処理は、ジョブがロックを保持したままサーバーを起動することがある。トークンでジョブを識別し、
+#     自身のロックか他のジョブのロックかを区別する。ジョブより長く残るタスクのトークンは無効として扱われる。
+_lock_tokens: dict[str, object] = {}
+_held_token: ContextVar[Optional[tuple[str, object]]] = ContextVar("backup_lock_token", default=None)
+
+
+@asynccontextmanager
+async def hold_lock(server_id: str) -> AsyncIterator[None]:
+    """
+    EN: Hold the per-server backup lock and mark the current context as its owner.
+    JA: サーバー単位のバックアップロックを保持し、現在のコンテキストを保持者として記録する。
+    """
+    async with get_lock(server_id):
+        token = object()
+        _lock_tokens[server_id] = token
+        reset_token = _held_token.set((server_id, token))
+        try:
+            yield
+        finally:
+            _held_token.reset(reset_token)
+            _lock_tokens.pop(server_id, None)
+
+
+def holds_lock(server_id: str) -> bool:
+    """
+    EN: Return whether the current context belongs to the job that holds the backup lock.
+    JA: 現在のコンテキストが、バックアップロックを保持するジョブに属するかを返す。
+    """
+    held = _held_token.get()
+    return held is not None and held[0] == server_id and _lock_tokens.get(server_id) is held[1]
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +184,8 @@ def get_job_server_id(notif_id: str) -> Optional[str]:
 
 __all__ = [
     "get_lock",
+    "hold_lock",
+    "holds_lock",
     "BackupCancelled",
     "register_cancel_event",
     "request_cancel",

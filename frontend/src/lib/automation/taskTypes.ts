@@ -39,6 +39,7 @@ export type TaskFieldType =
   | 'automation_profile'
   | 'embed_fields'
   | 'color'
+  | 'world_targets'
 
 /**
  * EN: Key-value HTTP header pair representation for UI editing.

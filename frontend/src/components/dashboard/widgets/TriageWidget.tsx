@@ -197,7 +197,11 @@ export default function TriageWidget({
                 {srv.display_name || srv.name}
               </span>
               <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300">
-                {srv.ghost ? t('dashboard.triage_server_lost') : t('dashboard.triage_server_crashed')}
+                {srv.ghost
+                  ? t('dashboard.triage_server_lost')
+                  : srv.crash_guard_open
+                    ? t('dashboard.triage_server_guarded')
+                    : t('dashboard.triage_server_crashed')}
               </span>
             </div>
             <Link

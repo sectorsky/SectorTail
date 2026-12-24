@@ -19,11 +19,13 @@ import ServerBackupQuickPanel from '@/components/server/ServerBackupQuickPanel'
 import ServerMetricsPanel from '@/components/server/ServerMetricsPanel'
 import ServerQuickLinks from '@/components/server/ServerQuickLinks'
 import AdvancedTelemetryAccordion from '@/components/server/detail/AdvancedTelemetryAccordion'
+import ServerCrashCard from '@/components/server/detail/ServerCrashCard'
 import ServerDetailHeader from '@/components/server/detail/ServerDetailHeader'
 import ServerDetailNotices from '@/components/server/detail/ServerDetailNotices'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerDetail } from '@/hooks/useServerDetail'
+import { serverApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
 
 /**
@@ -86,6 +88,18 @@ export default function ServerDetailPage() {
           onAction={detail.serverAction}
           onRequestForceKill={() => detail.setForceKillConfirmOpen(true)}
           t={t}
+        />
+
+        <ServerCrashCard
+          server={detail.server}
+          canRead={hasServerPermission(PERM.CONSOLE_READ, serverId)}
+          canReadFiles={hasServerPermission(PERM.FILE_READ, serverId)}
+          canStart={canStart}
+          busy={detail.actionLoading !== null || detail.runningTasks.length > 0}
+          timezone={detail.timezone}
+          locale={detail.locale}
+          onStart={() => void detail.serverAction(() => serverApi.start(serverId), t('server_detail.start_success'), 'start')}
+          onGuardReset={() => void detail.loadServer(true)}
         />
 
         <ServerDetailNotices

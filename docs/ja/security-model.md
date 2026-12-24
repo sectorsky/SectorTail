@@ -25,6 +25,7 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 - **DB 永続ロックアウト (`LoginLockout`)**: HTTP `/api/auth/*`・SFTP パスワード・SFTP MFA の試行失敗を `(username, ip_address)` 単位で DB に永続記録し、再起動を跨いだブルートフォース耐性を確保します（`/api/auth/mfa/verify`・`/api/auth/passkeys/*`・`/api/auth/sso/*` はレート制限と監査・通知ログで保護されます）。
 - **セッション追跡と再認証 (`X-Reauth-Token`)**: `UserSession` で発行セッションを管理し個別／一括失効（`/api/security/sessions`）を行えるほか、高危険操作では短命再認証トークン（`X-Reauth-Token`）を要求します。
 - **スコープ付き RBAC と権限委任**: 詳細権限 `Permission`、`Role`、`Usergroup`、`RoleServerScope`、期限付き権限（`UserPermissionGrant` / `GroupPermissionGrant`）、および上限付き委任ルール（`DelegationRule`）により操作対象を限定し、重要操作は `audit_logs` と `logs/audit/operations_YYYY-MM-DD.log` に記録します。
+- **委任の境界 (`delegation_service.py`)**: 非管理者によるロールや権限の付与・剥奪は、1 つの有効な委任ルールにロール（または権限）とサーバーの両方が収まり、かつ本人がその権限を対象サーバーで保持している場合だけ許可します。複数ルールの範囲は組み合わせません。グループのメンバー変更では、グループのロールと個別権限にも同じ検証を行います。`admin` への変更は管理者だけが行え、パスワードと MFA のリセットは、対象ユーザーの全権限を実行者も保持している場合に限ります。
 - **ホスト信頼境界による管理者緊急回復**: パスワード／MFA／Passkey 紛失やロックアウトからの緊急復旧は未認証 Web API を設けず（ログイン画面のヘルプモーダルは完全な静的案内のみ）、OS ホスト上の `recover-admin.sh` / `recover-admin.bat`（TTY `getpass` 入力・平文 CLI 引数禁止・POSIX UID／WAL `0600` 保護・複数インスタンス曖昧さ検知）または起動時ワンショット `RESET_ADMIN_REQUEST`（既定 30 分失効の `0600` 一時パスワード発行）で実行され、既存 `UserSession`・`token_invalid_before`・接続中 Console/Events WebSocket を即座に失効させます（[管理者緊急回復ガイド](admin-recovery.md)）。
 
 ---
@@ -34,10 +35,14 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 | 攻撃対象面 | 実装されている防御策 |
 |---|---|
 | **パストラバーサル・Symlink** | ファイル操作・バックアップ・インポート・ログ取得すべてで `resolve_within`（`Path.resolve()` ＋ `relative_to()`）による境界検証を実施し、`ensure_no_symlink_ancestors` およびアーカイブ展開処理で Symlink を拒否。ローカルバックアップ先は `BACKUP_DIR` と `BACKUP_ALLOWED_LOCAL_ROOTS` に限定 |
+| **他サーバーのバックアップ・保存済み認証情報 (`backup_scope.py`)** | 他の登録済みサーバーの `BACKUP_DIR/<サーバー ID>` は、管理者を含めて保存先に使用不可。非管理者が設定できるのは自サーバーの領域だけで、管理者が設定した共有ルートでは記録済みのコピーのみ参照可能。伏せ字の秘密情報は、保存時と同じ種別・ホスト・ポートに限り再利用 |
+| **起動ファイルの改変 (`path_safety.py`)** | `run.sh`・`user_jvm_args.txt` などの判定は、`.`／`..` の正規化、Windows の末尾ドットと代替データストリームの除去、シンボリックリンク解決の後に実施。非管理者は、起動ファイルを含むフォルダの削除・移動・複製も不可。非管理者の復元では、SectorTail が作成したバックアップと SHA-256 が一致しないアーカイブの起動ファイルを除外 |
 | **アーカイブ攻撃 (ZipSlip / Bomb)** | 展開前に `..`・ドライブ指定・Symlink・ハードリンクを検出し、エントリ数（`200000`）、圧縮率（`100倍`）、展開サイズ（`IMPORT_MAX_EXTRACT_BYTES` / 更新時 `2 GiB`）を強制制限 |
 | **SSRF (外部ストレージ / Mod・Datapack / OAuth / カタログ)** | 外部ストレージ・Webhook 通信では名前解決結果の RFC1918 プライベート IP 接続を既定で拒否し（`BACKUP_ALLOW_PRIVATE_NETWORK=false`）、ループバック（`127.0.0.0/8`, `::1`）・メタデータ（`169.254.0.0/16`）・CGNAT（`100.64.0.0/10`）は設定を問わず常時遮断。Mod・Modpack・Datapack 取得（`mod_download_guard.py`）は HTTPS・信頼済み CDN 許可リスト（`modrinth.com`・`curseforge.com`・`hangarcdn.papermc.io`・`api.spiget.org` 等）・フェイルクローズ DNS/IP 検査を強制。OAuth/SSO の `state` は HKDF 導出 HMAC 署名で改ざん防止 |
 | **データパック隔離 (`datapack_service.py`)** | `resolve_within` で `<world_dir>/datapacks/` 配下へ厳格隔離した上で、展開前 ZipSlip・Symlink/ハードリンク・圧縮率/サイズ上限および `pack.mcmeta` 構造を検証。稼働中サーバーへの `/reload` 実行時は `server.console.write` を確認 |
+| **ワールドの消去 (`world_reset/`)** | 対象は `level-name` と実在するフォルダから判別し、パスの手入力は受け付けない。サーバーフォルダの外、シンボリックリンク、判別できない構成では何も消去せずに中止。自動リセットの設定・有効化・即時実行・承認には `server.settings.write` と `X-Reauth-Token` が必要。予約、取り消し、成功、失敗を監査ログに記録 |
 | **UPnP LAN 境界・トンネル実行隔離** | `upnp_service.py` はゲートウェイ探索・制御先を RFC 1918 LAN 範囲のみに制限し、XML DOCTYPE/外部実体展開を拒否。`tunnel_binary_service.py` / `tunnel_manager.py` は導入および起動設定変更に `X-Reauth-Token` を必須化し、公式 GitHub Release バイナリを SHA-256 検証後に保護領域 `data/tunnels/bin/` へ配置、`frpc.toml`/`cloudflared` 設定は `0600` で `data/tunnels/runtime/` へ書き出し非シェルで起動 |
+| **`server.properties` の改ざん (`server_properties.py`)** | 設定 API では `rcon.password` を返さず、変更も受け付けない（再生成には `X-Reauth-Token` が必要）。キー名は前後の空白を除いて判定し、Java が別のキーとして解釈し得る文字（空白・`=`・`:`・`\`・制御文字、先頭の `#`・`!`）を拒否。値の改行と NULL 文字を除去し、Java 版では行継続になる末尾の `\` をエスケープ |
 | **コマンド・JVM インジェクション** | カスタム JVM 引数に対する禁止フラグ検査（`FORBIDDEN_JVM_ARG_PREFIXES` および `@argfile` 拒否）と管理者限定の保護起動ファイル制御を実施し、インポート時の Unix `0755` 実行権限付与は `data/config/executable_allowlist.default.json` に従い管理（ユーザー入力のシェル展開なし） |
 | **内蔵 SFTP (`SFTP_ENABLED=false`)** | 既定では無効化かつ `127.0.0.1` バインドで自動生成の `0600` `ssh-ed25519` ホスト鍵（`data/sftp_host_key`）を使用。`must_change_password` 遮断、DB ロックアウト、TOTP MFA、サーバー単位ファイルスコープ（`build_sftp_server_scopes`）を強制 |
 | **Web セキュリティヘッダー・WS 認可・ログ保護** | セキュリティヘッダー（Next.js 側 `nosniff`・`X-Frame-Options: DENY`・CSP・`Cache-Control: no-store, must-revalidate`、FastAPI 側 条件付き `HSTS`・`Permissions-Policy`）、ワンタイムチケット（DL 60 秒／WS 30 秒）、`Origin` 検証、正規表現マスク（`***MASKED***`）を適用。コンソール WS および共有イベントバス `/api/events/ws` はチャネル単位 RBAC・サーバースコープ強制と、失効／無効化セッションのハートビート時即時遮断（`4001`）を実行 |

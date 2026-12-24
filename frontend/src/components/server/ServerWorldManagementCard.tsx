@@ -14,6 +14,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import DimensionResetConfirmModal from '@/components/server/DimensionResetConfirmModal'
 import WorldImportConfirmModal from '@/components/server/WorldImportConfirmModal'
 import WorldResetBackupsSection from '@/components/server/WorldResetBackupsSection'
+import WorldResetScheduleSection from '@/components/server/WorldResetScheduleSection'
 import { useWorldManagement } from '@/hooks/useWorldManagement'
 
 interface Props {
@@ -169,7 +170,7 @@ export default function ServerWorldManagementCard({
                     </div>
                     <button
                       type="button"
-                      disabled={!canWrite || isRunning || !dim.exists || resetting}
+                      disabled={!canWrite || isRunning || !dim.resettable || resetting}
                       onClick={() => setTargetDim(dim)}
                       className="btn-puffy flex shrink-0 items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-40 sm:self-auto"
                     >
@@ -181,6 +182,8 @@ export default function ServerWorldManagementCard({
               })}
             </div>
           </div>
+
+          <WorldResetScheduleSection serverId={serverId} canWrite={canWrite} />
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             <WorldResetBackupsSection

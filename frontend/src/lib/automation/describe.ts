@@ -290,6 +290,12 @@ export function describeTaskItem(
     return t('automation.desc.task_clone_server', { name: nameTpl, port_mode: portMode })
   }
 
+  if (taskType === 'world_reset') {
+    const mode = params.mode === 'recreate' ? 'recreate' : 'terrain'
+    const timing = params.timing === 'next_start' ? 'next_start' : 'scheduled'
+    return t(`automation.desc.task_world_reset_${mode}_${timing}`)
+  }
+
   const labelKey = `automation.task_label.${taskType}`
   const translated = t(labelKey)
   return translated && translated !== labelKey ? translated : taskType

@@ -12,7 +12,7 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { serverApi } from '@/lib/api'
 import { isReauthCancelled } from '@/lib/reauth'
-import { extractErrorMessage } from '@/lib/utils'
+import { extractErrorMessage, resolveLaunchMessage } from '@/lib/utils'
 import type { MinecraftServer } from '@/types'
 
 /**
@@ -30,8 +30,8 @@ export function useServerCardActions(server: MinecraftServer, onRefresh: () => v
     if (actionLoading) return
     setActionLoading(action)
     try {
-      await serverApi[action](server.id)
-      toast.success(t(`server_detail.${action}_success`))
+      const response = await serverApi[action](server.id)
+      toast.success(resolveLaunchMessage(response, t(`server_detail.${action}_success`), t))
       setTimeout(onRefresh, 1500)
     } catch (err: any) {
       toast.error(extractErrorMessage(err, t('server_detail.action_error'), t))

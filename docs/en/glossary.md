@@ -19,6 +19,7 @@ This glossary standardizes English and Japanese terminology across documentation
 | **Delegation Rule** | 権限委任ルール | Upper-bounded administrative delegation governing assignable roles/grants (`DelegationRule`) |
 | **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs) |
 | **Automation** | オートメーション | Unit of automatic work made of a trigger, conditions, and actions, started by a schedule or an event (called Scheduler up to v0.0.9) |
+| **World Reset Reservation** | ワールドリセットの予約 | A reset to run right before the next start (`pending` in `WorldResetJob`). One per server |
 | **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for automations or alert rules |
 | **Clean Sync** | クリーン同期 | Controlled update synchronization updating managed code dirs without touching protected user directories |
 | **HTTP Polling Fallback** | HTTP ポーリングフォールバック | Automatic UI switch to REST polling when console or shared event WebSocket upgrades are unavailable |

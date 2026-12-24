@@ -37,6 +37,7 @@ VT_DISCORD_CREDENTIAL = "discord_credential"
 VT_AUTOMATION_PROFILE = "automation_profile"
 VT_EMBED_FIELDS = "embed_fields"
 VT_COLOR = "color"
+VT_WORLD_TARGETS = "world_targets"
 
 
 # ---------------------------------------------------------------------------
@@ -221,6 +222,50 @@ _NOTIFY_SCHEMA = [
         label_key="automation.task_field.notify_category",
         tooltip_key="automation.task_field_tip.notify_category",
         placeholder_key="automation.task_field_ph.notify_category",
+    ),
+]
+
+
+# ── ワールドリセット (world_reset) ──────────────────────────────────────
+_WORLD_RESET_SCHEMA = [
+    _SERVER_FIELD,
+    _field("timing", VT_ENUM, required=True, default="scheduled", choices=["scheduled", "next_start"]),
+    _field(
+        "mode",
+        VT_ENUM,
+        required=True,
+        default="terrain",
+        choices=["terrain", "recreate"],
+        label_key="automation.task_field.world_mode",
+        tooltip_key="automation.task_field_tip.world_mode",
+        placeholder_key="automation.task_field_ph.world_mode",
+    ),
+    _field(
+        "targets",
+        VT_WORLD_TARGETS,
+        required=True,
+        default=["overworld", "nether", "the_end"],
+        show_when={"mode": "terrain"},
+    ),
+    _field(
+        "seed_mode", VT_ENUM, default="random", choices=["random", "current", "fixed"], show_when={"mode": "recreate"}
+    ),
+    _field("seed", VT_STRING, required=True, show_when={"mode": "recreate", "seed_mode": "fixed"}),
+    _field("keep_player_data", VT_BOOL, default=True, show_when={"mode": "recreate"}),
+    _field("keep_packs", VT_BOOL, default=True, show_when={"mode": "recreate"}),
+    _field(
+        "announce_minutes", VT_INT, default=5, min_value=0, max_value=60, show_when={"timing": "scheduled"}
+    ),
+    _field("backup_keep", VT_INT, default=3, min_value=1, max_value=50, show_when={"backup_enabled": True}),
+    _field("backup_enabled", VT_BOOL, default=True, advanced=True),
+    _field("backup_disabled_ack", VT_BOOL, default=False, advanced=True, show_when={"backup_enabled": False}),
+    _field(
+        "on_start_failure",
+        VT_ENUM,
+        default="block",
+        choices=["block", "start"],
+        advanced=True,
+        show_when={"timing": "next_start"},
     ),
 ]
 
@@ -658,6 +703,14 @@ ALL_TASKS: list[dict[str, Any]] = [
         danger=DANGER_DANGER,
         handler="server_force_restart",
         schema=[_SERVER_FIELD],
+    ),
+    _task(
+        "world_reset",
+        "server_control",
+        contexts=[CTX_SERVER, CTX_GLOBAL],
+        danger=DANGER_DANGER,
+        handler="world_reset",
+        schema=_WORLD_RESET_SCHEMA,
     ),
     # ────── バックアップ ──────────────────────────────────────────
     _task(

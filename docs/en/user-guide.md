@@ -33,6 +33,7 @@ Open `/servers/[id]/console` or `/servers/[id]/logs` to observe and control runn
 - **Shared Realtime Event Bus (`/api/events/ws`)**: Authenticated dashboard, notification bell, background task progress, alert incident, and server/host metrics views subscribe over one shared WebSocket connection (`POST /api/events/ws-ticket` -> `WS /api/events/ws?ticket=...`) for instant state updates without opening extra per-panel sockets.
 - **Automatic HTTP Polling Fallback**: If WebSocket upgrading (`Upgrade` headers) or configured WS connectivity fails in your network path, both the live console and the shared event bus transparently degrade to HTTP polling so operation remains uninterrupted.
 - **Stopped-Server Inspection**: Stopped Java servers display trailing lines from `latest.log`; Bedrock servers report live stream status explicitly when file logging is unavailable.
+- **Crash Details**: After a crash, the server page shows the probable cause, suspected mods or plugins, and what to do next. The log viewer also analyzes the selected crash report. Servers that keep crashing are no longer started automatically (see [Automation & Monitoring](automation-and-monitoring.md)).
 - **Dedicated Instance Logs**: Server stdout/stderr are stored cleanly under `logs/instances/<server_id>.log` without polluting system API logs.
 
 ---
@@ -46,7 +47,8 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 - **Network Exposure & Tunneling (`/servers/[id]/settings` & `/admin/network`)**: Enable per-server automated **UPnP / NAT-PMP / PCP** port mapping with periodic lease renewal and gateway/CGNAT diagnostics, or configure managed **external tunnels** (`playit.gg`, Cloudflare `cloudflared` Quick/Token, and FRP `frpc`) using official GitHub release binaries downloaded with mandatory SHA-256 verification into `data/tunnels/bin/` (protected by `X-Reauth-Token`).
 - **File Manager**: Browse, preview, edit UTF-8 text files, upload files, move/rename/copy/delete entries, compress `.zip` / `.tar.gz` archives or extract `.zip` / `.tar.gz` / `.tgz` / `.7z` / `.rar` archives (with ZipSlip, symlink, and decompression-size guards), download single files via short-lived one-time tickets (`POST /api/files/{server_id}/download-ticket`), or run `POST /api/files/{server_id}/batch-download` direct streaming. All operations remain strictly confined within the instance directory (`resolve_within`).
 - **Cross-Server File Transfer**: Transfer worlds, configs, or jars cleanly between SectorTail servers under `/files` (`/api/transfer/...`).
-- **World / Dimension Management**: Perform safe dimension resets (Overworld / Nether / End depending on edition) or import/export world ZIP packages while the server is stopped.
+- **World / Dimension Management**: Perform safe dimension resets (Overworld / Nether / End depending on edition) or import/export world ZIP packages while the server is stopped. A reset regenerates only the terrain with the same seed, and can be undone from the backup made beforehand.
+- **Automated World Resets**: Reset a world monthly, weekly, or on any other schedule, either at the scheduled time or right before the next start. Set it up on the world management screen, where you can also check and cancel reservations. See the [Automation Guide](automation-and-monitoring.md#automated-world-resets-world_reset).
 
 ---
 
@@ -72,10 +74,10 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 <a id="known-limitations--roadmap"></a>
 ## 6. Known Limitations & Roadmap
 
-The following platform and operational boundaries apply in **SectorTail v0.0.10**:
+The following platform and operational boundaries apply in **SectorTail v0.0.11**:
 
 - **Passkeys / WebAuthn Context**: WebAuthn browser APIs require HTTPS (or `localhost` / `127.0.0.1`); configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGINS` (or `/admin/security`) to match your public HTTPS domain when terminating TLS behind a reverse proxy.
 - **UPnP / NAT-PMP / PCP Availability**: Router auto-port-mapping requires a UPnP IGD or NAT-PMP/PCP-enabled LAN gateway without CGNAT or double-NAT (and inside Docker requires `--network host` for SSDP multicast discovery). When unavailable, use built-in **Tunneling** (`playit.gg`, `cloudflared`, `frpc`) on `/admin/network`.
 - **CurseForge Catalog Key**: Browsing and installing from CurseForge requires configuring an optional `CURSEFORGE_API_KEY`; Modrinth, Hangar, and SpigotMC work out of the box without API keys.
 - **Android Termux (`Experimental`) Constraints**: Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg` OpenJDK manages Java), and per-PID CPU stats may be restricted by Android SELinux.
-- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.10`.
+- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.11`.

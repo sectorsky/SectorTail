@@ -18,6 +18,9 @@ import logging
 import re
 from typing import Any, Iterable
 
+from services.world_reset.errors import WorldResetError
+from services.world_reset.options import parse_options
+
 from .task_definitions import get_task_definition, secret_fields_for
 
 logger = logging.getLogger(__name__)
@@ -32,6 +35,8 @@ DEFAULT_META: dict[str, Any] = {
     "label": "",
 }
 
+
+WORLD_RESET_TASK = "world_reset"
 
 TASK_TYPE_ALIASES: dict[str, str] = {
     "start": "server_start",
@@ -86,15 +91,29 @@ def normalize_task(raw: Any, default_server: str | None = None) -> dict[str, Any
         params.setdefault("overwrite_existing", True)
         params.setdefault("copy_tags", True)
 
+    if task_type == WORLD_RESET_TASK:
+        # EN: Fields are pruned by the values they depend on, so those must be present before pruning.
+        # JA: 各項目は依存先の値に応じて除外されるため、その値を先に補っておく。
+        params.setdefault("timing", "scheduled")
+        params.setdefault("mode", "terrain")
+        params.setdefault("backup_enabled", True)
+
+    # EN: A retry could reset twice, and a timeout cannot stop file changes already in progress.
+    # JA: 再試行は二重リセットにつながり、タイムアウトは進行中のファイル処理を止められない。
+    fixed_control = task_type == WORLD_RESET_TASK
     return {
         "task_type": task_type,
         "enabled": bool(raw.get("enabled", DEFAULT_META["enabled"])),
         "continue_on_failure": bool(raw.get("continue_on_failure", DEFAULT_META["continue_on_failure"])),
-        "retry_count": max(0, int(raw.get("retry_count", DEFAULT_META["retry_count"]) or 0)),
+        "retry_count": 0
+        if fixed_control
+        else max(0, int(raw.get("retry_count", DEFAULT_META["retry_count"]) or 0)),
         "retry_interval_seconds": max(
             0, int(raw.get("retry_interval_seconds", DEFAULT_META["retry_interval_seconds"]) or 0)
         ),
-        "timeout_seconds": max(0, int(raw.get("timeout_seconds", DEFAULT_META["timeout_seconds"]) or 0)),
+        "timeout_seconds": 0
+        if fixed_control
+        else max(0, int(raw.get("timeout_seconds", DEFAULT_META["timeout_seconds"]) or 0)),
         "label": str(raw.get("label", DEFAULT_META["label"]) or ""),
         "server_id": server_id,
         "params": params,
@@ -114,6 +133,14 @@ def normalize_task_list(raw: Any, default_server: str | None = None) -> list[dic
 
 def parse_tasks_field(value: Any, default_server: str | None = None) -> list[dict[str, Any]]:
     return normalize_task_list(value, default_server)
+
+
+def contains_world_reset(tasks: Any, default_server: str | None = None) -> bool:
+    """
+    EN: Return whether an automation can erase a world. Disabled steps count, since re-enabling needs no new review.
+    JA: オートメーションがワールドを消去し得るかを返す。無効なアクションも後から有効化できるため対象に含める。
+    """
+    return any(task["task_type"] == WORLD_RESET_TASK for task in parse_tasks_field(tasks, default_server))
 
 
 # ---------------------------------------------------------------------------
@@ -303,6 +330,7 @@ SERVER_REQUIRED_TASKS: frozenset[str] = frozenset(
         "backup_run_profile",
         "clone_server",
         "command",
+        WORLD_RESET_TASK,
     }
 )
 
@@ -332,6 +360,12 @@ def validate_task(task: dict[str, Any]) -> tuple[bool, str | None]:
                 if field["name"] == "server_id":
                     continue
                 return False, f"{field['name']} is required"
+
+    if task_type == WORLD_RESET_TASK:
+        try:
+            parse_options(visible_params(task))
+        except WorldResetError as exc:
+            return False, f"world_reset_{exc.code}"
 
     # EN: Additional validation for discord_send tasks (ensuring credential ID/URL, channel Snowflake, and payload).
     # JA: discord_send タスクの追加検証（資格情報ID/URL・チャンネルID形式・送信本文の存在確認）。

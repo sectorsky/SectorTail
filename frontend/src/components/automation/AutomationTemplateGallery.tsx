@@ -7,7 +7,7 @@
  * JA: オートメーション新規作成時に表示するインタラクティブテンプレートギャラリー。
  */
 
-import { Bell, Clock, FilePlus2, HardDrive, MessageSquare, RotateCw, Save, Siren, Sparkles } from 'lucide-react'
+import { Bell, Clock, FilePlus2, Globe, HardDrive, MessageSquare, RotateCw, Save, Siren, Sparkles } from 'lucide-react'
 
 import {
   AUTOMATION_TEMPLATES,
@@ -30,6 +30,8 @@ const TEMPLATE_ICONS = {
   player_join_discord_welcome: MessageSquare,
   crash_discord_alert: Siren,
   empty_server_backup: HardDrive,
+  monthly_world_reset: Globe,
+  weekly_world_reset: Globe,
   blank_custom: FilePlus2,
 } as const
 

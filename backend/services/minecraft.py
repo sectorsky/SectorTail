@@ -134,6 +134,15 @@ async def _resolve_server_label(db, server_id: str) -> str:
     return server_id
 
 
+# EN: The server prints this after writing a crash report and then saves its worlds, so the process must not be killed.
+# JA: サーバーはクラッシュレポートの作成後にこの行を出力し、続けてワールドを保存するため、強制終了してはならない。
+_CRASH_REPORT_SAVED_TEXT = "This crash report has been saved to"
+# EN: An exit within this time after the message belongs to the crash, even if the exit code is 0.
+# JA: この行から指定時間内の終了は、終了コードが 0 でもクラッシュによるものとみなす。
+_CRASH_REPORT_EXIT_SECONDS = 120.0
+_OUTPUT_DRAIN_SECONDS = 3.0
+_CRASH_RECORD_WAIT_SECONDS = 45.0
+
 _SUBPROCESS_STREAM_LIMIT = 1024 * 1024
 _OVERSIZED_LINE_PREVIEW_BYTES = 4096
 
@@ -239,8 +248,13 @@ class MinecraftProcess:
         self._crash_detected_by_log = False
         self.status = "stopped"
         self.last_exit_code: Optional[int] = None
+        self.last_start_error = ""
         self.restart_count = 0
         self.consecutive_crashes: int = 0
+        self._reader_task: Optional[asyncio.Task] = None
+        self._watch_task: Optional[asyncio.Task] = None
+        self._crash_report_logged_at: Optional[float] = None
+        self._run_log_cursor: tuple[int, int] = (0, 0)
         self._auto_restart_task: Optional[asyncio.Task] = None
         self._stability_task: Optional[asyncio.Task] = None
         self._resource_watchdog_task: Optional[asyncio.Task] = None
@@ -255,6 +269,8 @@ class MinecraftProcess:
         """
         self._stop_requested = False
         self._crash_detected_by_log = False
+        self._crash_report_logged_at = None
+        self._run_log_cursor = self._snapshot_log_cursor()
         self._cancel_lifecycle_tasks()
         try:
             from services.automation_engine.log_event_bridge import reset_log_index
@@ -371,6 +387,8 @@ class MinecraftProcess:
         EN: Stream process stdout/stderr into memory ring buffer and instance log file with multi-encoding support.
         JA: マルチエンコーディング対応でプロセス出力をメモリリングバッファおよびインスタンスログファイルへ追記する。
         """
+        from services.crash_analysis_service import is_server_diagnostic_line
+
         self._reading = True
         instance_stream = self._open_instance_log_stream()
         crash_keywords = [
@@ -421,24 +439,18 @@ class MinecraftProcess:
                             except Exception:  # noqa: BLE001
                                 pass
 
+                            # EN: Players control the text of chat lines, so only server diagnostics may signal a crash.
+                            # JA: チャット行の内容はプレイヤーが決められるため、サーバー自身の診断出力だけを判定対象とする。
+                            is_diagnostic = is_server_diagnostic_line(decoded)
+                            if is_diagnostic and _CRASH_REPORT_SAVED_TEXT in decoded:
+                                self._crash_report_logged_at = time.monotonic()
+
                             for kw in crash_keywords:
-                                if kw in decoded:
+                                if is_diagnostic and kw in decoded:
                                     logger.warning(f"Server {self.server_id} crashed (keyword detected: {kw})")
                                     self._crash_detected_by_log = True
                                     self.status = "crashed"
                                     await self._broadcast(_i18n_msg("console.crash_keyword", kw=kw))
-                                    try:
-                                        from services.discord_service import get_discord_service
-
-                                        asyncio.create_task(
-                                            get_discord_service().notify_server_event(
-                                                self.server_id,
-                                                event="crash",
-                                                detail=f"Crash keyword detected: {kw}",
-                                            )
-                                        )
-                                    except Exception:  # noqa: BLE001
-                                        pass
                                     try:
                                         self.process.kill()
                                     except Exception:  # noqa: BLE001
@@ -463,14 +475,19 @@ class MinecraftProcess:
         EN: Cancel pending auto-restart and stability evaluation background tasks.
         JA: 待機中の自動再起動タスクおよび安定稼働評価タスクをキャンセルする。
         """
-        if self._auto_restart_task and not self._auto_restart_task.done():
-            self._auto_restart_task.cancel()
+        # EN: The restart and watchdog tasks call start() and stop() themselves; cancelling the running task
+        #     here would abort the very operation it is performing.
+        # JA: 再起動タスクと監視タスクは自ら start() や stop() を呼び出す。実行中のタスク自身をここで
+        #     キャンセルすると、そのタスクが行っている処理が中断されてしまう。
+        try:
+            current = asyncio.current_task()
+        except RuntimeError:
+            current = None
+        for task in (self._auto_restart_task, self._stability_task, self._resource_watchdog_task):
+            if task is not None and task is not current and not task.done():
+                task.cancel()
         self._auto_restart_task = None
-        if self._stability_task and not self._stability_task.done():
-            self._stability_task.cancel()
         self._stability_task = None
-        if self._resource_watchdog_task and not self._resource_watchdog_task.done():
-            self._resource_watchdog_task.cancel()
         self._resource_watchdog_task = None
 
     async def _monitor_stability(self, seconds: int = 180) -> None:
@@ -483,6 +500,9 @@ class MinecraftProcess:
             if self.status == "running":
                 logger.info("Server %s reached stable runtime; reset consecutive crash counter", self.server_id)
                 self.consecutive_crashes = 0
+                from services import crash_guard_service
+
+                await crash_guard_service.mark_stable(self.server_id)
         except asyncio.CancelledError:
             pass
 
@@ -678,10 +698,44 @@ class MinecraftProcess:
         finally:
             release_process_cpu_quota(monitored_pid)
 
-    async def start(self) -> bool:
+    async def start(self, *, crash_recovery: bool = False) -> bool:
+        """
+        EN: Launch the server. Every launch passes through here, so a reserved world reset runs right before it.
+            When the launch is refused, last_start_error holds the reason and no process is created.
+        JA: サーバーを起動する。すべての起動がここを通るため、予約済みのワールドリセットは必ず起動直前に行われる。
+            起動を断った場合は last_start_error に理由を設定し、プロセスは生成しない。
+        """
+        from services.world_reset import service as world_reset
+
+        self.last_start_error = ""
         if self.process and self.process.returncode is None:
             return False
+        lock = world_reset.world_lock(self.server_id)
+        if lock.locked():
+            # EN: Another launch of this same process may hold the lock, so its status must not be overwritten.
+            # JA: 同じプロセスの別の起動処理がロックを保持している場合があるため、その状態表示を上書きしない。
+            self.last_start_error = world_reset.START_WORLD_BUSY
+            if crash_recovery:
+                self.status = "stopped"
+        else:
+            async with lock:
+                try:
+                    self.last_start_error = await world_reset.prepare_start(self, crash_recovery=crash_recovery)
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("World preparation of server %s failed: %s", self.server_id, str(exc))
+                    self.last_start_error = world_reset.START_RESET_FAILED
+                if not self.last_start_error:
+                    return await self._launch()
+                self.status = "stopped"
+        logger.warning("Start of server %s refused: %s", self.server_id, self.last_start_error)
+        await self._broadcast(_i18n_msg(f"api.world_reset.start.{self.last_start_error}"))
+        return False
 
+    async def _launch(self) -> bool:
+        """
+        EN: Spawn the server process; subclasses override this for their own launch commands.
+        JA: サーバープロセスを生成する。種別ごとの起動方法はサブクラスで上書きする。
+        """
         self._reset_lifecycle_flags()
 
         # 起動コマンドは単一ソース (build_launch_argv) から生成する。
@@ -715,8 +769,8 @@ class MinecraftProcess:
             await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
-            asyncio.create_task(self._read_output())
-            asyncio.create_task(self._watch_process())
+            self._reader_task = asyncio.create_task(self._read_output())
+            self._watch_task = asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
             if self.memory_max_mb or self.cpu_quota_percent:
                 self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
@@ -735,8 +789,13 @@ class MinecraftProcess:
         """
         if not self.process:
             return
+        reader = self._reader_task
         returncode = await self.process.wait()
         self.last_exit_code = returncode
+        if reader is not None and not reader.done():
+            # EN: The last lines often explain the exit. The wait is bounded because a child process may keep stdout open.
+            # JA: 終了理由は最後の数行に出力されることが多い。子プロセスが標準出力を保持し続ける場合があるため、待機時間を制限する。
+            await asyncio.wait({reader}, timeout=_OUTPUT_DRAIN_SECONDS)
         release_process_cpu_quota(self.pid)
         await self._clear_runtime_pid()
         self._clear_tracked_players_safe()
@@ -754,14 +813,15 @@ class MinecraftProcess:
         if getattr(self, "_crash_detected_by_log", False):
             self._crash_detected_by_log = False
             self.status = "crashed"
-            self._cancel_lifecycle_tasks()
-            self._auto_restart_task = asyncio.create_task(self._auto_restart_after_crash(returncode))
+            await self._conclude_crash(returncode, killed_by_scanner=True)
             return
 
         if self.status == "crashed":
             return
 
-        if returncode == 0:
+        reported_at = self._crash_report_logged_at
+        crash_reported = reported_at is not None and time.monotonic() - reported_at <= _CRASH_REPORT_EXIT_SECONDS
+        if returncode == 0 and not crash_reported:
             logger.info(f"Server {self.server_id} exited normally (code=0)")
             self.status = "stopped"
             return
@@ -770,19 +830,37 @@ class MinecraftProcess:
             self.status = "crashed"
             logger.warning(f"Server {self.server_id} crashed (code={returncode})")
             await self._broadcast(_i18n_msg("console.crash_exit_code", code=returncode))
-            try:
-                from services.discord_service import get_discord_service
+            await self._conclude_crash(returncode)
 
-                asyncio.create_task(
-                    get_discord_service().notify_server_event(
-                        self.server_id,
-                        event="crash",
-                        detail=f"Process exited unexpectedly (code={returncode})",
-                    )
-                )
-            except Exception:  # noqa: BLE001
-                pass
-            self._cancel_lifecycle_tasks()
+    async def _conclude_crash(self, returncode: int, *, killed_by_scanner: bool = False) -> None:
+        """
+        EN: Record a crash, notify Discord, and schedule the delayed restart unless the crash guard blocks it.
+        JA: クラッシュを記録して Discord へ通知し、クラッシュガードが遮断しない限り遅延再起動を予約する。
+        """
+        from services import crash_guard_service
+
+        self._cancel_lifecycle_tasks()
+        # EN: The exit code after a scanner kill only reflects that kill, so it is not evidence.
+        # JA: ログ監視による強制終了後の終了コードは強制終了の結果にすぎないため、手がかりとして扱わない。
+        exit_code = None if killed_by_scanner else returncode
+        outcome = await crash_guard_service.register_crash(
+            self.server_id,
+            console_lines=self._get_new_log_lines(self._run_log_cursor),
+            started_at=self.started_at,
+            exit_code=exit_code,
+        )
+        try:
+            from services.discord_service import get_discord_service
+
+            detail = await crash_guard_service.build_discord_detail(outcome, exit_code)
+            asyncio.create_task(
+                get_discord_service().notify_server_event(self.server_id, event="crash", detail=detail)
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Crash notification to Discord skipped for %s: %s", self.server_id, str(exc))
+        if outcome.blocked:
+            await self._broadcast(_i18n_msg("console.crash_guard_open"))
+        elif not self._stop_requested:
             self._auto_restart_task = asyncio.create_task(self._auto_restart_after_crash(returncode))
 
     async def _get_crash_restart_policy(self) -> tuple[bool, int, int]:
@@ -840,6 +918,8 @@ class MinecraftProcess:
         EN: Background worker executing delayed automatic restart following unexpected server crash.
         JA: 予期せぬクラッシュ発生後に遅延を設けて自動再起動を実行するバックグラウンドワーカー。
         """
+        from services import crash_guard_service
+
         try:
             if getattr(self, "_stop_requested", False):
                 return
@@ -856,45 +936,12 @@ class MinecraftProcess:
                     max_restarts,
                 )
                 await self._broadcast(_i18n_msg("console.auto_restart_failed"))
-                try:
-                    from database import AsyncSessionLocal
-
-                    from services import audit_service
-                    from services.notification_service import NotificationService
-
-                    async with AsyncSessionLocal() as db:
-                        server_label = await _resolve_server_label(db, self.server_id)
-                        await NotificationService.create(
-                            db,
-                            type="server_crash",
-                            title=f"i18n:notifications.crash_limit_reached_title?server={_i18n_param(server_label)}",
-                            message=(
-                                f"i18n:notifications.crash_limit_reached_body"
-                                f"?server={_i18n_param(server_label)}&max={max_restarts}"
-                            ),
-                            detail=json.dumps(
-                                {
-                                    "reason": "crash_limit_reached",
-                                    "server_id": self.server_id,
-                                    "server_name": server_label,
-                                    "max_restarts": max_restarts,
-                                },
-                                ensure_ascii=False,
-                            ),
-                            server_id=self.server_id,
-                            status="failed",
-                            progress=100,
-                        )
-                        audit_service.record(
-                            db,
-                            action="server.crash_restart_limit_exceeded",
-                            target=f"server:{self.server_id}",
-                            detail=f"Consecutive crashes reached {self.consecutive_crashes}; auto-restart suspended",
-                            server_id=self.server_id,
-                        )
-                        await db.commit()
-                except Exception as notif_err:  # noqa: BLE001
-                    logger.warning("Failed to emit crash limit notification for %s: %s", self.server_id, notif_err)
+                await crash_guard_service.trip(
+                    self.server_id,
+                    crash_guard_service.REASON_CONSECUTIVE_LIMIT,
+                    crash_count=self.consecutive_crashes,
+                    max_restarts=max_restarts,
+                )
                 return
 
             logger.warning(
@@ -909,11 +956,23 @@ class MinecraftProcess:
             await asyncio.sleep(delay_sec)
             if getattr(self, "_stop_requested", False) or self.status != "crashed":
                 return
+            # EN: A launch during the delay registers a new process object; starting this one too would run two servers.
+            # JA: 待機中に別の起動が行われると新しいプロセスが登録される。ここでも起動すると二重に稼働してしまう。
+            if MinecraftManager.get(self.server_id) not in (None, self):
+                return
             self.status = "starting"
-            ok = await self.start()
+            ok = await self.start(crash_recovery=True)
+            if not ok and self.last_start_error:
+                return
             if not ok:
                 logger.error(f"Server {self.server_id} auto-restart failed")
                 await self._broadcast(_i18n_msg("console.auto_restart_failed"))
+                await crash_guard_service.trip(
+                    self.server_id,
+                    crash_guard_service.REASON_RESTART_FAILED,
+                    crash_count=self.consecutive_crashes,
+                    max_restarts=max_restarts,
+                )
         except asyncio.CancelledError:
             pass
         except Exception as exc:  # noqa: BLE001
@@ -1248,10 +1307,7 @@ class BedrockProcess(MinecraftProcess):
                 os.chmod(exe_path, st.st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
                 logger.info(f"chmod +x applied to {exe_path}")
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
         #   公式 Bedrock Dedicated Server は x86_64 / glibc 前提の Linux バイナリ
         #   のみ配布されており、ARM + bionic libc の Termux では実行できない。
@@ -1298,8 +1354,8 @@ class BedrockProcess(MinecraftProcess):
             await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
-            asyncio.create_task(self._read_output())
-            asyncio.create_task(self._watch_process())
+            self._reader_task = asyncio.create_task(self._read_output())
+            self._watch_task = asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
             if self.memory_max_mb or self.cpu_quota_percent:
                 self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
@@ -1382,10 +1438,7 @@ class FabricProcess(MinecraftProcess):
     Fabric サーバー専用プロセス管理。
     """
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         # EN: Delegate launch argv construction (filtering internal meta-tokens) to build_launch_argv.
@@ -1417,8 +1470,8 @@ class FabricProcess(MinecraftProcess):
             await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
-            asyncio.create_task(self._read_output())
-            asyncio.create_task(self._watch_process())
+            self._reader_task = asyncio.create_task(self._read_output())
+            self._watch_task = asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
             if self.memory_max_mb or self.cpu_quota_percent:
                 self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
@@ -1470,10 +1523,7 @@ class ForgeProcess(MinecraftProcess):
         # 完全に一致する (ランタイム識別子優先 → glob フォールバックは同一)。
         return find_modded_argfile("forge", self.server_dir, self.jar_file)
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         mc_version = self._detect_mc_version()
@@ -1534,8 +1584,8 @@ class ForgeProcess(MinecraftProcess):
             await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
-            asyncio.create_task(self._read_output())
-            asyncio.create_task(self._watch_process())
+            self._reader_task = asyncio.create_task(self._read_output())
+            self._watch_task = asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
             if self.memory_max_mb or self.cpu_quota_percent:
                 self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
@@ -1603,14 +1653,11 @@ class NeoForgeProcess(ForgeProcess):
         """
         return find_modded_argfile("neoforge", self.server_dir, self.jar_file)
 
-    async def start(self) -> bool:
-        if self.process and self.process.returncode is None:
-            return False
-
+    async def _launch(self) -> bool:
         self._reset_lifecycle_flags()
 
         # NeoForge は Minecraft 1.20.2+ / Java 21+ 要求だが、Forge 1.21+ と仕様が近いため
-        # Java 25 取得ロジックを ForgeProcess.start と揃えておく。
+        # Java 25 取得ロジックを ForgeProcess._launch と揃えておく。
         mc_version = self._detect_mc_version()
         if mc_version.startswith("26."):
             logger.info(f"NeoForge runtime mc={mc_version} detected, ensuring Java 25...")
@@ -1668,8 +1715,8 @@ class NeoForgeProcess(ForgeProcess):
             await self._record_runtime_pid()
             self.started_at = datetime.now(timezone.utc)
             self.status = "running"
-            asyncio.create_task(self._read_output())
-            asyncio.create_task(self._watch_process())
+            self._reader_task = asyncio.create_task(self._read_output())
+            self._watch_task = asyncio.create_task(self._watch_process())
             self._stability_task = asyncio.create_task(self._monitor_stability(180))
             if self.memory_max_mb or self.cpu_quota_percent:
                 self._resource_watchdog_task = asyncio.create_task(self._monitor_resource_limits())
@@ -1693,6 +1740,29 @@ class MinecraftManager:
     @classmethod
     def set(cls, server_id: str, proc: MinecraftProcess):
         cls._processes[server_id] = proc
+
+    @classmethod
+    async def wait_crash_recorded(cls, server_id: str) -> None:
+        """
+        EN: Wait until a crash in progress has been recorded, so that a launch reacting to it sees the guard state.
+        JA: 処理中のクラッシュの記録完了を待つ。クラッシュに反応した起動が、最新のガード状態を参照できるようにする。
+        """
+        proc = cls._processes.get(server_id)
+        if not isinstance(proc, MinecraftProcess) or proc.status != "crashed":
+            return
+        task = proc._watch_task
+        if task is not None and not task.done():
+            await asyncio.wait({task}, timeout=_CRASH_RECORD_WAIT_SECONDS)
+
+    @classmethod
+    def cancel_pending_restart(cls, server_id: str) -> None:
+        """
+        EN: Drop the delayed restart of a crashed process before another launch path takes over.
+        JA: 別の経路で起動する前に、クラッシュしたプロセスの待機中の再起動を取り消す。
+        """
+        proc = cls._processes.get(server_id)
+        if isinstance(proc, MinecraftProcess) and proc.status == "crashed":
+            proc._cancel_lifecycle_tasks()
 
     @classmethod
     def remove(cls, server_id: str):

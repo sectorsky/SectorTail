@@ -13,6 +13,7 @@ import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
 import { automationApi, backupApi, serverApi } from '@/lib/api'
 import { formatRunOutcomeError, type Automation, type AutomationPayload } from '@/lib/automation'
+import { isReauthCancelled } from '@/lib/reauth'
 import { extractErrorMessage, translateKeySafe } from '@/lib/utils'
 import type { AutomationConfirmationItem } from '@/types'
 
@@ -62,7 +63,7 @@ export function useAutomations(serverId?: string) {
       void load()
       return true
     } catch (e: any) {
-      toast.error(extractErrorMessage(e, t(errorKey), t))
+      if (!isReauthCancelled(e)) toast.error(extractErrorMessage(e, t(errorKey), t))
       return false
     }
   }
@@ -106,7 +107,7 @@ export function useAutomations(serverId?: string) {
       else toast.success(t('automation.run_now_queued'))
       setTimeout(() => { void load() }, REFRESH_AFTER_RUN_MS)
     } catch (e: any) {
-      toast.error(extractErrorMessage(e, t('automation.run_now_failed'), t))
+      if (!isReauthCancelled(e)) toast.error(extractErrorMessage(e, t('automation.run_now_failed'), t))
     } finally {
       setRunningIds((cur) => {
         const next = new Set(cur)

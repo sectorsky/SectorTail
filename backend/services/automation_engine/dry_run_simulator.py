@@ -8,6 +8,7 @@ JA: 本番状態・プロセス・DB・通知に一切影響を与えず、オ�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import shlex
@@ -608,6 +609,10 @@ async def _simulate_single_task(
                 "io_blocked": True,
             }
 
+    elif task_type == "world_reset":
+        ok, message, preview = await _simulate_world_reset(params, servers_by_id.get(task_sid or ""))
+        step_status = step_status if ok else "failed"
+
     elif task_type in ("automation_enable", "automation_disable"):
         target_pid = str(params.get("target_profile_id") or "").strip()
         if not target_pid:
@@ -679,6 +684,36 @@ async def _simulate_single_task(
         "preview": safe_detail,
         "task": masked_task,
     }
+
+
+async def _simulate_world_reset(params: dict[str, Any], server: Any) -> tuple[bool, str, dict[str, Any]]:
+    """
+    EN: Report what a world reset would erase and keep. Files are only read, never changed.
+    JA: ワールドリセットで消去・維持する内容を返す。ファイルは読み取るだけで、変更しない。
+    """
+    from services.world_reset.errors import WorldResetError
+    from services.world_reset.options import parse_options
+    from services.world_reset.service import build_plan
+
+    if server is None:
+        return False, "world_reset_server_dir_missing", {}
+    try:
+        options = parse_options(params, server.server_type)
+        plan = await asyncio.to_thread(build_plan, server, options)
+    except WorldResetError as exc:
+        return False, f"world_reset_{exc.code}", {}
+    return (
+        True,
+        "simulated_world_reset_no_io",
+        {
+            "timing": options.timing,
+            "mode": options.mode,
+            "targets": list(plan.targets),
+            "removed_paths": list(plan.remove)[:50],
+            "kept_paths": list(plan.keep)[:50],
+            "io_blocked": True,
+        },
+    )
 
 
 def _blocked_task_preview(task: dict[str, Any], server_id: Optional[str], virtual_status: str, now: datetime) -> dict[str, Any]:

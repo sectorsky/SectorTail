@@ -171,6 +171,15 @@ def describe_task(task: dict[str, Any]) -> dict[str, Any]:
             "fallback": f"Clone server to '{template}' (port: {port_mode})",
         }
 
+    if task_type == "world_reset":
+        mode = str(params.get("mode") or "terrain")
+        timing = str(params.get("timing") or "scheduled")
+        return {
+            "key": f"automation.desc.task_world_reset_{mode}_{timing}",
+            "params": {},
+            "fallback": f"Reset world ({mode}, {timing})",
+        }
+
     return {
         "key": f"automation.task_label.{task_type}",
         "params": params,

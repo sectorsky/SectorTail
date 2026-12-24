@@ -254,6 +254,37 @@ async def list_backups(
 # ---------------------------------------------------------------------------
 # 1 source の再チェック (リストアモーダル用)
 # ---------------------------------------------------------------------------
+def resolve_destination_source(
+    profile_targets_raw: str | None,
+    backup_local_path: str | None,
+    backup_name: str,
+    backup_format: str,
+    source: dict[str, Any],
+) -> tuple[dict[str, Any], str, str] | None:
+    """
+    EN: Resolve a destination source into (target, remote_path, archive_filename), or None if the target is unknown.
+    JA: 保存先ソースを (保存先, リモートパス, アーカイブ名) に解決する。保存先が存在しない場合は None を返す。
+    """
+    targets = StorageService.normalize_targets(profile_targets_raw)
+    target_id = (source or {}).get("destination_id") or (source or {}).get("target_id")
+    target = next((t for t in targets if str(t.get("id")) == str(target_id)), None)
+    if target is None:
+        return None
+    archive_filename = str((source or {}).get("remote_filename") or "") or (backup_name or "")
+    if archive_filename == (backup_name or ""):
+        if backup_format and archive_filename and not archive_filename.endswith(f".{backup_format}"):
+            archive_filename = f"{archive_filename}.{backup_format}"
+        if backup_local_path and backup_local_path.lower().endswith(".enc") and not archive_filename.lower().endswith(".enc"):
+            archive_filename = f"{archive_filename}.enc"
+    remote_root = target.get("remote_path", "") or target.get("root_path_or_id", "")
+    remote_path = (
+        str(source.get("remote_path"))
+        if target.get("storage_type") in {"google_drive", "onedrive"} and source.get("remote_path")
+        else _join_remote(remote_root, archive_filename)
+    )
+    return target, remote_path, archive_filename
+
+
 async def refresh_source_existence(
     profile_targets_raw: str | None,
     backup_local_path: str | None,
@@ -275,25 +306,12 @@ async def refresh_source_existence(
             "size_bytes": res.size_bytes,
         }
 
-    targets = StorageService.normalize_targets(profile_targets_raw)
-    target_id = (source or {}).get("destination_id")
-    target = next((t for t in targets if str(t.get("id")) == str(target_id)), None)
-    if target is None:
+    resolved = resolve_destination_source(profile_targets_raw, backup_local_path, backup_name, backup_format, source)
+    if resolved is None:
         return {"available": False, "unavailable_reason": "missing", "size_bytes": None}
-
+    target, remote_path, archive_filename = resolved
     storage_type = target.get("storage_type")
-    archive_filename = str((source or {}).get("remote_filename") or "") or (backup_name or "")
-    if archive_filename == (backup_name or ""):
-        if backup_format and archive_filename and not archive_filename.endswith(f".{backup_format}"):
-            archive_filename = f"{archive_filename}.{backup_format}"
-        if backup_local_path and backup_local_path.lower().endswith(".enc") and not archive_filename.lower().endswith(".enc"):
-            archive_filename = f"{archive_filename}.enc"
     remote_root = target.get("remote_path", "") or target.get("root_path_or_id", "")
-    remote_path = (
-        source.get("remote_path")
-        if storage_type in {"google_drive", "onedrive"} and source.get("remote_path")
-        else _join_remote(remote_root, archive_filename)
-    )
 
     payload: dict[str, Any] = {
         "kind": "destination",
@@ -320,4 +338,5 @@ async def refresh_source_existence(
 __all__ = [
     "list_backups",
     "refresh_source_existence",
+    "resolve_destination_source",
 ]

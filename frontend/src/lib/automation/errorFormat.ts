@@ -65,6 +65,10 @@ export function formatAutomationTaskMessage(
         'automation.task_error.discord_webhook_http',
         `HTTP ${detail.status_code}`,
       )
+    } else if (code.startsWith('world_reset_start_')) {
+      localized = translateKeySafe(t, `api.world_reset.start.${code.slice('world_reset_start_'.length)}`, code)
+    } else if (code.startsWith('world_reset_')) {
+      localized = translateKeySafe(t, `api.world_reset.${code.slice('world_reset_'.length)}`, code)
     } else if (code.startsWith('suppressed:')) {
       const reason = code.slice('suppressed:'.length)
       localized = translateKeySafe(t, `automation.suppressed_reason_${reason}`, reason)

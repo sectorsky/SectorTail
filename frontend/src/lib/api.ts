@@ -31,6 +31,11 @@ import type {
   DashboardOverview,
   DashboardPresetId,
   ServerClonePayload,
+  CrashAnalysis,
+  ServerCrashOverview,
+  ServerLaunchResponse,
+  WorldResetOverview,
+  WorldResetTargets,
   ServerLogContentResponse,
   ServerLogFileListResponse,
   SystemHealthResponse,
@@ -405,11 +410,15 @@ export const serverApi = {
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
   //  サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } })),
-  start: (id: string) => api.post(`/servers/${id}/start`),
+  start: (id: string) => api.post<ServerLaunchResponse>(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
-  restart: (id: string) => api.post(`/servers/${id}/restart`),
+  restart: (id: string) => api.post<ServerLaunchResponse>(`/servers/${id}/restart`),
   //  強制停止は高危険操作のため再認証 (withReauth) を必須化。
   forceKill: (id: string) => withReauth(() => api.post(`/servers/${id}/force-kill`)),
+  getCrashes: (id: string) => api.get<ServerCrashOverview>(`/servers/${id}/crashes`),
+  resetCrashGuard: (id: string) => api.post(`/servers/${id}/crash-guard/reset`),
+  analyzeLog: (id: string, logId: string) =>
+    api.get<CrashAnalysis>(`/servers/${id}/logs/analysis`, { params: { log_id: logId } }),
   acceptEula: (id: string) => api.post(`/servers/${id}/eula`),
   downloadJar: (id: string) => api.post(`/servers/${id}/download-jar`),
   cancelDownload: (id: string, notificationId?: string) =>
@@ -495,7 +504,10 @@ export const serverApi = {
     ),
   getWorldInfo: (id: string | number) => api.get(`/servers/${id}/world`),
   resetDimension: (id: string | number, dimensionId: string) =>
-    api.post(`/servers/${id}/world/reset-dimension`, { dimension_id: dimensionId }),
+    api.post(`/servers/${id}/world/reset-dimension`, { dimension_id: dimensionId }, { timeout: 0 }),
+  listWorldResetTargets: (id: string | number) => api.get<WorldResetTargets>(`/servers/${id}/world/reset-targets`),
+  getWorldResetOverview: (id: string | number) => api.get<WorldResetOverview>(`/servers/${id}/world/reset-jobs`),
+  cancelWorldResetReservation: (id: string | number) => api.delete(`/servers/${id}/world/reset-jobs/active`),
   importWorld: (id: string | number, file: Blob | File) => {
     const f = new FormData()
     f.append('file', file)
@@ -508,7 +520,7 @@ export const serverApi = {
   listWorldResetBackups: (id: string | number) =>
     api.get(`/servers/${id}/world/reset-backups`),
   restoreWorldResetBackup: (id: string | number, filename: string) =>
-    api.post(`/servers/${id}/world/reset-backups/restore`, { filename }),
+    api.post(`/servers/${id}/world/reset-backups/restore`, { filename }, { timeout: 0 }),
   upgradeVersion: (
     id: string | number,
     data: {
@@ -1283,22 +1295,28 @@ const serverScope = (serverId?: string) => ({ params: serverId ? { server_id: se
 
 export const automationApi = {
   list: (serverId?: string) => api.get<Automation[]>('/automations', serverScope(serverId)),
-  create: (data: AutomationPayload, serverId?: string) => api.post<Automation>('/automations', data, serverScope(serverId)),
-  update: (id: string, data: AutomationPayload) => api.patch<Automation>(`/automations/${id}`, data),
+  // EN: Requests that let an automation erase a world are answered with a reauthentication challenge.
+  // JA: オートメーションによるワールドの消去につながる要求には、再認証が求められる。
+  create: (data: AutomationPayload, serverId?: string) =>
+    withReauth(() => api.post<Automation>('/automations', data, serverScope(serverId))),
+  update: (id: string, data: AutomationPayload) =>
+    withReauth(() => api.patch<Automation>(`/automations/${id}`, data)),
   remove: (id: string) => api.delete(`/automations/${id}`),
-  toggle: (id: string) => api.patch(`/automations/${id}/toggle`),
-  duplicate: (id: string) => api.post<Automation>(`/automations/${id}/duplicate`),
+  toggle: (id: string) => withReauth(() => api.patch(`/automations/${id}/toggle`)),
+  duplicate: (id: string) => withReauth(() => api.post<Automation>(`/automations/${id}/duplicate`)),
   exportJson: (id: string) => api.get(`/automations/${id}/export`),
   importJson: (data: Record<string, unknown>, serverId?: string) =>
-    api.post<Automation>('/automations/import', data, serverScope(serverId)),
+    withReauth(() => api.post<Automation>('/automations/import', data, serverScope(serverId))),
   runNow: (
     id: string,
     options: { run_mode?: 'normal' | 'manual' | 'test_safe'; bypass_conditions?: boolean } = {},
   ) =>
-    api.post(`/automations/${id}/run-now`, {
-      run_mode: options.run_mode ?? 'manual',
-      bypass_conditions: options.bypass_conditions ?? false,
-    }),
+    withReauth(() =>
+      api.post(`/automations/${id}/run-now`, {
+        run_mode: options.run_mode ?? 'manual',
+        bypass_conditions: options.bypass_conditions ?? false,
+      }),
+    ),
   dryRun: (id: string, payload: AutomationDryRunPayload = {}) =>
     api.post<AutomationDryRunResponse>(`/automations/${id}/dry-run`, payload),
   dryRunDraft: (
@@ -1326,7 +1344,7 @@ export const automationApi = {
   listConfirmations: (params?: { server_id?: string; status?: string }) =>
     api.get('/automations/confirmations', { params }),
   approveConfirmation: (confirmationId: string) =>
-    api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/approve`),
+    withReauth(() => api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/approve`)),
   rejectConfirmation: (confirmationId: string) =>
     api.post(`/automations/confirmations/${encodeURIComponent(confirmationId)}/reject`),
 }

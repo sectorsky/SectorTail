@@ -69,6 +69,7 @@ from routers import (  # noqa: E402
     servers,
     transfer,
     users,
+    world_resets,
 )
 from routers.admin_logs import router as admin_logs_router  # noqa: E402
 from routers.community import router as community_router  # noqa: E402
@@ -179,6 +180,15 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001
         logger.warning("Orphan server recovery skipped on startup: %s", exc)
 
+    # EN: Undo or finish world resets cut short by a crash before anything can start a server.
+    # JA: サーバーが起動できる状態になる前に、異常終了で中断したワールドリセットを取り消すか完了させる。
+    try:
+        from services.world_reset.service import recover_on_boot
+
+        await recover_on_boot()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Interrupted world resets could not be checked on startup: %s", str(exc))
+
     from database import AsyncSessionLocal
     from models import MinecraftServer
     from sqlalchemy import update
@@ -220,6 +230,9 @@ async def lifespan(app: FastAPI):
     app.state.automation = automation_service
     automation_service.start()
     await automation_service.reload_from_db()
+    # EN: Reservations missed while SectorTail was off must exist before the boot auto-start below.
+    # JA: SectorTail の停止中に取りこぼした予約は、後続の自動起動より前に作成しておく。
+    await automation_service.recover_missed_world_resets()
 
     # EN: Background watcher for temporary permission grant expiry and notifications.
     # JA: 期限付き権限の自動失効 / 失効前通知ウォッチャー。
@@ -606,6 +619,7 @@ app.include_router(server_mods_router, prefix="/api/servers", tags=["server-mods
 app.include_router(server_mods_search_router, prefix="/api/servers", tags=["server-mods-search"])
 app.include_router(server_mods_updates_router, prefix="/api/servers", tags=["server-mods-updates"])
 app.include_router(datapacks.router, prefix="/api/servers", tags=["server-datapacks"])
+app.include_router(world_resets.router, prefix="/api/servers", tags=["world-resets"])
 app.include_router(server_network_router, prefix="/api/servers", tags=["server-network"])
 app.include_router(network_router, prefix="/api/network", tags=["network"])
 app.include_router(console.router, prefix="/api/console", tags=["console"])

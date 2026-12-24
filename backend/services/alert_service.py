@@ -941,7 +941,7 @@ async def execute_approved_action(
         success = await proc.start()
         if not success:
             await _update_alert_server_status(server.id, "stopped")
-            return {"result": "failed", "reason": "start_failed"}
+            return {"result": "failed", "reason": getattr(proc, "last_start_error", "") or "start_failed"}
         await _update_alert_server_status(server.id, "running")
         return {"result": "ok"}
 

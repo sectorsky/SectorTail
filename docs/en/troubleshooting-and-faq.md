@@ -16,6 +16,10 @@ Use this reference to diagnose common startup, reverse-proxy, Java, storage, Win
 - **Symptom**: First login asks for password for `admin`.
 - **Resolution**: Read `data/initial_admin_password.txt` (relative to `DATA_DIR`) created with `0600` permissions on initial DB bootstrap, or check container startup logs (`docker compose logs sectortail`). After signing in and updating the password at `/security`, the bootstrap file is automatically deleted.
 
+### A Server Is No Longer Started or Restarted Automatically
+
+Automatic starts and restarts stop when a server keeps crashing. Fix the probable cause shown on the server page, then start the server manually. See "Crash Analysis and Blocking of Automatic Starts" in [Automation & Monitoring](automation-and-monitoring.md) for the conditions and how to remove the block.
+
 ---
 
 ## 2. Reverse Proxy, WebSocket & Cookie Issues
@@ -41,6 +45,10 @@ Use this reference to diagnose common startup, reverse-proxy, Java, storage, Win
 
 ### Windows Port or File-Lock Symptoms
 - Check Windows Firewall TCP rules (`3000`, and `11443` if exposing direct backend API/WS) and avoid editing open daily `.log` files directly with programs that lock writes exclusively. Use `/api/admin/logs/tail` (Admin Log Viewer UI) or `PowerShell Get-Content -Wait`.
+
+### A Reserved World Reset Fails and the Server Does Not Start
+- **Resolution**: Check the notification center for the cause. Fix it, for example by freeing disk space, and start the server again, or cancel the reservation in the World tab of the server settings.
+- **If the message says the world could not be put back**: The files are kept in `.sectortail-world-reset` in the server folder. Do not delete it. Check the disk and any process using the files, then start the server again. SectorTail retries putting the world back at every start.
 
 ### Android Termux Constraints (`Experimental`)
 - Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg install openjdk-21` provides Java). Per-PID CPU telemetry may show restricted values depending on Android kernel/SELinux restrictions, and webpack uses memory caching automatically via `IS_TERMUX`.

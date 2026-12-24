@@ -14,6 +14,7 @@ import re
 import shutil
 import stat
 import tempfile
+import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -22,8 +23,28 @@ from typing import Any, Dict, List, Tuple
 from core.config import settings
 from core.logging import get_logger
 
-from services.nbt_parser import parse_level_dat
 from services.path_safety import UnsafePathError, ensure_no_symlink_ancestors, resolve_within
+from services.world_reset.engine import (
+    MANIFEST_NAME,
+    MODE_TERRAIN,
+    ResetPlan,
+    build_plan,
+    create_backup,
+    execute_reset,
+    read_manifest,
+    recover_interrupted,
+    replace_paths,
+)
+from services.world_reset.errors import WorldResetError
+from services.world_reset.layout import (
+    NETHER,
+    OVERWORLD,
+    THE_END,
+    WorldLayout,
+    detect_layout,
+    read_properties,
+    supports_worlds,
+)
 
 logger = get_logger(__name__)
 
@@ -87,27 +108,25 @@ def _dir_size_bytes(path: str) -> int:
     return total
 
 
-def _create_dimension_backup(server_id: str, dimension_name: str, source_path: str) -> str:
+def _folder_backup(server: Any, label: str, rel: str) -> None:
     """
-    EN: Create a safety backup zip archive of a dimension before deletion or reset.
-    JA: ディメンション削除・初期化前に安全用バックアップ ZIP アーカイブを作成する。
+    EN: Archive one existing folder, with verification, before it is replaced.
+    JA: 差し替え対象の既存フォルダ 1 件を、検証つきで退避する。
     """
-    backup_dir = _get_reset_backup_dir()
-    os.makedirs(backup_dir, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    zip_path = os.path.join(backup_dir, f"{server_id}_{dimension_name}_{ts}.zip")
+    plan = ResetPlan(detect_layout(server), MODE_TERRAIN, (label,), (rel,))
+    create_backup(plan, server.id, label, _get_reset_backup_dir())
 
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        if os.path.isdir(source_path):
-            for root, _, files in os.walk(source_path):
-                for f in files:
-                    fp = os.path.join(root, f)
-                    arcname = os.path.relpath(fp, source_path)
-                    zf.write(fp, arcname)
-        elif os.path.isfile(source_path):
-            zf.write(source_path, os.path.basename(source_path))
 
-    return zip_path
+def _empty_world_info(*, is_proxy: bool) -> Dict[str, Any]:
+    return {
+        "has_worlds": not is_proxy,
+        "is_proxy": is_proxy,
+        "level_name": "",
+        "seed": None,
+        "level_seed": None,
+        "dimensions": [],
+        "total_size_mb": 0.0,
+    }
 
 
 def get_world_info(server) -> Dict[str, Any]:
@@ -115,140 +134,40 @@ def get_world_info(server) -> Dict[str, Any]:
     EN: Inspect server directory and resolve dimensions, sizes, and seed information.
     JA: サーバーディレクトリを調査し、ディメンション構成、容量、シード値情報を解決する。
     """
-    stype = (getattr(server, "server_type", "") or "").lower()
-    if stype in PROXY_TYPES:
-        return {
-            "has_worlds": False,
-            "is_proxy": True,
-            "level_name": "",
-            "seed": None,
-            "level_seed": None,
-            "dimensions": [],
-            "total_size_mb": 0.0,
-        }
+    if not supports_worlds(getattr(server, "server_type", "")):
+        return _empty_world_info(is_proxy=True)
+    if not os.path.isdir(getattr(server, "directory", "") or ""):
+        return _empty_world_info(is_proxy=False)
 
-    server_dir = getattr(server, "directory", "") or ""
-    is_bedrock = stype == "bedrock"
-
-    level_name = "world"
-    props_path = os.path.join(server_dir, "server.properties")
-    props_seed = None
-    if os.path.isfile(props_path):
-        try:
-            with open(props_path, "r", encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    line = line.strip()
-                    if line.startswith("level-name="):
-                        level_name = line.partition("=")[2].strip() or level_name
-                    elif line.startswith("level-seed="):
-                        props_seed = line.partition("=")[2].strip() or None
-        except Exception:  # noqa: BLE001
-            pass
-
-    from services.path_safety import UnsafePathError, resolve_within
-
-    clean_level = level_name.replace("\\", "/").strip()
-    if (
-        not clean_level
-        or clean_level in (".", "..")
-        or "/" in clean_level
-        or "\x00" in clean_level
-        or ".." in clean_level
-    ):
-        raise ValueError(f"Unsafe level-name in server.properties: {level_name!r}")
-    level_name = clean_level
-
+    layout = detect_layout(server)
+    seed = layout.seed or read_properties(layout.server_dir).get("level-seed") or None
+    names = {OVERWORLD: "Overworld", NETHER: "Nether", THE_END: "The End"}
+    if layout.is_bedrock:
+        names = {OVERWORLD: "Bedrock World"}
     dimensions: List[Dict[str, Any]] = []
-    seed = props_seed
-
-    if is_bedrock:
-        try:
-            world_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
-        except UnsafePathError as exc:
-            raise ValueError(f"Unsafe world directory: {level_name!r}") from exc
-        db_dir = os.path.join(world_dir, "db")
-        size_bytes = _dir_size_bytes(world_dir)
+    for dimension_id, name in names.items():
+        target = layout.target(dimension_id)
+        root = target.root if target else ""
+        if not root and dimension_id == OVERWORLD:
+            root = f"{layout.world_root}/dimensions/minecraft/overworld" if layout.modern else layout.world_root
+        path = str(layout.server_dir / root) if root else ""
+        size_bytes = _dir_size_bytes(path) if path else 0
         dimensions.append(
             {
-                "id": "overworld",
-                "name": "Bedrock World",
-                "path": world_dir,
-                "exists": os.path.isdir(world_dir),
+                "id": dimension_id,
+                "name": name,
+                "path": path,
+                "exists": bool(path) and os.path.isdir(path),
                 "size_bytes": size_bytes,
                 "size_mb": round(size_bytes / (1024 * 1024), 2),
-                "resettable": os.path.isdir(db_dir),
+                "resettable": target is not None and bool(target.paths) and dimension_id not in layout.ambiguous,
             }
         )
-    else:
-        # Java edition
-        try:
-            world_dir = str(resolve_within(server_dir, level_name))
-            nether_paper = str(resolve_within(server_dir, f"{level_name}_nether"))
-            end_paper = str(resolve_within(server_dir, f"{level_name}_the_end"))
-        except UnsafePathError as exc:
-            raise ValueError(f"Unsafe world directory: {level_name!r}") from exc
-        nether_vanilla = os.path.join(world_dir, "DIM-1")
-        end_vanilla = os.path.join(world_dir, "DIM1")
-
-        level_dat_path = os.path.join(world_dir, "level.dat")
-        if os.path.isfile(level_dat_path):
-            try:
-                with open(level_dat_path, "rb") as f:
-                    dat = parse_level_dat(f.read())
-                    if dat.get("seed"):
-                        seed = dat["seed"]
-            except Exception:  # noqa: BLE001
-                pass
-
-        # 1. Overworld
-        overworld_size = _dir_size_bytes(world_dir)
-        dimensions.append(
-            {
-                "id": "overworld",
-                "name": "Overworld",
-                "path": world_dir,
-                "exists": os.path.isdir(world_dir),
-                "size_bytes": overworld_size,
-                "size_mb": round(overworld_size / (1024 * 1024), 2),
-                "resettable": os.path.isdir(world_dir),
-            }
-        )
-
-        # 2. Nether
-        nether_path = nether_paper if os.path.isdir(nether_paper) else nether_vanilla
-        nether_size = _dir_size_bytes(nether_path)
-        dimensions.append(
-            {
-                "id": "nether",
-                "name": "Nether",
-                "path": nether_path,
-                "exists": os.path.isdir(nether_path),
-                "size_bytes": nether_size,
-                "size_mb": round(nether_size / (1024 * 1024), 2),
-                "resettable": os.path.isdir(nether_path),
-            }
-        )
-
-        # 3. The End
-        end_path = end_paper if os.path.isdir(end_paper) else end_vanilla
-        end_size = _dir_size_bytes(end_path)
-        dimensions.append(
-            {
-                "id": "the_end",
-                "name": "The End",
-                "path": end_path,
-                "exists": os.path.isdir(end_path),
-                "size_bytes": end_size,
-                "size_mb": round(end_size / (1024 * 1024), 2),
-                "resettable": os.path.isdir(end_path),
-            }
-        )
-
-    total_bytes = sum(d["size_bytes"] for d in dimensions)
+    total_bytes = sum(_dir_size_bytes(str(layout.server_dir / root)) for root in layout.level_roots)
     return {
         "has_worlds": True,
         "is_proxy": False,
-        "level_name": level_name,
+        "level_name": layout.level_name,
         "seed": seed,
         "level_seed": seed,
         "dimensions": dimensions,
@@ -258,46 +177,21 @@ def get_world_info(server) -> Dict[str, Any]:
 
 def reset_dimension(server, dimension_id: str) -> Dict[str, Any]:
     """
-    EN: Reset specified world dimension (Overworld, Nether, or The End), backing up prior to wipe.
-    JA: 対象ディメンション（オーバーワールド、ネザー、エンド）を初期化し、削除前にバックアップを作成する。
+    EN: Erase the terrain of one dimension after a verified backup; the seed and player data stay in place.
+    JA: 検証済みの退避を作成してから、1 つの次元の地形を消去する。シード値とプレイヤーデータは維持する。
     """
-    stype = (getattr(server, "server_type", "") or "").lower()
-    if stype in PROXY_TYPES:
+    if not supports_worlds(getattr(server, "server_type", "")):
         raise ValueError("Proxy servers do not have dimensions to reset")
-
-    status_check_err = _ensure_server_stopped(server)
-    _ = status_check_err
-
-    info = get_world_info(server)
-    target_dim = next((d for d in info["dimensions"] if d["id"] == dimension_id), None)
-    if not target_dim or not target_dim["exists"]:
-        raise ValueError(f"Dimension '{dimension_id}' not found or does not exist")
-
-    target_path = target_dim["path"]
-    backup_file = _create_dimension_backup(server.id, dimension_id, target_path)
-
-    # EN: Execute clean dimension wipe based on target.
-    # JA: ディメンション種別に応じて安全な消去と再生成準備を実行。
-    if dimension_id == "overworld":
-        if stype == "bedrock":
-            db_dir = os.path.join(target_path, "db")
-            if os.path.isdir(db_dir):
-                shutil.rmtree(db_dir, ignore_errors=True)
-                os.makedirs(db_dir, exist_ok=True)
-        else:
-            # Overworld: delete region, entities, and poi to regenerate chunks with same seed
-            for sub in ("region", "poi", "entities"):
-                p = os.path.join(target_path, sub)
-                if os.path.isdir(p):
-                    shutil.rmtree(p, ignore_errors=True)
-    else:
-        # Nether or The End: wipe entire dimension folder
-        shutil.rmtree(target_path, ignore_errors=True)
-
-    logger.info("Reset dimension %s on server %s (backup: %s)", dimension_id, server.id, backup_file)
+    _ensure_server_stopped(server)
+    recover_interrupted(server.directory)
+    plan = build_plan(server, mode=MODE_TERRAIN, targets=(dimension_id,))
+    result = execute_reset(
+        plan, server_id=server.id, job_id=uuid.uuid4().hex, label=dimension_id, backup_dir=_get_reset_backup_dir()
+    )
+    logger.info("Reset dimension %s on server %s (backup: %s)", dimension_id, server.id, result.backup_path)
     return {
         "dimension_id": dimension_id,
-        "backup_archive": backup_file,
+        "backup_archive": result.backup_path,
         "status": "success",
     }
 
@@ -330,17 +224,19 @@ def import_world_archive(server, archive_source: bytes | str | Path) -> Dict[str
     staging_dir = tempfile.mkdtemp(prefix=".world_import_", dir=parent_dir)
     try:
         _safe_extract_world_zip(archive_source, staging_dir, skip_session_lock=False)
+        rel = Path(dest_dir).relative_to(Path(server_dir).resolve()).as_posix()
         if os.path.isdir(dest_dir):
-            _create_dimension_backup(server.id, f"world_pre_import_{level_name}", dest_dir)
-            shutil.rmtree(dest_dir, ignore_errors=True)
-        shutil.move(staging_dir, dest_dir)
+            _folder_backup(server, "world_pre_import", rel)
+        replace_paths(server_dir, uuid.uuid4().hex, [(Path(staging_dir), rel)])
     except Exception:
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise
     return get_world_info(server)
 
 
-def _safe_extract_world_zip(archive_source: bytes | str | Path, dest_dir: str, *, skip_session_lock: bool) -> None:
+def _safe_extract_world_zip(
+    archive_source: bytes | str | Path, dest_dir: str, *, skip_session_lock: bool, strip_prefix: bool = True
+) -> None:
     """
     EN: Safely unpack world ZIP from bytes or file path with symlink, zip-slip, entry count, and ratio bounds.
     JA: シンボリックリンク・ZipSlip・エントリ数・圧縮率および展開容量制限を検証しながらワールド ZIP を安全に展開する。
@@ -369,7 +265,7 @@ def _safe_extract_world_zip(archive_source: bytes | str | Path, dest_dir: str, *
             (m.filename.replace("\\", "/") for m in members if m.filename.replace("\\", "/").endswith("level.dat")),
             None,
         )
-        if level_dat_entry and "/" in level_dat_entry:
+        if strip_prefix and level_dat_entry and "/" in level_dat_entry:
             prefix = level_dat_entry.rsplit("level.dat", 1)[0]
 
         for m in members:
@@ -381,7 +277,7 @@ def _safe_extract_world_zip(archive_source: bytes | str | Path, dest_dir: str, *
             if prefix and fname.startswith(prefix):
                 fname = fname[len(prefix) :]
             fname = fname.lstrip("/")
-            if not fname or "\x00" in fname:
+            if not fname or "\x00" in fname or fname == MANIFEST_NAME:
                 continue
             if skip_session_lock and os.path.basename(fname.rstrip("/")) == "session.lock":
                 continue
@@ -533,38 +429,86 @@ def restore_dimension_backup(server, filename: str) -> Dict[str, Any]:
     if not os.path.isfile(backup_path):
         raise ValueError("Backup archive not found")
 
-    stem = base_name[len(f"{server.id}_") : -4]
-    dim_match = re.match(r"^(.+)_\d{8}_\d{6}$", stem)
-    dim_token = dim_match.group(1) if dim_match else stem
-
-    info = get_world_info(server)
-    level_name = info["level_name"] or "world"
-    server_dir = getattr(server, "directory", "") or ""
-    target_dim_id = "overworld" if dim_token.startswith("world_pre_import") else dim_token
-    dim_entry = next((d for d in info["dimensions"] if d["id"] == target_dim_id), None)
-
-    if dim_entry is not None:
-        dest_dir = dim_entry["path"]
-    elif stype == "bedrock":
-        dest_dir = str(resolve_within(server_dir, f"worlds/{level_name}"))
+    recover_interrupted(server.directory)
+    layout = detect_layout(server)
+    manifest = read_manifest(backup_path)
+    if manifest is not None:
+        restored = _restore_manifest(server, layout, backup_path, manifest)
     else:
-        dest_dir = str(resolve_within(server_dir, level_name))
-
-    parent_dir = os.path.dirname(dest_dir)
-    os.makedirs(parent_dir, exist_ok=True)
-    staging_dir = tempfile.mkdtemp(prefix=".world_restore_", dir=parent_dir)
-    try:
-        _safe_extract_world_zip(backup_path, staging_dir, skip_session_lock=True)
-        if os.path.isdir(dest_dir):
-            _create_dimension_backup(server.id, f"pre_restore_{target_dim_id}", dest_dir)
-            shutil.rmtree(dest_dir, ignore_errors=True)
-        shutil.move(staging_dir, dest_dir)
-    except Exception:
-        shutil.rmtree(staging_dir, ignore_errors=True)
-        raise
-    updated = get_world_info(server)
+        restored = _restore_single_folder(server, layout, backup_path, base_name)
     return {
-        **updated,
-        "restored_dimension": target_dim_id,
+        **get_world_info(server),
+        "restored_dimension": restored,
         "filename": base_name,
     }
+
+
+def _backup_label(server_id: str, base_name: str) -> str:
+    stem = base_name[len(f"{server_id}_") : -4]
+    match = re.match(r"^(.+)_\d{8}_\d{6}$", stem)
+    return match.group(1) if match else stem
+
+
+def _restore_manifest(server: Any, layout: WorldLayout, backup_path: str, manifest: Dict[str, Any]) -> str:
+    """
+    EN: Put back every path recorded in the manifest, keeping a backup of what is there now.
+    JA: マニフェストに記録された全パスを元に戻す。現在の内容は先に退避する。
+    """
+    paths = [str(rel) for rel in manifest["paths"]]
+    same_format = True
+    if manifest.get("mode") == MODE_TERRAIN and not layout.is_bedrock:
+        saved_modern = any(rel.startswith(f"{layout.world_root}/dimensions/minecraft/") for rel in paths)
+        legacy_folders = any((layout.server_dir / layout.world_root / name).is_dir() for name in ("region", "playerdata"))
+        same_format = not legacy_folders if saved_modern else not layout.modern
+    if (manifest.get("edition"), manifest.get("level_name")) != (layout.edition, layout.level_name) or not same_format:
+        raise WorldResetError("backup_layout_mismatch")
+
+    existing = tuple(rel for rel in paths if (layout.server_dir / rel).exists())
+    level_seed = manifest.get("level_seed")
+    label = _backup_label(server.id, os.path.basename(backup_path)).removeprefix("pre_restore_")
+    staging = Path(tempfile.mkdtemp(prefix=".world_restore_", dir=layout.server_dir))
+    try:
+        _safe_extract_world_zip(backup_path, str(staging), skip_session_lock=True, strip_prefix=False)
+        if existing:
+            plan = ResetPlan(layout, str(manifest["mode"]), (label,), existing, level_seed=level_seed)
+            create_backup(plan, server.id, f"pre_restore_{label}", _get_reset_backup_dir())
+        replace_paths(
+            server.directory, uuid.uuid4().hex, [(staging / rel, rel) for rel in paths], level_seed=level_seed
+        )
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return label
+
+
+def _restore_single_folder(server: Any, layout: WorldLayout, backup_path: str, base_name: str) -> str:
+    """
+    EN: Restore an archive that holds one folder without a manifest, choosing its place from its contents.
+    JA: マニフェストを持たない単一フォルダ形式の ZIP を、内容から復元先を判断して復元する。
+    """
+    label = _backup_label(server.id, base_name).removeprefix("pre_restore_")
+    target_id = OVERWORLD if label.startswith("world_pre_import") else label
+    if target_id == OVERWORLD:
+        rel = layout.world_root
+    elif target_id in (NETHER, THE_END) and not layout.is_bedrock:
+        suffix, folder = ("_nether", "DIM-1") if target_id == NETHER else ("_the_end", "DIM1")
+        with zipfile.ZipFile(backup_path) as archive:
+            is_sibling = any(name.replace("\\", "/").startswith(f"{folder}/") for name in archive.namelist())
+        if layout.modern:
+            raise WorldResetError("backup_layout_mismatch")
+        rel = f"{layout.world_root}{suffix}" if is_sibling else f"{layout.world_root}/{folder}"
+    else:
+        raise WorldResetError("backup_layout_mismatch")
+
+    dest = layout.server_dir / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staging = tempfile.mkdtemp(prefix=".world_restore_", dir=dest.parent)
+    try:
+        _safe_extract_world_zip(
+            backup_path, staging, skip_session_lock=True, strip_prefix=target_id == OVERWORLD
+        )
+        if dest.is_dir():
+            _folder_backup(server, f"pre_restore_{target_id}", rel)
+        replace_paths(server.directory, uuid.uuid4().hex, [(Path(staging), rel)])
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return target_id

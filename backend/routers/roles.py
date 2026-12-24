@@ -226,6 +226,24 @@ async def _ensure_non_admin_role_bounds(
             if allowed_servers is not None and sid not in allowed_servers:
                 raise _err(403, "delegation.error_server_not_allowed")
 
+    if permission_keys is None and server_scope_allow_all is None and server_scope_ids is None:
+        return
+    # EN: Fill the unchanged half from the stored role, since keys and servers only have meaning together.
+    # JA: 権限キーとサーバーは組み合わせて初めて意味を持つため、変更しない側は保存済みロールから補う。
+    final_keys = permission_keys
+    if final_keys is None:
+        final_keys = (await perms.role_to_dict(db, role))["permissions"] if role is not None else []
+    if server_scope_allow_all is not None or server_scope_ids is not None:
+        final_servers = None if server_scope_allow_all else set(server_scope_ids or [])
+    elif role is not None:
+        stored = await perms.role_server_scope_dict(db, role)
+        final_servers = None if stored["allow_all"] else set(stored["server_ids"])
+    else:
+        final_servers = set()
+    ok, key = await deleg.validate_role_definition(db, current_user, final_keys, final_servers)
+    if not ok:
+        raise _err(403, key)
+
 
 @router.post("", response_model=RoleOut)
 @router.post("/", response_model=RoleOut)

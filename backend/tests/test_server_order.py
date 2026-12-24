@@ -271,7 +271,7 @@ async def test_server_order_propagates_to_endpoints_and_services(
     # JA: 起動時自動起動がカスタム並び順に従って順次サーバーを起動すること。
     started_ids: list[str] = []
 
-    async def _fake_start(_session, server_id: str):
+    async def _fake_start(_session, server_id: str, *, unattended: bool = False):
         started_ids.append(server_id)
         return SimpleNamespace(ok=True, message="started")
 

@@ -16,7 +16,7 @@ import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
 import { isReauthCancelled } from '@/lib/reauth'
 import { toTzLabel } from '@/lib/serverDetailFormat'
-import { extractErrorMessage, langToBcp47 } from '@/lib/utils'
+import { extractErrorMessage, resolveLaunchMessage, langToBcp47 } from '@/lib/utils'
 import type { Backup, Metric, MetricsCapabilities, MinecraftServer, ServerStatusInfo } from '@/types'
 
 const FAST_POLL_MS = 2500
@@ -199,8 +199,7 @@ export function useServerDetail(serverId: string) {
     setActionLoading(kind)
     setServer(prev => (prev ? { ...prev, status: optimisticStatus } : null))
     try {
-      await fn()
-      toast.success(message)
+      toast.success(resolveLaunchMessage(await fn(), message, t))
       void loadServer(false)
       void loadLiveStatus()
       setTimeout(() => { void loadServer(false); void loadLiveStatus() }, 1500)
@@ -282,5 +281,6 @@ export function useServerDetail(serverId: string) {
     confirmForceKill,
     openRestoreModal,
     handleRestore,
+    loadServer,
   }
 }

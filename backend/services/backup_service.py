@@ -43,7 +43,8 @@ async def delete_backup(
     """
     from models import Backup, BackupProfile
 
-    from services.backup_runtime import archive_ext, parse_remote_artifacts
+    from services.backup_runtime import archive_ext
+    from services.backup_scope import ensure_local_target_usable, remote_delete_reference
     from services.storage_service import StorageService
 
     stmt = select(Backup).where(Backup.path == backup_path)
@@ -68,20 +69,16 @@ async def delete_backup(
             prof_res = await db.execute(select(BackupProfile).where(BackupProfile.id == backup.profile_id))
             profile = prof_res.scalar_one_or_none()
             if profile:
-                artifacts = parse_remote_artifacts(getattr(backup, "remote_artifacts_json", None))
                 targets = StorageService.normalize_targets(getattr(profile, "storage_targets", "[]"))
-                fallback_name = os.path.basename(backup.path or "") or (
-                    f"{backup.name}.{archive_ext(backup.format)}" if backup.name else ""
-                )
                 for target in targets:
                     if not target.get("is_enabled", True):
                         continue
-                    tid = str(target.get("id") or "")
-                    art = artifacts.get(tid) or {}
-                    file_id_or_path = str(art.get("file_id") or art.get("location") or "")
-                    remote_fname = str(art.get("remote_filename") or fallback_name)
+                    file_id_or_path, remote_fname = remote_delete_reference(
+                        backup, str(target.get("id") or ""), archive_ext(backup.format)
+                    )
                     if file_id_or_path or remote_fname:
                         try:
+                            await ensure_local_target_usable(db, str(backup.server_id), target)
                             await StorageService.delete_remote_file(
                                 target,
                                 file_id_or_path=file_id_or_path,

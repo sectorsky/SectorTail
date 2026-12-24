@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from models import DelegationRule, Role, User
 from sqlalchemy import select
@@ -283,32 +283,121 @@ async def can_set_permission_level(
     return True, None
 
 
+async def can_manage_user(
+    db: AsyncSession,
+    actor: User,
+    target: User,
+) -> Tuple[bool, Optional[str]]:
+    """
+    EN: Check delegation bounds plus the actor's own rank, for operations that hand authority to target.
+    JA: 対象へ権限を渡す操作のために、委任範囲に加えて実行者自身の順位も検証する。
+    """
+    if is_admin_user(actor):
+        return True, None
+    ok, key = await can_manage_target(db, actor, target)
+    if not ok:
+        return False, key
+    from services import user_service
+
+    if not user_service.can_edit(actor, target):
+        return False, "delegation.error_target_too_strong"
+    return True, None
+
+
+def _rule_servers(rule: DelegationRule) -> Optional[Set[str]]:
+    scope = _parse_server_scope(rule.allowed_server_ids)
+    return None if SERVER_ALL in scope else set(scope)
+
+
+def _within_servers(allowed: Optional[Set[str]], requested: Optional[Set[str]]) -> bool:
+    """
+    EN: Check that requested servers fit into allowed ones, where None means every server.
+    JA: 要求されたサーバー群が許可範囲に収まるかを判定する。None は全サーバーを表す。
+    """
+    if allowed is None:
+        return True
+    return requested is not None and requested <= allowed
+
+
+async def _role_reach(db: AsyncSession, role_id: str) -> Tuple[Set[str], Optional[Set[str]]]:
+    """
+    EN: Return the keys of a role and the servers on which its server-scoped keys take effect.
+    JA: ロールの権限キーと、サーバー依存キーが効力を持つサーバー群を返す。
+    """
+    from models import RoleServerScope
+
+    from services import permission_service as perms
+
+    keys = await _role_permission_keys(db, [role_id])
+    if not any(perms.is_server_scoped_permission(k) for k in keys):
+        return keys, set()
+    links = (await db.execute(select(RoleServerScope).where(RoleServerScope.role_id == role_id))).scalars().all()
+    if any(link.allow_all for link in links):
+        return keys, None
+    return keys, {link.server_id for link in links if link.server_id}
+
+
 async def validate_role_assignment(
     db: AsyncSession,
     actor: User,
     role_ids: List[str],
+    current_role_ids: Iterable[str] = (),
 ) -> Tuple[bool, Optional[str]]:
     """
-    EN: Validate whether actor can assign specified roles to target user or group.
-    JA: 実行者が指定されたロール群を対象ユーザーまたはグループへ付与可能か検証する。
+    EN: Validate that every role being added or removed fits into a single delegation rule of the actor.
+        Roles present both before and after are left out, so the actor may edit users who hold other roles.
+    JA: 追加・剥奪される各ロールが、実行者の単一の委任ルールに収まるかを検証する。
+        変更前後の両方にあるロールは対象外とし、他のロールを持つユーザーも編集できるようにする。
     """
     if is_admin_user(actor):
         return True, None
-    limits = await effective_limits(db, actor)
-    if not limits.active:
+    rules = await list_rules_for_delegatee(db, actor)
+    if not rules:
         return False, "delegation.error_not_delegated"
-    ids = list(dict.fromkeys(role_ids or []))
-    if not ids:
-        return True, None  # 全解除は制約対象外 (安全側)
-    if not ids or not set(ids).issubset(limits.allowed_role_ids):
-        return False, "delegation.error_role_not_allowed"
-    # ロールが持つ permission を actor 自身が保持しているか
-    role_perms = await _role_permission_keys(db, ids)
-    for key in role_perms:
-        from services import permission_service as perms
+    changed = {str(r) for r in role_ids or []} ^ {str(r) for r in current_role_ids or []}
+    if not changed:
+        return True, None
 
-        if not await perms.user_has_permission(db, actor, key):
+    from services import permission_service as perms
+
+    snapshot = await perms.load_permission_snapshot(db, actor)
+    for role_id in sorted(changed):
+        candidates = [rule for rule in rules if role_id in _parse_json_list(rule.allowed_role_ids)]
+        if not candidates:
+            return False, "delegation.error_role_not_allowed"
+        keys, servers = await _role_reach(db, role_id)
+        if not any(_within_servers(_rule_servers(rule), servers) for rule in candidates):
+            return False, "delegation.error_server_not_allowed"
+        if not await perms.snapshot_holds_keys(db, snapshot, keys, servers):
             return False, "delegation.error_cannot_grant_unowned"
+    return True, None
+
+
+async def validate_role_definition(
+    db: AsyncSession,
+    actor: User,
+    permission_keys: Iterable[str],
+    server_ids: Optional[Set[str]],
+) -> Tuple[bool, Optional[str]]:
+    """
+    EN: Validate the resulting keys and servers of a role as one unit, since holders receive the combination.
+    JA: 保持者には組み合わせとして効力が及ぶため、ロールの最終的な権限キーとサーバー群を一体で検証する。
+    """
+    if is_admin_user(actor):
+        return True, None
+    from services import permission_service as perms
+
+    keys = {str(k) for k in permission_keys}
+    servers = server_ids if any(perms.is_server_scoped_permission(k) for k in keys) else set()
+    rules = await list_rules_for_delegatee(db, actor)
+    if rules and not any(
+        keys <= set(_parse_json_list(rule.allowed_permission_keys)) and _within_servers(_rule_servers(rule), servers)
+        for rule in rules
+    ):
+        return False, "delegation.error_server_not_allowed"
+    snapshot = await perms.load_permission_snapshot(db, actor)
+    if not await perms.snapshot_holds_keys(db, snapshot, keys, servers):
+        return False, "delegation.error_cannot_grant_unowned"
     return True, None
 
 
@@ -319,20 +408,22 @@ async def validate_permission_grant(
     server_id: Optional[str],
 ) -> Tuple[bool, Optional[str]]:
     """
-    EN: Validate whether actor can grant or deny granular permission key.
-    JA: 実行者が指定された個別権限キー（allow/deny）を付与可能か検証する。
+    EN: Validate whether a single delegation rule lets the actor grant or deny this key on this server.
+    JA: 単一の委任ルールで、実行者がこのキーをこのサーバーに付与（allow/deny）できるかを検証する。
     """
     if is_admin_user(actor):
         return True, None
-    limits = await effective_limits(db, actor)
-    if not limits.active:
+    rules = await list_rules_for_delegatee(db, actor)
+    if not rules:
         return False, "delegation.error_not_delegated"
-    if permission_key not in limits.allowed_permission_keys:
+    candidates = [rule for rule in rules if permission_key in _parse_json_list(rule.allowed_permission_keys)]
+    if not candidates:
         return False, "delegation.error_permission_not_allowed"
     from services import permission_service as perms
 
     if perms.is_server_scoped_permission(permission_key):
-        if not server_allowed(limits, server_id):
+        requested = {server_id} if server_id else None
+        if not any(_within_servers(_rule_servers(rule), requested) for rule in candidates):
             return False, "delegation.error_server_not_allowed"
         ok = await perms.user_has_server_permission(db, actor, permission_key, server_id)
         if not ok:
@@ -446,5 +537,18 @@ async def validate_rule_within_granter_bounds(
         for pk in role_perms:
             if not await _granter_holds_key(pk):
                 return False, "delegation.error_cannot_grant_unowned"
+
+    # EN: The new rule must fit into one rule of the granter, or it would combine limits that were set separately.
+    # JA: 別々に設定された制限を合成しないよう、新しいルールは委任元の単一ルールに収まる必要がある。
+    if limits.active:
+        requested = None if SERVER_ALL in server_list else set(server_list)
+        own_rules = await list_rules_for_delegatee(db, granter)
+        if not any(
+            set(role_ids) <= set(_parse_json_list(rule.allowed_role_ids))
+            and {str(k) for k in allowed_permission_keys or []} <= set(_parse_json_list(rule.allowed_permission_keys))
+            and _within_servers(_rule_servers(rule), requested)
+            for rule in own_rules
+        ):
+            return False, "delegation.error_server_not_allowed"
 
     return True, None

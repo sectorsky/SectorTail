@@ -20,12 +20,15 @@ from typing import Any, Optional
 from core.config import settings
 
 from services import sevenzip
-from services.backup_state import get_lock
+from services.backup_archiver import calculate_hashes
+from services.backup_scope import is_trusted_archive
+from services.backup_state import hold_lock
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
 from services.path_safety import (
     UnsafePathError,
     ensure_no_symlink_ancestors,
+    iter_protected_launch_files,
     resolve_within,
     safe_extract_tar,
     safe_extract_zip,
@@ -669,6 +672,60 @@ async def _create_safety_backup(
         cleanup_staging(staging_dir)
 
 
+async def _is_untrusted_for_launch_files(server_id: str, archive_path: str) -> bool:
+    """
+    EN: Decide whether launch files in this archive must be ignored because SectorTail did not create it.
+    JA: SectorTail の作成物ではないため、アーカイブ内の起動ファイルを無視すべきかを判定する。
+    """
+    from database import AsyncSessionLocal
+
+    try:
+        hashes = await asyncio.to_thread(calculate_hashes, archive_path)
+        async with AsyncSessionLocal() as db:
+            return not await is_trusted_archive(db, server_id, hashes.get("sha256", ""))
+    except Exception as exc:  # noqa: BLE001
+        # EN: Fail closed: without a confirmed match the launch files stay as they are.
+        # JA: 一致を確認できない場合は安全側に倒し、起動ファイルを現状のまま維持する。
+        logger.warning("Archive origin check failed for server=%s: %s", server_id, str(exc))
+        return True
+
+
+def _remove_except_launch_files(path: str) -> None:
+    """
+    EN: Delete a restore target while leaving protected launch files and their parent directories in place.
+    JA: 保護対象の起動ファイルとその親ディレクトリを残したまま、復元対象を削除する。
+    """
+    kept = set(iter_protected_launch_files(path))
+    if not kept:
+        if os.path.isdir(path):
+            shutil.rmtree(path, ignore_errors=True)
+        elif os.path.exists(path):
+            os.remove(path)
+        return
+    for current, dirs, files in os.walk(path, topdown=False, followlinks=False):
+        for name in files:
+            entry = Path(current) / name
+            if entry not in kept:
+                entry.unlink()
+        for name in dirs:
+            entry = Path(current) / name
+            if entry.is_symlink():
+                entry.unlink()
+            elif not any(entry.iterdir()):
+                entry.rmdir()
+
+
+def _carry_over_launch_files(previous_dir: str, server_dir: str) -> None:
+    """
+    EN: Copy the current launch files into a fully replaced server directory.
+    JA: 完全置換したサーバーディレクトリへ、現在の起動ファイルを引き継ぐ。
+    """
+    for source in iter_protected_launch_files(previous_dir):
+        destination = resolve_within(server_dir, source.relative_to(previous_dir).as_posix())
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination, follow_symlinks=False)
+
+
 async def restore_backup(
     server_id: str,
     server_dir: str,
@@ -681,8 +738,7 @@ async def restore_backup(
     JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
     """
     _emit_restore_automation_event(server_id, "restore_started")
-    lock = get_lock(server_id)
-    async with lock:
+    async with hold_lock(server_id):
         source = options.get("source") or {"kind": "local"}
 
         # ===========================================================
@@ -792,6 +848,13 @@ async def restore_backup(
                 await NotificationService.update(None, notif_id, status="failed", message=msg)
                 return _result_response(False, msg)
 
+            # EN: Judge the archive before decryption because the recorded checksum covers the stored file.
+            # JA: 記録済みチェックサムは保存ファイル自体のものなので、復号する前に判定する。
+            protect_launch_files = bool(options.get("protect_launch_files"))
+            skipped_launch_files: Optional[list[str]] = None
+            if protect_launch_files and await _is_untrusted_for_launch_files(server_id, local_archive_path):
+                skipped_launch_files = []
+
             try:
                 local_archive_path, dec_dir, _ = await _maybe_decrypt_for_read(
                     local_archive_path,
@@ -843,7 +906,9 @@ async def restore_backup(
                             raise UnsafePathError("Invalid partial restore deletion target")
                         ensure_no_symlink_ancestors(server_resolved, target_resolved)
                         full_path = str(target_resolved)
-                        if os.path.isdir(full_path):
+                        if protect_launch_files:
+                            await asyncio.to_thread(_remove_except_launch_files, full_path)
+                        elif os.path.isdir(full_path):
                             shutil.rmtree(full_path, ignore_errors=True)
                         elif os.path.exists(full_path):
                             os.remove(full_path)
@@ -865,9 +930,12 @@ async def restore_backup(
                     local_archive_path,
                     server_dir,
                     target_paths if not full_restore else None,
+                    skipped_launch_files,
                 )
 
                 if full_restore and not overwrite:
+                    if skipped_launch_files is not None and os.path.isdir(temp_dir):
+                        await asyncio.to_thread(_carry_over_launch_files, temp_dir, server_dir)
                     shutil.rmtree(temp_dir, ignore_errors=True)
                 # server.properties is authoritative for the restored server port.
                 try:
@@ -920,8 +988,10 @@ async def restore_backup(
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Restored server.properties port sync skipped: %s", exc)
                 _emit_restore_automation_event(server_id, "restore_completed")
-                extra_out = {"safety_backup_name": safety_info["name"]} if safety_info else None
-                return _result_response(True, extra=extra_out)
+                extra_out: dict[str, Any] = {"safety_backup_name": safety_info["name"]} if safety_info else {}
+                if skipped_launch_files:
+                    extra_out["skipped_launch_files"] = len(skipped_launch_files)
+                return _result_response(True, extra=extra_out or None)
             except Exception as exc:  # noqa: BLE001
                 logger.error("Restore failed: %s", exc)
                 _emit_restore_automation_event(server_id, "restore_failed")
@@ -938,7 +1008,12 @@ async def restore_backup(
                 shutil.rmtree(cleanup_dir, ignore_errors=True)
 
 
-def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] | None) -> None:
+def _extract_archive(
+    backup_path: str,
+    server_dir: str,
+    target_paths: list[str] | None,
+    skipped_launch_files: list[str] | None = None,
+) -> None:
     """
     EN: Safely extract zip, tar.gz/tgz, or 7z backup archives using strict symlink, traversal, and size guards.
     JA: シンボリックリンク・トラバーサル・展開容量上限を適用してバックアップアーカイブを安全に展開する。
@@ -955,6 +1030,7 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             max_ratio=max_ratio,
             reject_symlinks=True,
             include_prefixes=target_paths,
+            skipped_launch_files=skipped_launch_files,
         )
         return
     if backup_path.endswith((".tar.gz", ".tgz")):
@@ -965,9 +1041,10 @@ def _extract_archive(backup_path: str, server_dir: str, target_paths: list[str] 
             max_entries=max_entries,
             max_ratio=max_ratio,
             include_prefixes=target_paths,
+            skipped_launch_files=skipped_launch_files,
         )
         return
     if backup_path.endswith(".7z"):
-        sevenzip.extract(backup_path, server_dir, target_paths)
+        sevenzip.extract(backup_path, server_dir, target_paths, skipped_launch_files=skipped_launch_files)
         return
     raise ValueError("Unsupported archive format")

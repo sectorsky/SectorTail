@@ -23,6 +23,7 @@ import pytest
 from apscheduler.triggers.cron import CronTrigger
 from automation_helpers import make_profile
 from core import config as _config_mod
+from core.crypto import decrypt_str, encrypt_str
 from core.security import create_access_token, decode_access_token, get_current_user, hash_password, require_admin
 from database import Base, get_db
 from httpx import ASGITransport, AsyncClient
@@ -170,6 +171,127 @@ def test_server_properties_rcon_secret_exclusion_and_custom_key_deletion(tmp_pat
     assert "server-port=25565" in raw_text
     assert "enable-rcon=true" in raw_text
     assert "custom.beta=" not in raw_text
+
+
+@pytest.mark.asyncio
+async def test_properties_api_blocks_rcon_password_key_aliases(tmp_path: Path, monkeypatch):
+    """
+    EN: Ensure key spellings that Java reads as rcon.password cannot change the secret through the properties API.
+    JA: Java が rcon.password と解釈するキー表記を使っても、プロパティ API から秘密情報を変更できないことを検証する。
+    """
+    from services.server_properties import sync_properties_to_db
+
+    srv_dir = tmp_path / "java_srv"
+    srv_dir.mkdir()
+    props_file = srv_dir / "server.properties"
+    original = "server-port=25565\nenable-rcon=true\nrcon.port=25575\nrcon.password=SuperSecret123\n"
+    props_file.write_text(original, encoding="utf-8")
+
+    async with _isolated_db(tmp_path, monkeypatch) as session_maker:
+        admin = User(id="adm-1", username="adm1", hashed_password=hash_password("pw"), role="admin", is_active=True)
+        server = MinecraftServer(
+            id="srv-1",
+            name="java_srv",
+            server_type="paper",
+            mc_version="1.21.1",
+            directory=str(srv_dir),
+            port=25565,
+            port_secondary=25565,
+            rcon_enabled=True,
+            rcon_port=25575,
+            rcon_password=encrypt_str("SuperSecret123"),
+        )
+        async with session_maker() as db:
+            db.add_all([admin, server])
+            await db.commit()
+        app.dependency_overrides[get_current_user] = lambda: admin
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            # EN: Surrounding whitespace is trimmed, so the protected key is recognized and ignored.
+            # JA: 前後の空白は除去されるため、保護対象キーと判定されて無視される。
+            for key in ("rcon.password ", "\trcon.password", "\u3000rcon.password"):
+                res = await client.put("/api/servers/srv-1/properties", json={"updates": {key: "evil"}})
+                assert res.status_code == 200, (key, res.text)
+                assert props_file.read_text(encoding="utf-8") == original
+
+            for key in (
+                "rcon.password=x",
+                "rcon.password:x",
+                "rcon.password x",
+                "rcon\\.password",
+                "\\u0072con.password",
+                "rcon.password\x00",
+                "a\nrcon.password",
+                "#note",
+                "  ",
+            ):
+                res = await client.put("/api/servers/srv-1/properties", json={"updates": {key: "evil"}})
+                assert res.status_code == 400, (key, res.text)
+                assert res.json()["detail"] == "i18n:api.servers.invalid_property_key"
+                assert props_file.read_text(encoding="utf-8") == original
+
+            res = await client.put("/api/servers/srv-1/properties", json={"updates": {" custom-mod.key_1 ": "ok"}})
+            assert res.status_code == 200
+            assert res.json()["custom_properties"] == {"custom-mod.key_1": "ok"}
+
+        sync_properties_to_db(server)
+        assert decrypt_str(server.rcon_password) == "SuperSecret123"
+
+
+@pytest.mark.parametrize(
+    ("server_type", "value", "stored"),
+    [
+        ("paper", "pack\\", "pack\\\\"),
+        ("paper", "pack\\\\", "pack\\\\"),
+        ("paper", "pack\\\\\\", "pack\\\\\\\\"),
+        ("paper", "pack\\\x00", "pack\\\\"),
+        ("paper", "\\u00A7aHi", "\\u00A7aHi"),
+        ("bedrock", "pack\\", "pack\\"),
+    ],
+)
+def test_property_value_trailing_backslash_does_not_swallow_next_line(
+    tmp_path: Path, server_type: str, value: str, stored: str
+):
+    """
+    EN: Verify an unpaired trailing backslash is escaped for Java so the following setting stays effective.
+    JA: 末尾の対になっていないバックスラッシュが Java 版でエスケープされ、次行の設定が有効なまま残ることを検証する。
+    """
+    from services.server_properties import save_categorized_properties
+
+    props_file = tmp_path / "server.properties"
+    props_file.write_text("custom.alpha=one\nonline-mode=true\n", encoding="utf-8")
+    server = SimpleNamespace(
+        name="srv", server_type=server_type, mc_version="1.21.1", directory=str(tmp_path), port=25565, motd=""
+    )
+    save_categorized_properties(server, {"custom.alpha": value})
+    assert props_file.read_text(encoding="utf-8") == f"custom.alpha={stored}\nonline-mode=true\n"
+
+
+def test_motd_sync_escapes_trailing_backslash_and_is_stable(tmp_path: Path):
+    """
+    EN: Verify MOTD synchronization escapes a trailing backslash once and does not grow on repeated syncs.
+    JA: MOTD 同期が末尾のバックスラッシュを一度だけエスケープし、同期を繰り返しても増えないことを検証する。
+    """
+    from services.server_properties import sync_properties_to_db, sync_server_properties
+
+    props_file = tmp_path / "server.properties"
+    props_file.write_text("motd=old\nonline-mode=true\n", encoding="utf-8")
+    server = SimpleNamespace(
+        name="srv",
+        server_type="paper",
+        mc_version="1.21.1",
+        directory=str(tmp_path),
+        port=25565,
+        port_secondary=None,
+        motd="Welcome\\",
+        rcon_enabled=False,
+        rcon_port=None,
+        rcon_password="",
+    )
+    for _ in range(3):
+        sync_server_properties(server)
+        assert props_file.read_text(encoding="utf-8").startswith("motd=Welcome\\\\\nonline-mode=true\n")
+        sync_properties_to_db(server)
 
 
 @pytest.mark.asyncio

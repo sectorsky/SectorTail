@@ -9,6 +9,7 @@ Provides directory listing, file viewing/editing with encoding conversion, uploa
 one-time download tickets with rate limiting, archiving/unarchiving, and batch operations.
 """
 
+import asyncio
 import os
 from typing import Annotated, Optional
 
@@ -18,13 +19,17 @@ from core.rate_limiter import limiter
 from core.security import authenticate_token
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
-from models import MinecraftServer
+from models import MinecraftServer, User
 from services import audit_service, download_ticket_service, file_service, sevenzip
 from services import permission_service as perms
 from services.audit_service import AuditAction
 from services.file_service import BinaryFileError, FileTooLargeError
 from services.notification_service import NotificationService
-from services.path_safety import UnsafePathError, is_protected_launch_file
+from services.path_safety import (
+    UnsafePathError,
+    is_protected_launch_file,
+    iter_protected_launch_files,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,16 +39,44 @@ _MAX_WRITE_TEXT_BYTES = 10 * 1024 * 1024
 _MAX_UPLOAD_FILE_BYTES = 2 * 1024 * 1024 * 1024
 
 
-def _ensure_launch_script_allowed(current_user, *paths: str) -> None:
+async def _ensure_launch_script_allowed(current_user, base: str, *paths: str, include_tree: bool = False) -> None:
     """
     EN: Block non-admin mutations against server launch scripts and Java argument files.
+        include_tree also rejects directories that contain such files, for operations that remove or relocate them.
     JA: 管理者以外のユーザーが起動スクリプトおよび JVM 引数設定ファイルを変更・削除することを禁止する。
+        include_tree を指定すると、それらを含むディレクトリの削除・移動も拒否する。
     """
     if getattr(current_user, "role", "user") == "admin":
         return
     for p in paths:
-        if is_protected_launch_file(str(p or "")):
+        raw = str(p or "")
+        blocked = is_protected_launch_file(raw)
+        if not blocked:
+            # EN: Also judge the resolved path, since a symlink or a Windows short name can point at a launch file.
+            # JA: シンボリックリンクや Windows の短縮名が起動ファイルを指し得るため、解決後のパスでも判定する。
+            try:
+                resolved = file_service.safe_path(base, raw)
+            except UnsafePathError:
+                raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+            blocked = is_protected_launch_file(resolved)
+            if not blocked and include_tree and os.path.isdir(resolved):
+                found = await asyncio.to_thread(lambda r=resolved: next(iter_protected_launch_files(r), None))
+                blocked = found is not None
+        if blocked:
             raise HTTPException(403, detail="i18n:api.files.launch_script_admin_only")
+
+
+def _effective_destination(base: str, src: str, dst: str) -> str:
+    """
+    EN: Return the path actually written when dst is an existing directory that receives src by name.
+    JA: dst が既存ディレクトリの場合に、src の名前で実際に書き込まれるパスを返す。
+    """
+    try:
+        if os.path.isdir(file_service.safe_path(base, dst)) and not os.path.isdir(file_service.safe_path(base, src)):
+            return os.path.join(dst, os.path.basename(os.path.normpath(src.replace("\\", "/"))))
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    return dst
 
 
 async def _check_file_perm(db, current_user, server_id: str, key: str) -> None:
@@ -202,7 +235,7 @@ async def chmod_file(
     raw_mode = body.get("mode")
     if not rel_path or rel_path in {".", "./"} or raw_mode is None:
         raise HTTPException(400, detail="i18n:api.files.invalid_mode")
-    _ensure_launch_script_allowed(current_user, rel_path)
+    await _ensure_launch_script_allowed(current_user, base, rel_path)
     try:
         if isinstance(raw_mode, str):
             cleaned = raw_mode.strip().lower()
@@ -257,7 +290,7 @@ async def write_file(
     content = body.get("content")
     if not target_path or not isinstance(content, str):
         raise HTTPException(400, detail="i18n:api.files.invalid_path")
-    _ensure_launch_script_allowed(current_user, target_path)
+    await _ensure_launch_script_allowed(current_user, base, target_path)
     if len(content.encode("utf-8", errors="replace")) > _MAX_WRITE_TEXT_BYTES:
         raise HTTPException(413, detail="i18n:api.files.file_too_large")
     encoding = str(body.get("encoding") or "utf-8")
@@ -294,8 +327,8 @@ async def delete_file(
     JA: ファイルまたはディレクトリを再帰的に削除する。
     """
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
-    _ensure_launch_script_allowed(current_user, path)
     base = await _get_server_dir(server_id, db)
+    await _ensure_launch_script_allowed(current_user, base, path, include_tree=True)
     try:
         ok = await file_service.delete_path(base, path)
     except UnsafePathError:
@@ -380,7 +413,7 @@ async def upload_file(
     if not raw_name or raw_name in {".", "./"} or raw_name.endswith("/.") or "\x00" in raw_name:
         raise HTTPException(400, detail="i18n:api.files.invalid_path")
     rel_target = os.path.join(path, raw_name) if path else raw_name
-    _ensure_launch_script_allowed(current_user, rel_target, raw_name)
+    await _ensure_launch_script_allowed(current_user, base, rel_target)
     try:
         safe = file_service.safe_path(base, rel_target)
         if os.path.abspath(safe) == os.path.abspath(base):
@@ -481,6 +514,12 @@ async def download_file(
             raise HTTPException(401, detail="i18n:api.files.download_ticket_invalid")
         path = record["path"]
         user_id = record["user_id"]
+        # EN: Re-check the issuer because the account or its permissions may have been revoked after issuance.
+        # JA: 発行後にアカウントや権限が失効している場合があるため、発行者を利用時にも再検証する。
+        issuer = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if issuer is None or not issuer.is_active:
+            raise HTTPException(401, detail="i18n:api.files.download_ticket_invalid")
+        await _check_file_perm(db, issuer, server_id, "server.file.read")
     else:
         if not token:
             raise HTTPException(401, detail="i18n:auth.invalid_credentials")
@@ -532,8 +571,10 @@ async def rename_file(
     await _check_file_perm(db, current_user, server_id, "server.file.write")
     old_path = str((body or {}).get("old_path") or "")
     new_name = str((body or {}).get("new_name") or "")
-    _ensure_launch_script_allowed(current_user, old_path, new_name, os.path.join(os.path.dirname(old_path), new_name))
     base = await _get_server_dir(server_id, db)
+    if is_protected_launch_file(new_name) and getattr(current_user, "role", "user") != "admin":
+        raise HTTPException(403, detail="i18n:api.files.launch_script_admin_only")
+    await _ensure_launch_script_allowed(current_user, base, old_path, include_tree=True)
     try:
         ok = await file_service.rename_path(base, old_path, new_name)
     except UnsafePathError:
@@ -569,8 +610,10 @@ async def copy_file(
     dst = str((body or {}).get("dst") or "").strip()
     if not src or not dst:
         raise HTTPException(400, detail="i18n:files.copy_failed")
-    _ensure_launch_script_allowed(current_user, dst)
     base = await _get_server_dir(server_id, db)
+    await _ensure_launch_script_allowed(current_user, base, dst, _effective_destination(base, src, dst))
+    if os.path.isdir(file_service.safe_path(base, src)):
+        await _ensure_launch_script_allowed(current_user, base, src, include_tree=True)
     try:
         ok = await file_service.copy_path(base, src, dst)
     except UnsafePathError:
@@ -607,7 +650,7 @@ async def compress_files(
     if archive_format not in {"zip", "tar.gz"}:
         raise HTTPException(400, detail="i18n:files.compress_failed")
     dest_name = str(body.get("dest_name") or "")
-    _ensure_launch_script_allowed(current_user, dest_name)
+    await _ensure_launch_script_allowed(current_user, base, dest_name)
     try:
         ok = await file_service.compress_paths(
             base,
@@ -703,7 +746,7 @@ async def batch_delete(
     await _check_file_perm(db, current_user, server_id, "server.file.delete")
     base = await _get_server_dir(server_id, db)
     paths = body.get("paths", [])
-    _ensure_launch_script_allowed(current_user, *(str(p) for p in paths))
+    await _ensure_launch_script_allowed(current_user, base, *(str(p) for p in paths), include_tree=True)
     try:
         for p in paths:
             await file_service.delete_path(base, p)
@@ -739,7 +782,8 @@ async def batch_move(
     paths = list(body.get("paths") or [])
     for p in paths:
         dst = os.path.join(dst_dir, os.path.basename(str(p)))
-        _ensure_launch_script_allowed(current_user, str(p), dst)
+        await _ensure_launch_script_allowed(current_user, base, str(p), include_tree=True)
+        await _ensure_launch_script_allowed(current_user, base, dst, _effective_destination(base, str(p), dst))
     try:
         for p in paths:
             dst = os.path.join(dst_dir, os.path.basename(str(p)))
@@ -776,7 +820,9 @@ async def batch_copy(
     paths = list(body.get("paths") or [])
     for p in paths:
         dst = os.path.join(dst_dir, os.path.basename(str(p)))
-        _ensure_launch_script_allowed(current_user, dst)
+        await _ensure_launch_script_allowed(current_user, base, dst, _effective_destination(base, str(p), dst))
+        if os.path.isdir(file_service.safe_path(base, str(p))):
+            await _ensure_launch_script_allowed(current_user, base, str(p), include_tree=True)
     try:
         for p in paths:
             dst = os.path.join(dst_dir, os.path.basename(str(p)))

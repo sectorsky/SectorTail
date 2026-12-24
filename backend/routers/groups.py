@@ -278,6 +278,30 @@ async def _ensure_non_admin_group_manageable(
         await _ensure_non_admin_users_manageable(db, current_user, member_ids)
 
 
+async def _ensure_group_authority_delegable(db: AsyncSession, current_user: User, group: Usergroup) -> None:
+    """
+    EN: Require the group's roles and grants to be delegable, because membership changes hand them to users.
+    JA: メンバーの増減でグループの権限がユーザーへ移るため、グループのロールと個別権限が委任可能であることを求める。
+    """
+    if deleg.is_admin_user(current_user):
+        return
+    role_ids = (await db.execute(select(GroupRole.role_id).where(GroupRole.group_id == group.id))).scalars().all()
+    ok, key = await deleg.validate_role_assignment(db, current_user, list(role_ids))
+    if not ok:
+        raise _err(403, key or "delegation.error_role_not_allowed")
+    grants = (
+        await db.execute(
+            select(GroupPermissionGrant.server_id, Permission.key)
+            .join(Permission, Permission.id == GroupPermissionGrant.permission_id)
+            .where(GroupPermissionGrant.group_id == group.id)
+        )
+    ).all()
+    for server_id, permission_key in grants:
+        ok, key = await deleg.validate_permission_grant(db, current_user, permission_key, server_id or None)
+        if not ok:
+            raise _err(403, key or "delegation.error_permission_not_allowed")
+
+
 # ────────────────────────────────────────────────────────────
 # グループ一覧 / 詳細
 # ────────────────────────────────────────────────────────────
@@ -402,6 +426,7 @@ async def delete_group(
 ):
     group = await _get_group_or_404(db, group_id)
     await _ensure_non_admin_group_manageable(db, current_user, group)
+    await _ensure_group_authority_delegable(db, current_user, group)
     # EN: Revoke members' sessions before deletion so dropped group permissions apply immediately.
     # JA: 削除時の権限喪失を即時反映するため対象メンバーのセッションを事前に失効させる。
     affected = await _revoke_member_sessions(db, [m.user_id for m in group.member_links])
@@ -433,6 +458,8 @@ async def set_group_members(
     current_by_user = {m.user_id: m for m in current}
     changed_ids = list(new_ids ^ set(current_by_user.keys()))
     await _ensure_non_admin_users_manageable(db, current_user, changed_ids)
+    if changed_ids:
+        await _ensure_group_authority_delegable(db, current_user, group)
     for uid, link in current_by_user.items():
         if uid not in new_ids:
             await db.delete(link)
@@ -470,12 +497,14 @@ async def set_group_roles(
     await _ensure_non_admin_group_manageable(db, current_user, group)
     # EN: Enforce delegation bounds so non-admin actors cannot assign roles or permissions they lack.
     # JA: 委任ルール制約として、自身が保持・委任許可されていないロールの付与を禁止する。
-    ok, key = await deleg.validate_role_assignment(db, current_user, payload.role_ids)
+    current = (await db.execute(select(GroupRole).where(GroupRole.group_id == group.id))).scalars().all()
+    ok, key = await deleg.validate_role_assignment(
+        db, current_user, payload.role_ids, [link.role_id for link in current]
+    )
     if not ok:
         raise _err(403, key)
 
     new_ids = set(dict.fromkeys(payload.role_ids or []))
-    current = (await db.execute(select(GroupRole).where(GroupRole.group_id == group.id))).scalars().all()
     current_by_role = {r.role_id: r for r in current}
     for rid, link in current_by_role.items():
         if rid not in new_ids:

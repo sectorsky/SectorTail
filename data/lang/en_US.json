@@ -339,7 +339,8 @@
     "qa_java": "Manage Java",
     "refresh_interval_label": "Auto Refresh Interval",
     "refresh_off": "Auto-refresh: Off",
-    "refresh_seconds": "Auto-refresh: {sec}s"
+    "refresh_seconds": "Auto-refresh: {sec}s",
+    "triage_server_guarded": "Crashed, automatic starts blocked"
   },
   "servers": {
     "title": "Servers",
@@ -713,7 +714,8 @@
     "regex_error": "Regex error: {error}",
     "regex_toggle": "Toggle Regex Search",
     "start_disabled_no_eula": "Cannot start until Minecraft EULA is accepted",
-    "start_disabled_no_jar": "Cannot start because the launch JAR/binary is missing"
+    "start_disabled_no_jar": "Cannot start because the launch JAR/binary is missing",
+    "crash_guard_open": "Automatic starts and restarts are blocked because the crash persists. Check the cause, then start the server manually."
   },
   "audit": {
     "title": "Audit Logs",
@@ -810,7 +812,9 @@
       "system_update_failed": "System update failed",
       "system_rollback_start": "System rollback started",
       "system_rollback_completed": "System rollback completed",
-      "system_rollback_failed": "System rollback failed"
+      "system_rollback_failed": "System rollback failed",
+      "server_crash_guard_open": "Automatic starts blocked after crashes",
+      "server_crash_guard_reset": "Automatic starts unblocked"
     },
     "actor": "Actor",
     "action_filter": {
@@ -1576,6 +1580,7 @@
       "browserS3Missing": "Access Key / Secret / Bucket not entered. Please fill them and retry.",
       "browserGenericMissing": "Required connection fields are missing. Please fill them and retry.",
       "browserDestinationNotFound": "Destination details did not match the saved profile. Save your changes first, or retry — the picker will retry with your current edits automatically.",
+      "secretReentryRequired": "The saved password or key cannot be reused because the connection endpoint changed. Enter it again",
       "hint": {
         "authenticated": "Ready to pick a folder",
         "expiredOauth": "OAuth token expired. Refresh the token or re-login.",
@@ -1710,6 +1715,7 @@
       "restore_force_continue": "Forcing restore to continue, ignoring server state...",
       "restore_file_not_found": "The backup file to restore was not found.",
       "restore_completed": "Restore completed.",
+      "restore_completed_launch_skipped": "Restore completed. For safety, {count} launch file(s) in the archive were not restored and the current ones were kept.",
       "restore_failed": "Restore failed: {error}",
       "decryption_password_required": "This backup archive is encrypted. Please enter the decryption password.",
       "decryption_failed": "Failed to decrypt backup archive. Please verify your password.",
@@ -1782,6 +1788,8 @@
     "error_command_hook_timeout": "Backup pre/post shell command timed out",
     "error_invalid_download_ticket": "Backup download ticket is invalid, expired, or already used",
     "error_local_path_not_allowed": "Local backup path is outside the allowed backup directories",
+    "error_local_path_admin_only": "Non-administrators can only use local paths inside this server's own backup folder. Ask an administrator to configure any other location",
+    "error_upload_name_exists": "A file with the same name already exists. Rename the file and upload it again",
     "error_password_query_forbidden": "Passing decryption password in URL query parameters is not allowed; request a download ticket instead",
     "error_private_network_blocked": "Connecting to private network storage hosts is disabled by server configuration",
     "error_storage_host_unresolvable": "Could not resolve storage hostname",
@@ -1873,6 +1881,7 @@
     "error_password_weak": "Password must contain both letters and digits",
     "error_wrong_current_password": "Current password is incorrect",
     "error_cannot_edit_privileged": "You cannot edit users with an equal or higher permission level (including yourself)",
+    "error_target_has_unowned_permissions": "You cannot reset the password or MFA of a user who holds permissions you do not have. Ask an administrator",
     "error_cannot_edit_superuser": "The initial admin user (superuser) cannot be edited",
     "error_cannot_delete_admin": "The initial admin user cannot be deleted",
     "error_cannot_self_delete": "You cannot delete your own account",
@@ -2530,7 +2539,11 @@
       "event_filter": "{body} ({op} {value})",
       "event_occurred": "\"{event}\" occurred within {seconds}s",
       "event_not_occurred": "\"{event}\" did not occur within {seconds}s",
-      "event_min_count": "{body} (at least {count} times)"
+      "event_min_count": "{body} (at least {count} times)",
+      "task_world_reset_terrain_scheduled": "Reset terrain at the scheduled time",
+      "task_world_reset_terrain_next_start": "Reset terrain right before the next start",
+      "task_world_reset_recreate_scheduled": "Recreate the world at the scheduled time",
+      "task_world_reset_recreate_next_start": "Recreate the world right before the next start"
     },
     "cond": {
       "host": {
@@ -2753,7 +2766,8 @@
       "http_request": "HTTP request",
       "automation_enable": "Enable automation",
       "automation_disable": "Disable automation",
-      "clone_server": "Clone Server"
+      "clone_server": "Clone Server",
+      "world_reset": "World reset"
     },
     "task_desc": {
       "server_start": "Start the target server. Skipped if already running.",
@@ -2771,7 +2785,8 @@
       "http_request": "Send an arbitrary HTTP request. Success is judged by the response status code.",
       "automation_enable": "Enables another automation so it can fire again.",
       "automation_disable": "Disables another automation. A run in progress continues, and it no longer fires.",
-      "clone_server": "Duplicates server data and configuration to create a new instance or synchronized clone."
+      "clone_server": "Duplicates server data and configuration to create a new instance or synchronized clone.",
+      "world_reset": "Resets the world on schedule, or reserves a reset for right before the next start."
     },
     "task_tip": {
       "server_start": "Start the target server.",
@@ -2789,7 +2804,8 @@
       "http_request": "Arbitrary HTTP request, evaluated by status code.",
       "automation_enable": "Enables the chosen automation. Targeting itself does nothing and succeeds.",
       "automation_disable": "Disables the chosen automation. It may target itself; the current run still finishes.",
-      "clone_server": "Duplicates worlds and configuration from source server. Flushes live world writes safely if running."
+      "clone_server": "Duplicates worlds and configuration from source server. Flushes live world writes safely if running.",
+      "world_reset": "Launches and backups are kept from overlapping. If something fails, the original world is put back."
     },
     "task_result_msg": {
       "started": "Started",
@@ -2880,7 +2896,19 @@
       "discord_footer_icon": "Embed Footer Icon URL",
       "discord_webhook_username": "Webhook Display Name",
       "discord_webhook_avatar": "Webhook Avatar URL",
-      "discord_allow_mentions": "Allow Mentions"
+      "discord_allow_mentions": "Allow Mentions",
+      "timing": "When to reset",
+      "world_mode": "Reset method",
+      "targets": "Targets",
+      "seed_mode": "Seed",
+      "seed": "Seed value",
+      "keep_player_data": "Player data",
+      "keep_packs": "Data packs and settings",
+      "announce_minutes": "Warning (minutes before)",
+      "backup_keep": "Backups to keep",
+      "backup_enabled": "Backup before reset",
+      "backup_disabled_ack": "Confirm no restore",
+      "on_start_failure": "If the reset before start fails"
     },
     "task_field_tip": {
       "server_id": "Target server (shown only on the global admin page).",
@@ -2958,7 +2986,19 @@
       "discord_footer_icon": "Small icon URL in the Embed footer (supports {server_icon_url} attachment).",
       "discord_webhook_username": "Overrides webhook sender display name (supports {player}, {server_name}; reserved words neutralized).",
       "discord_webhook_avatar": "Overrides webhook sender avatar with an HTTPS URL (attachment:// server icons are omitted here by Discord).",
-      "discord_allow_mentions": "When enabled, permits user and role mentions in this message. Disabled by default for safety."
+      "discord_allow_mentions": "When enabled, permits user and role mentions in this message. Disabled by default for safety.",
+      "timing": "\"Right before the next start\" only makes a reservation at the scheduled time and resets the world at the next launch. Automatic restarts after a crash do not trigger it.",
+      "world_mode": "\"Terrain only\" regenerates terrain with the same seed. \"Recreate the world\" also resets game rules and other world data.",
+      "targets": "Erases terrain, builds, and entities in the selected targets. Player inventories are kept.",
+      "seed_mode": "The seed for the new world. This changes level-seed in server.properties.",
+      "seed": "Up to 64 letters or digits.",
+      "keep_player_data": "Carries inventories, advancements, and statistics over to the new world.",
+      "keep_packs": "Carries data packs and world setting files over to the new world.",
+      "announce_minutes": "How many minutes before stopping to warn players in the game. Use 0 for no warning.",
+      "backup_keep": "Counts only backups made by automated resets of this server. The oldest are deleted first.",
+      "backup_enabled": "Saves the parts being reset to a ZIP file and verifies it before erasing anything.",
+      "backup_disabled_ack": "Without a backup, there is no way to undo a completed reset.",
+      "on_start_failure": "What to do when the reset is not possible, for example because the disk is full."
     },
     "task_field_ph": {
       "server_id": "Choose server",
@@ -3037,7 +3077,19 @@
       "discord_footer_icon": "{server_icon_url}",
       "discord_webhook_username": "{player}",
       "discord_webhook_avatar": "{player_avatar_2d_url}",
-      "discord_allow_mentions": ""
+      "discord_allow_mentions": "",
+      "seed": "e.g. 12345",
+      "keep_player_data": "Keep inventories and advancements",
+      "keep_packs": "Keep data packs and setting files",
+      "backup_enabled": "Create a backup",
+      "backup_disabled_ack": "I understand that the world cannot be restored",
+      "timing": "Right before the next start",
+      "world_mode": "Terrain only",
+      "targets": "Overworld, Nether",
+      "seed_mode": "Random every time",
+      "announce_minutes": "5",
+      "backup_keep": "3",
+      "on_start_failure": "Do not start"
     },
     "task_common_meta": "Common settings",
     "task_common_meta_tip": "Per-task common settings: enable/disable, continue-on-failure, retry, timeout.",
@@ -3083,7 +3135,9 @@
         "datetime": "Specific datetime",
         "weekly": "Weekday & time",
         "webhook": "Webhook mode",
-        "bot": "Bot mode"
+        "bot": "Bot mode",
+        "terrain": "Terrain only",
+        "recreate": "Recreate the world"
       },
       "notify_category": {
         "info": "Info",
@@ -3126,7 +3180,20 @@
         "backup_failed": "Backup failed",
         "custom": "Custom"
       },
-      "empty_choice": "(none)"
+      "empty_choice": "(none)",
+      "timing": {
+        "scheduled": "At the scheduled time",
+        "next_start": "Right before the next start"
+      },
+      "seed_mode": {
+        "random": "Random every time",
+        "current": "Same as now",
+        "fixed": "Specify"
+      },
+      "on_start_failure": {
+        "block": "Do not start (recommended)",
+        "start": "Cancel the reservation and start"
+      }
     },
     "task_advanced_section": "Advanced settings",
     "task_advanced_section_tip": "Less commonly used fields. Expand to edit them.",
@@ -3263,7 +3330,13 @@
       "crash_discord_alert_name": "Crash Alert",
       "empty_server_backup_title": "Backup When Empty",
       "empty_server_backup_desc": "Creates a backup after the last player leaves.",
-      "empty_server_backup_name": "Backup When Empty"
+      "empty_server_backup_name": "Backup When Empty",
+      "monthly_world_reset_title": "Monthly world reset",
+      "monthly_world_reset_desc": "Resets terrain right before the first start after 4:00 AM on the 1st of each month.",
+      "monthly_world_reset_name": "Monthly world reset",
+      "weekly_world_reset_title": "Weekly world reset",
+      "weekly_world_reset_desc": "Every Monday at 4:00 AM, warns players, stops the server, resets terrain, and starts it again.",
+      "weekly_world_reset_name": "Weekly world reset"
     },
     "draft_dry_run_btn": "Dry-Run Draft",
     "draft_dry_run_default_name": "Draft Profile",
@@ -3384,7 +3457,15 @@
       "webhook_credential_not_found": "Selected Webhook credential set is missing or disabled.",
       "webhook_url_required": "Discord Webhook URL is empty.",
       "conditions_not_met": "Execution conditions were not satisfied.",
-      "secret_empty": "Stored credential secret is empty."
+      "secret_empty": "Stored credential secret is empty.",
+      "crash_guard_open": "Skipped because starts are blocked after crashes",
+      "world_reset_done": "The world was reset",
+      "world_reset_reserved": "Reserved a reset for the next start",
+      "world_reset_too_soon": "Skipped because the last automated reset was less than an hour ago",
+      "world_reset_missed": "Skipped because SectorTail was not running at the scheduled time",
+      "world_reset_restart_failed": "The reset finished, but the server could not be started",
+      "simulated_world_reset_no_io": "Checked the reset (no files were changed)",
+      "world_reset_empty": "There was no terrain data to erase, so the world is unchanged."
     },
     "cond_op_tip": "AND requires every condition inside this group to match; OR matches when at least one condition is true.",
     "cond_negate_tip": "Inverts the evaluated result of this entire group (logical NOT).",
@@ -3684,7 +3765,19 @@
     "suppressed_reason_chain_depth_exceeded": "Skipped because the automation chain reached its limit",
     "notif_cancelled": "The run was cancelled",
     "toggled_on": "Automation enabled",
-    "toggled_off": "Automation disabled"
+    "toggled_off": "Automation disabled",
+    "world_reset": {
+      "select_server": "Select a server first to choose targets.",
+      "load_error": "The list of worlds could not be loaded.",
+      "extra_worlds": "Additional worlds",
+      "missing_target": "{name} (not found)",
+      "ambiguous_target": "{name} (unclear)",
+      "bedrock_note": "Bedrock Edition stores terrain and player data together, so both methods erase player data.",
+      "player_position_note": "Players appear at their previous coordinates and may end up inside new terrain.",
+      "no_backup_warning": "No backup is made, so a completed reset cannot be undone.",
+      "start_anyway_warning": "The server starts with the problem unresolved. For example, a full disk can prevent the world from being saved. It stays stopped if the original world could not be put back.",
+      "ack_required": "Action {index}: confirm that the world cannot be restored, or turn the backup on."
+    }
   },
   "players": {
     "title": "Player Management",
@@ -4144,7 +4237,28 @@
     "type_automation": "Automation",
     "type_automation_confirmation": "Automation Approval",
     "type_automation_skipped": "Automation Skipped",
-    "type_automation_message": "Automation Message"
+    "type_automation_message": "Automation Message",
+    "auto_start_skipped_crash_guard": "Boot auto-start for server \"{server}\" was skipped because starts are blocked after crashes.",
+    "crash_detected_title": "Server crashed ({server})",
+    "crash_detected_body": "Server \"{server}\" terminated unexpectedly.",
+    "crash_guard_title": "Automatic starts and restarts blocked ({server})",
+    "crash_guard_window_limit": "Server \"{server}\" crashed {count} times within {minutes} minutes. Check the cause, then start it manually.",
+    "crash_guard_unrecoverable": "The cause of the crash of server \"{server}\" cannot be resolved by restarting. Check its settings and installed files.",
+    "crash_guard_recurred": "Server \"{server}\" crashed again after a manual start, before becoming stable.",
+    "crash_guard_restart_failed": "The automatic restart of server \"{server}\" failed.",
+    "crash_open_server": "View on server page",
+    "type_world_reset": "World reset",
+    "world_reset_title": "World reset: {server}",
+    "world_reset_done": "The world was reset. Backup: {backup}",
+    "world_reset_done_no_backup": "The world was reset. No backup was made.",
+    "world_reset_failed": "The world was not reset. {reason}",
+    "world_reset_failed_blocked": "The reset failed, so the server was not started. {reason} Fix the cause and start again, or cancel the reservation.",
+    "world_reset_failed_started": "The reset failed. The reservation was cancelled and the server started with its existing world. {reason}",
+    "world_reset_rollback_failed": "The server is blocked from starting because the world could not be put back. {reason}",
+    "world_reset_interrupted": "The reset was interrupted. {reason}",
+    "world_reset_missed": "The reset in \"{automation}\" was skipped because SectorTail was not running at the scheduled time. It will run at the next scheduled time.",
+    "world_reset_launch_failed": "The server could not be started. Check the console for the cause.",
+    "world_reset_empty": "There was no terrain data to erase, so the world is unchanged."
   },
   "server_detail": {
     "title": "Server Detail",
@@ -4403,9 +4517,9 @@
     "auto_start_on_boot": "Start automatically on system boot",
     "auto_start_on_boot_desc": "Automatically starts this server when SectorTail system boots up.",
     "auto_restart_on_crash": "Restart automatically on crash",
-    "auto_restart_on_crash_desc": "Attempts to automatically restart the server if the process terminates unexpectedly.",
-    "max_crash_restarts": "Max consecutive retry count",
-    "max_crash_restarts_hint": "1-10 times. Counter resets automatically after stable runtime (~3 minutes).",
+    "auto_restart_on_crash_desc": "Attempts to automatically restart the server if the process terminates unexpectedly. Causes that a restart cannot resolve are not retried.",
+    "max_crash_restarts": "Max restarts after crashes",
+    "max_crash_restarts_hint": "1-10 times. Automatic starts and restarts stop once consecutive crashes, or crashes within 30 minutes, exceed this number.",
     "crash_restart_delay_sec": "Restart delay (seconds)",
     "crash_restart_delay_sec_hint": "3-300 seconds. Waits for complete process teardown and file flushing.",
     "clone_section_title": "Clone Server",
@@ -4872,6 +4986,7 @@
       "port_active_conflict": "Cannot start because port {port} is currently in use by another running server ({server})",
       "invalid_port": "Port {port} is invalid. Specify a value between 1 and 65535",
       "invalid_server_name": "The server name (server-name) cannot contain semicolons (;)",
+      "invalid_property_key": "The setting key name is empty or contains characters that are not allowed (whitespace, '=', ':', '\\', or a leading '#' or '!')",
       "name_in_use": "Server name '{name}' is already in use",
       "dir_missing": "Server directory does not exist (ghost server)",
       "dir_not_found": "Directory not found: {path}",
@@ -4931,7 +5046,8 @@
       "name_required": "Server name is required",
       "server_dir_missing": "Source server directory was not found",
       "server_name_exists": "A server with this name already exists",
-      "invalid_download_url": "Download URL is invalid or not allowed"
+      "invalid_download_url": "Download URL is invalid or not allowed",
+      "crash_guard_reset": "Automatic starts are allowed again"
     },
     "console": {
       "process_not_found": "Server process not found",
@@ -5288,6 +5404,50 @@
     "events": {
       "ticket_failed": "Failed to obtain realtime event WebSocket ticket.",
       "unauthorized": "Unauthorized realtime event stream access."
+    },
+    "world_reset": {
+      "unsupported_server_type": "This server type has no worlds.",
+      "server_dir_missing": "The server folder was not found.",
+      "server_required": "Select the server to reset.",
+      "properties_unreadable": "The world name could not be read from server.properties.",
+      "unsafe_level_name": "level-name in server.properties contains characters that are not allowed.",
+      "unsafe_path": "Files outside the server folder cannot be changed.",
+      "symlink_unsupported": "Worlds containing symbolic links cannot be reset.",
+      "world_not_found": "No world was found. Start the server once to create it.",
+      "layout_ambiguous": "Data in both the old and new storage formats was found, so the target is unclear.",
+      "target_missing": "A selected world no longer exists. Review the settings.",
+      "nothing_to_reset": "There is no terrain data to reset.",
+      "seed_unknown": "The current seed could not be read.",
+      "seed_invalid": "Use up to 64 letters, digits, spaces, or _ + . - for the seed.",
+      "insufficient_space": "The backup location does not have enough free space.",
+      "backup_failed": "The backup could not be created or verified.",
+      "backup_unreadable": "The backup could not be read.",
+      "backup_layout_mismatch": "The backup uses a different storage format from the current world and cannot be restored.",
+      "backup_running": "Stopped because a backup was still running after a long wait.",
+      "rollback_failed": "The world could not be put back. The files are kept in .sectortail-world-reset in the server folder.",
+      "move_failed": "Files could not be moved. The world is unchanged.",
+      "verification_failed": "The check after the reset failed. The world is unchanged.",
+      "world_in_use": "Another process is using the world.",
+      "server_busy": "The server was starting or stopping.",
+      "stop_failed": "The server could not be stopped.",
+      "already_running": "A world reset is already running.",
+      "no_reservation": "There is no reservation.",
+      "reservation_cancelled": "The reservation was cancelled.",
+      "resetting_before_start": "The world will be reset as reserved before the server starts. You will be notified of the result.",
+      "options_invalid": "The world reset settings are invalid.",
+      "targets_required": "Select at least one target to reset.",
+      "bedrock_targets_unsupported": "Bedrock Edition cannot reset only part of a world.",
+      "bedrock_player_data_unsupported": "Bedrock Edition cannot keep player data.",
+      "backup_ack_required": "Confirm that the world cannot be restored to continue without a backup.",
+      "interrupted": "Interrupted because SectorTail stopped. The world is unchanged.",
+      "unexpected": "An unexpected error occurred. Check the system log.",
+      "start": {
+        "world_busy": "The world is being processed. Try again when it finishes.",
+        "backup_running": "Start the server again after the backup finishes. The reserved reset runs at launch.",
+        "reset_failed": "The server was not started because the reserved world reset failed. Check the notification for the cause.",
+        "rollback_failed": "The server cannot start because the world could not be put back. Check the notification for the cause.",
+        "cancelled": "The launch was cancelled."
+      }
     }
   },
   "auth": {
@@ -5650,7 +5810,7 @@
     "error_not_delegated": "No delegation rule is configured for this operation",
     "error_cannot_manage_admin": "Admin accounts cannot be managed",
     "error_target_too_strong": "The target holds stronger permissions than delegated",
-    "error_role_not_allowed": "Roles outside the delegated scope cannot be assigned",
+    "error_role_not_allowed": "Roles outside the delegated scope cannot be assigned or removed",
     "error_permission_not_allowed": "Permissions outside the delegated scope cannot be granted",
     "error_server_not_allowed": "Servers outside the delegated scope cannot be used",
     "error_cannot_grant_unowned": "You cannot grant permissions you do not hold",
@@ -6695,6 +6855,79 @@
     "download_raw_gz": "Download Raw (.gz)",
     "tail_lines": "Tail Lines"
   },
+  "crash": {
+    "title": "Crash status",
+    "analysis_title": "Crash analysis",
+    "probable_cause": "Probable cause",
+    "suspects": "Suspected mods / plugins",
+    "suspects_note": "These candidates are inferred from the log and may not be the actual cause.",
+    "evidence": "Supporting log lines",
+    "occurred_at": "Occurred",
+    "exit_code": "Exit code",
+    "uptime": "Uptime",
+    "detected_exception": "Exception",
+    "history": "Earlier crashes ({count})",
+    "open_report": "Open log",
+    "open_mods": "Go to mods / plugins",
+    "start_server": "Start server",
+    "reset": "Unblock without starting",
+    "reset_success": "Automatic starts are allowed again",
+    "reset_error": "Failed to unblock automatic starts",
+    "analyzing": "Analyzing...",
+    "analysis_error": "This log could not be analyzed",
+    "category": {
+      "java_version": "Java version mismatch",
+      "jvm_option": "Invalid JVM argument",
+      "out_of_memory": "Out of memory",
+      "mod_dependency": "Missing or incompatible required mod",
+      "mod_error": "Mod / plugin error",
+      "port_in_use": "Port conflict",
+      "world_locked": "World in use by another process",
+      "watchdog": "Server stopped responding (ended by the watchdog)",
+      "jvm_fatal": "Java runtime failure",
+      "killed": "Killed from outside",
+      "unknown": "Could not be determined"
+    },
+    "advice": {
+      "java_version": "Select the required Java version or newer in the server settings.",
+      "jvm_option": "Review the JVM arguments and memory sizes in the server settings.",
+      "out_of_memory": "Raise the maximum memory, or reduce mods, plugins, or view distance. Also check free memory on the host.",
+      "mod_dependency": "Install the mod named in the supporting lines in a compatible version.",
+      "mod_error": "Update the candidate, or disable it temporarily to see whether the crash recurs. Take a backup before making changes.",
+      "port_in_use": "Stop the process using the same port, or change the port number.",
+      "world_locked": "Check whether another server process is still using the same world.",
+      "watchdog": "A single tick took too long. Check the suspected mods and the load on the host.",
+      "jvm_fatal": "Update Java and check mods that include native libraries.",
+      "killed": "The OS may have ended the process because the host ran out of memory. Check free memory and the maximum memory setting.",
+      "unknown": "Open the log to review the details."
+    },
+    "java_versions": "Required: Java {required} / In use: Java {current}",
+    "java_required": "Required: Java {required} or newer",
+    "confidence": {
+      "high": "Likelihood: high",
+      "medium": "Likelihood: medium",
+      "low": "Likelihood: low"
+    },
+    "guard": {
+      "open_title": "Automatic starts and restarts are blocked",
+      "half_open_title": "Checking stability after the start",
+      "half_open_desc": "The server returns to normal after about 3 minutes of uptime. If it crashes before then, automatic starts and restarts are blocked again.",
+      "open_hint": "Fix the cause, then start the server. A manual start removes the block.",
+      "reason": {
+        "window_limit": "The number of crashes within {minutes} minutes exceeded the limit ({max}).",
+        "consecutive_limit": "Restarts after consecutive crashes reached the limit ({max}).",
+        "unrecoverable": "The detected cause cannot be resolved by restarting.",
+        "recurred": "The server crashed again after a manual start, before becoming stable.",
+        "restart_failed": "The automatic restart could not launch the server."
+      }
+    },
+    "discord": {
+      "cause": "Probable cause: {cause}",
+      "suspects": "Suspects: {names}",
+      "exit_code": "Exit code: {code}",
+      "guarded": "Automatic starts and restarts are now blocked."
+    }
+  },
   "server_properties": {
     "title": "Game Properties (server.properties)",
     "subtitle": "Configure game rules, world generation, and difficulty via GUI.",
@@ -6744,7 +6977,7 @@
     "bedrock_world": "Bedrock World",
     "reset_btn": "Reset",
     "reset_confirm_title": "Confirm Reset: {dimension}",
-    "reset_confirm_desc": "Terrain and build data for {dimension} will be permanently deleted and regenerated upon next start. A safety backup will be stored in backups/dimension_resets/.",
+    "reset_confirm_desc": "Terrain, builds, and entities in {dimension} will be erased and regenerated with the same seed at the next start. A backup for restoring is made first.",
     "reset_confirm_running": "Dimensions cannot be reset while the server is running. Please stop the server first.",
     "reset_executing": "Resetting...",
     "reset_success": "{dimension} has been reset. A safety backup was created.",
@@ -6771,7 +7004,27 @@
     "restore_backup_confirm_desc": "Restore dimension ({dimension}) from backup \"{filename}\"? Current data for that dimension will be overwritten.",
     "restore_backup_confirm_title": "Restore World From Backup?",
     "restore_backup_failed": "Failed to restore world backup",
-    "restore_backup_success": "World restored from \"{filename}\""
+    "restore_backup_success": "World restored from \"{filename}\"",
+    "announce_minutes": "The server will stop in {minutes} min to reset the world.",
+    "announce_seconds": "The server will stop in {seconds} sec to reset the world.",
+    "auto_reset_title": "Automated resets",
+    "auto_reset_desc": "Reset the world automatically on the schedule you choose.",
+    "auto_reset_setup": "Set up automated reset",
+    "auto_reset_none": "No automated resets are scheduled.",
+    "auto_reset_reserved": "The world will be reset right before the next start",
+    "auto_reset_running": "The world is being reset",
+    "auto_reset_reserved_by": "Reserved by: {name}",
+    "auto_reset_last_error": "Last failure: {reason}",
+    "auto_reset_cancel": "Cancel reservation",
+    "auto_reset_cancel_confirm": "The next start will not reset the world. The automation stays on and will reserve again at its next scheduled time.",
+    "auto_reset_next": "Next: {date}",
+    "auto_reset_no_schedule": "Runs on events or manually",
+    "auto_reset_history": "Automated reset history",
+    "auto_reset_status_succeeded": "Succeeded",
+    "auto_reset_status_failed": "Failed",
+    "auto_reset_status_cancelled": "Cancelled",
+    "auto_terrain": "Automated reset (terrain only)",
+    "auto_recreate": "Automated reset (whole world)"
   },
   "server_upgrade": {
     "title": "Upgrade Version & Server Core",

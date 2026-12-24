@@ -11,9 +11,11 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+from collections.abc import Coroutine
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+from apscheduler.events import EVENT_JOB_MISSED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
@@ -37,6 +39,7 @@ from services.automation_engine.runtime_resolver import build_runtime_state
 from services.automation_engine.server_status_bridge import check_server_tag_filter, emit_server_status_change
 from services.automation_engine.state_tracker import AutomationStateTracker
 from services.automation_engine.task_executor import run_profile_tasks
+from services.automation_engine.task_normalize import WORLD_RESET_TASK, contains_world_reset, parse_tasks_field
 from services.automation_engine.timezone_resolver import resolve_tz
 from services.automation_engine.tz_utils import get_app_timezone
 from services.notification_service import NotificationService
@@ -99,6 +102,7 @@ class AutomationService:
     # ------------------------------------------------------------------ lifecycle
 
     def start(self) -> None:
+        self.scheduler.add_listener(self._on_job_missed, EVENT_JOB_MISSED)
         self.scheduler.start()
         self._running = True
         self._boot_seq = self.tracker.current_seq
@@ -204,6 +208,82 @@ class AutomationService:
             return DateTrigger(run_date=run_date)
         return None
 
+    # ------------------------------------------------------------------ missed world resets
+
+    def _on_job_missed(self, _event: Any) -> None:
+        # EN: Happens when the machine slept through a scheduled time or was too busy to run the job.
+        # JA: 予定時刻に端末がスリープしていた場合や、過負荷でジョブを実行できなかった場合に発生する。
+        task = asyncio.get_running_loop().create_task(self.recover_missed_world_resets())
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def recover_missed_world_resets(self) -> int:
+        """
+        EN: Handle world resets whose scheduled time passed unnoticed. Reservations are made up for once, while
+            timed resets are only reported, so that nothing is erased at an unexpected moment.
+        JA: 予定時刻を過ぎたまま実行されなかったワールドリセットを処理する。予約は 1 回分にまとめて行い、
+            定時のリセットは通知だけにとどめて、想定外のタイミングでの消去を防ぐ。
+        """
+        import database as db_module
+        from models import AutomationProfile
+        from sqlalchemy import select
+
+        now = datetime.now(timezone.utc)
+        missed: list[tuple[str, bool]] = []
+        try:
+            async with db_module.AsyncSessionLocal() as db:
+                default_tz = await get_app_timezone(db)
+                rows = await db.execute(
+                    select(AutomationProfile).where(
+                        AutomationProfile.is_enabled.is_(True), AutomationProfile.trigger_type == "schedule"
+                    )
+                )
+                for profile in rows.scalars().all():
+                    if not contains_world_reset(profile.tasks, profile.server_id):
+                        continue
+                    if self._missed_since(profile, now, default_tz):
+                        # EN: Approval is only worth asking for when a reservation would follow.
+                        # JA: 承認を求めるのは、続けて予約を行う場合だけとする。
+                        reserves = any(
+                            task["params"].get("timing") == "next_start"
+                            for task in parse_tasks_field(profile.tasks, profile.server_id)
+                            if task["task_type"] == WORLD_RESET_TASK
+                        )
+                        missed.append((profile.id, reserves))
+                    profile.schedule_checked_at = now
+                await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Missed world resets could not be checked: %s", str(exc))
+            return 0
+        for profile_id, reserves in missed:
+            logger.warning("Automation %s missed a scheduled world reset", profile_id)
+            await self.execute(profile_id, trigger_meta={"missed": True}, skip_confirmation=not reserves)
+        return len(missed)
+
+    def _missed_since(self, profile: Any, now: datetime, default_tz: str) -> bool:
+        checked_at = profile.schedule_checked_at
+        if checked_at is None:
+            return False
+        if checked_at.tzinfo is None:
+            checked_at = checked_at.replace(tzinfo=timezone.utc)
+        try:
+            definition = load_definition(profile)
+        except ValueError:
+            return False
+        schedule = definition.trigger
+        if not isinstance(schedule, ScheduleTrigger):
+            return False
+        in_period, _ = is_within_active_period(
+            definition.execution.start_at, definition.execution.end_at, schedule.timezone or default_tz
+        )
+        if not in_period:
+            return False
+        if schedule.kind == "interval":
+            return checked_at + timedelta(seconds=max(1, schedule.interval_seconds)) <= now
+        trigger = self._build_trigger(schedule, definition.execution, default_tz)
+        due = trigger.get_next_fire_time(None, checked_at + timedelta(microseconds=1)) if trigger else None
+        return due is not None and checked_at < due <= now
+
     # ------------------------------------------------------------------ background loops
 
     async def _scan_loop(self) -> None:
@@ -295,6 +375,9 @@ class AutomationService:
                     return None
                 definition = load_definition(profile)
                 meta = dict(trigger_meta or {})
+                if run_mode == "normal" and contains_world_reset(profile.tasks, profile.server_id):
+                    profile.schedule_checked_at = datetime.now(timezone.utc)
+                    await db.commit()
 
                 if not acquired:
                     previous = self._running_tasks.get(profile_id)
@@ -357,8 +440,9 @@ class AutomationService:
         trigger = definition.trigger
         app_tz = await get_app_timezone(db)
         if run_mode == "normal":
-            delay = float(execution.delay_seconds)
-            if isinstance(trigger, ScheduleTrigger) and trigger.kind != "interval" and trigger.jitter_seconds:
+            delay = 0.0 if meta.get("missed") else float(execution.delay_seconds)
+            jitters = isinstance(trigger, ScheduleTrigger) and trigger.kind != "interval" and trigger.jitter_seconds
+            if jitters and not meta.get("missed"):
                 delay += random.uniform(0, trigger.jitter_seconds)
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -828,6 +912,16 @@ class AutomationService:
         await self._resolve_confirmation_notification(db, conf.id, status="cancelled", decision="rejected")
         await db.flush()
         return True, conf, ""
+
+    def run_in_background(self, run: Coroutine[Any, Any, Any]) -> dict[str, Any]:
+        """
+        EN: Let a long run continue after the response and keep a reference to it.
+        JA: 時間のかかる実行を応答後も継続させ、完了まで参照を保持する。
+        """
+        task = asyncio.create_task(run)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return {"status": "queued"}
 
     async def run_now(
         self, profile_id: str, run_mode: str = "manual", *, bypass_conditions: bool = False

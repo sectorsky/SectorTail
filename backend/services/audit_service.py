@@ -135,6 +135,8 @@ class AuditAction:
     SERVER_RESTART = "server_restart"
     SERVER_FORCE_KILL = "server_force_kill"
     SERVER_DOWNLOAD_CANCEL = "server_download_cancel"
+    SERVER_CRASH_GUARD_OPEN = "server_crash_guard_open"
+    SERVER_CRASH_GUARD_RESET = "server_crash_guard_reset"
 
     # セッション
     SESSION_REVOKE = "session.revoke"
@@ -168,6 +170,10 @@ class AuditAction:
     FILE_CHMOD = "file.chmod"
     WORLD_EXPORT = "world.export"
     WORLD_RESTORE_RESET_BACKUP = "world.restore_reset_backup"
+    WORLD_RESET_RESERVED = "world.reset.reserved"
+    WORLD_RESET_CANCELLED = "world.reset.cancelled"
+    WORLD_RESET_COMPLETED = "world.reset.completed"
+    WORLD_RESET_FAILED = "world.reset.failed"
     ALERT_INCIDENT_UPDATE = "alert.incident.update"
     ALERT_ACTION_EXECUTE = "alert.action.execute"
     ALERT_ACTION_APPROVE = "alert.action.approve"
