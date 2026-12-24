@@ -168,6 +168,7 @@ from services.server_download_jobs import (
     spawn_server_download_job,
     supersede_failed_server_notifications,
 )
+from services.server_group_service import group_labels, leave_group
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
     MAX_READ_LINES,
@@ -480,6 +481,8 @@ def _server_to_dict(server: MinecraftServer, *, bot_cred: Optional[Any] = None) 
             not ghost and server.directory and os.path.isfile(os.path.join(server.directory, "server-icon.png"))
         ),
         "sort_order": int(getattr(server, "sort_order", 0) or 0),
+        "group_id": getattr(server, "group_id", None),
+        "group_position": int(getattr(server, "group_position", 0) or 0),
     }
 
 
@@ -1496,6 +1499,7 @@ async def list_servers(
             if t_name:
                 tags_by_server.setdefault(srv_id, []).append(t_name)
     creds_by_id = await _load_linked_bot_credentials(db, servers)
+    group_names = await group_labels(db, servers)
     out = []
     props_dirty = False
     for s in servers:
@@ -1524,6 +1528,7 @@ async def list_servers(
         s_cid = str(getattr(s, "discord_bot_credential_id", "") or "").strip()
         d = _server_to_dict(s, bot_cred=creds_by_id.get(s_cid) if s_cid else None)
         d["tags"] = tags_by_server.get(s.id, [])
+        d["group_name"] = group_names.get(s.group_id or "", "")
         if s.status == "running" and await perms.user_has_server_permission(
             db, current_user, "server.lifecycle.read", s.id
         ):
@@ -3016,6 +3021,7 @@ async def delete_server(
     from sqlalchemy import or_ as _sql_or
     from sqlalchemy import update as _sql_update
 
+    await leave_group(db, server)
     await tunnel_manager.stop_tunnels_for_server(server_id, db=db)
     await port_mapping_manager.release_server_mappings(server_id, db=db)
     await db.execute(_sql_delete(ServerPortMapping).where(ServerPortMapping.server_id == server_id))

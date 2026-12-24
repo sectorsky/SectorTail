@@ -32,10 +32,10 @@ Welcome to the official **SectorTail v0.0.11** documentation library. Every tech
 | 7 | [operations.md](operations.md) | Service start/stop control, 8 log API endpoints, 7 log dirs, SFTP, SQLite care | Operators |
 | 8 | [updating-and-rollback.md](updating-and-rollback.md) | Step-by-step online/ZIP/Git/Docker updates, rollback, SSOT, SBOMs | Operators, Release Mgrs |
 | 9 | [troubleshooting-and-faq.md](troubleshooting-and-faq.md) | Health gate, ports, WS polling fallback, Java, Windows/Termux FAQs | Users, Operators |
-| 10 | [architecture.md](architecture.md) | Full-stack topology, lifespan services, supervisor, 50 routers / 40 pages | Developers, AI Agents |
+| 10 | [architecture.md](architecture.md) | Full-stack topology, lifespan services, supervisor, 51 routers / 40 pages | Developers, AI Agents |
 | 11 | [development.md](development.md) | Dev setup, debugging, EN/JA code comments, i18n keys, design workflow | Developers, Contributors |
-| 12 | [api-and-websocket.md](api-and-websocket.md) | 50 routers (58 mounts), cookies/CSRF/reauth/SSO/Passkeys, console & event WS | Developers |
-| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`, all 46 ORM models, startup migrations | Developers |
+| 12 | [api-and-websocket.md](api-and-websocket.md) | 51 routers (59 mounts), cookies/CSRF/reauth/SSO/Passkeys, console & event WS | Developers |
+| 13 | [database.md](database.md) | SQLite WAL/`foreign_keys=ON`, all 47 ORM models, startup migrations | Developers |
 | 14 | [configuration.md](configuration.md) | Complete `.env` / `Settings` reference, precedence, `check_config.py` | Installers, Operators, Devs |
 | 15 | [security-model.md](security-model.md) | Threat model, RBAC/scope/delegation, MFA, SSRF/ZipSlip/JVM/SFTP guards | Operators, Security, Devs |
 | 16 | [testing-and-licensing.md](testing-and-licensing.md) | pytest, Vitest, Playwright, 7 static checks, SPDX, `NOTICE`, SBOMs | Developers, QA |

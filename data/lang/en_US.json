@@ -942,7 +942,10 @@
       "world_reset_completed": "Reset a world",
       "world_reset_cancelled": "Cancelled a world reset",
       "world_reset_failed": "World reset failed",
-      "world_restore_reset_backup": "Restored the world from before a reset"
+      "world_restore_reset_backup": "Restored the world from before a reset",
+      "server_group_create": "Created a server group",
+      "server_group_update": "Changed a server group",
+      "server_group_delete": "Deleted a server group"
     },
     "action_filter": {
       "label": "Action",
@@ -5656,6 +5659,12 @@
         "rollback_failed": "The server cannot start because the world could not be put back. Check the notification for the cause.",
         "cancelled": "The launch was cancelled."
       }
+    },
+    "server_groups": {
+      "not_found": "The server group was not found.",
+      "invalid_servers": "Choose 1 to 50 different servers for the group.",
+      "forbidden": "You need permission to change every server involved, including those in the group a server is taken from.",
+      "changed_elsewhere": "Someone else changed this group. Open it again and repeat your change."
     }
   },
   "auth": {
@@ -8406,5 +8415,31 @@
     "undo_remove": "Keep {name}",
     "load_error": "Could not load the individual permissions",
     "save_error": "Could not save the individual permissions"
+  },
+  "server_groups": {
+    "create": "Group servers together",
+    "edit": "Edit group",
+    "ungroup": "Ungroup",
+    "ungroup_confirm": "Ungroup “{name}”? The servers stay as they are and are listed one by one.",
+    "ungrouped": "Group removed.",
+    "saved": "Group saved.",
+    "menu": "More actions for “{name}”",
+    "dialog_hint": "Keep servers that work together in one place. Everyone who uses this app sees the same groups.",
+    "name": "Group name",
+    "name_placeholder": "e.g. Our network",
+    "members": "Servers in the group",
+    "members_hint": "They start from the top and stop from the bottom.",
+    "members_empty": "Add servers from the list below.",
+    "remove_server": "Take {name} out of the group",
+    "others": "Servers you can add",
+    "add": "Add",
+    "move_here": "Move here",
+    "add_server": "Add {name} to the group",
+    "in_other": "In “{name}”",
+    "no_permission": "You can't change this server",
+    "wait_limit": "How long to wait for each server to start (minutes)",
+    "wait_limit_hint": "If a server isn't ready by then, the remaining servers are not started.",
+    "running": "{running} of {total} running",
+    "has_hidden": "Some servers are hidden from you"
   }
 }

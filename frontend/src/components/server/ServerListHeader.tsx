@@ -7,19 +7,20 @@
  * JA: サーバー一覧ページ上部のツールバー（件数・各操作ボタン・並べ替え保存ボタン）と案内バナー。
  */
 
-import { AlertTriangle, ArrowUpDown, Check, CheckSquare, FolderOpen, HardDriveDownload, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpDown, Boxes, Check, CheckSquare, FolderOpen, HardDriveDownload, Plus, RefreshCw, Search, X } from 'lucide-react'
 import ActionMenu from '@/components/ui/ActionMenu'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { PERM } from '@/lib/permissions'
 
-const BUTTON = 'inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm'
+const BUTTON = 'inline-flex min-h-11 items-center gap-2 px-3 py-2 text-sm sm:px-4'
 
 interface ServerListHeaderProps {
   serverCount: number
   ghostCount: number
   isReordering: boolean
   canReorder: boolean
+  canGroup: boolean
   canCreate: boolean
   savingOrder: boolean
   onRefresh: () => void
@@ -30,6 +31,7 @@ interface ServerListHeaderProps {
   onOpenCreate: () => void
   onOpenFilters: () => void
   onOpenSelection: () => void
+  onCreateGroup: () => void
 }
 
 /**
@@ -41,6 +43,7 @@ export default function ServerListHeader({
   ghostCount,
   isReordering,
   canReorder,
+  canGroup,
   canCreate,
   savingOrder,
   onRefresh,
@@ -51,6 +54,7 @@ export default function ServerListHeader({
   onOpenCreate,
   onOpenFilters,
   onOpenSelection,
+  onCreateGroup,
 }: ServerListHeaderProps) {
   const { t } = useI18n()
   const { hasPermission } = useAuth()
@@ -96,6 +100,7 @@ export default function ServerListHeader({
                   { key: 'filter', label: t('servers.filter_title'), icon: Search, onSelect: onOpenFilters, hidden: serverCount === 0 },
                   { key: 'bulk', label: t('servers.bulk_title'), icon: CheckSquare, onSelect: onOpenSelection, hidden: serverCount === 0 },
                   { key: 'reorder', label: t('servers.reorder_mode'), icon: ArrowUpDown, onSelect: onStartReorder, hidden: !canReorder },
+                  { key: 'group', label: t('server_groups.create'), icon: Boxes, onSelect: onCreateGroup, hidden: !canGroup },
                   { key: 'files', label: t('nav.files'), icon: FolderOpen, href: '/files', hidden: !hasPermission(PERM.MENU_FILES_READ) },
                   { key: 'refresh', label: t('common.refresh'), icon: RefreshCw, onSelect: onRefresh },
                 ]}

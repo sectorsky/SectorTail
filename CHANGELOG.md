@@ -35,6 +35,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Java finder (`JavaFinderCard.tsx`)**: Choose a Minecraft version to see which Java it needs and whether it is installed.
 - **Port forwarding check (`GatewayDiagnosticsCard.tsx`)**: Checks your connection and says whether a port can be opened automatically, has to be opened by hand, or needs a tunnel.
 - **Finding your home IP address (`public_ip_service.py`)**: Opening the port forwarding guide finds the address to share. An outside service is asked only when the router cannot tell, and you can turn this off. Your home IP address stays covered until you press "Show".
+- **Server groups (`server_group_service.py`)**: Servers that work together can be kept in one group, in the order in which they start. The server list, the sidebar, and the home page show them together.
 
 ### Changed
 - **Readable text and buttons (`globals.css`)**: Text is larger throughout, with a minimum of 13px. Buttons use dark text; they previously showed white text on pastel blue, whichever color a screen asked for.

@@ -345,6 +345,11 @@ async def _run_migrations(conn):
     await _ensure_column(conn, "minecraft_servers", "crash_guard_tripped_at", "DATETIME")
     await _ensure_column(conn, "minecraft_servers", "crash_guard_reset_at", "DATETIME")
     await _ensure_column(conn, "automation_profiles", "schedule_checked_at", "DATETIME")
+    await _ensure_column(
+        conn, "minecraft_servers", "group_id", "VARCHAR REFERENCES server_groups(id) ON DELETE SET NULL"
+    )
+    await _ensure_column(conn, "minecraft_servers", "group_position", "INTEGER NOT NULL DEFAULT 0")
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_minecraft_servers_group_id ON minecraft_servers(group_id)"))
     try:
         await conn.execute(
             text(

@@ -37,7 +37,7 @@ function matches(server: MinecraftServer, { search, status, category, tag }: Ser
   if (tag && !(server.tags || []).includes(tag)) return false
   const query = search.trim().toLowerCase()
   if (!query) return true
-  return [server.name, server.display_name, server.mc_version, server.server_type, ...(server.tags || [])]
+  return [server.name, server.display_name, server.group_name, server.mc_version, server.server_type, ...(server.tags || [])]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()

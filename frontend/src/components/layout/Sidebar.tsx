@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Heart, Info, LogOut } from 'lucide-react'
+import { Boxes, Heart, Info, LogOut } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useNotificationPoller } from '@/components/NotificationCenter'
@@ -20,7 +20,9 @@ import { StatusDot } from '@/components/ui/StatusPill'
 import { useServerList } from '@/hooks/useServerList'
 import { useSystemUpdateCheck } from '@/hooks/useSystemUpdateCheck'
 import { appInfo } from '@/lib/appInfo'
+import { toServerUnits } from '@/lib/serverGroups'
 import { cn } from '@/lib/utils'
+import type { MinecraftServer } from '@/types'
 
 const MAX_SERVER_LINKS = 8
 
@@ -30,31 +32,41 @@ function ServerLinks({ pathname }: { pathname: string }) {
   const { t } = useI18n()
   const { servers } = useServerList()
   if (servers.length === 0) return null
+  const units = toServerUnits(toServerUnits(servers).flatMap((unit) => unit.servers).slice(0, MAX_SERVER_LINKS))
+  const link = (server: MinecraftServer) => {
+    const href = serverHref(server.id)
+    const current = pathname === href || pathname.startsWith(`${href}/`)
+    return (
+      <li key={server.id}>
+        <Link
+          href={href}
+          aria-current={current ? 'true' : undefined}
+          onClick={() => !current && signalNavigation()}
+          className={cn(
+            'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors',
+            current
+              ? 'bg-pastel-blue/30 font-extrabold text-gray-900 dark:bg-dream-border/60 dark:text-white'
+              : 'font-medium text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40',
+          )}
+        >
+          <StatusDot status={server.status} className="h-2 w-2" />
+          <span className="min-w-0 truncate">{server.display_name || server.name}</span>
+          <span className="sr-only">{t(`server.status.${server.status}`)}</span>
+        </Link>
+      </li>
+    )
+  }
   return (
     <ul aria-label={t('nav.server_links')} className="ml-5 space-y-0.5 border-l-2 border-pastel-blue/30 pl-2 dark:border-dream-border">
-      {servers.slice(0, MAX_SERVER_LINKS).map((server) => {
-        const href = serverHref(server.id)
-        const current = pathname === href || pathname.startsWith(`${href}/`)
-        return (
-          <li key={server.id}>
-            <Link
-              href={href}
-              aria-current={current ? 'true' : undefined}
-              onClick={() => !current && signalNavigation()}
-              className={cn(
-                'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors',
-                current
-                  ? 'bg-pastel-blue/30 font-extrabold text-gray-900 dark:bg-dream-border/60 dark:text-white'
-                  : 'font-medium text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40',
-              )}
-            >
-              <StatusDot status={server.status} className="h-2 w-2" />
-              <span className="min-w-0 truncate">{server.display_name || server.name}</span>
-              <span className="sr-only">{t(`server.status.${server.status}`)}</span>
-            </Link>
-          </li>
-        )
-      })}
+      {units.map((unit) => (unit.group ? (
+        <li key={unit.key} className="space-y-0.5 pt-1">
+          <p className="flex items-center gap-1.5 px-2.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+            <Boxes size={13} aria-hidden="true" className="shrink-0" />
+            <span className="min-w-0 truncate">{unit.group.name}</span>
+          </p>
+          <ul aria-label={unit.group.name} className="space-y-0.5 pl-2">{unit.servers.map(link)}</ul>
+        </li>
+      ) : link(unit.servers[0])))}
     </ul>
   )
 }

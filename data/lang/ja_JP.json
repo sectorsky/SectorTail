@@ -942,7 +942,10 @@
       "world_reset_completed": "ワールドを作り直した",
       "world_reset_cancelled": "ワールドの作り直しを取り消し",
       "world_reset_failed": "ワールドの作り直しに失敗",
-      "world_restore_reset_backup": "作り直す前のワールドに戻した"
+      "world_restore_reset_backup": "作り直す前のワールドに戻した",
+      "server_group_create": "サーバーグループを作成",
+      "server_group_update": "サーバーグループを変更",
+      "server_group_delete": "サーバーグループを削除"
     },
     "action_filter": {
       "label": "操作の種類",
@@ -5656,6 +5659,12 @@
         "rollback_failed": "ワールドを元の状態に戻せなかったため、起動できません。通知で原因を確認してください。",
         "cancelled": "起動を取り消しました。"
       }
+    },
+    "server_groups": {
+      "not_found": "サーバーグループが見つかりません。",
+      "invalid_servers": "グループに入れるサーバーを、重複なく 1〜50 台選んでください。",
+      "forbidden": "関係するサーバーすべてを変更できる権限が必要です。ほかのグループから移す場合は、移動元のサーバーも含みます。",
+      "changed_elsewhere": "ほかの人がこのグループを変更しました。開き直してから、もう一度変更してください。"
     }
   },
   "auth": {
@@ -8406,5 +8415,31 @@
     "undo_remove": "{name} の削除を取り消す",
     "load_error": "個別の権限を読み込めませんでした",
     "save_error": "個別の権限を保存できませんでした"
+  },
+  "server_groups": {
+    "create": "サーバーをグループにまとめる",
+    "edit": "グループを編集",
+    "ungroup": "グループを解除",
+    "ungroup_confirm": "「{name}」を解除します。サーバーはそのまま残り、一覧に 1 台ずつ並びます。",
+    "ungrouped": "グループを解除しました。",
+    "saved": "グループを保存しました。",
+    "menu": "「{name}」のそのほかの操作",
+    "dialog_hint": "いっしょに使うサーバーをまとめます。グループは、この画面を使う全員に共通です。",
+    "name": "グループの名前",
+    "name_placeholder": "例：いつものネットワーク",
+    "members": "グループのサーバー",
+    "members_hint": "上から順に起動し、下から順に停止します。",
+    "members_empty": "下の一覧からサーバーを追加してください。",
+    "remove_server": "{name} をグループから外す",
+    "others": "追加できるサーバー",
+    "add": "追加",
+    "move_here": "ここへ移す",
+    "add_server": "{name} をグループに追加",
+    "in_other": "「{name}」に所属中",
+    "no_permission": "変更する権限がありません",
+    "wait_limit": "1 台の起動を待つ時間の上限（分）",
+    "wait_limit_hint": "この時間を過ぎても準備が終わらないときは、残りのサーバーを起動しません。",
+    "running": "{running} / {total} 台が稼働中",
+    "has_hidden": "表示できないサーバーがあります"
   }
 }

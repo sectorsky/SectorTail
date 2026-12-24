@@ -22,14 +22,19 @@ import ServerCloneModal from '@/components/server/ServerCloneModal'
 import ServerDeleteModal from '@/components/server/ServerDeleteModal'
 import ServerFilterBar from '@/components/server/ServerFilterBar'
 import ServerListHeader from '@/components/server/ServerListHeader'
-import SortableServerCardItem from '@/components/server/SortableServerCardItem'
+import ServerGroupDialog from '@/components/server/groups/ServerGroupDialog'
+import ServerUnitGrid from '@/components/server/groups/ServerUnitGrid'
+import UngroupDialog from '@/components/server/groups/UngroupDialog'
 import EmptyState from '@/components/ui/EmptyState'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerFilters } from '@/hooks/useServerFilters'
 import { useServerOrder } from '@/hooks/useServerOrder'
 import { serverApi, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
+import { serverGroupApi, type ServerGroup } from '@/lib/api/serverGroups'
 import { PERM } from '@/lib/permissions'
+import { refreshServerList } from '@/lib/serverListStore'
+import { toServerUnits } from '@/lib/serverGroups'
 import { MinecraftServer } from '@/types'
 
 /**
@@ -48,6 +53,9 @@ export default function ServersPage() {
   const [showImport, setShowImport] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<MinecraftServer | null>(null)
   const [cloneTarget, setCloneTarget] = useState<MinecraftServer | null>(null)
+  const [groups, setGroups] = useState<ServerGroup[]>([])
+  const [editingGroup, setEditingGroup] = useState<ServerGroup | 'new' | null>(null)
+  const [ungroupTarget, setUngroupTarget] = useState<ServerGroup | null>(null)
   const [loading, setLoading] = useState(true)
 
   const filters = useServerFilters(servers)
@@ -55,16 +63,8 @@ export default function ServersPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
 
-  const {
-    isReordering, canReorder, displayServers, saving: savingOrder, draggedId, dragOverId,
-    startReorder, cancelReorder, saveOrder, movePrev, moveNext,
-    handleDragStart, handleDragOver, handleDrop, handleDragEnd, getItemState,
-  } = useServerOrder({
-    servers,
-    hasServerPermission,
-    onSaved: (nextServers) => setServers(nextServers),
-    t,
-  })
+  const order = useServerOrder({ servers, hasServerPermission, onSaved: setServers, t })
+  const { isReordering, displayUnits } = order
 
   const tRef = useRef(t)
   useEffect(() => { tRef.current = t }, [t])
@@ -78,8 +78,9 @@ export default function ServersPage() {
     if (isFetchingRef.current) return
     isFetchingRef.current = true
     try {
-      const res = await serverApi.list()
+      const [res, groupRes] = await Promise.all([serverApi.list(), serverGroupApi.list()])
       setServers(res.data)
+      setGroups(groupRes.data)
       lastErrorToastRef.current = false
     } catch (e: any) {
       if (!isBackgroundNetworkError(e) && !silent && !lastErrorToastRef.current) {
@@ -112,9 +113,10 @@ export default function ServersPage() {
   }, [load])
 
   const { apply: applyFilters } = filters
-  const visibleServers = useMemo(
-    () => (isReordering ? displayServers : applyFilters(displayServers)),
-    [applyFilters, displayServers, isReordering],
+  const visibleServers = useMemo(() => applyFilters(servers), [applyFilters, servers])
+  const visibleUnits = useMemo(
+    () => (isReordering ? displayUnits : toServerUnits(visibleServers)),
+    [displayUnits, isReordering, visibleServers],
   )
 
   const selectedServers = useMemo(
@@ -155,6 +157,11 @@ export default function ServersPage() {
     setTimeout(() => void load(false), 1200)
   }
 
+  const groupsChanged = () => {
+    void load(false)
+    void refreshServerList({ force: true })
+  }
+
   const ghostCount = servers.filter((s) => s.status === 'lost').length
 
   return (
@@ -164,17 +171,19 @@ export default function ServersPage() {
           serverCount={servers.length}
           ghostCount={ghostCount}
           isReordering={isReordering}
-          canReorder={canReorder}
+          canReorder={order.canReorder}
+          canGroup={servers.some((server) => hasServerPermission(PERM.SERVER_UPDATE, server.id))}
           canCreate={canCreate}
-          savingOrder={savingOrder}
+          savingOrder={order.saving}
           onRefresh={() => load(false)}
-          onStartReorder={() => { closeSelection(); startReorder() }}
-          onCancelReorder={cancelReorder}
-          onSaveOrder={() => void saveOrder()}
+          onStartReorder={() => { closeSelection(); order.startReorder() }}
+          onCancelReorder={order.cancelReorder}
+          onSaveOrder={() => void order.saveOrder()}
           onOpenImport={() => setShowImport(true)}
           onOpenCreate={() => setShowCreate(true)}
           onOpenFilters={() => filters.toggle(true)}
           onOpenSelection={() => setSelecting(true)}
+          onCreateGroup={() => setEditingGroup('new')}
         />
 
         {!loading && servers.length > 0 && !isReordering && filters.open && (
@@ -214,40 +223,26 @@ export default function ServersPage() {
               </>
             )}
           />
-        ) : visibleServers.length === 0 ? (
+        ) : visibleUnits.length === 0 ? (
           <div className="card-puffy p-12 text-center text-sm font-bold text-gray-400">
             {t('servers.filter_no_match')}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <AnimatePresence>
-              {visibleServers.map((s, idx) => (
-                <SortableServerCardItem
-                  key={s.id}
-                  server={s}
-                  index={idx}
-                  tasks={tasks.filter((task) => task.server_id === s.id)}
-                  isReordering={isReordering}
-                  itemState={getItemState(s.id)}
-                  isDragging={draggedId === s.id}
-                  isDragOver={dragOverId === s.id}
-                  disabled={savingOrder}
-                  selected={selectedIds.has(s.id)}
-                  onToggleSelect={selecting ? toggleSelected : undefined}
-                  onTagClick={filters.toggleTag}
-                  onClone={() => setCloneTarget(s)}
-                  onRefresh={() => load(true)}
-                  onDelete={() => setDeleteTarget(s)}
-                  onMovePrev={movePrev}
-                  onMoveNext={moveNext}
-                  onDragStart={handleDragStart}
-                  onDragOver={handleDragOver}
-                  onDrop={handleDrop}
-                  onDragEnd={handleDragEnd}
-                />
-              ))}
-            </AnimatePresence>
-          </div>
+          <ServerUnitGrid
+            units={visibleUnits}
+            servers={servers}
+            groups={groups}
+            order={order}
+            tasks={tasks}
+            selectedIds={selectedIds}
+            onToggleSelect={selecting ? toggleSelected : undefined}
+            onTagClick={filters.toggleTag}
+            onClone={setCloneTarget}
+            onDelete={setDeleteTarget}
+            onRefresh={() => load(true)}
+            onEditGroup={setEditingGroup}
+            onUngroup={setUngroupTarget}
+          />
         )}
       </div>
 
@@ -255,6 +250,15 @@ export default function ServersPage() {
         {showCreate && <CreateServerModal onClose={() => setShowCreate(false)} onCreated={() => load(false)} />}
         {showImport && <ImportModal onClose={() => setShowImport(false)} onImported={() => load(false)} />}
         {deleteTarget && <ServerDeleteModal server={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={() => load(false)} />}
+        {editingGroup && (
+          <ServerGroupDialog
+            group={editingGroup === 'new' ? null : editingGroup}
+            servers={servers}
+            onClose={() => setEditingGroup(null)}
+            onSaved={groupsChanged}
+          />
+        )}
+        {ungroupTarget && <UngroupDialog group={ungroupTarget} onClose={() => setUngroupTarget(null)} onDone={groupsChanged} />}
         {cloneTarget && <ServerCloneModal sourceServer={cloneTarget} onClose={() => setCloneTarget(null)} />}
       </AnimatePresence>
     </AppLayout>

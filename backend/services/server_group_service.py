@@ -1,0 +1,241 @@
+# Copyright (C) 2026 SectorSky
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""
+EN: Server groups: servers that belong together, such as a Bedrock server and its companion, in the order they start.
+    A group is shared by everyone, so changing one needs permission for every server it touches, including those of
+    another group that a server is taken from.
+JA: サーバーグループ。統合版サーバーとその補助のように、一緒に使うサーバーを起動順にまとめる。グループは全員に共通の
+    ため、変更には関係するサーバーすべての権限を必要とする。ほかのグループから移す場合は、移動元のサーバーも含む。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Iterable, Optional, Sequence
+
+from fastapi import HTTPException, Request
+from models import MinecraftServer, ServerGroup, User
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from services import audit_service
+from services import permission_service as perms
+from services.server_order_service import server_order_clauses
+
+MAX_MEMBERS = 50
+_EDIT_PERMISSION = "server.update"
+
+# EN: Two edits at once could each take a server from the other, so they run one after another.
+# JA: 同時に編集すると互いのサーバーを取り合うおそれがあるため、編集は 1 件ずつ行う。
+_edit_lock = asyncio.Lock()
+
+
+async def group_members(db: AsyncSession, group_ids: Iterable[str]) -> dict[str, list[MinecraftServer]]:
+    """
+    EN: Servers of each group in starting order.
+    JA: 各グループに属するサーバーを、起動する順に返す。
+    """
+    wanted = [group_id for group_id in dict.fromkeys(group_ids) if group_id]
+    members: dict[str, list[MinecraftServer]] = {group_id: [] for group_id in wanted}
+    if wanted:
+        rows = await db.execute(
+            select(MinecraftServer)
+            .where(MinecraftServer.group_id.in_(wanted))
+            .order_by(MinecraftServer.group_position.asc(), *server_order_clauses())
+        )
+        for server in rows.scalars():
+            members[str(server.group_id)].append(server)
+    return members
+
+
+async def may_use_all(db: AsyncSession, user: User, servers: Iterable[MinecraftServer], permission: str) -> bool:
+    """
+    EN: Whether the user holds the permission for every one of these servers. False for none at all.
+    JA: 渡されたサーバーすべてに権限を持つかを返す。サーバーが 1 台もない場合は False を返す。
+    """
+    checked = False
+    for server in servers:
+        checked = True
+        if user.role != "admin" and not await perms.user_has_server_permission(db, user, permission, server.id):
+            return False
+    return checked
+
+
+async def visible_members(db: AsyncSession, user: User, members: Sequence[MinecraftServer]) -> list[MinecraftServer]:
+    allowed = await perms.allowed_server_ids(db, user)
+    return [server for server in members if perms.server_scope_allows(allowed, server.id)]
+
+
+async def get_group(db: AsyncSession, group_id: str) -> ServerGroup:
+    """
+    EN: Load a group or answer 404.
+    JA: グループを取得する。存在しない場合は 404 を返す。
+    """
+    group = await db.get(ServerGroup, group_id, populate_existing=True)
+    if group is None:
+        raise HTTPException(404, detail="i18n:api.server_groups.not_found")
+    return group
+
+
+async def describe_group(
+    db: AsyncSession, user: User, group: ServerGroup, members: Sequence[MinecraftServer]
+) -> Optional[dict[str, Any]]:
+    """
+    EN: What the user may know about a group, or None when they can see none of its servers.
+    JA: 利用者に見せてよいグループの情報を返す。属するサーバーを 1 台も見られない場合は None を返す。
+    """
+    visible = await visible_members(db, user, members)
+    if not visible:
+        return None
+    return {
+        "id": group.id,
+        "name": group.name,
+        "revision": group.revision,
+        "ready_timeout_seconds": group.ready_timeout_seconds,
+        "server_ids": [server.id for server in visible],
+        "has_hidden_servers": len(visible) < len(members),
+        "can_edit": await may_use_all(db, user, members, _EDIT_PERMISSION),
+    }
+
+
+async def list_groups(db: AsyncSession, user: User) -> list[dict[str, Any]]:
+    groups = (await db.execute(select(ServerGroup).order_by(ServerGroup.created_at.asc()))).scalars().all()
+    members = await group_members(db, [group.id for group in groups])
+    described = [await describe_group(db, user, group, members[group.id]) for group in groups]
+    return [item for item in described if item is not None]
+
+
+async def _load_requested_servers(db: AsyncSession, user: User, server_ids: Sequence[str]) -> list[MinecraftServer]:
+    if not server_ids or len(server_ids) > MAX_MEMBERS or len(set(server_ids)) != len(server_ids):
+        raise HTTPException(400, detail="i18n:api.server_groups.invalid_servers")
+    # EN: The scope is checked before existence, so IDs of servers the user cannot see are not confirmed.
+    # JA: 存在確認より先に閲覧範囲を確かめ、見る権限のないサーバーの ID が実在するかを知らせない。
+    allowed = await perms.allowed_server_ids(db, user)
+    if any(not perms.server_scope_allows(allowed, server_id) for server_id in server_ids):
+        raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
+    rows = await db.execute(select(MinecraftServer).where(MinecraftServer.id.in_(server_ids)))
+    by_id = {server.id: server for server in rows.scalars()}
+    if len(by_id) != len(server_ids):
+        raise HTTPException(404, detail="i18n:api.servers.not_found")
+    return [by_id[server_id] for server_id in server_ids]
+
+
+async def save_group(
+    db: AsyncSession,
+    user: User,
+    *,
+    group_id: Optional[str],
+    name: str,
+    server_ids: Sequence[str],
+    ready_timeout_seconds: int,
+    revision: Optional[int] = None,
+    request: Optional[Request] = None,
+) -> ServerGroup:
+    """
+    EN: Create or change a group. A server leaves the group it was in, and a group left without servers is removed.
+    JA: グループを作成または変更する。追加したサーバーは元のグループから外れ、1 台もなくなったグループは削除する。
+    """
+    async with _edit_lock:
+        requested = await _load_requested_servers(db, user, server_ids)
+        group = await get_group(db, group_id) if group_id else None
+        sources = {str(server.group_id) for server in requested if server.group_id and server.group_id != group_id}
+        members = await group_members(db, [*sources, *([group.id] if group else [])])
+        affected = {server.id: server for server in [*requested, *(s for group_list in members.values() for s in group_list)]}
+        if not await may_use_all(db, user, affected.values(), _EDIT_PERMISSION):
+            raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
+        if group is not None and revision != group.revision:
+            raise HTTPException(409, detail="i18n:api.server_groups.changed_elsewhere")
+
+        created = group is None
+        if group is None:
+            group = ServerGroup(name=name, ready_timeout_seconds=ready_timeout_seconds)
+            db.add(group)
+            await db.flush()
+        else:
+            group.name = name
+            group.ready_timeout_seconds = ready_timeout_seconds
+            group.revision += 1
+            for server in members[group.id]:
+                server.group_id, server.group_position = None, 0
+        for position, server in enumerate(requested):
+            server.group_id, server.group_position = group.id, position
+        moved = {server.id for server in requested}
+        for source_id in sources:
+            if all(server.id in moved for server in members[source_id]):
+                await _drop_group(db, source_id)
+            else:
+                await db.execute(
+                    update(ServerGroup).where(ServerGroup.id == source_id).values(revision=ServerGroup.revision + 1)
+                )
+        audit_service.record(
+            db,
+            audit_service.AuditAction.SERVER_GROUP_CREATE if created else audit_service.AuditAction.SERVER_GROUP_UPDATE,
+            actor=user,
+            target=name,
+            detail={"group_id": group.id, "server_ids": list(server_ids)},
+            request=request,
+        )
+        await db.commit()
+        return group
+
+
+async def delete_group(db: AsyncSession, user: User, group_id: str, request: Optional[Request] = None) -> None:
+    """
+    EN: Remove the group only; its servers stay as they are.
+    JA: グループだけを削除する。属していたサーバーはそのまま残る。
+    """
+    async with _edit_lock:
+        group = await get_group(db, group_id)
+        members = (await group_members(db, [group_id]))[group_id]
+        if not await may_use_all(db, user, members, _EDIT_PERMISSION):
+            raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
+        name = group.name
+        await _drop_group(db, group_id)
+        audit_service.record(
+            db,
+            audit_service.AuditAction.SERVER_GROUP_DELETE,
+            actor=user,
+            target=name,
+            detail={"group_id": group_id},
+            request=request,
+        )
+        await db.commit()
+
+
+async def _drop_group(db: AsyncSession, group_id: str) -> None:
+    await db.execute(
+        update(MinecraftServer).where(MinecraftServer.group_id == group_id).values(group_id=None, group_position=0)
+    )
+    await db.execute(delete(ServerGroup).where(ServerGroup.id == group_id))
+
+
+async def leave_group(db: AsyncSession, server: MinecraftServer) -> None:
+    """
+    EN: Take a server that is being deleted out of its group, removing the group when it was the last one. The caller
+        commits.
+    JA: 削除するサーバーをグループから外し、最後の 1 台だった場合はグループも削除する。確定は呼び出し元が行う。
+    """
+    group_id = server.group_id
+    if not group_id:
+        return
+    server.group_id, server.group_position = None, 0
+    await db.flush()
+    if (await group_members(db, [group_id]))[group_id]:
+        await db.execute(
+            update(ServerGroup).where(ServerGroup.id == group_id).values(revision=ServerGroup.revision + 1)
+        )
+    else:
+        await _drop_group(db, group_id)
+
+
+async def group_labels(db: AsyncSession, servers: Iterable[MinecraftServer]) -> dict[str, str]:
+    """
+    EN: Names of the groups these servers belong to, by group ID.
+    JA: 渡されたサーバーが属するグループの名前を、グループの ID ごとに返す。
+    """
+    ids = {str(server.group_id) for server in servers if server.group_id}
+    if not ids:
+        return {}
+    rows = await db.execute(select(ServerGroup.id, ServerGroup.name).where(ServerGroup.id.in_(ids)))
+    return {group_id: name for group_id, name in rows.all()}

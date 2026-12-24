@@ -12,6 +12,7 @@ This glossary standardizes English and Japanese terminology across documentation
 |---|---|---|
 | **Server Instance** | サーバーインスタンス | Managed Minecraft runtime registered in `minecraft_servers` under `SERVERS_DIR` |
 | **Orphan Server** | 孤立サーバー / 未管理サーバー | Existing directory inside `SERVERS_DIR` without an active DB record, re-adoptable via `orphan` import |
+| **Server Group** | サーバーグループ | Servers kept together in one starting order (`server_groups`). A server belongs to one at most. Not to be confused with a user group, which grants permissions |
 | **Single Source of Truth (SSOT)** | 単一情報源 (正本 / SSOT) | Authoritative origin files (`data/app-info.json` for metadata, `globals.css` + `DESIGN.{md,ja.md}` for tokens) |
 | **Health Gate** | ヘルスゲート | Supervisor poll of `/api/system/health` (`status=ok` and `ready=true`) before routing production traffic (distinct from Docker's lightweight `/api/health`) |
 | **Step-Up Re-Authentication** | ステップアップ再認証 (高危険操作再認証) | Temporary password/MFA proof required (`X-Reauth-Token`) before sensitive actions |

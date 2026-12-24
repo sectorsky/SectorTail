@@ -2,23 +2,25 @@
 
 > **Language / 言語**: [English](../en/api-and-websocket.md) | **日本語**
 
-SectorTail のバックエンドは、FastAPI 製の **50 ルーターモジュール**（`backend/routers/` 配下の `49` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **58 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
+SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュール**（`backend/routers/` 配下の `50` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **59 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
 
 ---
 
-## 1. 登録ルーター構成一覧（58 マウント）
+## 1. 登録ルーター構成一覧（59 マウント）
 
 | 機能領域 | プレフィックス | ルーターモジュール |
 |---|---|---|
 | **認証・Passkeys・SSO・個人セキュリティ** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys`（3 マウント）, `sso`（3 マウント）, `users_me`, `users`, `security` |
 | **RBAC・グループ・権限委任** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **サーバー・Mod・データパック・ワールド** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
+| **サーバー・Mod・データパック・ワールド** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **ネットワーク・UPnP・トンネリング** | `/api/network`, `/api/servers` | `network`（`network_router` ＋ `server_network_router`） |
 | **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント。CRUD ＋ `POST .../credentials/{credential_id}/test`）, `discord_templates`（2 マウント。`/placeholders` ＋ グローバル／サーバー別 `/templates` CRUD） |
 | **オートメーション・指標・レポート・アラート** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
 | **システム・ログ・監査・メタ情報** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
+
+**サーバーグループ API（`server_groups`）**: `GET /api/server-groups` は、見られるサーバーが 1 台以上あるグループを返します。`POST /api/server-groups` と `PUT /api/server-groups/{id}` は、`name`、起動する順の `server_ids`、`ready_timeout_seconds`（30〜3600）を受け取ります。`PUT` には現在の `revision` も必要で、ほかの人が先に変更していた場合は `409` を返します。`DELETE /api/server-groups/{id}` が削除するのはグループだけです。変更には、変更前と変更後の全サーバー、および移動元のグループの全サーバーに対する `server.update` が必要です。
 
 **クラッシュ解析 API（`servers`）**:
 

@@ -570,6 +570,11 @@ class ServerOut(BaseModel):
     # EN: Persistent ascending display order index shared across views.
     # JA: 画面全体で共有される永続的な昇順表示順インデックス。
     sort_order: int = 0
+    # EN: Server group shown in lists, and this server's place in its starting order.
+    # JA: 一覧で表示するサーバーグループと、その中での起動順。
+    group_id: Optional[str] = None
+    group_name: str = ""
+    group_position: int = 0
     # EN: User-defined tags attached to this server instance.
     # JA: このサーバーインスタンスに付与されたユーザー定義タグ一覧。
     tags: List[str] = Field(default_factory=list)

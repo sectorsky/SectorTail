@@ -7,7 +7,7 @@
 EN: Build the bundled Japanese UI font (Rounded M+ 1c, OFL-1.1) as compact WOFF2 subsets.
 JA: 同梱する日本語 UI 書体（Rounded M+ 1c、OFL-1.1）を、小さな WOFF2 サブセットとして生成する。
 
-EN: Usage: uv run --with fonttools --with brotli python scripts/build_ui_fonts.py <Medium.ttf> <Bold.ttf> <ExtraBold.ttf>
+EN: Usage: uv run --no-project --with fonttools --with brotli python scripts/build_ui_fonts.py <Medium.ttf> <Bold.ttf> <ExtraBold.ttf>
     Get the TTF files from https://github.com/google/fonts/tree/main/ofl/mplusrounded1c.
     The "ui" files hold the characters of the bundled dictionaries. The "ext" files hold the remaining JIS X 0208
     characters, and browsers fetch them only when a name or message needs one. Rebuilding after editing a

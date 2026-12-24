@@ -445,6 +445,47 @@ test.describe('SectorTail first server smoke flow', () => {
     await assertNoRawI18nKeys(page)
     tracker.assertNoErrors()
   })
+
+  test('puts a server into a group, shows it in the list and the sidebar, and takes the group apart', async ({ page }) => {
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await mockE2eDemoServerApis(page)
+    let group: Record<string, unknown> | null = null
+    const base = { id: 'e2e-demo', name: 'e2e-demo', display_name: 'E2E Demo Paper', server_type: 'paper', mc_version: '1.21.4', status: 'stopped', port: 25565, tags: [] }
+    const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    await page.context().route(/\/api\/servers\/?(?:\?|$)/, (route) =>
+      route.fulfill(json([{ ...base, ...(group && { group_id: 'net', group_name: group.name, group_position: 0 }) }])))
+    await page.context().route(/\/api\/server-groups(?:\/net)?$/, (route) => {
+      const method = route.request().method()
+      if (method === 'POST') group = { id: 'net', revision: 1, has_hidden_servers: false, can_edit: true, ...route.request().postDataJSON() }
+      if (method === 'DELETE') {
+        group = null
+        return route.fulfill({ status: 204 })
+      }
+      return route.fulfill(json(method === 'GET' ? (group ? [group] : []) : group))
+    })
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+    await page.goto('/servers', { waitUntil: 'networkidle' })
+    const main = page.getByRole('main')
+    await main.getByRole('button', { name: /^(More actions|そのほかの操作)$/ }).first().click()
+    await page.getByRole('menuitem', { name: /Group servers together|サーバーをグループにまとめる/ }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox').first().fill('E2E Network')
+    await dialog.getByRole('button', { name: /Add E2E Demo Paper to the group|E2E Demo Paper をグループに追加/ }).click()
+    await dialog.getByRole('button', { name: /^(Save|保存)$/ }).click()
+    await expect(dialog).toBeHidden()
+    expect(group).toMatchObject({ name: 'E2E Network', server_ids: ['e2e-demo'], ready_timeout_seconds: 600 })
+    await expect(main.getByRole('region', { name: 'E2E Network' }).getByRole('link', { name: /E2E Demo Paper/ })).toBeVisible()
+    await expect(page.getByRole('complementary').getByRole('list', { name: 'E2E Network' })).toBeVisible()
+
+    await main.getByRole('button', { name: /E2E Network/ }).click()
+    await page.getByRole('menuitem', { name: /^(Ungroup|グループを解除)$/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /^(Ungroup|グループを解除)$/ }).click()
+    await expect(main.getByRole('region', { name: 'E2E Network' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: /E2E Demo Paper/ })).toBeVisible()
+    await assertNoRawI18nKeys(page)
+    tracker.assertNoErrors()
+  })
 })
 
 test.describe('SectorTail phone navigation smoke flow', () => {

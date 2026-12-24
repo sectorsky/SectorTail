@@ -13,7 +13,7 @@ flowchart LR
     Browser["Browser / Serwist PWA"] -->|"Same-Origin HTTP + Default WS (/api/*)"| Frontend["Next.js 16 Frontend (Port 3000)"]
     Frontend -->|"HTTP & WS Rewrite Proxy"| Backend["FastAPI / Uvicorn (Port 11443)"]
     Browser -.->|"Optional Direct WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (46 Models)"]
+    Backend --> SQLite["SQLite WAL (47 Models)"]
     Backend --> MC["Managed Minecraft Processes (16 Types)"]
     Backend --> SFTP["Optional Embedded SFTP (Port 2222 / Loopback Default)"]
     Backend --> Net["UPnP / NAT-PMP / Tunnels (playit, cloudflared, frpc)"]
@@ -31,11 +31,11 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # Config SSOT, Argon2/joserfc auth, CSRF middleware, rate limiter, logging
-│   ├── routers/       # 49 HTTP/WS router modules (+ sftp_router = 50 routers / 58 mounts)
+│   ├── routers/       # 50 HTTP/WS router modules (+ sftp_router = 51 routers / 59 mounts)
 │   ├── services/      # Business logic (MC lifecycle, Passkeys/SSO, UPnP/tunnels, event bus, backups, SFTP, updater)
 │   ├── tests/         # Pytest unit and integration test suite
 │   ├── main.py        # FastAPI entrypoint, middleware stack, lifespan worker orchestration
-│   ├── models.py      # 46 SQLAlchemy ORM models
+│   ├── models.py      # 47 SQLAlchemy ORM models
 │   ├── database.py    # Async SQLite engine, WAL pragmas, idempotent startup migrations
 │   └── requirements*.txt
 ├── frontend/

@@ -22,6 +22,7 @@ There are five destinations on every device. They are on the left on a computer 
 
 - Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. On a phone, the destinations are tiles with icons; press "Close menu" to hide them. Restart and force stop are in the "…" menu.
 - In the server list, the "…" menu opens **Search and filter** (name, status, category, tag) and **Select several** (start, stop, or restart servers together).
+- **Group servers together** in the same menu keeps servers that work together, such as a proxy and its worlds, in one frame in the list, the sidebar, and on the home page. The order in the group is the order in which they start. Everyone sees the same groups.
 - Settings that most people never change are folded into "Advanced settings". The closed heading still names what is inside. Turn on **Always open advanced settings** on the settings page to see them from the start on every device.
 - Press **Ctrl+K** (⌘K on a Mac) to jump to a page or server by name. Page names used up to `v0.0.11` work too.
 

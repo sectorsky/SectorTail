@@ -3,83 +3,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Wrapper component rendering either an interactive ServerCard or a draggable/step-movable reorder wrapper.
- * JA: 通常表示時は ServerCard を描画し、並べ替えモード時はドラッグ＆ボタン操作用ハンドル付きのラッパーを描画するコンポーネント。
+ * EN: Drag-and-drop frame with buttons for the reorder mode of the server list.
+ * JA: サーバー一覧の並べ替えモードで使う、ドラッグと移動ボタンの枠。
  */
 
+import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Lock } from 'lucide-react'
-import ServerCard from '@/components/server/ServerCard'
-import type { BgTask } from '@/hooks/useTaskPoller'
 import { ServerOrderItemState } from '@/hooks/useServerOrder'
 import { useI18n } from '@/contexts/I18nContext'
-import { MinecraftServer } from '@/types'
 
 interface SortableServerCardItemProps {
-  server: MinecraftServer
+  /** EN: Key of the server or server group being moved. JA: 動かすサーバーまたはサーバーグループのキー。 */
+  itemKey: string
   index: number
-  tasks?: BgTask[]
-  isReordering: boolean
   itemState: ServerOrderItemState
   isDragging: boolean
   isDragOver: boolean
   disabled: boolean
-  selected?: boolean
-  onToggleSelect?: (serverId: string) => void
-  onTagClick?: (tag: string) => void
-  onClone?: () => void
-  onRefresh: () => void
-  onDelete: () => void
-  onMovePrev: (serverId: string) => void
-  onMoveNext: (serverId: string) => void
-  onDragStart: (serverId: string) => void
-  onDragOver: (serverId: string) => void
-  onDrop: (serverId: string) => void
+  onMovePrev: (key: string) => void
+  onMoveNext: (key: string) => void
+  onDragStart: (key: string) => void
+  onDragOver: (key: string) => void
+  onDrop: (key: string) => void
   onDragEnd: () => void
+  children: ReactNode
 }
 
-/**
- * EN: Wrap ServerCard with accessible drag-and-drop and directional reorder controls during reorder mode.
- * JA: 並べ替えモード中にドラッグ＆ドロップと前後移動ボタンを提供するラッパーコンポーネント。
- */
 export default function SortableServerCardItem({
-  server,
-  index,
-  tasks,
-  isReordering,
-  itemState,
-  isDragging,
-  isDragOver,
-  disabled,
-  selected,
-  onToggleSelect,
-  onTagClick,
-  onClone,
-  onRefresh,
-  onDelete,
-  onMovePrev,
-  onMoveNext,
-  onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
+  itemKey, index, itemState, isDragging, isDragOver, disabled, onMovePrev, onMoveNext, onDragStart, onDragOver, onDrop, onDragEnd, children,
 }: SortableServerCardItemProps) {
   const { t } = useI18n()
-
-  if (!isReordering) {
-    return (
-      <ServerCard
-        server={server}
-        tasks={tasks}
-        selected={selected}
-        onToggleSelect={onToggleSelect ? () => onToggleSelect(server.id) : undefined}
-        onTagClick={onTagClick}
-        onClone={onClone}
-        onRefresh={onRefresh}
-        onDelete={onDelete}
-      />
-    )
-  }
-
   const { canEdit, canMovePrev, canMoveNext } = itemState
   const interactive = canEdit && !disabled
 
@@ -97,19 +50,19 @@ export default function SortableServerCardItem({
       onDragStart={(e) => {
         if (!interactive) return
         e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData('text/plain', server.id)
-        onDragStart(server.id)
+        e.dataTransfer.setData('text/plain', itemKey)
+        onDragStart(itemKey)
       }}
       onDragOver={(e) => {
         if (!interactive) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
-        onDragOver(server.id)
+        onDragOver(itemKey)
       }}
       onDrop={(e) => {
         if (!interactive) return
         e.preventDefault()
-        onDrop(server.id)
+        onDrop(itemKey)
       }}
       onDragEnd={onDragEnd}
       className={`flex h-full flex-col space-y-2 rounded-3xl border-2 p-2.5 shadow-sm transition-all ${containerRingClass}`}
@@ -138,7 +91,7 @@ export default function SortableServerCardItem({
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onMovePrev(server.id)}
+              onClick={() => onMovePrev(itemKey)}
               disabled={disabled || !canMovePrev}
               aria-label={t('servers.reorder_move_prev')}
               title={t('servers.reorder_move_prev')}
@@ -148,7 +101,7 @@ export default function SortableServerCardItem({
             </button>
             <button
               type="button"
-              onClick={() => onMoveNext(server.id)}
+              onClick={() => onMoveNext(itemKey)}
               disabled={disabled || !canMoveNext}
               aria-label={t('servers.reorder_move_next')}
               title={t('servers.reorder_move_next')}
@@ -163,12 +116,7 @@ export default function SortableServerCardItem({
       {/* EN: Suppress link navigation and card actions so dragging/clicking never triggers accidental server mutations.
           JA: 並べ替え操作中の誤遷移やサーバー操作実行を防ぐため、配下カードのポインター操作を無効化する。 */}
       <div className="pointer-events-none flex-1 select-none">
-        <ServerCard
-          server={server}
-          tasks={tasks}
-          onRefresh={onRefresh}
-          onDelete={onDelete}
-        />
+        {children}
       </div>
     </div>
   )

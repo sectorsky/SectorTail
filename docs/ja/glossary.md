@@ -12,6 +12,7 @@
 |---|---|---|
 | **Server Instance** | サーバーインスタンス | `SERVERS_DIR` 配下で `minecraft_servers` に登録された個別の Minecraft 実行単位 |
 | **Orphan Server** | 孤立サーバー / 未管理サーバー | `SERVERS_DIR` 配下に実ディレクトリが存在するが DB 未登録のサーバー（`orphan` インポートで再取込可） |
+| **Server Group** | サーバーグループ | 起動する順にまとめたサーバー（`server_groups`）。1 台が入れるのは 1 グループまで。権限を与えるユーザーのグループとは別のもの |
 | **Single Source of Truth (SSOT)** | 単一情報源（正本 / SSOT） | 唯一の正規データソース（メタ情報は `data/app-info.json`、デザインは `globals.css` ＋ `DESIGN.{md,ja.md}`） |
 | **Health Gate** | ヘルスゲート | 監視スーパーバイザーによる `/api/system/health`（`status=ok` かつ `ready=true`）の到達検証機構（Docker 軽量確認用 `/api/health` とは別） |
 | **Step-Up Re-Authentication** | ステップアップ再認証（高危険操作再認証） | 重要操作時に `X-Reauth-Token` で要求される一時的な追加パスワード／MFA 確認 |

@@ -2,23 +2,25 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **50 router modules** (`49` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **58 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **51 router modules** (`50` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **59 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (58 Mounts)
+## 1. Router Mount Inventory (59 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
 | **Auth, Passkeys, SSO & Security** | `/api/auth`, `/api/auth/passkeys`, `/api/auth/sso`, `/api/users`, `/api/security`, `/api/security/passkeys`, `/api/security/webauthn`, `/api/security/sso`, `/api/admin/sso` | `auth`, `passkeys` (3 mounts), `sso` (3 mounts), `users_me`, `users`, `security` |
 | **RBAC, Groups & Delegation** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
-| **Servers, Mods, Datapacks & Worlds** | `/api/servers` | `servers`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
+| **Servers, Mods, Datapacks & Worlds** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
 | **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`), `discord_templates` (2 mounts; `/placeholders` + global/server `/templates` CRUD) |
 | **Automation, Metrics, Reports & Alerts** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
 | **System, Logs, Audit & Meta** | `/api/health`, `/api/dashboard`, `/api/notifications`, `/api/settings`, `/api/system`, `/api/tasks`, `/api/audit`, `/api/admin/logs`, `/api/i18n`, `/api/licenses`, `/api/community` | `main.py` (`/api/health`), `dashboard`, `notifications`, `settings`, `system`, `tasks`, `audit`, `admin_logs`, `i18n`, `licenses`, `community` |
+
+**Server group API (`server_groups`)**: `GET /api/server-groups` lists the groups with at least one visible server. `POST /api/server-groups` and `PUT /api/server-groups/{id}` take `name`, `server_ids` in starting order, and `ready_timeout_seconds` (30–3600); `PUT` also needs the current `revision` and answers `409` when someone else has changed the group. `DELETE /api/server-groups/{id}` removes the group only. Every change needs `server.update` on each server of the group before and after it, and on each server of a group that a server is taken from.
 
 **Crash analysis API (`servers`)**:
 

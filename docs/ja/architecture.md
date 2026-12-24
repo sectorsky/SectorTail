@@ -13,7 +13,7 @@ flowchart LR
     Browser["ブラウザ / Serwist PWA"] -->|"同一オリジン HTTP + 既定 WS (/api/*)"| Frontend["Next.js 16 フロントエンド (ポート 3000)"]
     Frontend -->|"HTTP / WS リライトプロキシ"| Backend["FastAPI / Uvicorn (ポート 11443)"]
     Browser -.->|"任意の直結 WS (NEXT_PUBLIC_WS_URL)"| Backend
-    Backend --> SQLite["SQLite WAL (46 モデル)"]
+    Backend --> SQLite["SQLite WAL (47 モデル)"]
     Backend --> MC["管理対象 Minecraft プロセス群 (16 種別)"]
     Backend --> SFTP["任意の内蔵 SFTP (ポート 2222 / ループバック既定)"]
     Backend --> Net["UPnP / NAT-PMP / トンネル (playit, cloudflared, frpc)"]
@@ -31,11 +31,11 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # 設定 SSOT、Argon2/joserfc 認証、CSRF ミドルウェア、レート制限、ロギング
-│   ├── routers/       # 49 個の HTTP/WS ルーター (+ sftp_router = 50 ルーター / 58 マウント)
+│   ├── routers/       # 50 個の HTTP/WS ルーター (+ sftp_router = 51 ルーター / 59 マウント)
 │   ├── services/      # 業務ロジック（MC 制御、Passkeys/SSO、UPnP/トンネル、イベントバス、SFTP、更新等）
 │   ├── tests/         # pytest 単体・統合テストスイート
 │   ├── main.py        # FastAPI エントリーポイント、ミドルウェア層、lifespan タスク管理
-│   ├── models.py      # 46 個の SQLAlchemy ORM モデル定義
+│   ├── models.py      # 47 個の SQLAlchemy ORM モデル定義
 │   ├── database.py    # 非同期 SQLite エンジン、WAL Pragma、冪等な起動時マイグレーション
 │   └── requirements*.txt
 ├── frontend/

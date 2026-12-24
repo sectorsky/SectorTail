@@ -264,6 +264,10 @@ export interface MinecraftServer {
   maintenance_mode?: boolean
   upnp_enabled?: boolean
   sort_order?: number
+  /** EN: Server group, if any, and the place in its starting order. JA: 属するサーバーグループと、その中での起動順。 */
+  group_id?: string | null
+  group_name?: string
+  group_position?: number
   tags?: string[]
 }
 
@@ -1454,6 +1458,9 @@ export interface DashboardKpiHostData {
 
 export interface DashboardLiveServerItem {
   id: string
+  group_id?: string | null
+  group_name?: string
+  group_position?: number
   name: string
   display_name: string
   server_type: string

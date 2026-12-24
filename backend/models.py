@@ -192,6 +192,25 @@ class UserRole(Base):
     role = relationship("Role", back_populates="user_links")
 
 
+class ServerGroup(Base):
+    """
+    EN: Servers that are used together and started in a fixed order. Members point to it through group_id.
+    JA: 一緒に使い、決まった順に起動するサーバーのまとまり。属するサーバー側が group_id で参照する。
+    """
+
+    __tablename__ = "server_groups"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(64))
+    # EN: How long to wait for each server to accept connections before giving up on the ones after it.
+    # JA: 各サーバーが接続を受け付けるまで待つ時間の上限。超えた場合、それより後ろのサーバーは起動しない。
+    ready_timeout_seconds: Mapped[int] = mapped_column(Integer, default=600, server_default="600")
+    # EN: Raised by every change, so an edit based on an older state can be refused.
+    # JA: 変更のたびに増やし、古い状態をもとにした編集を断るために使う。
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class MinecraftServer(Base):
     """
     EN: Minecraft server instance configuration, process state, resource limits, and network ports.
@@ -280,6 +299,12 @@ class MinecraftServer(Base):
     # EN: Persistent ascending display order index shared across server lists and workflows.
     # JA: サーバー一覧や関連画面で共有される永続的な昇順表示順インデックス。
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # EN: Group this server belongs to, if any, and its place in the starting order.
+    # JA: 属しているサーバーグループ（ない場合は NULL）と、その中での起動順。
+    group_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("server_groups.id", ondelete="SET NULL"), nullable=True, default=None, index=True
+    )
+    group_position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     backups = relationship("Backup", back_populates="server", lazy="select", cascade="all, delete-orphan")

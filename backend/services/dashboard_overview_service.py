@@ -34,6 +34,7 @@ from services.dashboard_widget_builders import (
     build_online_players_widget,
 )
 from services.host_telemetry_buffer import get_host_history, get_latest_host_snapshot
+from services.server_group_service import group_labels
 from services.server_order_service import server_order_clauses
 
 
@@ -82,6 +83,7 @@ async def _build_live_servers_widget(
     stale_after = max(3 * interval, 60)
     now = datetime.now(timezone.utc)
 
+    group_names = await group_labels(db, servers)
     rows: list[dict[str, Any]] = []
     for srv in servers:
         status, ghost = live_server_status(srv)
@@ -132,6 +134,9 @@ async def _build_live_servers_widget(
                 "ghost": ghost,
                 "maintenance_mode": bool(getattr(srv, "maintenance_mode", False)),
                 "has_custom_icon": has_custom_icon,
+                "group_id": srv.group_id,
+                "group_name": group_names.get(srv.group_id or "", ""),
+                "group_position": srv.group_position,
                 "cpu_percent": latest.cpu_percent if latest is not None else None,
                 "memory_mb": latest.memory_mb if latest is not None else None,
                 "player_count": latest.player_count if latest is not None else None,
