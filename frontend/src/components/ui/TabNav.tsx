@@ -50,7 +50,7 @@ export default function TabNav({ items, active, label, onSelect, iconClassName =
         const Icon = item.icon
         const current = item.key === active
         const classes = cn(
-          'flex min-h-11 items-center justify-center gap-2 rounded-2xl px-1.5 py-1 text-center text-xs font-bold leading-tight transition-colors sm:whitespace-nowrap sm:px-3 sm:text-sm',
+          'flex min-h-11 items-center justify-center gap-2 rounded-[1.25rem] px-1.5 py-1 text-center text-xs font-bold leading-tight transition-colors sm:whitespace-nowrap sm:px-3 sm:text-sm',
           current
             ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink'
             : 'text-gray-700 hover:bg-selected/60 dark:text-gray-200',

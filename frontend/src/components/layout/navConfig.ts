@@ -186,7 +186,7 @@ export const SERVER_TABS: ServerTab[] = [
   { key: 'console', suffix: '/console', labelKey: 'server_tabs.console', icon: Terminal, permission: PERM.CONSOLE_READ, also: ['/logs'] },
   { key: 'players', suffix: '/players', labelKey: 'server_tabs.players', icon: Users, permission: PERM.PLAYER_READ },
   { key: 'mods', suffix: '/mods', labelKey: 'server_tabs.mods', compactLabelKey: 'server_tabs.mods_compact', icon: Package, permission: PERM.FILE_READ },
-  { key: 'backup', suffix: '/backup', labelKey: 'server_tabs.backup', icon: Archive, permission: PERM.BACKUP_READ },
+  { key: 'backup', suffix: '/backup', labelKey: 'server_tabs.backup', compactLabelKey: 'server_tabs.backup_compact', icon: Archive, permission: PERM.BACKUP_READ },
   { key: 'automation', suffix: '/automation', labelKey: 'server_tabs.automation', compactLabelKey: 'server_tabs.automation_compact', icon: Workflow, permission: PERM.AUTOMATION_READ },
   { key: 'files', suffix: '/files', labelKey: 'server_tabs.files', icon: FolderOpen, permission: PERM.FILE_READ },
   { key: 'settings', suffix: '/settings', labelKey: 'server_tabs.settings', icon: Settings, permission: PERM.SERVER_SETTINGS_READ },

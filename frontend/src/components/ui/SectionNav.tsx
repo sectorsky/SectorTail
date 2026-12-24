@@ -37,8 +37,8 @@ const FIT_CLASSES = {
     full: '@min-[46rem]:not-sr-only',
   },
   tiles: {
-    row: '@min-[36rem]:flex-nowrap @min-[54rem]:bg-transparent @min-[54rem]:p-0 @min-[54rem]:shadow-none',
-    tab: 'min-h-14 flex-col @min-[36rem]:basis-0 @min-[54rem]:min-h-11 @min-[54rem]:grow-0 @min-[54rem]:basis-auto @min-[54rem]:flex-row @min-[54rem]:gap-2 @min-[54rem]:whitespace-nowrap @min-[54rem]:px-3 @min-[54rem]:text-sm',
+    row: 'gap-1.5 p-2 @min-[36rem]:flex-nowrap @min-[36rem]:gap-1 @min-[36rem]:p-1 @min-[54rem]:bg-transparent @min-[54rem]:p-0 @min-[54rem]:shadow-none',
+    tab: 'min-h-14 flex-col rounded-2xl @min-[36rem]:rounded-[1.25rem] @min-[36rem]:basis-0 @min-[54rem]:min-h-11 @min-[54rem]:grow-0 @min-[54rem]:basis-auto @min-[54rem]:flex-row @min-[54rem]:gap-2 @min-[54rem]:whitespace-nowrap @min-[54rem]:px-3 @min-[54rem]:text-sm',
     icon: '@min-[54rem]:hidden @min-[66rem]:block',
     compact: '@min-[54rem]:hidden',
     full: '@min-[54rem]:not-sr-only',
@@ -73,7 +73,7 @@ export default function SectionNav({ items, active, label, fit, onSelect, classN
           const Icon = item.icon
           const selected = item.key === active
           const classes = cn(
-            'relative flex grow items-center justify-center gap-1 rounded-2xl px-0 py-1 text-center text-xs font-bold leading-tight transition-colors',
+            'relative flex grow items-center justify-center gap-1 rounded-[1.25rem] px-0 py-1 text-center text-xs font-bold leading-tight transition-colors',
             basis,
             style.tab,
             selected

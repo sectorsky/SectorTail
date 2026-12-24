@@ -528,6 +528,21 @@ test.describe('SectorTail phone navigation smoke flow', () => {
     await sections.locator('a[href="/servers/e2e-demo/players"]').click()
     await expect(page).toHaveURL(/\/servers\/e2e-demo\/players$/)
     await expect(sections.locator('[aria-current="page"]')).toHaveAttribute('href', '/servers/e2e-demo/players')
+    // EN: The tiles scroll under the top bar. A low window makes sure that the page can scroll.
+    // JA: タイルは、スクロールすると上部バーの下に隠れる。確実にスクロールできるよう、画面を低くして確かめる。
+    await page.setViewportSize({ width: 390, height: 360 })
+    const overBar = await page.evaluate(() => {
+      window.scrollTo(0, 60)
+      const bar = document.querySelector('header')!
+      const y = bar.getBoundingClientRect().bottom - 8
+      const covered = [40, 120, 200, 280, 350].filter((x) => !bar.contains(document.elementFromPoint(x, y)))
+      const result = { scrolled: window.scrollY, covered }
+      window.scrollTo(0, 0)
+      return result
+    })
+    expect(overBar.scrolled).toBeGreaterThan(20)
+    expect(overBar.covered).toEqual([])
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: /Close menu|メニューを閉じる/ }).click()
     await expect(sections).toBeHidden()
     await page.reload({ waitUntil: 'networkidle' })

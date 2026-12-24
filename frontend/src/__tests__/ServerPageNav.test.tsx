@@ -22,7 +22,7 @@ const mount = () => act(async () => {
 })
 const button = (text: string) => Array.from(host.querySelectorAll('button')).find((el) => el.textContent?.includes(text))
 const click = (el: Element | undefined | null) => act(async () => (el as HTMLElement).click())
-const shown = () => !host.querySelector('nav')!.closest('[id]')!.className.includes('hidden')
+const shown = () => !host.querySelector('nav')!.closest('[id]')!.className.includes('invisible')
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -36,8 +36,13 @@ afterEach(async () => {
 it('shows every page first, and remembers that they were put away', async () => {
   await mount()
   expect(shown()).toBe(true)
-  await click(button('server_tabs.hide'))
+  const toggle = button('server_tabs.hide')
+  expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+  await click(toggle)
   expect(shown()).toBe(false)
+  // EN: The same button stays, so the keyboard focus is not lost. JA: 同じボタンのまま変わるため、キーボードの位置を失わない。
+  expect(button('server_tabs.show')).toBe(toggle)
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false')
   expect(button('server_tabs.show')?.textContent).toContain('Overview')
   await act(async () => root.unmount())
   await mount()

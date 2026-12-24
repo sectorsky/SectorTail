@@ -8275,6 +8275,7 @@
     "players_online": "{count} online",
     "open_analytics": "Open analytics",
     "mods_compact": "Mods &\nplugins",
+    "backup_compact": "Backups",
     "automation_compact": "Automation",
     "hide": "Close menu",
     "show": "Open menu"

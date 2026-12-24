@@ -37,6 +37,9 @@ interface HeaderProps {
 }
 
 const BAR = 'z-30 border-line bg-white/85 backdrop-blur-md dark:bg-dream-surface'
+// EN: On phones the tabs belong to the page: without a layer of their own they scroll under the bar, not over it.
+// JA: スマホではタブを本文の一部として置く。重なり順を持たせないことで、スクロール時にバーの下へ隠れる。
+const TABS = 'px-4 pt-4 sm:sticky sm:top-[calc(3.5rem+env(safe-area-inset-top))] sm:z-30 sm:border-b sm:border-line sm:bg-white/85 sm:pb-2 sm:pt-0 sm:backdrop-blur-md sm:dark:bg-dream-surface lg:top-16 lg:px-6'
 
 export default function Header({ title, back, leading, actions, tabs, onOpenCommandPalette }: HeaderProps) {
   const { t } = useI18n()
@@ -46,7 +49,7 @@ export default function Header({ title, back, leading, actions, tabs, onOpenComm
 
   return (
     <>
-      <header className={cn(BAR, 'sticky top-0 pt-[env(safe-area-inset-top)]', !tabs && 'border-b')}>
+      <header className={cn(BAR, 'sticky top-0 border-b pt-[env(safe-area-inset-top)]', tabs && 'sm:border-b-0')}>
         <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-6">
           {back && (
             <Link
@@ -103,7 +106,7 @@ export default function Header({ title, back, leading, actions, tabs, onOpenComm
         </div>
       </header>
       {tabs && (
-        <div className={cn(BAR, 'border-b px-3 pb-2 sm:sticky sm:top-[calc(3.5rem+env(safe-area-inset-top))] sm:px-4 lg:top-16 lg:px-6')}>{tabs}</div>
+        <div className={TABS}>{tabs}</div>
       )}
       <NotificationCenter open={centerOpen} onClose={() => setCenterOpen(false)} notifications={notifications} />
     </>

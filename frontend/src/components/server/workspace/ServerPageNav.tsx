@@ -7,7 +7,7 @@
  * JA: 1 台のサーバーの全画面へのリンク。スマホでは 2 段のタイルを閉じることができ、その状態を端末に記憶する。
  */
 import { useId, useState } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import SectionNav, { type SectionNavItem } from '@/components/ui/SectionNav'
 import { useI18n } from '@/contexts/I18nContext'
 import { cn } from '@/lib/utils'
@@ -41,36 +41,35 @@ export default function ServerPageNav({ items, active, label }: { items: Section
 
   return (
     <>
-      <div id={panelId} className={cn(hidden && 'hidden sm:block')}>
-        <SectionNav fit="tiles" items={items} active={active} label={label} />
-      </div>
-      <div className="sm:hidden">
-        {!hidden ? (
-          <button
-            type="button"
-            aria-expanded
-            aria-controls={panelId}
-            onClick={() => change(true)}
-            className="-mb-1.5 mt-1 flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-bold text-gray-600 dark:text-gray-200"
-          >
-            <ChevronUp size={16} aria-hidden="true" /> {t('server_tabs.hide')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-expanded={false}
-            aria-controls={panelId}
-            onClick={() => change(false)}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl surface-inset px-3.5 text-left text-sm font-extrabold text-gray-800 dark:text-white"
-          >
-            {CurrentIcon && <CurrentIcon size={18} className="shrink-0" />}
-            <span className="min-w-0 flex-1 truncate">{current?.label}</span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-gray-600 dark:text-gray-200">
-              {t('server_tabs.show')} <ChevronDown size={16} aria-hidden="true" />
-            </span>
-          </button>
+      {/* EN: The row height is what moves. Once closed, "invisible" also takes the links out of the keyboard order.
+          JA: 行の高さを変えて動かす。閉じたあとは invisible により、キーボードの移動先からもリンクを外す。 */}
+      <div
+        id={panelId}
+        className={cn(
+          'grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-out motion-reduce:transition-none sm:transition-none',
+          hidden ? 'grid-rows-[0fr] opacity-0 max-sm:invisible sm:grid-rows-[1fr] sm:opacity-100' : 'grid-rows-[1fr]',
         )}
+      >
+        <div className="min-h-0 min-w-0 overflow-hidden sm:overflow-visible">
+          <div className="pb-2.5 sm:pb-0">
+            <SectionNav fit="tiles" items={items} active={active} label={label} />
+          </div>
+        </div>
       </div>
+      <button
+        type="button"
+        aria-expanded={!hidden}
+        aria-controls={panelId}
+        onClick={() => change(!hidden)}
+        className="btn-plain flex min-h-11 w-full items-center gap-2.5 px-4 py-2 text-sm sm:hidden"
+      >
+        {hidden && CurrentIcon && <CurrentIcon size={18} className="shrink-0" />}
+        {hidden && <span className="min-w-0 flex-1 truncate text-left">{current?.label}</span>}
+        <span className={cn('inline-flex shrink-0 items-center gap-1.5 text-xs', !hidden && 'mx-auto')}>
+          {t(hidden ? 'server_tabs.show' : 'server_tabs.hide')}
+          <ChevronDown size={16} aria-hidden="true" className={cn('transition-transform duration-300 motion-reduce:transition-none', !hidden && 'rotate-180')} />
+        </span>
+      </button>
     </>
   )
 }
