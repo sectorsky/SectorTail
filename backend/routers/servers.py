@@ -168,7 +168,7 @@ from services.server_download_jobs import (
     spawn_server_download_job,
     supersede_failed_server_notifications,
 )
-from services.server_group_service import group_labels, leave_group
+from services.server_group_service import announce_disabled, group_labels, leave_group, reload_automations
 from services.server_logs_service import (
     DEFAULT_TAIL_LINES,
     MAX_READ_LINES,
@@ -3024,7 +3024,7 @@ async def delete_server(
     from sqlalchemy import or_ as _sql_or
     from sqlalchemy import update as _sql_update
 
-    await leave_group(db, server)
+    disabled_automations = await leave_group(db, server)
     await tunnel_manager.stop_tunnels_for_server(server_id, db=db)
     await port_mapping_manager.release_server_mappings(server_id, db=db)
     await db.execute(_sql_delete(ServerPortMapping).where(ServerPortMapping.server_id == server_id))
@@ -3103,6 +3103,8 @@ async def delete_server(
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
+    await announce_disabled(db, disabled_automations)
+    await reload_automations()
     try:
         from services.event_bus import event_bus
 

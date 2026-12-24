@@ -86,7 +86,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
             {schedules.map((item) => {
               const targetHref = item.server_id
                 ? `/servers/${item.server_id}/automation`
-                : '/admin/automation'
+                : item.group_id ? `/server-groups/${item.group_id}/automation` : '/admin/automation'
               const tsMs = Date.parse(item.next_run_at)
               const timeLabel = Number.isFinite(tsMs)
                 ? formatEpochInTz(tsMs, timezone, locale, true)
@@ -102,7 +102,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                       {item.name}
                     </p>
                     <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
-                      {item.server_name || t('dashboard.triage_global_scope')}
+                      {item.server_name || item.group_name || t('dashboard.triage_global_scope')}
                     </p>
                   </div>
                   <span className="text-xs font-extrabold text-blue-600 dark:text-dream-neon-blue shrink-0">

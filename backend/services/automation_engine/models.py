@@ -24,6 +24,10 @@ STATE_CHANGED = "state.changed"
 # JA: 指標ではなく、記録済みイベントの直近の発生有無を参照する条件カテゴリ。
 RECENT_EVENT_CATEGORY = "event"
 
+# EN: Condition category that looks at all members of a server group together. Only automations of a group have it.
+# JA: サーバーグループの全メンバーをまとめて見る条件カテゴリ。グループのオートメーションだけで使える。
+GROUP_CATEGORY = "server_group"
+
 DEFAULT_EVENT_WINDOW_SECONDS = 60
 _MAX_SECONDS = 366 * 86400
 

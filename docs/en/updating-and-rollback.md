@@ -70,6 +70,7 @@ docker compose up -d --build
 ## 3. Rollback & Emergency CLI Recovery
 
 - **Web UI Snapshot Rollback (`/admin/update`)**: When SectorTail is running on native OS installations, open `/admin/update`, select an available snapshot under `data/update_backups/`, and apply rollback (with an option to restore code only or code + SQLite DB).
+- **Going back to `v0.0.11` or earlier with server groups**: Restore code + DB, or turn off the automations of your groups first. With code only, those automations are read as global ones and their group actions fail. The groups stay in the database and work again after the next update.
 - **Returning from `v0.0.11` to `v0.0.10`**: Restore code + DB. First cancel any world reset reservation on the world management screen, and make sure that no reset is running. After a code-only rollback, automated world resets do nothing but are still recorded as successful, and a remaining reservation runs at the next start after you update to `v0.0.11` again.
 - **Returning to `v0.0.9` or earlier**: Always restore code + DB. The first start of `v0.0.10` or later converts scheduler data into automations. After a code-only rollback, the former version shows no schedules, and non-administrators need their scheduler permissions assigned again.
 - **Emergency Offline CLI Rollback**: If an update fails to boot, restore any stored snapshot offline without Git using the root CLI wrappers around [scripts/rollback_update.py](../../scripts/rollback_update.py):

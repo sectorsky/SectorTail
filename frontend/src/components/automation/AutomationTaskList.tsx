@@ -35,6 +35,7 @@ interface Props {
   servers: any[]
   backupProfiles: any[]
   serverId?: string
+  groupId?: string
   taskDefs: TaskDefinition[]
   taskCategories: TaskCategoryDef[]
   taskMeta?: TaskCommonMetaDefaults
@@ -53,6 +54,7 @@ export default function AutomationTaskList({
   servers,
   backupProfiles,
   serverId,
+  groupId,
   taskDefs,
   taskCategories,
   taskMeta,
@@ -62,7 +64,7 @@ export default function AutomationTaskList({
   onChange,
 }: Props) {
   const { t } = useI18n()
-  const context: TaskContext = serverId ? 'server' : 'global'
+  const context: TaskContext = serverId ? 'server' : groupId ? 'group' : 'global'
   const meta = taskMeta ?? FALLBACK_TASK_META
   const creds = credentials ?? []
   const profiles = automationProfiles ?? []

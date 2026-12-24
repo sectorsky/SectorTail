@@ -131,7 +131,7 @@ export default function LiveServersWidget({ servers = [], busyServerIds, widgetW
           <li key={unit.key} className="col-span-full space-y-3 rounded-3xl border border-line p-3">
             <p className="flex items-center gap-2 px-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
               <Boxes size={18} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
-              <span className="min-w-0 break-words">{unit.group.name}</span>
+              <Link href={`/server-groups/${unit.group.id}`} className="min-w-0 break-words hover:underline">{unit.group.name}</Link>
             </p>
             <ul aria-label={unit.group.name} className={columns}>{unit.servers.map(row)}</ul>
           </li>

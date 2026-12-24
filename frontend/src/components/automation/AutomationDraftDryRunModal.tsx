@@ -22,6 +22,7 @@ import { extractErrorMessage } from '@/lib/utils'
 
 interface AutomationDraftDryRunModalProps {
   serverId?: string
+  groupId?: string
   draft: AutomationPayload
   onClose: () => void
 }
@@ -32,6 +33,7 @@ interface AutomationDraftDryRunModalProps {
  */
 export default function AutomationDraftDryRunModal({
   serverId,
+  groupId,
   draft,
   onClose,
 }: AutomationDraftDryRunModalProps) {
@@ -49,6 +51,7 @@ export default function AutomationDraftDryRunModal({
         ...definition,
         name: draft.name || t('automation.draft_dry_run_default_name'),
         server_id: serverId ?? null,
+        group_id: groupId ?? null,
         dry_run: { bypass_conditions: bypassConditions },
       })
       setTrace(res.data)
@@ -57,7 +60,7 @@ export default function AutomationDraftDryRunModal({
     } finally {
       setRunning(false)
     }
-  }, [draft, serverId, bypassConditions, t])
+  }, [draft, serverId, groupId, bypassConditions, t])
 
   useEffect(() => {
     void runSimulation()

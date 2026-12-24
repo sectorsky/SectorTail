@@ -24,6 +24,7 @@ interface AutomationExecutionHistoryDrawerProps {
   profileId?: string | null
   profileName?: string
   serverId?: string
+  groupId?: string
   onClose: () => void
 }
 
@@ -53,6 +54,7 @@ export default function AutomationExecutionHistoryDrawer({
   profileId,
   profileName,
   serverId,
+  groupId,
   onClose,
 }: AutomationExecutionHistoryDrawerProps) {
   const { t, lang } = useI18n()
@@ -71,14 +73,14 @@ export default function AutomationExecutionHistoryDrawer({
     try {
       const res = profileId
         ? await automationApi.automationExecutions(profileId, 50)
-        : await automationApi.executions({ server_id: serverId, limit: 50 })
+        : await automationApi.executions(groupId ? { groupId } : serverId)
       setLogs(Array.isArray(res.data) ? (res.data as AutomationExecutionLog[]) : [])
     } catch (e: any) {
       toast.error(extractErrorMessage(e, tRef.current('automation.history.load_error'), tRef.current))
     } finally {
       setLoading(false)
     }
-  }, [profileId, serverId])
+  }, [profileId, serverId, groupId])
 
   useEffect(() => {
     void load()

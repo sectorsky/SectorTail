@@ -115,7 +115,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
           <div className="min-w-0">
             <h3 className="text-lg font-extrabold leading-snug text-gray-800 dark:text-white">{t(trace.would_execute ? 'automation.test_console.would_execute_yes' : 'automation.test_console.would_execute_no')}</h3>
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              {[trace.profile_name, trace.server_name || t('automation.all_servers'), `${t('automation.test_console.effective_now_label')}: ${formatDateTZ(trace.effective_now)}`].join(t('ui.list_separator'))}
+              {[trace.profile_name, trace.server_name || trace.group_name || t('automation.all_servers'), `${t('automation.test_console.effective_now_label')}: ${formatDateTZ(trace.effective_now)}`].join(t('ui.list_separator'))}
             </p>
             {trace.side_effects_guaranteed_zero && <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.zero_side_effects_tip')}</p>}
           </div>
@@ -166,7 +166,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
             </span>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-xl surface-inset px-3 py-2 text-sm">
+          {!trace.group_name && <div className="flex flex-wrap items-center gap-2 rounded-xl surface-inset px-3 py-2 text-sm">
             <span className="font-bold text-gray-600 dark:text-gray-300">{t('automation.test_console.virtual_state_transition')}</span>
             <Tooltip text={t('automation.test_console.virtual_state_tip')} />
             <span className="rounded-lg bg-white px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
@@ -176,7 +176,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
             <span className="rounded-lg bg-white px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
               {formatServerStatus(trace.final_virtual_server_status, t)}
             </span>
-          </div>
+          </div>}
 
           <div className="space-y-1.5">
             <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('automation.test_console.conditions_title')}</p>
@@ -237,7 +237,11 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                     </div>
                     <p className="text-sm text-gray-600 dark:text-gray-300">{formatStepMessage(step.message, t)}</p>
                     <div className="flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
-                      <span>{formatServerStatus(step.status_before, t)} → {formatServerStatus(step.status_after, t)}</span>
+                      {/* EN: A step on a whole group has no single state, so its servers are named in their order instead.
+                          JA: グループ全体へのアクションには 1 つの状態がないため、対象のサーバーを行う順に示す。 */}
+                      {Array.isArray(step.preview?.servers)
+                        ? step.preview.servers.length > 0 && <span>{t('server_groups.confirm_targets', { names: step.preview.servers.join(t('ui.list_separator')) })}</span>
+                        : (step.server_id || !trace.group_name) && <span>{formatServerStatus(step.status_before, t)} → {formatServerStatus(step.status_after, t)}</span>}
                       <span className="inline-flex items-center gap-1">
                         <Clock size={16} />
                         {t('automation.test_console.virtual_clock')}: {formatDateTZ(step.clock_before)} → {formatDateTZ(step.clock_after)}

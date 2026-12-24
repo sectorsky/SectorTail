@@ -28,6 +28,7 @@ from services import server_group_runner as runner
 from services.automation_engine.task_handlers import TaskExecContext, get_handler
 from services.minecraft import MinecraftManager
 from services.minecraft_control import ServerControlResult
+from services.notification_service import covers_group
 from services.world_reset.service import world_lock
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -481,7 +482,7 @@ async def test_notifications_reach_only_people_who_see_every_member(async_client
     assert (listed.status_code, len(listed.json())) == (200, count)
     notice = (await db_session.execute(select(Notification))).scalar_one()
     assert json.loads(notice.detail)["server_ids"] == ["a", "b", "c"]
-    assert runner.covers_group(notice, set(visible)) is bool(count)
+    assert covers_group(notice, set(visible)) is bool(count)
 
 
 @pytest.mark.asyncio

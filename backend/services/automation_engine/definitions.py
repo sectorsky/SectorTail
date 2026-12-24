@@ -8,7 +8,7 @@ JA: UI と共有するオートメーションのイベント（When）・状態
 
 from __future__ import annotations
 
-from .models import STATE_CHANGED
+from .models import GROUP_CATEGORY, STATE_CHANGED
 
 # EN: List order matches the order shown in the UI selectors.
 # JA: 並び順は UI の選択肢の表示順と一致させる。
@@ -26,6 +26,7 @@ EVENT_CATEGORIES: list[str] = [
 ]
 CONDITION_CATEGORIES: list[str] = [
     "event",
+    "server_group",
     "player",
     "server_state",
     "time",
@@ -177,6 +178,7 @@ def _condition(
     unit: str | None = None,
     value_choices: tuple[str, ...] = (),
     server_scoped: bool = True,
+    group_only: bool = False,
 ) -> dict:
     """
     EN: Build a state condition descriptor consumed by the condition editor.
@@ -192,6 +194,7 @@ def _condition(
         "value_type": value_type,
         "default_op": default_op,
         "server_scoped": server_scoped,
+        "group_only": group_only,
     }
     if unit:
         entry["unit"] = unit
@@ -207,6 +210,8 @@ def _host(kind: str, value_type: str, default_op: str, *, unit: str | None = Non
 
 
 CONDITION_KINDS: list[dict] = [
+    _condition(GROUP_CATEGORY, "player_count", "number", "le", server_scoped=False, group_only=True),
+    _condition(GROUP_CATEGORY, "running_count", "number", "ge", server_scoped=False, group_only=True),
     _condition("player", "count", "number", "ge"),
     _condition("player", "count_change", "number", "ne"),
     _condition("player", "specific_player", "string", "eq"),

@@ -191,6 +191,63 @@ async def _h_server_force_restart(ctx: TaskExecContext) -> TaskExecResult:
     return await _run_lifecycle(ctx, "restarting", partial(perform_server_force_restart, unattended=True))
 
 
+async def _run_group(ctx: TaskExecContext, action: str) -> TaskExecResult:
+    """
+    EN: Start, stop, or restart the whole server group and wait for the result. A retry of the same step carries on with
+        the servers that are left, because repeating a restart would skip the ones that failed to come back.
+    JA: サーバーグループ全体を起動・停止・再起動し、結果を待つ。同じアクションの再試行では、残ったサーバーから続ける。
+        再起動をやり直すと、起動できなかったサーバーが「動いていない」とみなされて対象から外れるため。
+    """
+    from models import ServerGroup
+
+    from services import server_group_runner as runner
+    from services.server_group_service import group_members
+
+    group_id = getattr(ctx.profile, "group_id", None)
+    group = await ctx.db.get(ServerGroup, group_id) if group_id else None
+    if group is None:
+        return TaskExecResult(ok=False, message="group_not_found")
+    members = (await group_members(ctx.db, [group.id]))[group.id]
+    origin = f"{ctx.profile.id}:{ctx.notif_id}:{id(ctx.task)}"
+    previous = runner.latest_run(group.id)
+    targets = members
+    if previous is not None and previous.origin == origin and previous.unfinished_ids:
+        unfinished = set(previous.unfinished_ids)
+        action, targets = runner.START, [server for server in members if server.id in unfinished]
+    detail: dict[str, Any] = {"group_id": group.id, "group_name": group.name}
+    try:
+        run = runner.begin(group, members, action, targets=targets, unattended=True, origin=origin)
+    except runner.GroupRunError as refused:
+        return TaskExecResult(ok=True, skipped=True, message=f"group_{refused.code}", detail=detail)
+    try:
+        await runner.wait_for(run)
+    except asyncio.CancelledError:
+        runner.cancel_run(run)
+        raise
+    detail["servers"] = [
+        {"server_name": server.name, "state": server.state, "reason": server.reason} for server in run.servers
+    ]
+    messages = {runner.SUCCEEDED: f"group_{action}_done", runner.CANCELLED: "group_cancelled"}
+    return TaskExecResult(
+        ok=run.status == runner.SUCCEEDED, message=messages.get(run.status, f"group_{action}_failed"), detail=detail
+    )
+
+
+@register("group_start")
+async def _h_group_start(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "start")
+
+
+@register("group_stop")
+async def _h_group_stop(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "stop")
+
+
+@register("group_restart")
+async def _h_group_restart(ctx: TaskExecContext) -> TaskExecResult:
+    return await _run_group(ctx, "restart")
+
+
 @register("command")
 async def _h_command(ctx: TaskExecContext) -> TaskExecResult:
     proc = _get_proc(ctx.server_id)

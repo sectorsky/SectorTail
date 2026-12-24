@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
 from core.logging import get_logger
-from models import AutomationProfile, Backup, Notification, User
+from models import AutomationProfile, Backup, Notification, ServerGroup, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,8 +22,9 @@ from services.automation_engine.cron_utils import next_runs_for_schedule
 from services.automation_engine.loader import load_definition
 from services.automation_engine.models import ScheduleTrigger
 from services.automation_engine.tz_utils import get_app_timezone
+from services.automation_scope import readable_group_ids
 from services.minecraft import MinecraftManager
-from services.server_group_runner import NOTIFICATION_TYPE, covers_group
+from services.notification_service import covers_group
 
 logger = get_logger(__name__)
 
@@ -73,9 +74,7 @@ def is_notification_visible(
         return True
     if notif.server_id is not None:
         return perms.server_scope_allows(allowed_ids, notif.server_id)
-    if notif.type == NOTIFICATION_TYPE and notif.user_id is None:
-        return covers_group(notif, allowed_ids)
-    return allowed_ids is None and notif.user_id is None
+    return notif.user_id is None and (allowed_ids is None or covers_group(notif, allowed_ids))
 
 
 def _names_from_log_buffer(proc: Any) -> list[str]:
@@ -221,10 +220,16 @@ async def build_backup_schedule_widget(
     srv_name_map = {s.id: (s.display_name or s.name) for s in servers}
     profiles = (await db.execute(select(AutomationProfile).where(AutomationProfile.is_enabled.is_(True)))).scalars().all()
 
+    readable_groups = await readable_group_ids(db, current_user)
+    group_names = dict((await db.execute(select(ServerGroup.id, ServerGroup.name))).all())
+
     app_tz = await get_app_timezone(db)
     upcoming_schedules: list[dict[str, Any]] = []
     for prof in profiles:
-        if prof.server_id is None:
+        if prof.group_id is not None:
+            if prof.group_id not in readable_groups:
+                continue
+        elif prof.server_id is None:
             if not can_global_sched:
                 continue
         else:
@@ -256,6 +261,8 @@ async def build_backup_schedule_widget(
                 "name": prof.name,
                 "server_id": prof.server_id,
                 "server_name": srv_name_map.get(prof.server_id or "", ""),
+                "group_id": prof.group_id,
+                "group_name": group_names.get(prof.group_id or "", ""),
                 "next_run_at": runs[0],
             }
         )

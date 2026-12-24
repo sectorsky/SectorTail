@@ -102,7 +102,7 @@ export default function TriageWidget({ data, busyConfirmIds, busyNotifIds = {}, 
         ))}
 
         {(data?.pending_confirmations ?? []).map((item) => (
-          <Matter key={item.id} tone="caution" icon={Clock} title={item.profile_name} detail={`${t('dashboard.triage_confirm_label')}${t('ui.list_separator')}${scope(item.server_name)}`}>
+          <Matter key={item.id} tone="caution" icon={Clock} title={item.profile_name} detail={`${t('dashboard.triage_confirm_label')}${t('ui.list_separator')}${scope(item.server_name || item.group_name || '')}`}>
             {item.can_decide && (
               <>
                 <button type="button" disabled={Boolean(busyConfirmIds[item.id])} onClick={() => onDecideConfirmation(item.id, 'approve')} className={BUTTON}>

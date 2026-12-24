@@ -30,7 +30,7 @@ Defined in [backend/models.py](../../backend/models.py):
 | **Network Exposure & Tunneling** | `ServerPortMapping` (`server_port_mappings`), `TunnelEndpoint` (`tunnel_endpoints`) | 2 |
 | **External Credentials & Discord Templates** | `DiscordCredentialSet` (`discord_credential_sets`), `DiscordMessageTemplate` (`discord_message_templates`), `OAuthClientSecret` (`oauth_client_secrets`) | 3 |
 | **Backups** | `BackupProfile` (`backup_profiles`), `Backup` (`backups`) | 2 |
-| **Automation** | `AutomationProfile` (`automation_profiles`), `AutomationConfirmation` (`automation_confirmations`), `AutomationExecutionLog` (`automation_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
+| **Automation** | `AutomationProfile` (`automation_profiles`; `server_id` or `group_id` names where it belongs, and neither means SectorTail as a whole), `AutomationConfirmation` (`automation_confirmations`), `AutomationExecutionLog` (`automation_execution_logs`), `ScheduledTask` (`scheduled_tasks`) | 4 |
 | **Metrics & Analytics Views** | `ServerMetric` (`server_metrics`), `ServerMetricEvent` (`server_metric_events`), `MetricRollup` (`metric_rollups`), `SavedView` (`saved_views`) | 4 |
 | **Players & Alerts / Incidents** | `PlayerSessionHash` (`player_session_hashes`), `AlertRule` (`alert_rules`), `AlertIncident` (`alert_incidents`), `AlertIncidentEntry` (`alert_incident_entries`) | 4 |
 | **Server Import Pipeline** | `ImportSession` (`import_sessions`), `ImportTask` (`import_tasks`) | 2 |
@@ -43,7 +43,7 @@ Defined in [backend/models.py](../../backend/models.py):
 ## 3. Idempotent Startup Migrations
 
 Rather than requiring separate manual migration CLI commands that self-hosted users might skip or misrun, SectorTail executes idempotent schema creation (`Base.metadata.create_all`) followed by additive `_run_migrations` steps at every backend startup (`init_db()`):
-- Missing columns (`must_change_password`, `recovery_password_expires_at`, `mfa_last_used_step` / `users.ui_preferences_json`, `minecraft_servers.upnp_enabled`, `minecraft_servers.discord_config_json`, `minecraft_servers.discord_bot_credential_id`, `minecraft_servers.{group_id,group_position}`, `minecraft_servers.crash_guard_{state,reason,tripped_at,reset_at}`, `automation_profiles.schedule_checked_at` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) and runtime `AppSetting` defaults (`webauthn.*`, `network.upnp_auto_enabled`, `alert_discord_template_json`) are applied safely without failing on already-migrated databases.
+- Missing columns (`must_change_password`, `recovery_password_expires_at`, `mfa_last_used_step` / `users.ui_preferences_json`, `minecraft_servers.upnp_enabled`, `minecraft_servers.discord_config_json`, `minecraft_servers.discord_bot_credential_id`, `minecraft_servers.{group_id,group_position}`, `automation_profiles.group_id`, `automation_execution_logs.group_id`, `minecraft_servers.crash_guard_{state,reason,tripped_at,reset_at}`, `automation_profiles.schedule_checked_at` via `_ensure_column`, plus additive `ALTER TABLE` / `CREATE INDEX` / table reconciliation checks inside `_run_migrations`) and runtime `AppSetting` defaults (`webauthn.*`, `network.upnp_auto_enabled`, `alert_discord_template_json`) are applied safely without failing on already-migrated databases.
 - Default RBAC permissions/roles and initial bootstrap admin creation run idempotently after schema readiness.
 
 ---

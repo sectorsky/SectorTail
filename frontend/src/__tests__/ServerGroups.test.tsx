@@ -35,7 +35,7 @@ const server = (id: string, server_type: string, group?: [string, number]) => ({
   group_id: group?.[0] ?? null, group_name: group ? `Group ${group[0]}` : '', group_position: group?.[1] ?? 0,
 }) as unknown as MinecraftServer
 
-const GROUP: ServerGroup = { id: 'g', name: 'Net', revision: 4, ready_timeout_seconds: 600, server_ids: ['a', 'b'], has_hidden_servers: false, can_edit: true, run: null }
+const GROUP: ServerGroup = { id: 'g', name: 'Net', revision: 4, ready_timeout_seconds: 600, server_ids: ['a', 'b'], has_hidden_servers: false, can_edit: true, run: null, automations: { total: 0, enabled: 0, can_edit: true } }
 
 describe('order of servers and groups', () => {
   it('puts a group where its first server is, in starting order', () => {

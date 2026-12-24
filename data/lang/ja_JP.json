@@ -131,7 +131,6 @@
     "check_update": "アップデートを確認",
     "empty": "データがありません",
     "confirm_delete": "本当に削除しますか？",
-    "access_denied": "アクセスが拒否されました",
     "copied": "クリップボードにコピーしました",
     "copy_failed": "クリップボードへのコピーに失敗しました",
     "next": "次へ",
@@ -989,7 +988,6 @@
     "tps_short": "TPS",
     "mspt": "処理時間 (MSPT)",
     "mspt_short": "MSPT",
-    "tick_lag": "Tick 遅延",
     "error_generic": "読み込めませんでした",
     "error_permission": "このサーバーの記録を見る権限がありません",
     "error_no_data": "この期間の記録はありません",
@@ -1048,10 +1046,8 @@
     "cap_reason_protocol_error": "計測の応答を読み取れませんでした",
     "cap_note_requires_spark_plugin": "spark 等の計測プラグイン / MOD が必要です",
     "section_jvm_world": "Java とワールド",
-    "jvm_heap_title": "JVM ヒープ使用量 (MB)",
     "jvm_gc_title": "Java の掃除にかかった時間（合計）",
     "jvm_heap_used": "Java が使っているメモリ",
-    "world_advanced_title": "Tile Entity・チャンク",
     "tile_entities": "チェストや装置などの数",
     "loaded_chunks": "読み込み中のチャンク",
     "world_load_time_latest": "最後のワールド読み込み {value}",
@@ -2347,7 +2343,12 @@
         "ssrf_rejected": "SSRF セキュリティ検証により拒否: {detail}",
         "invalid_script": "スクリプト構文または安全性検証エラー: {detail}",
         "simulated_generic": "タスク「{task}」を安全にシミュレーションしました",
-        "backup_profile_server_mismatch": "選択されたバックアッププロファイルは対象サーバーに属していません"
+        "backup_profile_server_mismatch": "選択されたバックアッププロファイルは対象サーバーに属していません",
+        "simulated_group_start": "グループの起動をシミュレーションしました",
+        "simulated_group_stop": "グループの停止をシミュレーションしました",
+        "simulated_group_restart": "グループの再起動をシミュレーションしました",
+        "group_nothing_to_start": "すべて動いているため、起動は不要です（模擬）",
+        "group_nothing_to_stop": "動いているサーバーがないため、操作は不要です（模擬）"
       },
       "bypass_conditions": "条件を確かめずに試す",
       "run_error": "試せませんでした",
@@ -2501,7 +2502,8 @@
       "event": "直近のイベント",
       "state": "状態の変化",
       "automation": "オートメーション",
-      "system": "システム"
+      "system": "システム",
+      "server_group": "グループ全体"
     },
     "cat_desc": {
       "host": "SectorTail を動かしているホスト OS のリソース・電源・起動状態に関する条件です。",
@@ -2518,7 +2520,8 @@
       "time": "実行してよい時間帯を指定します。",
       "state": "CPU や人数などの条件が成立へ変わったことをきっかけにします。",
       "automation": "他のオートメーションの開始・成功・失敗などです。",
-      "system": "SectorTail 自身の起動などです。"
+      "system": "SectorTail 自身の起動などです。",
+      "server_group": "グループのサーバーをまとめて見た状態です。"
     },
     "op": {
       "eq": "等しい",
@@ -2734,6 +2737,10 @@
       "target_server_select": "対象サーバーを選択...",
       "time": {
         "between": "時間帯"
+      },
+      "server_group": {
+        "player_count": "グループの参加人数（合計）",
+        "running_count": "グループで動いている台数"
       }
     },
     "cond_desc": {
@@ -2792,6 +2799,10 @@
       },
       "time": {
         "between": "開始が終了より遅い場合は日をまたぐ時間帯として扱います。例: 22:00〜06:00"
+      },
+      "server_group": {
+        "player_count": "グループで遊んでいる人の合計です。人数が分からないサーバーがあるときは、条件を満たしません。",
+        "running_count": "グループのうち、稼働中のサーバーの数です。"
       }
     },
     "cond_placeholder": {
@@ -2842,6 +2853,10 @@
         "all_succeeded": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
         "any_failed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)",
         "chain_completed": "タスク ID をカンマ区切りで入力 (例: id-1, id-2)"
+      },
+      "server_group": {
+        "player_count": "例: 0",
+        "running_count": "例: 1"
       }
     },
     "cond_example": {
@@ -2867,6 +2882,10 @@
       },
       "log": {
         "no_log_for_minutes": "例: 5 分以上ログ無し → 応答不能と判定して再起動"
+      },
+      "server_group": {
+        "player_count": "例: 0 人になったら停止",
+        "running_count": "例: 1 台以上動いているとき"
       }
     },
     "task_cat": {
@@ -2902,7 +2921,10 @@
       "automation_enable": "オートメーションを有効化",
       "automation_disable": "オートメーションを無効化",
       "clone_server": "サーバー複製",
-      "world_reset": "ワールドリセット"
+      "world_reset": "ワールドリセット",
+      "group_start": "グループを起動",
+      "group_stop": "グループを停止",
+      "group_restart": "グループを再起動"
     },
     "task_desc": {
       "server_start": "対象サーバーを起動します。既に起動中ならスキップされます。",
@@ -2921,7 +2943,10 @@
       "automation_enable": "別のオートメーションを有効化します。以後、再び発火するようになります。",
       "automation_disable": "別のオートメーションを無効化します。実行中のものは最後まで続き、以後は発火しません。",
       "clone_server": "サーバーのデータと設定を複製して新しいサーバーインスタンスまたは同期クローンを作成します。",
-      "world_reset": "ワールドを定時にリセットするか、次の起動直前のリセットを予約します。"
+      "world_reset": "ワールドを定時にリセットするか、次の起動直前のリセットを予約します。",
+      "group_start": "グループのサーバーを、準備が終わるのを待ちながら順に起動します。",
+      "group_stop": "グループのサーバーを、起動とは逆の順に停止します。",
+      "group_restart": "動いているサーバーをすべて停止してから、順に起動します。"
     },
     "task_tip": {
       "server_start": "対象サーバーを起動します。",
@@ -2940,7 +2965,10 @@
       "automation_enable": "指定したオートメーションを有効化します。自分自身を指定した場合は何もせず成功になります。",
       "automation_disable": "指定したオートメーションを無効化します。自分自身も指定できます（実行中の処理は最後まで続きます）。",
       "clone_server": "元サーバーのワールドや設定を別名サーバーへ複製します。稼働中の場合は一時的に書き込みが安全にフラッシュされます。",
-      "world_reset": "実行中は、起動やバックアップと重ならないように調整します。途中で失敗した場合は元のワールドに戻します。"
+      "world_reset": "実行中は、起動やバックアップと重ならないように調整します。途中で失敗した場合は元のワールドに戻します。",
+      "group_start": "すでに動いているサーバーはそのままです。",
+      "group_stop": "停止できないサーバーがあっても、残りを続けます。",
+      "group_restart": "止まっているサーバーは起動しません。"
     },
     "task_result_msg": {
       "started": "起動しました",
@@ -2960,7 +2988,18 @@
       "eula_not_accepted": "EULA に同意されていません",
       "jar_not_ready": "実行ファイルが見つかりません。先にダウンロードしてください",
       "server_not_running": "サーバーが起動していません (no-op)",
-      "lifecycle_busy": "ほかの起動・停止の操作が終わらなかったため、見送りました"
+      "lifecycle_busy": "ほかの起動・停止の操作が終わらなかったため、見送りました",
+      "group_start_done": "グループを起動しました",
+      "group_stop_done": "グループを停止しました",
+      "group_restart_done": "グループを再起動しました",
+      "group_start_failed": "起動できなかったサーバーがあります",
+      "group_stop_failed": "停止できなかったサーバーがあります",
+      "group_restart_failed": "再起動が終わらなかったサーバーがあります",
+      "group_cancelled": "途中で中止しました",
+      "group_already_running": "グループの別の操作が進んでいたため、見送りました",
+      "group_nothing_to_start": "すべて動いていたため、何もしませんでした",
+      "group_nothing_to_stop": "動いているサーバーがなかったため、何もしませんでした",
+      "group_not_found": "サーバーグループが見つかりません"
     },
     "task_field": {
       "server_id": "対象サーバー",
@@ -3473,7 +3512,16 @@
       "weekly_world_reset_name": "毎週のワールドリセット",
       "after_play_backup_title": "遊び終わったらバックアップ",
       "after_play_backup_desc": "だれもいない状態が 5 分続くか、サーバーが止まって 1 分たつと保存します。前回の保存から合計 10 分以上遊ばれていない場合は保存しません。",
-      "after_play_backup_name": "遊び終わったら保存"
+      "after_play_backup_name": "遊び終わったら保存",
+      "group_daily_restart_title": "毎朝まとめて再起動",
+      "group_daily_restart_desc": "5 分前に知らせてから、動いているサーバーを順に再起動します。",
+      "group_daily_restart_name": "毎朝まとめて再起動",
+      "group_daily_start_title": "決まった時刻にまとめて起動",
+      "group_daily_start_desc": "毎日同じ時刻に、グループのサーバーを順に起動します。",
+      "group_daily_start_name": "毎日まとめて起動",
+      "group_idle_stop_title": "だれもいなければまとめて停止",
+      "group_idle_stop_desc": "グループ全体でだれもいない状態が 30 分続いたら、まとめて停止します。",
+      "group_idle_stop_name": "だれもいなければまとめて停止"
     },
     "draft_dry_run_btn": "試す",
     "draft_dry_run_default_name": "名前のないオートメーション",
@@ -3929,7 +3977,16 @@
     "draft_dry_run_desc": "サーバーには何もせず、どう動くかだけを確かめます。",
     "scope_global": "（全サーバー共通）",
     "shared_intro": "複数のサーバーにまたがる仕事を任せます。1 台だけの仕事は、そのサーバーの「オートメーション」で作ります。",
-    "per_server_title": "サーバーごとのオートメーション"
+    "per_server_title": "サーバーごとのオートメーション",
+    "notif_group_disabled_title": "「{profile}」をオフにしました",
+    "notif_group_disabled_message": "指定していたサーバーが、グループから外れました。サーバーを選び直してからオンにしてください。",
+    "suppressed_reason_group_changed": "指定したサーバーがグループから外れているため、見送りました",
+    "group_intro": "グループのサーバーをまとめて動かす予定や決まりを作ります。1 台だけに行うものは、そのサーバーの「オートメーション」で作ってください。",
+    "group_empty_desc": "「毎朝まとめて再起動」のような、グループ全体の決まった作業を任せられます。",
+    "per_group_title": "サーバーグループのオートメーション",
+    "per_group_hint": "グループ全体に働くオートメーションは、グループごとの画面にあります。",
+    "per_group_hint_server": "このサーバーは、次のグループのオートメーションでも動きます。",
+    "count": "{count} 件"
   },
   "players": {
     "title": "プレイヤー",
@@ -5329,7 +5386,14 @@
       "cron_invalid": "Cron 式の形式が正しくありません",
       "interval_invalid": "実行間隔は 1 秒以上で指定してください",
       "run_at_required": "実行日時を指定してください",
-      "import_version_unsupported": "この JSON は対応していない形式です。v0.0.9 以前でエクスポートしたファイルは取り込めません"
+      "import_version_unsupported": "この JSON は対応していない形式です。v0.0.9 以前でエクスポートしたファイルは取り込めません",
+      "scope_conflict": "サーバーとグループを同時に指定することはできません。",
+      "group_permission_required": "グループのサーバーすべてに対する権限が必要です。",
+      "group_task_forbidden": "このアクションは、グループのオートメーションでは使えません。",
+      "group_task_only": "このアクションは、グループのオートメーションだけで使えます。",
+      "group_condition_only": "この条件は、グループのオートメーションだけで使えます。",
+      "outside_group": "グループに入っていないサーバーが指定されています。グループのサーバーを選び直してください。",
+      "group_tags_unsupported": "グループのオートメーションでは、タグによる絞り込みを使えません。"
     },
     "transfer": {
       "source_not_found": "転送元サーバーが見つかりません",
@@ -5687,7 +5751,9 @@
       "nothing_to_start": "起動するサーバーがありません。",
       "nothing_to_stop": "動いているサーバーがありません。",
       "no_target": "このグループを操作する権限がありません。",
-      "not_running": "進行中の操作はありません。"
+      "not_running": "進行中の操作はありません。",
+      "automation_forbidden": "このグループにはオートメーションがあります。関係するサーバーすべてについて、オートメーションの変更と、そこで行う操作の権限が必要です。",
+      "would_drop_automations": "移動元のグループにサーバーがなくなり、そのオートメーションが動かなくなります。先に、移動元のオートメーションを削除してください。"
     }
   },
   "auth": {
@@ -8512,6 +8578,15 @@
       "launch_file_not_found": "起動ファイルが見つかりません",
       "crash_guard_open": "クラッシュが続いたため、自動起動を止めています",
       "unexpected": "操作できませんでした。システムログを確認してください"
-    }
+    },
+    "title": "サーバーグループ",
+    "tabs": "「{name}」のメニュー",
+    "missing": "このグループは見つかりません",
+    "missing_hint": "解除されたか、見る権限がありません。",
+    "automations": "グループのオートメーション",
+    "lost_automations": "一緒に消えるオートメーション",
+    "lost_automations_hint": "必要なものは、先に JSON で保存してください。ほかのグループで「取り込む」と、また使えます。",
+    "save_automation": "「{name}」を JSON で保存",
+    "ungroup_with_automations": "オートメーションごと解除"
   }
 }

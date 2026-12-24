@@ -12,6 +12,7 @@ import Tooltip from '@/components/Tooltip'
 import { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import {
+  GROUP_CATEGORY,
   newConditionGroup,
   newConditionLeaf,
   newRecentEventLeaf,
@@ -59,6 +60,7 @@ export default function ConditionGroupEditor({
   allowEdge = false,
 }: Props) {
   const { t } = useI18n()
+  const inGroup = defs.condition_categories.some((category) => category.id === GROUP_CATEGORY)
 
   const updateChild = (idx: number, next: ConditionNode) => {
     const children = group.children.slice()
@@ -78,7 +80,7 @@ export default function ConditionGroupEditor({
   const addPreset = (preset: ConditionPresetId) => {
     const target = !serverId && servers?.[0]?.id ? { target_server_id: servers[0].id } : {}
     const leaf = {
-      empty: () => newConditionLeaf({ operator: 'eq', value: 0, ...target }),
+      empty: () => newConditionLeaf(inGroup ? { category: GROUP_CATEGORY, kind: 'player_count', operator: 'eq', value: 0 } : { operator: 'eq', value: 0, ...target }),
       running: () => newConditionLeaf({ category: 'server_state', kind: 'status', operator: 'eq', value: 'running', ...target }),
       night: () => newConditionLeaf({ category: 'time', kind: 'between', operator: 'between', value: '22:00', value2: '06:00' }),
       high_mem: () => newConditionLeaf({ category: 'host', kind: 'ram_percent', operator: 'ge', value: 85 }),

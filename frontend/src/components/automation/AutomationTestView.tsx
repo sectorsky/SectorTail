@@ -20,7 +20,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useAutomationDryRun } from '@/hooks/useAutomationDryRun'
 import { extractErrorMessage } from '@/lib/utils'
 
-export default function AutomationTestView({ serverId, backHref }: { serverId?: string; backHref: string }) {
+export default function AutomationTestView({ serverId, groupId, backHref }: { serverId?: string; groupId?: string; backHref: string }) {
   const { t } = useI18n()
   const searchParams = useSearchParams()
   const onLoadError = useCallback(() => { toast.error(t('automation.load_error')) }, [t])
@@ -28,7 +28,7 @@ export default function AutomationTestView({ serverId, backHref }: { serverId?: 
     (err: unknown) => { toast.error(extractErrorMessage(err, t('automation.test_console.run_failed'), t)) },
     [t],
   )
-  const sim = useAutomationDryRun({ serverId, initialProfileId: searchParams.get('profileId'), onLoadError, onRunError })
+  const sim = useAutomationDryRun({ serverId, groupId, initialProfileId: searchParams.get('profileId'), onLoadError, onRunError })
 
   return (
     <div className="space-y-6">
@@ -38,7 +38,7 @@ export default function AutomationTestView({ serverId, backHref }: { serverId?: 
         </Link>
         <h2 className="text-xl font-extrabold text-gray-800 dark:text-white">
           {t('automation.test_console.page_title')}
-          {!serverId && t('automation.scope_global')}
+          {!serverId && !groupId && t('automation.scope_global')}
         </h2>
         <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.page_title_tip')}</p>
       </header>

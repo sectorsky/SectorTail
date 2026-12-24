@@ -155,6 +155,7 @@ def build_runtime_state(server_id: Optional[str], *, read_only: bool = False) ->
                         ):
                             if live.get(mk) is not None:
                                 metrics.setdefault(mk, live[mk])
+                        metrics["player_count_measured"] = live.get("player_count") is not None
                         if live.get("world_size_gb") is not None:
                             metrics.setdefault("mc_world_size_gb", live["world_size_gb"])
                         if live.get("world_growth_mb") is not None:

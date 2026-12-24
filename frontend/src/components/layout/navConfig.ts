@@ -76,7 +76,7 @@ export interface PrimaryNavItem extends NavItem {
 
 export const PRIMARY_NAV: PrimaryNavItem[] = [
   { key: 'home', href: '/dashboard', labelKey: 'nav.dashboard', icon: Home, requiredPermission: 'menu.dashboard.read', sections: ['/dashboard'], aliasKey: 'nav.alias.dashboard' },
-  { key: 'servers', href: '/servers', labelKey: 'nav.servers', icon: Server, requiredPermission: 'menu.servers.read', sections: ['/servers', '/files'], aliasKey: 'nav.alias.servers' },
+  { key: 'servers', href: '/servers', labelKey: 'nav.servers', icon: Server, requiredPermission: 'menu.servers.read', sections: ['/servers', '/server-groups', '/files'], aliasKey: 'nav.alias.servers' },
   { key: 'notices', href: '/notifications', labelKey: 'nav.notices', shortLabelKey: 'nav.notices_short', icon: Bell, sections: ['/notifications', '/alerts'] },
   { key: 'analytics', href: '/analytics', labelKey: 'nav.analytics', icon: BarChart3, requiredPermission: 'menu.metrics.read', sections: ['/analytics'], aliasKey: 'nav.alias.analytics' },
   { key: 'settings', href: '/settings', labelKey: 'nav.settings_hub', icon: Settings, sections: ['/settings', '/security', '/admin', '/support', '/contributors'] },

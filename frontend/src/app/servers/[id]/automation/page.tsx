@@ -11,6 +11,7 @@ import { useParams } from 'next/navigation'
 import { Suspense } from 'react'
 
 import AutomationListView from '@/components/automation/AutomationListView'
+import GroupAutomationLinks from '@/components/automation/GroupAutomationLinks'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,6 +33,7 @@ export default function ServerAutomationPage() {
             canExecute={hasServerPermission(PERM.AUTOMATION_EXECUTE, serverId)}
           />
         </Suspense>
+        <GroupAutomationLinks serverId={serverId} />
       </div>
     </AppLayout>
   )

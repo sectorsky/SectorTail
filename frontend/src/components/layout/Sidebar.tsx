@@ -60,10 +60,15 @@ function ServerLinks({ pathname }: { pathname: string }) {
     <ul aria-label={t('nav.server_links')} className="ml-5 space-y-0.5 border-l-2 border-pastel-blue/30 pl-2 dark:border-dream-border">
       {units.map((unit) => (unit.group ? (
         <li key={unit.key} className="space-y-0.5 pt-1">
-          <p className="flex items-center gap-1.5 px-2.5 text-xs font-bold text-gray-600 dark:text-gray-300">
+          <Link
+            href={`/server-groups/${unit.group.id}`}
+            aria-current={pathname.startsWith(`/server-groups/${unit.group.id}`) ? 'true' : undefined}
+            onClick={() => signalNavigation()}
+            className="flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40"
+          >
             <Boxes size={13} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0 truncate">{unit.group.name}</span>
-          </p>
+          </Link>
           <ul aria-label={unit.group.name} className="space-y-0.5 pl-2">{unit.servers.map(link)}</ul>
         </li>
       ) : link(unit.servers[0])))}

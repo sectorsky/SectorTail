@@ -39,10 +39,11 @@ interface Props {
   servers: any[]
   backupProfiles: any[]
   serverId?: string
+  groupId?: string
   onRequestTypeChange: (type: TriggerType) => void
 }
 
-export default function AutomationProfileFormBody({ tab, form, servers, backupProfiles, serverId, onRequestTypeChange }: Props) {
+export default function AutomationProfileFormBody({ tab, form, servers, backupProfiles, serverId, groupId, onRequestTypeChange }: Props) {
   const { t } = useI18n()
   const { timezone: globalTz } = useAppSettings()
   const { state, definitions, preview, update, updateDefinition } = form
@@ -139,6 +140,7 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
               servers={servers}
               backupProfiles={backupProfiles}
               serverId={serverId}
+              groupId={groupId}
               taskDefs={form.taskDefs}
               taskCategories={form.taskCategories}
               taskMeta={form.taskMeta}

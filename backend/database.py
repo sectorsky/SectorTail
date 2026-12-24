@@ -350,6 +350,14 @@ async def _run_migrations(conn):
     )
     await _ensure_column(conn, "minecraft_servers", "group_position", "INTEGER NOT NULL DEFAULT 0")
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_minecraft_servers_group_id ON minecraft_servers(group_id)"))
+    await _ensure_column(
+        conn, "automation_profiles", "group_id", "VARCHAR REFERENCES server_groups(id) ON DELETE CASCADE"
+    )
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_automation_profiles_group_id ON automation_profiles(group_id)"))
+    await _ensure_column(conn, "automation_execution_logs", "group_id", "VARCHAR")
+    await conn.execute(
+        text("CREATE INDEX IF NOT EXISTS ix_automation_execution_logs_group_id ON automation_execution_logs(group_id)")
+    )
     try:
         await conn.execute(
             text(

@@ -335,6 +335,9 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
         '/servers/e2e-demo/automation',
         '/servers/e2e-demo/automation/test',
         '/servers/e2e-demo/settings',
+        '/server-groups/e2e-group',
+        '/server-groups/e2e-group/automation',
+        '/server-groups/e2e-group/automation/test',
     ],
   }
   for (const [group, routes] of Object.entries(directRouteGroups)) {
@@ -455,7 +458,7 @@ test.describe('SectorTail first server smoke flow', () => {
     const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     await page.context().route(/\/api\/servers\/?(?:\?|$)/, (route) =>
       route.fulfill(json([{ ...base, ...(group && { group_id: 'net', group_name: group.name, group_position: 0 }) }])))
-    await page.context().route(/\/api\/server-groups(?:\/net(?:\/(?:start|cancel))?)?$/, (route) => {
+    await page.context().route(/\/api\/server-groups(?:\/net(?:\/(?:start|cancel))?)?(?:\?automations=0)?$/, (route) => {
       const method = route.request().method()
       const action = route.request().url().match(/net\/(start|cancel)$/)?.[1]
       if (action) {
@@ -463,7 +466,7 @@ test.describe('SectorTail first server smoke flow', () => {
         group = { ...group, run: action === 'start'
           ? { ...run, status: 'running', can_resume: false, servers: [{ id: 'e2e-demo', state: 'preparing', reason: '' }] }
           : { ...run, status: 'cancelled', can_resume: true, servers: [{ id: 'e2e-demo', state: 'not_run', reason: '' }] } }
-      } else if (method === 'POST') group = { id: 'net', revision: 1, has_hidden_servers: false, can_edit: true, run: null, ...route.request().postDataJSON() }
+      } else if (method === 'POST') group = { id: 'net', revision: 1, has_hidden_servers: false, can_edit: true, run: null, automations: { total: 0, enabled: 0, can_edit: true }, ...route.request().postDataJSON() }
       if (method === 'DELETE') {
         group = null
         return route.fulfill({ status: 204 })

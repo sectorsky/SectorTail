@@ -49,7 +49,7 @@ export function ServerSelectInput({ value, servers, onChange, disabled }: {
   return (
     <select value={value || ''} onChange={(e) => onChange(e.target.value)} disabled={disabled} className={INPUT_CLS}>
       <option value="">{t('automation.select_server')}</option>
-      {servers.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      {servers.map((s: any) => <option key={s.id} value={s.id}>{s.display_name || s.name}</option>)}
     </select>
   )
 }

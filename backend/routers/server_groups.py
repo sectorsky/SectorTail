@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Optional
 
 from core.dependencies import CurrentUser, DbSession
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from services import server_group_service as groups
 
@@ -56,6 +56,12 @@ class ServerGroupRunOut(BaseModel):
     servers: list[ServerGroupRunServerOut]
 
 
+class ServerGroupAutomationsOut(BaseModel):
+    total: int
+    enabled: int
+    can_edit: bool
+
+
 class ServerGroupOut(BaseModel):
     """
     EN: Group as far as the user may see it.
@@ -70,6 +76,7 @@ class ServerGroupOut(BaseModel):
     has_hidden_servers: bool
     can_edit: bool
     run: Optional[ServerGroupRunOut] = None
+    automations: Optional[ServerGroupAutomationsOut] = None
 
 
 async def _describe(db: DbSession, user: Any, group_id: str) -> dict[str, Any]:
@@ -114,12 +121,20 @@ async def update_server_group(
 
 
 @router.delete("/{group_id}", status_code=204)
-async def delete_server_group(group_id: str, request: Request, db: DbSession, current_user: CurrentUser):
+async def delete_server_group(
+    group_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: CurrentUser,
+    automations: Annotated[int, Query(ge=0)] = 0,
+):
     """
-    EN: Delete the group and keep its servers.
-    JA: グループを削除する。属していたサーバーは残る。
+    EN: Delete the group together with its automations and keep its servers. `automations` is the number the user was
+        shown; any other number answers 409.
+    JA: グループをオートメーションとともに削除する。属していたサーバーは残る。`automations` には利用者に示した件数を
+        指定し、実際の件数と異なる場合は 409 を返す。
     """
-    await groups.delete_group(db, current_user, group_id, request)
+    await groups.delete_group(db, current_user, group_id, request, expected_automations=automations)
     return Response(status_code=204)
 
 

@@ -34,7 +34,7 @@ async def _h_notify(ctx: TaskExecContext) -> TaskExecResult:
     EN: Dispatch in-app notification center message with title, body, and severity level.
     JA: タイトル、本文、重要度レベルを指定してアプリ内通知センターに通知を作成する。
     """
-    from services.notification_service import NotificationService
+    from services.notification_service import NotificationService, notified_members
 
     title = str(ctx.params.get("title") or "").strip()
     body = str(ctx.params.get("body") or "").strip()
@@ -65,6 +65,7 @@ async def _h_notify(ctx: TaskExecContext) -> TaskExecResult:
             message=body,
             detail=json.dumps(detail_payload, ensure_ascii=False),
             server_id=ctx.server_id,
+            member_ids=None if ctx.server_id else await notified_members(ctx.db, ctx.profile),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("notify task failed to create notification: %s", exc)

@@ -1394,6 +1394,8 @@ export interface DashboardTriageConfirmation {
   profile_name: string
   server_id?: string | null
   server_name: string
+  group_id?: string | null
+  group_name?: string
   requested_at?: string | null
   expires_at?: string | null
   can_decide: boolean
@@ -1513,6 +1515,8 @@ export interface DashboardUpcomingScheduleItem {
   name: string
   server_id?: string | null
   server_name: string
+  group_id?: string | null
+  group_name?: string
   next_run_at: string
 }
 

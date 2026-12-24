@@ -31,6 +31,8 @@ export interface ServerGroup {
   has_hidden_servers: boolean
   can_edit: boolean
   run: ServerGroupRun | null
+  /** EN: Null when the user may not read them. JA: 閲覧する権限がない場合は null。 */
+  automations: { total: number; enabled: number; can_edit: boolean } | null
 }
 
 export interface ServerGroupInput {
@@ -45,5 +47,6 @@ export const serverGroupApi = {
   create: (data: ServerGroupInput) => api.post<ServerGroup>('/server-groups', data),
   update: (id: string, data: ServerGroupInput) => api.put<ServerGroup>(`/server-groups/${id}`, data),
   operate: (id: string, action: ServerGroupAction | 'resume' | 'cancel') => api.post<ServerGroup>(`/server-groups/${id}/${action}`),
-  remove: (id: string) => api.delete(`/server-groups/${id}`),
+  /** EN: `automations` is how many the user has agreed to delete along. JA: `automations` は、一緒に削除することに利用者が同意した件数。 */
+  remove: (id: string, automations: number) => api.delete(`/server-groups/${id}`, { params: { automations } }),
 }

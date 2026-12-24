@@ -8,11 +8,14 @@
  * JA: サーバーグループのカードを囲む枠。名前、全体の状態、全サーバーをまとめて動かすボタン、最新の操作の進み具合を示す。
  */
 import { useState, type ReactNode } from 'react'
-import { Boxes, Pencil, Ungroup } from 'lucide-react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { Boxes, Pencil, Ungroup, Workflow } from 'lucide-react'
 import ServerGroupPower from '@/components/server/groups/ServerGroupPower'
 import ServerGroupProgress from '@/components/server/groups/ServerGroupProgress'
 import { useI18n } from '@/contexts/I18nContext'
 import type { ServerGroup } from '@/lib/api/serverGroups'
+import { isProxyServerType } from '@/lib/serverTypes'
 import type { MinecraftServer } from '@/types'
 
 interface ServerGroupSectionProps {
@@ -31,8 +34,13 @@ const CLOSED_KEY = 'sector-tail-closed-group-run:'
 export default function ServerGroupSection({ name, servers, group, onChanged, onEdit, onUngroup, children }: ServerGroupSectionProps) {
   const { t } = useI18n()
   const running = servers.filter((server) => server.status === 'running')
-  const players = running.reduce((sum, server) => sum + (server.online_players ?? 0), 0)
+  // EN: People behind a proxy are already counted on the server they play on.
+  // JA: プロキシを通る人は、遊んでいるサーバー側ですでに数えている。
+  const games = servers.some((server) => !isProxyServerType(server.server_type))
+  const players = running.filter((server) => !games || !isProxyServerType(server.server_type)).reduce((sum, server) => sum + (server.online_players ?? 0), 0)
   const [closed, setClosed] = useState<string | null>(null)
+  const pathname = usePathname()
+  const href = `/server-groups/${group?.id}`
   const run = group?.run ?? null
   const working = run?.status === 'running'
   // EN: A result stays until it is closed or the next operation begins, and nothing is said about a success.
@@ -54,7 +62,9 @@ export default function ServerGroupSection({ name, servers, group, onChanged, on
       <header className="flex flex-wrap items-center gap-3 px-1.5 pt-1">
         <Boxes size={22} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="break-words text-lg font-extrabold leading-snug text-gray-800 dark:text-white">{name}</h2>
+          <h2 className="break-words text-lg font-extrabold leading-snug text-gray-800 dark:text-white">
+            {group && pathname !== href ? <Link href={href} className="hover:underline">{name}</Link> : name}
+          </h2>
           <p className="text-sm text-gray-600 dark:text-gray-300">{summary}</p>
         </div>
         {group && (
@@ -64,6 +74,7 @@ export default function ServerGroupSection({ name, servers, group, onChanged, on
             resuming={Boolean(unseen?.can_resume)}
             onChanged={onChanged}
             extraItems={[
+              { key: 'automation', label: t('server_groups.automations'), icon: Workflow, href: `${href}/automation`, hidden: !group.automations || pathname === href },
               { key: 'edit', label: t('server_groups.edit'), icon: Pencil, onSelect: onEdit, hidden: !group.can_edit, disabled: working },
               { key: 'ungroup', label: t('server_groups.ungroup'), icon: Ungroup, onSelect: onUngroup, hidden: !group.can_edit, disabled: working },
             ]}

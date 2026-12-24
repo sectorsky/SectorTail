@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Automation list with type tabs and actions, shared by the global and per-server pages.
- * JA: 種別タブと操作を備え、全体画面とサーバー別画面で共用するオートメーション一覧。
+ * EN: Automation list with type tabs and actions, shared by the global, per-server, and per-group pages.
+ * JA: 種別タブと操作を備え、全体・サーバー別・サーバーグループ別の画面で共用するオートメーション一覧。
  */
 
 import { FlaskConical, History, Plus, Upload } from 'lucide-react'
@@ -32,16 +32,18 @@ type Filter = 'all' | TriggerType
 
 interface Props {
   serverId?: string
+  /** EN: Server group instead of a server. JA: サーバーの代わりに指定するサーバーグループ。 */
+  groupId?: string
   canWrite: boolean
   canExecute: boolean
 }
 
-export default function AutomationListView({ serverId, canWrite, canExecute }: Props) {
+export default function AutomationListView({ serverId, groupId, canWrite, canExecute }: Props) {
   const { t, lang } = useI18n()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const api = useAutomations(serverId)
+  const api = useAutomations(serverId, groupId)
   const importInputRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState<{ automation: Automation | null } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Automation | null>(null)
@@ -114,7 +116,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         confirmations={api.confirmations}
         actingConfId={api.actingConfId}
         locale={langToBcp47(lang)}
-        showServerName={!serverId}
+        showServerName={!serverId && !groupId}
         canExecute={canExecute}
         onDecision={api.decideConfirmation}
       />
@@ -123,7 +125,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         <LoadingSpinner className="py-12" />
       ) : visible.length === 0 ? (
         filter === 'all'
-          ? <EmptyState title={t('automation.empty_title')} description={t('automation.empty_desc')} actions={createButton} />
+          ? <EmptyState title={t('automation.empty_title')} description={t(groupId ? 'automation.group_empty_desc' : 'automation.empty_desc')} actions={createButton} />
           : <p className="py-12 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('automation.filter.empty')}</p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -152,6 +154,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         <AutomationProfileModal
           profile={editing.automation}
           serverId={serverId}
+          groupId={groupId}
           servers={api.servers}
           backupProfiles={api.backupProfiles}
           initialTemplate={initialTemplate}
@@ -160,7 +163,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         />
       )}
       {historyTarget && (
-        <AutomationExecutionHistoryDrawer serverId={serverId} profileId={historyTarget.profileId} profileName={historyTarget.name} onClose={() => setHistoryTarget(null)} />
+        <AutomationExecutionHistoryDrawer serverId={serverId} groupId={groupId} profileId={historyTarget.profileId} profileName={historyTarget.name} onClose={() => setHistoryTarget(null)} />
       )}
 
       <ConfirmActionModal

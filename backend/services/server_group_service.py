@@ -14,13 +14,17 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Iterable, Optional, Sequence
 
+from core.i18n_helper import _i18n_param
 from fastapi import HTTPException, Request
-from models import MinecraftServer, ServerGroup, User
+from models import AutomationConfirmation, AutomationExecutionLog, AutomationProfile, MinecraftServer, ServerGroup, User
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import audit_service, server_group_runner
 from services import permission_service as perms
+from services.automation_engine.loader import collect_referenced_server_ids, load_definition
+from services.automation_scope import holds_on_all, member_permissions
+from services.notification_service import NotificationService
 from services.server_order_service import server_order_clauses
 
 MAX_MEMBERS = 50
@@ -98,6 +102,7 @@ async def describe_group(
         "server_ids": [server.id for server in visible],
         "has_hidden_servers": len(visible) < len(members),
         "can_edit": await may_use_all(db, user, members, _EDIT_PERMISSION),
+        "automations": await _automation_counts(db, user, group.id, members),
         "run": None
         if run is None
         else {
@@ -105,6 +110,98 @@ async def describe_group(
             "can_cancel": run.status == server_group_runner.RUNNING and await may_cancel(db, user, run, members),
         },
     }
+
+
+async def _automations_of(db: AsyncSession, group_ids: Iterable[str]) -> list[AutomationProfile]:
+    rows = await db.execute(
+        select(AutomationProfile)
+        .where(AutomationProfile.group_id.in_(list(group_ids)))
+        .order_by(AutomationProfile.created_at.asc())
+    )
+    return list(rows.scalars().all())
+
+
+async def _automation_counts(
+    db: AsyncSession, user: User, group_id: str, members: Sequence[MinecraftServer]
+) -> Optional[dict[str, Any]]:
+    """
+    EN: How many automations the group has, or None when the user may not read them.
+    JA: グループのオートメーションの件数を返す。閲覧できない場合は None を返す。
+    """
+    ids = [server.id for server in members]
+    if not await holds_on_all(db, user, ids, ("server.automation.read",)):
+        return None
+    profiles = await _automations_of(db, [group_id])
+    return {
+        "total": len(profiles),
+        "enabled": sum(profile.is_enabled for profile in profiles),
+        "can_edit": await holds_on_all(db, user, ids, ("server.automation.write",)),
+    }
+
+
+async def _refuse_unsafe_additions(
+    db: AsyncSession, user: User, group_id: Optional[str], added: Sequence[MinecraftServer]
+) -> None:
+    """
+    EN: An automation of the group will act on every server that joins it, so adding one takes the same permissions as
+        writing such an automation for that server.
+    JA: 加わったサーバーは、グループのオートメーションの対象になる。そのため、同じ内容のオートメーションを作れる権限を
+        そのサーバーに対しても必要とする。
+    """
+    profiles = await _automations_of(db, [group_id]) if group_id else []
+    if profiles and added and not await holds_on_all(db, user, [s.id for s in added], sorted(member_permissions(profiles))):
+        raise HTTPException(403, detail="i18n:api.server_groups.automation_forbidden")
+
+
+async def _disable_broken_automations(db: AsyncSession, group_id: str) -> list[AutomationProfile]:
+    """
+    EN: Turn off automations of the group that name a server which is not a member any more. The caller commits.
+    JA: メンバーでなくなったサーバーを指定しているオートメーションをオフにする。確定は呼び出し元が行う。
+    """
+    await db.flush()
+    members = {server.id for server in (await group_members(db, [group_id]))[group_id]}
+    disabled = []
+    for profile in await _automations_of(db, [group_id]):
+        if not profile.is_enabled:
+            continue
+        try:
+            broken = not set(collect_referenced_server_ids(load_definition(profile), profile)) <= members
+        except ValueError:
+            continue
+        if broken:
+            profile.is_enabled = False
+            disabled.append(profile)
+    return disabled
+
+
+async def announce_disabled(db: AsyncSession, disabled: Sequence[AutomationProfile]) -> None:
+    """
+    EN: Explain why automations were turned off, and stop their schedules. Call after the change has been committed.
+    JA: オートメーションをオフにした理由を知らせ、予定を止める。変更の確定後に呼び出す。
+    """
+    for profile in disabled:
+        members = (await group_members(db, [profile.group_id]))[profile.group_id]
+        await NotificationService.create(
+            db,
+            type="automation",
+            title=f"i18n:automation.notif_group_disabled_title?profile={_i18n_param(profile.name)}",
+            message="i18n:automation.notif_group_disabled_message",
+            status="failed",
+            progress=100,
+            member_ids=[server.id for server in members],
+        )
+
+
+async def reload_automations() -> None:
+    """
+    EN: Make the running scheduler follow a change of groups or their members.
+    JA: グループやメンバーの変更を、動作中のスケジューラーに反映する。
+    """
+    from services.automation_service import get_automation_service
+
+    service = get_automation_service()
+    if service is not None:
+        await service.reload_from_db()
 
 
 def _refuse_while_running(group_ids: Iterable[str]) -> None:
@@ -226,6 +323,11 @@ async def save_group(
         if group is not None and revision != group.revision:
             raise HTTPException(409, detail="i18n:api.server_groups.changed_elsewhere")
         _refuse_while_running(members)
+        moved = {server.id for server in requested}
+        emptied = [key for key in sources if all(server.id in moved for server in members[key])]
+        if await _automations_of(db, emptied):
+            raise HTTPException(409, detail="i18n:api.server_groups.would_drop_automations")
+        await _refuse_unsafe_additions(db, user, group_id, [s for s in requested if s.group_id != group_id])
         for changed_id in members:
             server_group_runner.forget(changed_id)
 
@@ -242,9 +344,8 @@ async def save_group(
                 server.group_id, server.group_position = None, 0
         for position, server in enumerate(requested):
             server.group_id, server.group_position = group.id, position
-        moved = {server.id for server in requested}
         for source_id in sources:
-            if all(server.id in moved for server in members[source_id]):
+            if source_id in emptied:
                 await _drop_group(db, source_id)
             else:
                 await db.execute(
@@ -258,14 +359,22 @@ async def save_group(
             detail={"group_id": group.id, "server_ids": list(server_ids)},
             request=request,
         )
+        disabled = [p for key in members if key not in emptied for p in await _disable_broken_automations(db, key)]
         await db.commit()
+        await announce_disabled(db, disabled)
+        if await _automations_of(db, members):
+            await reload_automations()
         return group
 
 
-async def delete_group(db: AsyncSession, user: User, group_id: str, request: Optional[Request] = None) -> None:
+async def delete_group(
+    db: AsyncSession, user: User, group_id: str, request: Optional[Request] = None, *, expected_automations: int = 0
+) -> None:
     """
-    EN: Remove the group only; its servers stay as they are.
-    JA: グループだけを削除する。属していたサーバーはそのまま残る。
+    EN: Remove the group and its automations; the servers and the history stay. `expected_automations` is how many the
+        user has agreed to lose, so that one created since then is never deleted unseen.
+    JA: グループとそのオートメーションを削除する。サーバーと実行履歴は残る。`expected_automations` は、利用者が削除に
+        同意した件数。確認後に追加されたオートメーションを、知らないうちに削除することを防ぐ。
     """
     async with _edit_lock:
         group = await get_group(db, group_id)
@@ -273,6 +382,11 @@ async def delete_group(db: AsyncSession, user: User, group_id: str, request: Opt
         if not await may_use_all(db, user, members, _EDIT_PERMISSION):
             raise HTTPException(403, detail="i18n:api.server_groups.forbidden")
         _refuse_while_running([group_id])
+        automations = await _automations_of(db, [group_id])
+        if automations and not await holds_on_all(db, user, [s.id for s in members], ("server.automation.write",)):
+            raise HTTPException(403, detail="i18n:api.server_groups.automation_forbidden")
+        if len(automations) != expected_automations:
+            raise HTTPException(409, detail="i18n:api.server_groups.changed_elsewhere")
         name = group.name
         await _drop_group(db, group_id)
         audit_service.record(
@@ -280,37 +394,47 @@ async def delete_group(db: AsyncSession, user: User, group_id: str, request: Opt
             audit_service.AuditAction.SERVER_GROUP_DELETE,
             actor=user,
             target=name,
-            detail={"group_id": group_id},
+            detail={"group_id": group_id, "automations": [profile.name for profile in automations]},
             request=request,
         )
         await db.commit()
+        if automations:
+            await reload_automations()
 
 
 async def _drop_group(db: AsyncSession, group_id: str) -> None:
     server_group_runner.forget(group_id)
+    owned = select(AutomationProfile.id).where(AutomationProfile.group_id == group_id)
+    await db.execute(delete(AutomationConfirmation).where(AutomationConfirmation.profile_id.in_(owned)))
+    await db.execute(
+        update(AutomationExecutionLog).where(AutomationExecutionLog.profile_id.in_(owned)).values(profile_id=None)
+    )
+    await db.execute(delete(AutomationProfile).where(AutomationProfile.group_id == group_id))
     await db.execute(
         update(MinecraftServer).where(MinecraftServer.group_id == group_id).values(group_id=None, group_position=0)
     )
     await db.execute(delete(ServerGroup).where(ServerGroup.id == group_id))
 
 
-async def leave_group(db: AsyncSession, server: MinecraftServer) -> None:
+async def leave_group(db: AsyncSession, server: MinecraftServer) -> list[AutomationProfile]:
     """
-    EN: Take a server that is being deleted out of its group, removing the group when it was the last one. The caller
-        commits.
-    JA: 削除するサーバーをグループから外し、最後の 1 台だった場合はグループも削除する。確定は呼び出し元が行う。
+    EN: Take a server that is being deleted out of its group, removing the group when it was the last one. Returns the
+        automations that were turned off because they name the server. The caller commits.
+    JA: 削除するサーバーをグループから外し、最後の 1 台だった場合はグループも削除する。このサーバーを指定していたために
+        オフにしたオートメーションを返す。確定は呼び出し元が行う。
     """
     group_id = server.group_id
     if not group_id:
-        return
+        return []
     server.group_id, server.group_position = None, 0
     await db.flush()
     if (await group_members(db, [group_id]))[group_id]:
         await db.execute(
             update(ServerGroup).where(ServerGroup.id == group_id).values(revision=ServerGroup.revision + 1)
         )
-    else:
-        await _drop_group(db, group_id)
+        return await _disable_broken_automations(db, group_id)
+    await _drop_group(db, group_id)
+    return []
 
 
 async def group_labels(db: AsyncSession, servers: Iterable[MinecraftServer]) -> dict[str, str]:

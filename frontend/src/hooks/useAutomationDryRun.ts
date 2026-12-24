@@ -27,6 +27,7 @@ export type MockServerStatus = '' | 'running' | 'stopped' | 'starting' | 'stoppi
  */
 export interface UseAutomationDryRunOptions {
   serverId?: string
+  groupId?: string
   initialProfileId?: string | null
   onLoadError?: () => void
   onRunError?: (err: unknown) => void
@@ -38,6 +39,7 @@ export interface UseAutomationDryRunOptions {
  */
 export function useAutomationDryRun({
   serverId,
+  groupId,
   initialProfileId,
   onLoadError,
   onRunError,
@@ -59,7 +61,7 @@ export function useAutomationDryRun({
   const loadProfiles = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await automationApi.list(serverId)
+      const res = await automationApi.list(groupId ? { groupId } : serverId)
       const list = Array.isArray(res.data) ? res.data : []
       setProfiles(list)
       setSelectedProfileId((prev) => {
@@ -72,7 +74,7 @@ export function useAutomationDryRun({
     } finally {
       setLoading(false)
     }
-  }, [serverId, initialProfileId, onLoadError])
+  }, [serverId, groupId, initialProfileId, onLoadError])
 
   useEffect(() => {
     loadProfiles()

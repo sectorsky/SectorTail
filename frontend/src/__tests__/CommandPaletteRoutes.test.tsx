@@ -189,7 +189,8 @@ describe('sidebar & command palette route integrity', () => {
     ])
     // EN: Opened from another page's content, or shown outside the signed-in area.
     // JA: 他の画面の内容から開く画面と、ログイン前後の処理で表示する画面。
-    const elsewhere = ['/', '/~offline', '/auth/sso/callback', '/oauth/callback', '/alerts/incidents/[id]', '/servers/[id]/edit', '/servers/[id]/automation/test', '/admin/automation/test']
+    const elsewhere = ['/', '/~offline', '/auth/sso/callback', '/oauth/callback', '/alerts/incidents/[id]', '/servers/[id]/edit', '/servers/[id]/automation/test', '/admin/automation/test',
+      '/server-groups/[groupId]', '/server-groups/[groupId]/automation', '/server-groups/[groupId]/automation/test']
     const missing = [...collectActualAppRoutes(path.resolve(__dirname, '../app'))].filter((route) => !reachable.has(route) && !elsewhere.includes(route))
     expect(missing).toEqual([])
   })
@@ -211,6 +212,7 @@ describe('sidebar & command palette route integrity', () => {
 
   it('keeps the right destination highlighted on nested pages', () => {
     expect(findActivePrimary('/admin/users')).toBe('settings')
+    expect(findActivePrimary('/server-groups/g/automation')).toBe('servers')
     expect(findActivePrimary('/alerts/incidents/7')).toBe('notices')
     expect(findActivePrimary('/files')).toBe('servers')
     expect(findActiveServerTab('/servers/s1', 's1')).toBe('overview')

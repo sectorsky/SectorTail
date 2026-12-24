@@ -13,6 +13,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 
 import AutomationListView from '@/components/automation/AutomationListView'
+import GroupAutomationLinks from '@/components/automation/GroupAutomationLinks'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import PageIntro from '@/components/ui/PageIntro'
@@ -34,6 +35,7 @@ export default function AdminAutomationPage() {
         <Suspense fallback={<LoadingSpinner className="py-12" />}>
           <AutomationListView canWrite={isAdmin} canExecute={isAdmin} />
         </Suspense>
+        <GroupAutomationLinks />
         {servers.length > 0 && (
           <SectionCard title={t('automation.per_server_title')}>
             <ul className="flex flex-wrap gap-2.5">

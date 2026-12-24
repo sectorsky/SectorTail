@@ -527,6 +527,11 @@ class AutomationProfile(Base):
     __tablename__ = "automation_profiles"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     server_id: Mapped[str | None] = mapped_column(String, ForeignKey("minecraft_servers.id"), nullable=True)
+    # EN: Set for an automation of a server group, which then has no server_id. Neither means SectorTail as a whole.
+    # JA: サーバーグループのオートメーションで設定し、その場合 server_id は空になる。どちらも空なら SectorTail 全体用。
+    group_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("server_groups.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(128))
     trigger_type: Mapped[str] = mapped_column(String(16), default="schedule")
     trigger_config: Mapped[str] = mapped_column(Text, default="{}")
@@ -597,6 +602,9 @@ class AutomationExecutionLog(Base):
         nullable=True,
         index=True,
     )
+    # EN: Kept after the group is gone, so its history never looks like that of a global automation.
+    # JA: グループの削除後も残し、その履歴が全体用のオートメーションの履歴に見えないようにする。
+    group_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     profile_name: Mapped[str] = mapped_column(String(128), default="", server_default="")
     trigger_type: Mapped[str] = mapped_column(String(32), default="schedule", server_default="schedule")
     run_mode: Mapped[str] = mapped_column(String(32), default="normal", server_default="normal")

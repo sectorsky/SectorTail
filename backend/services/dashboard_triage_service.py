@@ -22,6 +22,7 @@ from models import (
     MinecraftServer,
     Notification,
     NotificationRead,
+    ServerGroup,
     User,
 )
 from sqlalchemy import desc, select
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
 from services.automation_engine.task_normalize import parse_tasks_field
+from services.automation_scope import holds_on_all, member_ids_of
 from services.crash_guard_service import STATE_OPEN
 from services.dashboard_widget_builders import as_utc, is_notification_visible, to_utc_iso
 from services.minecraft import MinecraftManager
@@ -136,6 +138,8 @@ async def _collect_pending_confirmations(
         await db.execute(select(AutomationProfile).where(AutomationProfile.id.in_(prof_ids)))
     ).scalars().all()
     prof_map = {p.id: p for p in prof_rows}
+    group_ids = {p.group_id for p in prof_rows if p.group_id}
+    groups = {g.id: g for g in (await db.execute(select(ServerGroup).where(ServerGroup.id.in_(group_ids)))).scalars()} if group_ids else {}
 
     items: list[dict[str, Any]] = []
     for conf in conf_rows:
@@ -144,7 +148,14 @@ async def _collect_pending_confirmations(
             continue
         prof = prof_map.get(conf.profile_id)
         scope_srv = conf.server_id or (prof.server_id if prof is not None else None)
-        if scope_srv is None:
+        group = groups.get(prof.group_id or "") if prof is not None else None
+        if prof is not None and prof.group_id:
+            members = await member_ids_of(db, prof.group_id)
+            can_read = await holds_on_all(db, current_user, members, ("server.automation.read",))
+            can_decide = await holds_on_all(
+                db, current_user, members, ("server.automation.write", "server.automation.execute")
+            )
+        elif scope_srv is None:
             if not can_sched_menu:
                 continue
             can_read, can_decide = True, is_admin
@@ -169,6 +180,8 @@ async def _collect_pending_confirmations(
                 "profile_name": prof.name if prof is not None else "",
                 "server_id": scope_srv,
                 "server_name": srv_name_map.get(scope_srv or "", ""),
+                "group_id": group.id if group is not None else None,
+                "group_name": group.name if group is not None else "",
                 "requested_at": to_utc_iso(conf.requested_at),
                 "expires_at": to_utc_iso(conf.expires_at),
                 "can_decide": can_decide,

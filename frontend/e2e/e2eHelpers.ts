@@ -187,6 +187,19 @@ export async function mockE2eDemoServerApis(page: Page): Promise<void> {
       : route.fallback(),
   )
 
+  const demoGroup = {
+    id: 'e2e-group', name: 'E2E Group', revision: 1, ready_timeout_seconds: 600, server_ids: ['e2e-demo'],
+    has_hidden_servers: false, can_edit: true, run: null, automations: { total: 0, enabled: 0, can_edit: true },
+  }
+  await page.context().route(/\/api\/server-groups$/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([demoGroup]) })
+      : route.fallback(),
+  )
+  await page.context().route(/\/api\/automations(?:\/confirmations|\/executions)?\?(?:.*&)?group_id=e2e-group/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+  )
+
   await page.context().route(/\/api\/console\/e2e-demo\//, (route) =>
     route.fulfill({
       status: 200,

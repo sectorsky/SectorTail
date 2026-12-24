@@ -91,6 +91,7 @@ export interface ValidateProfileFormInput {
   definitions?: AutomationDefinitions | null
   tasks: AutomationTaskItem[]
   serverId?: string
+  groupId?: string
   taskDefs: TaskDefinition[]
   credentials?: DiscordCredentialSetSafe[]
   t: (key: string, params?: Record<string, string | number>) => string
@@ -106,6 +107,7 @@ export function validateProfileForm({
   definitions,
   tasks,
   serverId,
+  groupId,
   taskDefs,
   credentials = [],
   t,
@@ -151,7 +153,7 @@ export function validateProfileForm({
     return { error: t('automation.validation.tasks_empty'), tab: 'tasks' }
   }
 
-  const context = serverId ? 'server' : 'global'
+  const context = serverId ? 'server' : groupId ? 'group' : 'global'
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i]
     if (task.enabled === false) continue

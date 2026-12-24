@@ -849,6 +849,7 @@ class AutomationOut(AutomationDefinition):
 
     id: str
     server_id: Optional[str]
+    group_id: Optional[str] = None
     name: str
     tasks: List[Dict[str, Any]]
     is_enabled: bool
@@ -943,6 +944,7 @@ class AutomationDraftDryRunRequest(AutomationDefinition):
 
     name: str = "Draft"
     server_id: Optional[str] = None
+    group_id: Optional[str] = None
     tasks: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
     is_enabled: bool = True
     dry_run: AutomationDryRunRequest = Field(default_factory=AutomationDryRunRequest)
@@ -958,6 +960,7 @@ class AutomationExecutionLogOut(BaseModel):
     id: int
     profile_id: Optional[str] = None
     server_id: Optional[str] = None
+    group_id: Optional[str] = None
     profile_name: str = ""
     trigger_type: str = "schedule"
     run_mode: str = "normal"

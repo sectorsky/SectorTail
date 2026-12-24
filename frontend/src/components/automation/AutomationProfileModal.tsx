@@ -32,6 +32,7 @@ import {
 interface Props {
   profile: Automation | null
   serverId?: string
+  groupId?: string
   servers: any[]
   backupProfiles: any[]
   /** EN: Skip the choice steps and open the editor with this template. / JA: 選択画面を飛ばし、このテンプレートで編集画面を開く。 */
@@ -42,10 +43,10 @@ interface Props {
 
 type Step = 'type' | 'template' | 'editor'
 
-export default function AutomationProfileModal({ profile, serverId, servers, backupProfiles, initialTemplate, onSave, onClose }: Props) {
+export default function AutomationProfileModal({ profile, serverId, groupId, servers, backupProfiles, initialTemplate, onSave, onClose }: Props) {
   const { t } = useI18n()
   const formId = useId()
-  const form = useAutomationProfileForm(profile, serverId)
+  const form = useAutomationProfileForm(profile, serverId, groupId)
   const { state } = form
   const [step, setStep] = useState<Step>(profile ? 'editor' : 'type')
   const [newType, setNewType] = useState<TriggerType>('schedule')
@@ -112,7 +113,7 @@ export default function AutomationProfileModal({ profile, serverId, servers, bac
         )}
       >
         {step === 'type' && <AutomationTypePicker onSelect={(type) => { setNewType(type); setStep('template') }} />}
-        {step === 'template' && <AutomationTemplateGallery type={newType} onSelect={selectTemplate} />}
+        {step === 'template' && <AutomationTemplateGallery type={newType} forGroup={Boolean(groupId)} onSelect={selectTemplate} />}
         {step === 'editor' && (
           <form id={formId} onSubmit={submit} className="space-y-5">
             <SectionNav
@@ -135,13 +136,14 @@ export default function AutomationProfileModal({ profile, serverId, servers, bac
                 servers={servers}
                 backupProfiles={backupProfiles}
                 serverId={serverId}
+                groupId={groupId}
                 onRequestTypeChange={(type) => form.changeTriggerType(type, serverId ? '' : servers[0]?.id)}
               />
             </div>
           </form>
         )}
       </Dialog>
-      {showDraftDryRun && <AutomationDraftDryRunModal serverId={serverId} draft={form.buildSubmitPayload()} onClose={() => setShowDraftDryRun(false)} />}
+      {showDraftDryRun && <AutomationDraftDryRunModal serverId={serverId} groupId={groupId} draft={form.buildSubmitPayload()} onClose={() => setShowDraftDryRun(false)} />}
     </>
   )
 }

@@ -43,6 +43,9 @@ class ActiveAutomation:
     server_id: Optional[str]
     definition: AutomationDefinition
     referenced_server_ids: list[str]
+    # EN: Members of the server group by ID with their server type; None unless the automation belongs to a group.
+    # JA: サーバーグループのメンバー（ID と種別）。グループのオートメーションでない場合は None。
+    group_members: Optional[dict[str, str]] = None
 
 
 @dataclass
@@ -162,6 +165,7 @@ class EventDispatcher:
         if base_id not in shared:
             shared[base_id] = build_runtime_state(automation.server_id)
         runtime = {**shared[base_id], **extras, "read_only": False, "_server_runtimes": shared}
+        runtime["group_members"] = automation.group_members
         if not automation.server_id and len(automation.referenced_server_ids) == 1:
             runtime["default_target_server_id"] = automation.referenced_server_ids[0]
         return runtime
@@ -240,7 +244,9 @@ def _needs_state_poll(automation: ActiveAutomation) -> bool:
     return _tracks_time(automation.definition.conditions) or any(s.kind == STATE_CHANGED for s in _specs(automation))
 
 
-def make_active(profile: Any, definition: AutomationDefinition) -> ActiveAutomation:
+def make_active(
+    profile: Any, definition: AutomationDefinition, group_members: Optional[dict[str, str]] = None
+) -> ActiveAutomation:
     """
     EN: Build the in-memory view of a stored automation.
     JA: 保存済みオートメーションからメモリ上の監視用データを生成する。
@@ -251,4 +257,5 @@ def make_active(profile: Any, definition: AutomationDefinition) -> ActiveAutomat
         server_id=profile.server_id,
         definition=definition,
         referenced_server_ids=collect_referenced_server_ids(definition, profile),
+        group_members=group_members,
     )

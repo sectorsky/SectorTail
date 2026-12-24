@@ -11,7 +11,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
-> **Going back to an earlier version**: Automations that use the condition "play time since the last success", such as automatic backups set up with "No, only while we play", do not run on `v0.0.11` or earlier. If you roll back the code only, switch them to an automation that runs at a fixed time.
+> **Going back to an earlier version**: Automations that use the condition "play time since the last success", such as automatic backups set up with "No, only while we play", do not run on `v0.0.11` or earlier. If you roll back the code only, switch them to an automation that runs at a fixed time. Automations of a server group are read as global ones by `v0.0.11` or earlier, and their group actions fail. Turn them off before you roll back the code only.
 
 ### Added
 - **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
@@ -37,6 +37,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Finding your home IP address (`public_ip_service.py`)**: Opening the port forwarding guide finds the address to share. An outside service is asked only when the router cannot tell, and you can turn this off. Your home IP address stays covered until you press "Show".
 - **Server groups (`server_group_service.py`)**: Servers that work together can be kept in one group, in the order in which they start. The server list, the sidebar, and the home page show them together.
 - **Start, stop, and restart a whole group (`server_group_runner.py`)**: Servers start one at a time, each once the previous one is ready, and stop in the reverse order. When one fails, the list says why and lets you start the rest from there.
+- **Automations of a server group (`automation_scope.py`)**: Starting, stopping, and restarting a whole group can follow a schedule or an event, and the number of players in the whole group can be a condition. They are kept on their own page, apart from those of single servers and of SectorTail as a whole.
 
 ### Changed
 - **Readable text and buttons (`globals.css`)**: Text is larger throughout, with a minimum of 13px. Buttons use dark text; they previously showed white text on pastel blue, whichever color a screen asked for.

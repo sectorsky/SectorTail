@@ -18,18 +18,25 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
 
-from models import AutomationProfile, BackupProfile, DiscordCredentialSet, MinecraftServer
+from models import AutomationProfile, BackupProfile, DiscordCredentialSet, MinecraftServer, ServerGroup
 from schemas import AutomationDryRunRequest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .condition_eval import evaluate_conditions, metric_key_for, resolve_leaf_runtime, resolve_leaf_server_id
+from .condition_eval import (
+    evaluate_conditions,
+    group_count,
+    metric_key_for,
+    resolve_leaf_runtime,
+    resolve_leaf_server_id,
+)
 from .cron_utils import is_within_active_period, next_runs_for_schedule
 from .event_matching import matches_filter, record_kind, record_scope
 from .loader import collect_referenced_server_ids, load_definition
 from .models import (
     DEFAULT_EVENT_WINDOW_SECONDS,
+    GROUP_CATEGORY,
     RECENT_EVENT_CATEGORY,
     STATE_CHANGED,
     AutomationDefinition,
@@ -45,7 +52,7 @@ from .task_definitions import get_task_definition
 from .task_executor import _mask_result_detail
 from .task_handler_io import _headers_to_dict, _safe_headers_for_log, _safe_url_for_log
 from .task_handler_wait import _compute_relative_seconds, _normalize_weekdays, _parse_time_of_day
-from .task_normalize import mask_task_for_log, parse_tasks_field, validate_task, visible_params
+from .task_normalize import GROUP_TASKS, mask_task_for_log, parse_tasks_field, validate_task, visible_params
 from .tz_utils import get_app_timezone, parse_local_datetime, resolve_task_timezone, resolve_zoneinfo
 
 logger = logging.getLogger(__name__)
@@ -76,6 +83,7 @@ class VirtualSimState:
     os_power_state: str = "online"
     os_reboot_count: int = 0
     server_statuses: dict[str, str] = field(default_factory=dict)
+    group_member_ids: list[str] = field(default_factory=list)
 
     def get_status(self, target_server_id: Optional[str]) -> str:
         """
@@ -303,6 +311,8 @@ def _build_leaf_traces(
             observed = base_tracker.consecutive_events_since(
                 server_id, ("server_state.start_failed",), "server_state.start_complete"
             )
+        elif leaf.category == GROUP_CATEGORY:
+            observed = group_count(leaf.kind, runtime)
         elif (leaf.category, leaf.kind) == PLAYED_MINUTES:
             observed = (runtime.get("played_minutes") or {}).get(server_id)
         traces.append(
@@ -452,7 +462,32 @@ async def _simulate_single_task(
     os_power_sim: Optional[str] = None
     preview: dict[str, Any] = {}
 
-    if task_type == "server_start":
+    if task_type in GROUP_TASKS:
+        members = sim_state.group_member_ids
+        targets = [
+            sid
+            for sid in members
+            if (sim_state.get_status(sid) != "running") == (task_type == "group_start")
+        ]
+        if not targets:
+            step_status, skipped = "skipped", True
+            message = "group_nothing_to_start" if task_type == "group_start" else "group_nothing_to_stop"
+        else:
+            after = "stopped" if task_type == "group_stop" else "running"
+            events = {
+                "group_start": ("start_complete",),
+                "group_stop": ("stop_complete",),
+                "group_restart": ("stop_complete", "start_complete"),
+            }[task_type]
+            for sid in targets:
+                sim_state.set_status(sid, after)
+                for event in events:
+                    sim_state.tracker.record_event(sid, f"server_state.{event}", at=sim_state.virtual_clock)
+            message = f"simulated_{task_type}"
+        names = [str(getattr(servers_by_id.get(sid), "display_name", "") or sid) for sid in targets]
+        preview["servers"] = names if task_type != "group_stop" else names[::-1]
+
+    elif task_type == "server_start":
         if not task_sid:
             ok, step_status, message = False, "failed", "server_id_required"
         elif status_before == "running":
@@ -774,7 +809,8 @@ async def simulate_profile_dry_run(
 
     srv_result = await db.execute(select(MinecraftServer).options(selectinload(MinecraftServer.tags)))
     proxy_servers: list[SimpleNamespace] = []
-    for srv in srv_result.scalars().all():
+    servers = srv_result.scalars().all()
+    for srv in servers:
         proc = MinecraftManager.get(srv.id)
         live_status = getattr(proc, "status", None) if proc else None
         proxy_servers.append(_make_server_proxy(srv, live_status, request))
@@ -798,10 +834,20 @@ async def simulate_profile_dry_run(
         task["params"] = visible_params(task)
 
     proxy = servers_by_id.get(sid or "")
+    group_id = getattr(profile, "group_id", None)
+    group_members = (
+        {srv.id: srv.server_type for srv in sorted(servers, key=lambda srv: srv.group_position) if srv.group_id == group_id}
+        if group_id
+        else None
+    )
     runtime = build_runtime_state(sid, read_only=True)
     runtime.update(
         {
             "read_only": True,
+            "group_members": group_members,
+            # EN: The pretended number of players is the total of the group, not one number per server.
+            # JA: 仮の参加人数は、サーバーごとではなくグループの合計として扱う。
+            "group_counts": {"player_count": request.mock_player_count},
             "timezone": app_tz,
             "dependencies": dict(run_history_status),
             "maintenance_by_server": {s.id: s.maintenance_mode for s in proxy_servers},
@@ -863,6 +909,7 @@ async def simulate_profile_dry_run(
         virtual_clock=effective_now,
         tracker=_clone_tracker(sim_tracker),
         server_statuses={s.id: s.status for s in proxy_servers},
+        group_member_ids=list(group_members or {}),
     )
 
     task_steps: list[dict[str, Any]] = []
@@ -887,6 +934,8 @@ async def simulate_profile_dry_run(
         "profile_id": profile.id,
         "profile_name": profile.name,
         "server_id": sid,
+        "group_id": group_id,
+        "group_name": await db.scalar(select(ServerGroup.name).where(ServerGroup.id == group_id)) if group_id else None,
         "server_name": proxy.display_name if proxy else None,
         "is_enabled": bool(profile.is_enabled),
         "bypass_conditions": request.bypass_conditions,

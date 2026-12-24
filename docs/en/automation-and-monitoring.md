@@ -87,7 +87,21 @@ Reset resource worlds and event servers on any schedule. Start from **Set up aut
 - **Approval before running (`AutomationConfirmation`)**: High-impact work can wait for an administrator (`/api/automations/confirmations`). Requests expire after 30 minutes.
 - **Duplicate, JSON import/export, and templates**: Templates are offered per trigger type. The JSON format version is 2; files from v0.0.9 or earlier (format version 1) cannot be imported.
 
----
+### Automations of a Server Group
+
+`/server-groups/[groupId]/automation` holds automations that act on a whole group. The engine, conditions, approvals, history, and test page (`/server-groups/[groupId]/automation/test`) are the same as for other automations. They never appear in the lists, history, or approvals of single servers or of SectorTail as a whole.
+
+| Item | Details |
+|---|---|
+| **Extra actions** | Start (`group_start`), stop (`group_stop`), and restart (`group_restart`) the group. The order and the handling of failures match "Start all" and the other buttons |
+| **Actions to combine** | Commands to a member, backups of a member, wait, notify, webhook and HTTP, Discord |
+| **Extra conditions** | Players in the group in total (`server_group.player_count`) and servers running (`server_group.running_count`). People behind a proxy are counted once, on the server they play on. If the number on any server is not known, the condition is not met |
+| **Templates** | Restart every morning (announced 5 minutes ahead), start at a set time, stop when nobody has played for 30 minutes |
+| **Permissions** | Reading takes `server.automation.read` on every member. Changing takes `server.automation.write` on every member and the permissions of the actions used. Running and approving also take `server.automation.execute` on every member |
+
+- When a group action fails and is retried, it carries on with the servers that are left.
+- When a server that an automation names leaves the group, the automation is turned off and a notification says why.
+- Removing the group deletes its automations. The confirmation names them, and they can be saved as JSON first. The history stays and is shown in the administrators' full history.
 
 ### When Starts and Stops Overlap
 
@@ -100,6 +114,8 @@ A server is started or stopped by one operation at a time, whether it comes from
 | A backup or world reset of the server | A group operation waits up to 10 minutes. If it has not finished, that server counts as failed |
 
 A group operation begun by a person can start a server whose automatic starts are blocked after crashes, just like a manual start. Stopping cancels an automatic restart that is due after a crash. Before SectorTail updates itself, it cancels group operations and then stops the servers.
+
+---
 
 ## 2. Resource Metrics, Rollups, Player Telemetry & Reports
 

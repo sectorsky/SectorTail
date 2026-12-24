@@ -38,6 +38,19 @@ DEFAULT_META: dict[str, Any] = {
 
 WORLD_RESET_TASK = "world_reset"
 
+# EN: Actions on a whole server group, and the ones that may be combined with them.
+# JA: サーバーグループ全体へのアクションと、それらと組み合わせて使えるアクション。
+GROUP_TASKS: frozenset[str] = frozenset({"group_start", "group_stop", "group_restart"})
+GROUP_SCOPE_TASKS: frozenset[str] = GROUP_TASKS | {
+    "command",
+    "backup_run_profile",
+    "wait",
+    "notify",
+    "webhook",
+    "http_request",
+    "discord_send",
+}
+
 TASK_TYPE_ALIASES: dict[str, str] = {
     "start": "server_start",
     "stop": "server_stop",

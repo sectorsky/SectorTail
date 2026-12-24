@@ -12,7 +12,6 @@ JA: グループのサーバーを 1 台ずつ起動・停止・再起動する�
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 import uuid
 from collections.abc import Collection, Sequence
@@ -24,7 +23,7 @@ import database
 from core.i18n_helper import _i18n_param
 from core.logging import get_logger
 from models import MinecraftServer, Notification, ServerGroup, User
-from sqlalchemy import case, exists, func, literal, or_, select, update
+from sqlalchemy import update
 
 from services import alert_events, audit_service, crash_guard_service, lifecycle_guard
 from services.backup_state import get_lock
@@ -114,6 +113,9 @@ class GroupRun:
     ready_timeout_seconds: int
     actor_id: Optional[str] = None
     unattended: bool = False
+    # EN: Identifies the automation step that began the operation, so a retry of that step can continue it.
+    # JA: 操作を始めたオートメーションのアクションを表す。同じアクションの再試行で、続きから進めるために使う。
+    origin: str = ""
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
     status: str = RUNNING
     started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -200,6 +202,7 @@ def begin(
     targets: Sequence[MinecraftServer],
     actor: Optional[User] = None,
     unattended: bool = False,
+    origin: str = "",
 ) -> GroupRun:
     """
     EN: Begin an operation in the background. `targets` are the members the user may control, in starting order.
@@ -233,10 +236,20 @@ def begin(
         ready_timeout_seconds=group.ready_timeout_seconds,
         actor_id=actor.id if actor else None,
         unattended=unattended,
+        origin=origin,
     )
     _runs[group.id] = run
     run.task = asyncio.create_task(_execute(run))
     return run
+
+
+async def wait_for(run: GroupRun) -> None:
+    """
+    EN: Wait for the end of an operation. Giving up on the wait does not touch the operation itself.
+    JA: 操作が終わるまで待つ。待つのをやめても、操作そのものは続く。
+    """
+    if run.task is not None:
+        await asyncio.wait({run.task})
 
 
 def cancel_run(run: GroupRun) -> None:
@@ -270,31 +283,6 @@ async def shutdown() -> None:
         task.cancel()
     if tasks:
         await asyncio.wait(tasks, timeout=5.0)
-
-
-def hides_partial_groups(allowed: Collection[str]) -> Any:
-    """
-    EN: Query condition that keeps out operations on groups with a server outside `allowed`.
-    JA: `allowed` に含まれないサーバーがあるグループの操作を除外する、検索条件を返す。
-    """
-    detail = case((Notification.type == NOTIFICATION_TYPE, Notification.detail), else_="{}")
-    mentioned = func.json_each(detail, "$.server_ids").table_valued("value")
-    outside = select(literal(1)).select_from(mentioned).where(mentioned.c.value.not_in(sorted(allowed)))
-    return or_(Notification.type != NOTIFICATION_TYPE, ~exists(outside.correlate(Notification)))
-
-
-def covers_group(notification: Notification, allowed: Optional[Collection[str]]) -> bool:
-    """
-    EN: Whether every server of the group that this notification is about is in `allowed`; None allows all.
-    JA: 通知の対象グループの全サーバーが `allowed` に含まれるかを返す。None はすべてを許可する。
-    """
-    if allowed is None:
-        return True
-    try:
-        mentioned = json.loads(notification.detail or "{}").get("server_ids", [])
-    except (AttributeError, ValueError):
-        return False
-    return bool(mentioned) and set(mentioned) <= set(allowed)
 
 
 async def close_interrupted_notifications() -> None:
@@ -547,8 +535,7 @@ async def _announce_begin(run: GroupRun) -> None:
             db,
             type=NOTIFICATION_TYPE,
             title=f"{_TITLES[run.action]}?group={_i18n_param(run.group_name)}",
-            detail=json.dumps({"server_ids": run.member_ids}),
-            group_id=run.group_id,
+            member_ids=run.member_ids,
         )
         run.notification_id = notification.id
 

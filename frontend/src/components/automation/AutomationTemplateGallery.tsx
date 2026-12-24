@@ -7,7 +7,7 @@
  * JA: オートメーション新規作成時に表示するインタラクティブテンプレートギャラリー。
  */
 
-import { Bell, Clock, FilePlus2, Globe, HardDrive, MessageSquare, RotateCw, Save, Siren } from 'lucide-react'
+import { Bell, Clock, FilePlus2, Globe, HardDrive, MessageSquare, Play, Power, RotateCw, Save, Siren } from 'lucide-react'
 
 import {
   AUTOMATION_TEMPLATES,
@@ -19,6 +19,8 @@ import type { TriggerType } from '@/lib/automation'
 
 interface Props {
   type: TriggerType
+  /** EN: Offer templates for a whole server group. JA: サーバーグループ全体用のテンプレートを提示する。 */
+  forGroup?: boolean
   onSelect: (templateId: AutomationTemplateId) => void
 }
 
@@ -34,6 +36,9 @@ const TEMPLATE_ICONS = {
   empty_server_backup: HardDrive,
   monthly_world_reset: Globe,
   weekly_world_reset: Globe,
+  group_daily_restart: RotateCw,
+  group_idle_stop: Power,
+  group_daily_start: Play,
   blank_custom: FilePlus2,
 } as const
 
@@ -41,14 +46,14 @@ const TEMPLATE_ICONS = {
  * EN: Render curated automation template cards allowing one-click setup for common server workflows.
  * JA: よくあるサーバー自動運用を 1 クリックで構築できるテンプレートカード群を描画する。
  */
-export default function AutomationTemplateGallery({ type, onSelect }: Props) {
+export default function AutomationTemplateGallery({ type, forGroup = false, onSelect }: Props) {
   const { t } = useI18n()
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.templates.gallery_subtitle')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {AUTOMATION_TEMPLATES.filter((template) => template.types.includes(type)).map((template) => {
+        {AUTOMATION_TEMPLATES.filter((template) => template.types.includes(type) && (template.id === 'blank_custom' || Boolean(template.forGroup) === forGroup)).map((template) => {
           const Icon = TEMPLATE_ICONS[template.id]
           return (
             <ChoiceCard
