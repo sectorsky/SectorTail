@@ -31,7 +31,7 @@ export default function AwayDigestWidget({ data }: { data?: DashboardAwayDigest 
   const { formatDateTZ } = useAppSettings()
   const rows = (data?.servers ?? []).map((row) => ({ row, items: events(row, t) })).filter(({ items }) => items.length > 0)
   return (
-    <SectionCard title={t('dashboard.widget_away_digest')} icon={Moon} description={data ? t('home.away_since', { time: formatDateTZ(data.since) }) : undefined}>
+    <SectionCard title={t('dashboard.widget_away_digest')} icon={Moon} description={data ? t('home.away_since', { time: formatDateTZ(data.since, { second: undefined }) }) : undefined}>
       {rows.length === 0 ? (
         <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('home.away_nothing')}</p>
       ) : (

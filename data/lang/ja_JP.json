@@ -58,7 +58,7 @@
     "notices": "お知らせ",
     "notices_short": "お知らせ",
     "settings_hub": "設定",
-    "automation_all": "全サーバーのオートメーション",
+    "automation_all": "共通のオートメーション",
     "main": "メインメニュー",
     "server_links": "サーバーへ移動",
     "notifications_with_count": "お知らせ（{count} 件）",
@@ -3920,7 +3920,9 @@
     "delete_title": "このオートメーションを消しますか？",
     "delete_desc": "「{name}」を消します。元に戻せません。",
     "draft_dry_run_desc": "サーバーには何もせず、どう動くかだけを確かめます。",
-    "scope_global": "（全サーバー共通）"
+    "scope_global": "（全サーバー共通）",
+    "shared_intro": "複数のサーバーにまたがる仕事を任せます。1 台だけの仕事は、そのサーバーの「オートメーション」で作ります。",
+    "per_server_title": "サーバーごとのオートメーション"
   },
   "players": {
     "title": "プレイヤー",
@@ -8145,7 +8147,7 @@
     "desc_security": "2 段階認証、パスキー、ログイン中の端末を管理します。",
     "desc_settings": "既定の言語、時刻、外部サービスとの連携を決めます。",
     "desc_network": "友達が家の外から参加できるよう、接続の方法を用意します。",
-    "desc_automation": "すべてのサーバーの自動処理をまとめて見ます。",
+    "desc_automation": "複数のサーバーにまたがる自動処理を作ります。",
     "desc_java": "Java 版サーバーを動かす Java を追加、削除します。",
     "desc_update": "新しい版への更新と、前の版への復元を行います。",
     "desc_users": "一緒に管理する人を追加します。",

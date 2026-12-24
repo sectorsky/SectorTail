@@ -42,6 +42,7 @@
 - **All-in-One Server Operations**: Create, start, stop, and monitor **16 server types** (`Vanilla`, `Paper`, `Fabric`, `Forge`, `Bedrock`, proxies, and more) with a live WebSocket console, path-confined file & datapack manager, and Modrinth / CurseForge / Hangar / SpigotMC catalogs.
 - **Built-In Sharing, Backups & Automation**: Expose servers via UPnP / NAT-PMP or managed tunnels (`playit.gg`, `cloudflared`, `frpc`), run encrypted backups to **10 storage destinations**, and automate work by time or event, telemetry reports, alerts, and Discord / SMTP notifications.
 - **Modern Security & Team Access**: Protect your panel with Passkeys, OIDC SSO, TOTP MFA, server-scoped RBAC, audit logs, and optional loopback-bound SFTP.
+- **Easy to Start With**: Three questions create a server. Automatic restarts and backups are already selected, and the address to send to friends only needs copying. Every fine adjustment is still there under "Advanced settings".
 - **Friendly Pastel PWA UI**: Operate daily workflows in yumekawa-inspired Daydream Light & Twilight Dark themes with English / Japanese support and installable PWA ergonomics.
 
 Built on a unified FastAPI + Next.js + SQLite WAL stack, SectorTail runs identically across **Ubuntu / Linux**, **Windows 10/11**, **Docker**, and **Android Termux (Experimental)**.
@@ -83,13 +84,13 @@ SectorTail adopts a yumekawa-inspired pastel design across paired Light ("Daydre
 - Review [DESIGN.md](DESIGN.md) ([日本語](DESIGN.ja.md)) and [docs/design-tokens.json](docs/design-tokens.json) for the complete token catalog and all 26 first-party SVGs + 15 PNG icons under `frontend/public/images/`.
 - All screenshots below are actual captures from an isolated synthetic demo environment (`docs/assets/screenshots/`, automatically excluded from compact production update ZIPs).
 
-| Daydream Light Dashboard | Twilight Dark Dashboard |
+| Home (Daydream Light) | Home (Twilight Dark) |
 |---|---|
-| ![SectorTail Dashboard (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Dashboard (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
+| ![SectorTail Home (Light Theme)](docs/assets/screenshots/dashboard-light.png) | ![SectorTail Home (Dark Theme)](docs/assets/screenshots/dashboard-dark.png) |
 
-| Live WebSocket Console (Dark) | Automation (Light) | Performance Analytics & KPIs (Dark) |
+| Console (Dark) | Automation (Light) | Analytics (Dark) |
 |---|---|---|
-| ![SectorTail Live Server Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Automation Administration](docs/assets/screenshots/automation-light.png) | ![SectorTail Analytics and Telemetry](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail Console](docs/assets/screenshots/console-dark.png) | ![SectorTail Automation](docs/assets/screenshots/automation-light.png) | ![SectorTail Analytics](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 

@@ -8,7 +8,6 @@
  */
 
 import { useId } from 'react'
-import type { ReactNode } from 'react'
 import { renderYumekawaMotif, type YumekawaIconName, type YumekawaTone } from './yumekawaPaths'
 
 export type { YumekawaIconName, YumekawaTone }
@@ -65,38 +64,5 @@ export function YumekawaIcon({
       </defs>
       {renderYumekawaMotif(name, gradId)}
     </svg>
-  )
-}
-
-/**
- * EN: Puffy rounded badge wrapper framing a pastel vector or Lucide icon for section headings and modal titles.
- * JA: セクション見出しやモーダルタイトル向けに、アイコンをパステル角丸タイルへ収める統一バッジラッパー。
- */
-export function YumekawaBadge({
-  children,
-  tone = 'blue',
-  className = '',
-}: {
-  children: ReactNode
-  tone?: YumekawaTone
-  className?: string
-}) {
-  const bgCls: Record<YumekawaTone, string> = {
-    blue: 'bg-pastel-blue/25 border-pastel-blue/40 dark:bg-dream-neon-blue/15 dark:border-dream-neon-blue/30',
-    pink: 'bg-pastel-pink/25 border-pastel-pink/40 dark:bg-dream-neon-pink/15 dark:border-dream-neon-pink/30',
-    purple: 'bg-pastel-purple/25 border-pastel-purple/40 dark:bg-dream-neon-purple/15 dark:border-dream-neon-purple/30',
-    green: 'bg-pastel-green/30 border-pastel-green/50 dark:bg-dream-neon-green/15 dark:border-dream-neon-green/30',
-    yellow: 'bg-pastel-yellow/40 border-pastel-yellow/60 dark:bg-dream-neon-yellow/15 dark:border-dream-neon-yellow/30',
-    danger: 'bg-red-100/80 border-red-200 dark:bg-red-900/30 dark:border-red-700/40',
-    neutral: 'bg-gray-100/80 border-gray-200 dark:bg-dream-surface dark:border-dream-border',
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex items-center justify-center rounded-xl border p-1.5 shadow-xs shrink-0 ${bgCls[tone]} ${className}`}
-    >
-      {children}
-    </span>
   )
 }

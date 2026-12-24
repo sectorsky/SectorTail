@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Chart.js color palette definitions and alpha channel utilities conforming to design tokens.
- * JA: デザイントークンに準拠したChart.js向けカラーパレット定義およびアルファ値調整関数。
+ * EN: Colors of the event markers on charts.
+ * JA: グラフに重ねる出来事の印の色。
  */
 
 export const EVENT_COLORS: Record<string, string> = {
@@ -24,13 +24,4 @@ export const EVENT_COLORS: Record<string, string> = {
   anomaly_burst_missing: '#C085FF',
 }
 
-export const CHART_PALETTE = {
-  cpu: { border: '#85c1ff', bg: 'rgba(133, 193, 255, 0.1)' },
-  memory: { border: '#cdb4db', bg: 'rgba(205, 180, 219, 0.1)' },
-  tps: { border: '#b9f0c0', bg: 'rgba(185, 240, 192, 0.1)' },
-  players: { border: '#ffc8dd', bg: 'rgba(255, 200, 221, 0.1)' },
-  mspt: { border: '#ff85a1', bg: 'rgba(255, 133, 161, 0.1)' },
-}
-
-export const CHART_GRID_COLOR = 'rgba(189, 224, 254, 0.1)'
 export const CHART_TEXT_COLOR = '#B0BEC5'

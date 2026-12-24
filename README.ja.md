@@ -42,6 +42,7 @@
 - **サーバーの管理をこれひとつで**: `Vanilla`・`Paper`・`Fabric`・`Forge`・`Bedrock`・プロキシなど **全 16 種類のサーバー** に対応。ライブコンソール、安全なファイル／データパック管理、Modrinth・CurseForge・Hangar・SpigotMC からの Mod / プラグイン導入まで一貫して操作できます。
 - **公開・バックアップ・自動化を標準装備**: UPnP / NAT-PMP 自動ポート開放や外部トンネル（`playit.gg`・`cloudflared`・`frpc`）、**10 種類の保存先** に対応した暗号化バックアップ、時刻やイベントで動くオートメーション、指標レポート、アラート、Discord / SMTP 通知を備えています。
 - **堅牢なセキュリティとチーム運用**: Passkeys、OIDC SSO、TOTP MFA、サーバー単位の細粒度 RBAC、操作監査ログ、内蔵 SFTP（既定ループバック）で安全に複数人運用できます。
+- **はじめてでも迷わない画面**: 3 つの質問に答えるだけでサーバーを作成できます。自動再起動と自動バックアップは最初から選ばれていて、友達に送る接続先もコピーするだけです。細かい調整は「くわしい設定」からすべて行えます。
 - **親しみやすいパステル PWA UI**: ゆめかわ調の Daydream ライト／Twilight ダークテーマと日英バイリンガル UI に対応し、PWA としても快適に扱えます。
 
 共通の FastAPI ＋ Next.js ＋ SQLite WAL 構成により、**Ubuntu / Linux**、**Windows 10/11**、**Docker**、**Android Termux（実験的対応）** のいずれでも同じ操作感で動作します。
@@ -83,13 +84,13 @@ SectorTail は Tailwind CSS v4 トークンと Framer Motion による微細ア�
 - 全デザイントークンおよび `frontend/public/images/` 配下の一次創作 SVG 26 種・PNG アイコン 15 種の詳細は [DESIGN.ja.md](DESIGN.ja.md)（[English](DESIGN.md)）と [docs/design-tokens.json](docs/design-tokens.json) をご参照ください。
 - 以下の画面スクリーンショットはすべて隔離された合成デモ環境から実写撮影しています（`docs/assets/screenshots/` 配下に格納され、配布更新 ZIP からは自動除外されます）。
 
-| Daydream ライトテーマ（ダッシュボード） | Twilight ダークテーマ（ダッシュボード） |
+| ホーム（Daydream ライト） | ホーム（Twilight ダーク） |
 |---|---|
-| ![SectorTail ダッシュボード（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ダッシュボード（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
+| ![SectorTail ホーム（ライトテーマ）](docs/assets/screenshots/dashboard-light.png) | ![SectorTail ホーム（ダークテーマ）](docs/assets/screenshots/dashboard-dark.png) |
 
-| ライブ WebSocket コンソール（ダーク） | オートメーション管理（ライト） | パフォーマンス分析・KPI（ダーク） |
+| コンソール（ダーク） | オートメーション（ライト） | 分析（ダーク） |
 |---|---|---|
-| ![SectorTail ライブサーバーコンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail オートメーション管理画面](docs/assets/screenshots/automation-light.png) | ![SectorTail パフォーマンス分析画面](docs/assets/screenshots/analytics-dark.png) |
+| ![SectorTail コンソール](docs/assets/screenshots/console-dark.png) | ![SectorTail オートメーション](docs/assets/screenshots/automation-light.png) | ![SectorTail 分析](docs/assets/screenshots/analytics-dark.png) |
 
 ---
 

@@ -56,6 +56,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Starting during a backup (`useServerCardActions.ts`)**: Starting a stopped server while it is being backed up asks for confirmation first.
 - **Page changes (`NavigationProgress.tsx`)**: A thin bar at the top shows progress instead of covering the whole screen.
 - **Administration pages (`/admin/*`)**: Updates, Java, networking, users and permissions, sign-in security, the audit log, system logs, and shared settings show the conclusion and the common actions first. How updates, rollbacks, permissions, and re-authentication work is unchanged.
+- **Shared automation (`/admin/automation`)**: It now says that this page is for work spanning several servers, and links to the automation of each server.
 - **Users & permissions (`PermissionPicker.tsx`, `GrantForm.tsx`)**: Permissions are chosen by a readable name instead of a key, can be searched by name, and can be limited to a server.
 - **Your sign-in security (`/security`)**: Two-step sign-in, passkeys, signed-in devices, and other sign-in services are explained together on one page.
 - **Sign-in page (`app/page.tsx`)**: Fields and buttons are larger, and other ways to sign in are kept apart from the help for people who cannot sign in.
