@@ -2,7 +2,7 @@
 
 > **Language / 言語**: [English](../en/index.md) | **日本語**
 
-**SectorTail v0.0.11** 公式ドキュメントライブラリへようこそ。すべての正式ガイドは英語版（[`docs/en/`](../en/index.md)）と日本語版（[`docs/ja/`](../ja/index.md)）の 1:1 構造対称性を維持しています。
+**SectorTail v0.0.12** 公式ドキュメントライブラリへようこそ。すべての正式ガイドは英語版（[`docs/en/`](../en/index.md)）と日本語版（[`docs/ja/`](../ja/index.md)）の 1:1 構造対称性を維持しています。
 
 ---
 
@@ -15,7 +15,7 @@
 | **運用・保守担当者** | [デプロイガイド](deployment.md) · [運用・ログ・SFTP・DB保守](operations.md) · [更新とロールバック](updating-and-rollback.md) · [アンインストール手順](uninstalling.md) · [管理者緊急回復](admin-recovery.md) · [セキュリティ設計モデル](security-model.md) · [トラブルシューティング・FAQ](troubleshooting-and-faq.md) |
 | **開発者 (Developers)** | [システムアーキテクチャ](architecture.md) · [開発ガイド](development.md) · [API・WebSocket 仕様](api-and-websocket.md) · [データベース設計](database.md) · [環境変数と設定リファレンス](configuration.md) · [テストとライセンス](testing-and-licensing.md) |
 | **貢献者・AI エージェント** | [AGENTS.ja.md](../../AGENTS.ja.md) · [backend/AGENTS.ja.md](../../backend/AGENTS.ja.md) · [frontend/AGENTS.ja.md](../../frontend/AGENTS.ja.md) · [DESIGN.ja.md](../../DESIGN.ja.md) · [CONTRIBUTING.ja.md](../../CONTRIBUTING.ja.md) · [用語集](glossary.md) |
-| **リリース・監査担当者** | [リリース作業ガイド](release-guide.md) · [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト (v0.0.11)](../release/v0.0.11/RELEASE_CHECKLIST.ja.md) · [最終リリース監査 (v0.0.11)](../release/v0.0.11/FINAL_RELEASE_AUDIT.ja.md) |
+| **リリース・監査担当者** | [リリース作業ガイド](release-guide.md) · [更新とロールバック](updating-and-rollback.md) · [テストとライセンス](testing-and-licensing.md) · [CHANGELOG.ja.md](../../CHANGELOG.ja.md) · [リリースチェックリスト (v0.0.12)](../release/v0.0.12/RELEASE_CHECKLIST.ja.md) · [最終リリース監査 (v0.0.12)](../release/v0.0.12/FINAL_RELEASE_AUDIT.ja.md) |
 
 ---
 
@@ -51,7 +51,7 @@
 | 英語版ファイル | 日本語版ファイル | 対象読者 | 更新責任・更新契機 | 同期状態 | 最終確認日 |
 |---|---|---|---|---|---|
 | [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | 全訪問者 | メンテナ / リリース・機能更新時 | 同期済み | 2026-12-25 |
-| [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI エージェント・開発者 | メンテナ / ルール・構成変更時 | 同期済み | 2026-12-24 |
+| [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI エージェント・開発者 | メンテナ / ルール・構成変更時 | 同期済み | 2026-12-25 |
 | [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | バックエンド担当者 | メンテナ / BE 規約変更時 | 同期済み | 2026-12-25 |
 | [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | フロントエンド担当者 | メンテナ / FE 規約変更時 | 同期済み | 2026-12-24 |
 | [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI 担当者・開発者 | UI 担当者 / `globals.css` 変更時 | 同期済み | 2026-12-25 |
@@ -75,7 +75,7 @@
 | [`docs/en/development.md`](../en/development.md) | [`docs/ja/development.md`](development.md) | 開発者・AI | 開発担当者 / ツール・i18n 変更時 | 同期済み | 2026-12-23 |
 | [`docs/en/api-and-websocket.md`](../en/api-and-websocket.md) | [`docs/ja/api-and-websocket.md`](api-and-websocket.md) | 開発者 | API 担当者 / ルーター変更時 | 同期済み | 2026-12-25 |
 | [`docs/en/database.md`](../en/database.md) | [`docs/ja/database.md`](database.md) | 開発者 | DB 担当者 / モデル追加・移行時 | 同期済み | 2026-12-25 |
-| [`docs/en/configuration.md`](../en/configuration.md) | [`docs/ja/configuration.md`](configuration.md) | 構築・運用・開発者 | 設定担当者 / `.env` 項目追加時 | 同期済み | 2026-12-24 |
+| [`docs/en/configuration.md`](../en/configuration.md) | [`docs/ja/configuration.md`](configuration.md) | 構築・運用・開発者 | 設定担当者 / `.env` 項目追加時 | 同期済み | 2026-12-25 |
 | [`docs/en/security-model.md`](../en/security-model.md) | [`docs/ja/security-model.md`](security-model.md) | 運用・監査担当者 | セキュリティ担当者 / 防御変更時 | 同期済み | 2026-12-25 |
 | [`docs/en/admin-recovery.md`](../en/admin-recovery.md) | [`docs/ja/admin-recovery.md`](admin-recovery.md) | 運用・保守担当者 | 認証メンテナ / CLI・トリガー変更時 | 同期済み | 2026-12-25 |
 | [`docs/en/testing-and-licensing.md`](../en/testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](testing-and-licensing.md) | 開発者・QA | QA・法務担当者 / テスト・ライセンス時 | 同期済み | 2026-12-25 |
@@ -152,6 +152,12 @@
 | [`docs/release/v0.0.11/RISK_REGISTER.md`](../release/v0.0.11/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.11/RISK_REGISTER.ja.md) | メンテナ・セキュリティ | リスク管理記録 (`v0.0.11`) | 同期済み | 2026-12-24 |
 | [`docs/release/v0.0.11/AUDIT_EVIDENCE.md`](../release/v0.0.11/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.11/AUDIT_EVIDENCE.ja.md) | 監査担当者 | 監査証跡記録 (`v0.0.11`) | 同期済み | 2026-12-24 |
 | [`docs/release/v0.0.11/FINAL_RELEASE_AUDIT.md`](../release/v0.0.11/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.11/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 (`v0.0.11`) | 同期済み | 2026-12-24 |
+| [`docs/release/v0.0.12/IMPLEMENTATION_PLAN.md`](../release/v0.0.12/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.12/IMPLEMENTATION_PLAN.ja.md) | リリース担当者 | リリース記録 (`v0.0.12`) | 同期済み | 2026-12-25 |
+| [`docs/release/v0.0.12/TEST_PLAN.md`](../release/v0.0.12/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.12/TEST_PLAN.ja.md) | QA 担当者 | リリース記録 (`v0.0.12`) | 同期済み | 2026-12-25 |
+| [`docs/release/v0.0.12/RELEASE_CHECKLIST.md`](../release/v0.0.12/RELEASE_CHECKLIST.md) | [`RELEASE_CHECKLIST.ja.md`](../release/v0.0.12/RELEASE_CHECKLIST.ja.md) | リリース担当者 | リリース最終判定 (`v0.0.12`) | 同期済み | 2026-12-25 |
+| [`docs/release/v0.0.12/RISK_REGISTER.md`](../release/v0.0.12/RISK_REGISTER.md) | [`RISK_REGISTER.ja.md`](../release/v0.0.12/RISK_REGISTER.ja.md) | メンテナ・セキュリティ | リスク管理記録 (`v0.0.12`) | 同期済み | 2026-12-25 |
+| [`docs/release/v0.0.12/AUDIT_EVIDENCE.md`](../release/v0.0.12/AUDIT_EVIDENCE.md) | [`AUDIT_EVIDENCE.ja.md`](../release/v0.0.12/AUDIT_EVIDENCE.ja.md) | 監査担当者 | 監査証跡記録 (`v0.0.12`) | 同期済み | 2026-12-25 |
+| [`docs/release/v0.0.12/FINAL_RELEASE_AUDIT.md`](../release/v0.0.12/FINAL_RELEASE_AUDIT.md) | [`FINAL_RELEASE_AUDIT.ja.md`](../release/v0.0.12/FINAL_RELEASE_AUDIT.ja.md) | メンテナ・監査担当 | 最終リリース可否監査報告 (`v0.0.12`) | 同期済み | 2026-12-25 |
 
 ---
 

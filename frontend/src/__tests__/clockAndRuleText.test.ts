@@ -5,11 +5,16 @@
  * EN: Tests that hours stored in UTC are shown and saved on the reader's clock, and that rules read as sentences.
  * JA: UTC で保存される時刻を利用者の時計に合わせて表示・保存することと、通知ルールが文として読めることを検証する。
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import ja from '../../../data/lang/ja_JP.json'
 import { describeAlertRule, localTimeToUtcMinute, utcMinuteToLocalTime } from '@/lib/alertRules'
 import { timeTicks } from '@/lib/chartTicks'
 import { utcHourToLocal, utcOffsetMinutes } from '@/lib/datetimeTz'
+
+// EN: Read at run time: the Docker image type-checks this file without the dictionaries next to it.
+// JA: 実行時に読み込む。Docker イメージのビルドでは、辞書がない状態でこのファイルも型検査される。
+const ja: unknown = JSON.parse(fs.readFileSync(path.join(process.cwd(), '..', 'data', 'lang', 'ja_JP.json'), 'utf8'))
 
 const t = (key: string, params: Record<string, string | number> = {}) => {
   const text = key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], ja)

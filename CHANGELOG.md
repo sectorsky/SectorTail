@@ -11,7 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
-> **Going back to an earlier version**: Automations that use the condition "play time since the last success", such as automatic backups set up with "No, only while we play", do not run on `v0.0.11` or earlier. If you roll back the code only, switch them to an automation that runs at a fixed time. Automations of a server group are read as global ones by `v0.0.11` or earlier, and their group actions fail. Turn them off before you roll back the code only.
+---
+
+## [0.0.12] - 2026-12-25
 
 ### Added
 - **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
@@ -101,6 +103,14 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Adding a tunnel (`TunnelFormModal.tsx`)**: The port shown first did not belong to the selected server.
 - **Message after changing a password (`PasswordChangeForm.tsx`)**: It asked you to sign in again even when that was not necessary.
 - **Players right after a start (`servers.py`)**: Until the first measurement was in, asking the server how many people are playing always failed.
+
+### Upgrade Notice
+- **Upgrading from `v0.0.8`–`v0.0.11` to `v0.0.12`**: Update directly from the Web UI **`/admin/update`** (Online or Manual ZIP). From `v0.0.9`–`v0.0.11`, Python and Node.js dependencies are unchanged, so offline hosts need no extra preparation. From `v0.0.8`, `npm ci --include=dev` runs automatically, so offline hosts should prepare their npm cache first.
+- **Names and places of pages**: The menu and pages are arranged differently, but no feature or URL was removed. The former page names still work in the Ctrl+K search. The [User Guide](docs/en/user-guide.md) lists the former and current names.
+- **Requests to an outside service**: When you open "Set it up myself" in the port forwarding guide and the router cannot tell your home IP address, SectorTail asks `api.ipify.org` or `checkip.amazonaws.com`. To avoid this, turn it off under **Settings → Network & Tunnels → Advanced settings**.
+- **Upgrading from `v0.0.10` or earlier**: Review your local backup destinations and delegation rules. See the Upgrade Notice of `[0.0.11]`.
+- **Returning to `v0.0.11` or earlier**: Choose code + DB. After a code-only rollback, automations of a server group are read as global ones and their actions fail, and automations that use the condition "play time since the last success" (such as automatic backups set up with "No, only while we play") do not run. If you have to roll back the code only, first turn off the former and switch the latter to a fixed time.
+- **Upgrading from `v0.0.1`–`v0.0.7` to `v0.0.12`**: To avoid the former `apply_clean_sync()` exclusion defect in `v0.0.7` and earlier, perform a one-time update through the CLI, installer, or Docker (`sudo bash install-ubuntu-service.sh`, `git pull --ff-only && bash setup-ubuntu.sh`, `setup-windows.ps1`, `setup-termux.sh`, or `docker compose up -d --build`).
 
 ---
 

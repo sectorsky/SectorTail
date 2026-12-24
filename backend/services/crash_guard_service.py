@@ -93,7 +93,7 @@ async def _count_recent(db: Any, server: MinecraftServer, now: datetime) -> int:
     if reset_at is not None and reset_at > since:
         since = reset_at
     stmt = select(func.count(ServerCrashRecord.id)).where(
-        ServerCrashRecord.server_id == server.id, ServerCrashRecord.occurred_at >= since
+        ServerCrashRecord.server_id == server.id, ServerCrashRecord.occurred_at > since
     )
     return int((await db.execute(stmt)).scalar_one() or 0)
 

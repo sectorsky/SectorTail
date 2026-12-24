@@ -8,7 +8,7 @@
 
 ## 1. 設定管理の原則と評価優先順位
 
-1. **アプリケーション情報の正本 ([data/app-info.json](../../data/app-info.json))**: 製品名（`SectorTail`）、バージョン（`0.0.11`）、著作権、ライセンスの唯一の正本であり、`node frontend/scripts/sync-app-info.js` によりフロントエンド生成物へ同期します。`.env.example` に `APP_NAME` や `APP_VERSION` を定義することは禁止されています。
+1. **アプリケーション情報の正本 ([data/app-info.json](../../data/app-info.json))**: 製品名（`SectorTail`）、バージョン（`0.0.12`）、著作権、ライセンスの唯一の正本であり、`node frontend/scripts/sync-app-info.js` によりフロントエンド生成物へ同期します。`.env.example` に `APP_NAME` や `APP_VERSION` を定義することは禁止されています。
 2. **テンプレートと実行時設定の分離**: リポジトリには [`.env.example`](../../.env.example) のみを追跡し、初回セットアップ／起動時に `scripts/init_env.py` が 64 文字の安全な `SECRET_KEY` を生成した `.env` を作成します（既存 `.env` は保護）。
 3. **評価優先順位（上から優先）**:
    1. OS / コンテナ / シェルのプロセス環境変数

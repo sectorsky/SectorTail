@@ -32,6 +32,7 @@ from fastapi import HTTPException, Request, UploadFile, status
 from models import ImportSession, MinecraftServer, Notification, User
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from services import audit_service, lifecycle_guard, server_group_runner
 from services.audit_service import AuditAction
@@ -1270,7 +1271,12 @@ async def _record_audit_and_notification_final(
         async with AsyncSessionLocal() as session:
             actor_obj: Optional[User] = None
             if actor_id:
-                res = await session.execute(select(User).where(User.id == actor_id))
+                # EN: After a rollback with the database, columns added by this version are gone, so read only the
+                #     ones that every version has.
+                # JA: DB ごとロールバックした後は、この版で追加した列が存在しない。どの版にもある列だけを読む。
+                res = await session.execute(
+                    select(User).options(load_only(User.id, User.username)).where(User.id == actor_id)
+                )
                 actor_obj = res.scalar_one_or_none()
 
             if actor_obj is None and actor_username:

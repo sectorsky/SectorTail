@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1794,3 +1794,97 @@ def test_v010_to_v011_update_adds_new_packages_and_rollback_removes_them(tmp_pat
     assert [rel for rel in added if (proj / rel).exists()] == []
     assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
     assert update_service.get_current_version(proj) == "0.0.10"
+
+
+def test_v011_to_v012_update_replaces_the_former_screens_and_rollback_restores_them(tmp_path: Path):
+    """
+    EN: Verify that syncing the real archive over v0.0.11 adds the new modules, removes the screens they replace, and
+        leaves runtime data alone, and that restoring the snapshot brings the former version back completely.
+    JA: 実際の配布物を v0.0.11 へ同期すると、新しいモジュールが追加され、置き換えられた画面が除去され、実行時データは
+        変わらないこと、およびスナップショットからの復元で元の版へ完全に戻ることを検証する。
+    """
+    assert update_service.compare_versions("v0.0.12", "0.0.11") == 1
+    assert update_service.compare_versions("0.0.11", "0.0.12") == -1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.12.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.12")
+    added = (
+        "backend/routers/server_groups.py",
+        "backend/services/server_group_runner.py",
+        "backend/services/ui_preferences_service.py",
+        "frontend/src/app/settings/page.tsx",
+        "frontend/src/components/ui/SectionNav.tsx",
+    )
+    former = {
+        rel: f"// v0.0.11 {rel}\n".encode()
+        for rel in (
+            "frontend/src/components/layout/SidebarAdminGroups.tsx",
+            "frontend/src/components/onboarding/FirstRunSetupWizard.tsx",
+            "frontend/src/components/server/ServerFilterBulkBar.tsx",
+        )
+    }
+    runtime = {
+        "servers/s1/world/level.dat": b"WORLD_V11",
+        "backups/s1/b1.zip": b"BACKUP_V11",
+        ".env": b"SECRET_KEY=keep-me\n",
+        "data/lang/custom_XX.json": b'{"hello":"custom"}',
+    }
+    proj = tmp_path / "proj"
+    for rel, content in {**_base_archive_files("0.0.11"), **former, **runtime}.items():
+        target = proj / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+    extracted = tmp_path / "extracted_v012"
+    update_archive.safe_extract_archive(out_zip, extracted)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.11", keep_generations=2)
+    update_archive.apply_clean_sync(extracted, proj)
+    assert [rel for rel in added if not (proj / rel).is_file()] == []
+    assert [rel for rel in former if (proj / rel).exists()] == []
+    # EN: The build fails without the bundled typeface. JA: 同梱の書体がないと、ビルドに失敗する。
+    assert (proj / "frontend/src/app/fonts/rounded-ui-500.woff2").is_file()
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+
+    update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
+    assert [rel for rel in added if (proj / rel).exists()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in {**former, **runtime}} == {**former, **runtime}
+    assert update_service.get_current_version(proj) == "0.0.11"
+
+
+@pytest.mark.asyncio
+async def test_completed_rollback_is_recorded_in_the_restored_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """
+    EN: Verify that the end of a rollback is recorded in the audit log and notifications even though the restored
+        database lacks the columns that this version added to accounts.
+    JA: 復元したデータベースに、この版でアカウントへ追加した列がなくても、ロールバックの完了が監査ログと通知に
+        記録されることを検証する。
+    """
+    engine = create_async_engine(f"sqlite+aiosqlite:///{(tmp_path / 'restored.db').as_posix()}")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    async with sessions() as session:
+        session.add(User(id="u1", username="admin", hashed_password="x", role="admin"))
+        await session.commit()
+    async with engine.begin() as conn:
+        await conn.execute(text("ALTER TABLE users DROP COLUMN ui_preferences_json"))
+    monkeypatch.setattr(update_service, "AsyncSessionLocal", sessions)
+    await update_service._record_audit_and_notification_final(
+        actor_id="u1",
+        actor_username="admin",
+        ip_address="127.0.0.1",
+        action="system.rollback.completed",
+        target="0.0.12->0.0.11",
+        detail={"restore_db": True},
+        notif_id="created-before-the-database-was-restored",
+        notif_type="system_update",
+        notif_title="Rollback",
+        notif_status="success",
+        notif_message="done",
+        notif_progress=100,
+    )
+    async with engine.connect() as conn:
+        assert (await conn.execute(text("SELECT user_id, action FROM audit_logs"))).all() == [("u1", "system.rollback.completed")]
+        assert (await conn.execute(text("SELECT user_id, status FROM notifications"))).all() == [("u1", "success")]
+    await engine.dispose()
