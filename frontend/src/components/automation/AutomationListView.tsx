@@ -124,7 +124,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
       ) : visible.length === 0 ? (
         filter === 'all'
           ? <EmptyState title={t('automation.empty_title')} description={t('automation.empty_desc')} actions={createButton} />
-          : <p className="py-12 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('automation.filter.empty')}</p>
+          : <p className="py-12 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('automation.filter.empty')}</p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {visible.map((item) => (

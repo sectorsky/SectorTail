@@ -63,10 +63,10 @@ export interface ServerCategoryAppSelectorProps {
 }
 
 const COMPACT_SELECT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
+  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-medium focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
 
 const SETTINGS_SELECT_CLS =
-  'w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
+  'w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-medium focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
 
 export default function ServerCategoryAppSelector({
   value,

@@ -85,7 +85,7 @@ export default function ServerGeneralSettingsTab({
             </Field>
           </Setting>
           {conflictingPortServerNames.length > 0 && (
-            <p className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            <p className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
               {t('server_settings.port_duplicate_warning', { port: String(form.port || '').trim(), names: conflictingPortServerNames.join(', ') })}
             </p>

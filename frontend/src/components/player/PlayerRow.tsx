@@ -29,7 +29,7 @@ export default function PlayerRow({ name, online = false, badges, detail, action
       <span
         aria-hidden="true"
         className={cn(
-          'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-black',
+          'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-lg font-extrabold',
           online ? 'bg-emerald-200 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100' : 'bg-pastel-blue/50 text-ink dark:bg-dream-border dark:text-gray-100',
         )}
       >

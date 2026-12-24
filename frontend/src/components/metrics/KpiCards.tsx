@@ -55,7 +55,7 @@ export default function KpiCards({ summary, players }: { summary: MetricsSummary
         {tiles.map((tile) => (
           <div key={tile.key} className="card-puffy min-w-0 px-4 py-4 sm:px-5">
             <dt className="text-xs font-bold text-gray-600 dark:text-gray-300">{tile.label}</dt>
-            <dd className={cn('mt-1 text-2xl font-black text-gray-800 dark:text-white', tile.tone)}>{tile.main}</dd>
+            <dd className={cn('mt-1 text-2xl font-extrabold text-gray-800 dark:text-white', tile.tone)}>{tile.main}</dd>
             {tile.sub && <dd className="mt-0.5 text-xs text-gray-600 dark:text-gray-300">{tile.sub}</dd>}
           </div>
         ))}
@@ -76,7 +76,7 @@ export function KpiDetails({ summary, formatIso }: { summary: MetricsSummaryResp
         {rows.map(([label, text]) => (
           <div key={label} className="flex justify-between gap-4">
             <dt className="text-gray-600 dark:text-gray-300">{label}</dt>
-            <dd className="text-right font-semibold tabular-nums text-gray-800 dark:text-white">{text}</dd>
+            <dd className="text-right font-medium tabular-nums text-gray-800 dark:text-white">{text}</dd>
           </div>
         ))}
       </dl>

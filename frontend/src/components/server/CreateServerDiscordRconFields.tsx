@@ -42,7 +42,7 @@ export default function CreateServerDiscordRconFields({
           <button
             type="button"
             onClick={() => onTogglePanel('rcon')}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
           >
             <span>{t('servers.adv_section_rcon')}</span>
             {openPanels.rcon ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -82,7 +82,7 @@ export default function CreateServerDiscordRconFields({
         <button
           type="button"
           onClick={() => onTogglePanel('telemetry')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_metrics_map')}</span>
           {openPanels.telemetry ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -123,7 +123,7 @@ export default function CreateServerDiscordRconFields({
         <button
           type="button"
           onClick={() => onTogglePanel('discord')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_discord')}</span>
           {openPanels.discord ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

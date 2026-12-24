@@ -32,7 +32,7 @@ export default function DashboardEditTray({
 
   return (
     <div className="rounded-2xl p-4 bg-pastel-purple/15 dark:bg-dream-surface/70 border border-pastel-purple/40 dark:border-dream-border shadow-xs space-y-2.5">
-      <p className="text-xs font-black text-gray-600 dark:text-gray-300">
+      <p className="text-xs font-extrabold text-gray-600 dark:text-gray-300">
         {t('dashboard.tray_title')}
       </p>
       <div className="flex flex-wrap gap-2">

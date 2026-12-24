@@ -32,7 +32,7 @@ interface Props {
 }
 
 const DEFAULT_SELECT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm disabled:opacity-50'
+  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-medium focus:outline-none focus:border-pastel-blue text-sm shadow-sm disabled:opacity-50'
 
 const SNAPSHOT_SUPPORTED_TYPES = new Set(['vanilla', 'fabric'])
 
@@ -237,7 +237,7 @@ export default function McVersionSelector({
             onChange={(e) => updateSnapshots(e.target.checked)}
             className="w-3.5 h-3.5 accent-blue-400"
           />
-          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+          <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
             {t('servers.show_snapshot')}
           </span>
         </label>

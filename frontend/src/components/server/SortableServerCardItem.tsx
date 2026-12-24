@@ -118,7 +118,7 @@ export default function SortableServerCardItem({
         <div className="flex min-w-0 items-center gap-2">
           {canEdit ? (
             <span
-              className="inline-flex cursor-grab items-center gap-1.5 text-xs font-black text-gray-600 active:cursor-grabbing dark:text-gray-200"
+              className="inline-flex cursor-grab items-center gap-1.5 text-xs font-extrabold text-gray-600 active:cursor-grabbing dark:text-gray-200"
               aria-hidden="true"
             >
               <GripVertical size={16} className="shrink-0 text-gray-400 dark:text-dream-neon-blue" />
@@ -129,7 +129,7 @@ export default function SortableServerCardItem({
               <span className="truncate">{t('servers.reorder_locked')}</span>
             </span>
           )}
-          <span className="rounded-full border border-line bg-white/90 px-2.5 py-0.5 text-xs font-black text-gray-700 shadow-xs dark:bg-well dark:text-gray-200">
+          <span className="rounded-full border border-line bg-white/90 px-2.5 py-0.5 text-xs font-extrabold text-gray-700 shadow-xs dark:bg-well dark:text-gray-200">
             #{index + 1}
           </span>
         </div>

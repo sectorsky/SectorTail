@@ -11,7 +11,7 @@ import { AuthContext, type UiPreferences } from '@/contexts/AuthContext'
 import { userApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 
-const DEFAULT_PREFERENCES: UiPreferences = { advanced_open: false, dismissed_guides: [], home_seen_at: null }
+const DEFAULT_PREFERENCES: UiPreferences = { advanced_open: false, dismissed_guides: [], home_seen_at: null, overview_layout: null }
 
 export function useUiPreferences() {
   const auth = useContext(AuthContext)

@@ -39,7 +39,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="text-base font-black text-gray-800 dark:text-white">
+          <h3 className="text-base font-extrabold text-gray-800 dark:text-white">
             {t('discord_cred.panel_title')}
           </h3>
           <Tooltip text={t('discord_cred.panel_tip')} />

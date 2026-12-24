@@ -59,7 +59,7 @@ export default function AlertRuleCard({ rule, servers, canWrite, onDryRun, onSil
     <article aria-label={name} className={cn('card-puffy flex flex-col gap-3 p-5', !rule.is_enabled && 'opacity-75')}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="flex flex-wrap items-center gap-2 text-lg font-black leading-snug text-gray-800 dark:text-white">
+          <h3 className="flex flex-wrap items-center gap-2 text-lg font-extrabold leading-snug text-gray-800 dark:text-white">
             <span className="min-w-0 break-words">{name}</span>
             <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', SEVERITY_TONES[rule.severity] ?? SEVERITY_TONES.warning)}>{t(`alerts.severity_${rule.severity}`)}</span>
           </h3>

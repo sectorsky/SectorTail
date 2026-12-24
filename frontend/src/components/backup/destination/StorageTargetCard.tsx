@@ -118,7 +118,7 @@ export default function StorageTargetCard({ target, isFirst, isLast, vaultClient
         </div>
       )}
       {target.last_test_message && target.last_test_status === 'failure' && (
-        <p className="break-words text-sm font-semibold text-red-600 dark:text-red-300">{translateI18nText(target.last_test_message, t)}</p>
+        <p className="break-words text-sm font-medium text-red-600 dark:text-red-300">{translateI18nText(target.last_test_message, t)}</p>
       )}
 
       <DestinationForm

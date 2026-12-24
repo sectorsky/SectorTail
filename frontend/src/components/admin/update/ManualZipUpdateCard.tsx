@@ -67,7 +67,7 @@ export default function ManualZipUpdateCard({ currentVersion, isBusy, isContaine
           <div className="min-w-0 flex-1 py-2.5 text-sm">
             <p className="font-bold">{errorInfo.title}</p>
             {selectedName && <p className="break-all">{selectedName}</p>}
-            {errorInfo.detail && errorInfo.detail !== selectedName && <p className="break-words font-mono text-xs">{errorInfo.detail}</p>}
+            {errorInfo.detail && errorInfo.detail !== selectedName && <p className="break-words tabular-nums text-xs">{errorInfo.detail}</p>}
           </div>
           <button type="button" onClick={clearSelection} aria-label={t('common.close')} className={CLOSE}><X size={18} aria-hidden="true" /></button>
         </div>
@@ -83,7 +83,7 @@ export default function ManualZipUpdateCard({ currentVersion, isBusy, isContaine
             </div>
             <button type="button" onClick={clearSelection} disabled={isBusy} aria-label={t('common.close')} className={cn(CLOSE, '-my-1.5')}><X size={18} aria-hidden="true" /></button>
           </div>
-          <p className="flex flex-wrap items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
+          <p className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-gray-800 dark:text-white">
             v{inspected.current_version || currentVersion} <ArrowRight size={18} aria-hidden="true" /> v{inspected.target_version}
           </p>
           <p className={cn('flex items-start gap-2 text-sm font-bold', kind === 'upgrade' ? 'text-emerald-700 dark:text-dream-neon-green' : 'text-amber-800 dark:text-amber-200')}>

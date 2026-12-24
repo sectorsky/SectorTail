@@ -216,13 +216,13 @@ export default function DiscordMessagePreview({
                       <span className="min-w-0 break-words [overflow-wrap:anywhere]">{embedAuthorName}</span>
                     </div>
                   )}
-                  {embedTitle && <p className="min-w-0 break-words font-black text-white [overflow-wrap:anywhere]">{embedTitle}</p>}
+                  {embedTitle && <p className="min-w-0 break-words font-extrabold text-white [overflow-wrap:anywhere]">{embedTitle}</p>}
                   {embedDesc && <p className="min-w-0 whitespace-pre-wrap break-words text-gray-300 [overflow-wrap:anywhere]">{embedDesc}</p>}
                   {template.embed_fields.length > 0 && (
                     <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                       {template.embed_fields.map((field, idx) => (
                         <div key={idx} className={field.inline ? 'min-w-0 col-span-1' : 'min-w-0 sm:col-span-2'}>
-                          <p className="min-w-0 break-words text-sm font-black text-gray-200 [overflow-wrap:anywhere]">
+                          <p className="min-w-0 break-words text-sm font-extrabold text-gray-200 [overflow-wrap:anywhere]">
                             {expandPreviewText(field.name, samples) || '\u200b'}
                           </p>
                           <p className="min-w-0 whitespace-pre-wrap break-words text-sm text-gray-300 [overflow-wrap:anywhere]">

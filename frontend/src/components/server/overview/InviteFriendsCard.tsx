@@ -37,7 +37,7 @@ export default function InviteFriendsCard({ server }: { server: MinecraftServer 
   ) : invite.diagnosing ? (
     <LoadingSpinner size="sm" className="py-3" />
   ) : (
-    <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+    <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
       {t(invite.diagnostics?.is_container ? 'invite.unknown_container' : 'invite.unknown_address', { port: server.port })}
     </p>
   )
@@ -52,7 +52,7 @@ export default function InviteFriendsCard({ server }: { server: MinecraftServer 
       ))}
     </div>
   ) : !invite.isAdmin ? (
-    <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('invite.ask_admin')}</p>
+    <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('invite.ask_admin')}</p>
   ) : invite.diagnosing ? (
     <LoadingSpinner size="sm" className="py-3" />
   ) : (
@@ -71,7 +71,7 @@ export default function InviteFriendsCard({ server }: { server: MinecraftServer 
         ]}
         className="w-full"
       />
-      {hasAddress && <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('invite.desc')}</p>}
+      {hasAddress && <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('invite.desc')}</p>}
       {place === 'near' ? near : far}
       <p className="text-sm text-gray-600 dark:text-gray-300">
         {server.status === 'running' ? t(bedrock ? 'invite.how_bedrock' : 'invite.how_java') : t('invite.start_first')}

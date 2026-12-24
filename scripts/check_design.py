@@ -46,6 +46,10 @@ ARB_COLOR_RE = re.compile(r"(?:bg|text|border|from|to|via|ring|shadow)-\[#")
 # JA: スマホで読みにくい、text-xs（13px）より小さい文字サイズ指定。
 SMALL_TEXT_RE = re.compile(r"text-\[(?:\d|1[0-2])(?:\.\d+)?px\]")
 
+# EN: Weights that the bundled Japanese typeface does not have, which would leave Japanese and Latin text uneven.
+# JA: 同梱の和文書体にない太さ。指定すると、和文と英数字の太さがそろわなくなる。
+FONT_WEIGHT_RE = re.compile(r"(?<![\w-])font-(?:thin|extralight|light|normal|semibold|black)(?![\w-])")
+
 # EN: Translucent page or pale blue fills disappear into the page, so panels and grooves use the surface roles.
 # JA: 半透明の背景色や淡い水色の面は画面の背景に紛れるため、囲みと溝には役割ごとの面の色を使う。
 FAINT_SURFACE_RE = re.compile(r"dark:bg-dream-bg/\d+|(?<![\w:-])bg-pastel-blue/\d+[^\"'`]*dark:bg-dream-(?:bg|surface)\b")
@@ -163,6 +167,11 @@ def main() -> int:
                 )
             for m in SMALL_TEXT_RE.finditer(line):
                 violations.append(f"{rel}:{lineno}: '{m.group(0)}' is too small. Use text-xs or larger (DESIGN.md §3)")
+            for m in FONT_WEIGHT_RE.finditer(line):
+                violations.append(
+                    f"{rel}:{lineno}: '{m.group(0)}' has no matching Japanese weight. "
+                    f"Use font-medium, font-bold, or font-extrabold (DESIGN.md §3)"
+                )
             for m in FAINT_SURFACE_RE.finditer(line):
                 violations.append(
                     f"{rel}:{lineno}: '{m.group(0).split()[0]}' blends into the page. "

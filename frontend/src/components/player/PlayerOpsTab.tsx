@@ -43,7 +43,7 @@ export default function PlayerOpsTab({ ops, canOp, isBedrock, suggestions, onGra
         </PlayerAddForm>
       )}
       {ops.length === 0 ? (
-        <p className="py-8 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('players.ops_empty')}</p>
+        <p className="py-8 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('players.ops_empty')}</p>
       ) : (
         <ul className="space-y-2.5">
           {ops.map((entry, index) => {

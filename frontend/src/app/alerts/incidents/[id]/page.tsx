@@ -166,7 +166,7 @@ export default function AlertIncidentDetailPage() {
         <div className={hasRightRail ? 'min-w-0 space-y-5 xl:col-span-7' : 'space-y-5'}>
           <section className="card-puffy space-y-4 p-5 sm:p-6">
             <div>
-              <h2 className="flex flex-wrap items-center gap-2.5 text-xl font-black text-gray-800 dark:text-white">
+              <h2 className="flex flex-wrap items-center gap-2.5 text-xl font-extrabold text-gray-800 dark:text-white">
                 <span className="min-w-0 break-words">{incident.server_name || incident.server_id}: {t(`alerts.metric_${incident.metric}`)}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${SEVERITY_TONES[incident.severity] ?? SEVERITY_TONES.warning}`}>{t(`alerts.severity_${incident.severity}`)}</span>
               </h2>
@@ -176,7 +176,7 @@ export default function AlertIncidentDetailPage() {
               {facts.map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs font-bold text-gray-600 dark:text-gray-300">{label}</dt>
-                  <dd className="break-words text-sm font-semibold text-gray-800 dark:text-white">{value}</dd>
+                  <dd className="break-words text-sm font-medium text-gray-800 dark:text-white">{value}</dd>
                 </div>
               ))}
             </dl>

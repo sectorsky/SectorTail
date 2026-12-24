@@ -28,7 +28,7 @@ export default function AccessCard({ name, badge, description, facts, muted = fa
     <li className="card-puffy space-y-3 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className={cn('min-w-0 flex-1 basis-52', muted && 'opacity-60')}>
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-black text-gray-800 dark:text-white"><span className="break-words">{name}</span>{badge}</h2>
+          <h2 className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-gray-800 dark:text-white"><span className="break-words">{name}</span>{badge}</h2>
           {description && <p className="mt-0.5 break-words text-sm text-gray-600 dark:text-gray-300">{description}</p>}
         </div>
         <div className="flex items-center gap-2">

@@ -100,7 +100,7 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
             <header className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-7 sm:pt-6">
               <div className="min-w-0 flex-1 space-y-1.5">
                 {eyebrow}
-                <h2 id={titleId} className="text-xl font-black leading-snug text-gray-800 dark:text-white sm:text-2xl">{title}</h2>
+                <h2 id={titleId} className="text-xl font-extrabold leading-snug text-gray-800 dark:text-white sm:text-2xl">{title}</h2>
                 {description && <p className="text-sm text-gray-600 dark:text-gray-300">{description}</p>}
               </div>
               <button

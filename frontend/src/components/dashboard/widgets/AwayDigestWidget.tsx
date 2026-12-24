@@ -33,7 +33,7 @@ export default function AwayDigestWidget({ data }: { data?: DashboardAwayDigest 
   return (
     <SectionCard title={t('dashboard.widget_away_digest')} icon={Moon} description={data ? t('home.away_since', { time: formatDateTZ(data.since, { second: undefined }) }) : undefined}>
       {rows.length === 0 ? (
-        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('home.away_nothing')}</p>
+        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('home.away_nothing')}</p>
       ) : (
         <ul className="space-y-2.5">
           {rows.map(({ row, items }) => (
@@ -41,7 +41,7 @@ export default function AwayDigestWidget({ data }: { data?: DashboardAwayDigest 
               <Link href={`/servers/${row.server_id}`} className="text-base font-extrabold text-gray-800 hover:underline dark:text-white">{row.display_name}</Link>
               <ul className="mt-1.5 space-y-1">
                 {items.map(({ key, icon: Icon, tone, text }) => (
-                  <li key={key} className={`flex items-start gap-2 text-sm font-semibold ${tone}`}>
+                  <li key={key} className={`flex items-start gap-2 text-sm font-medium ${tone}`}>
                     <Icon size={16} aria-hidden="true" className="mt-1 shrink-0" /> {text}
                   </li>
                 ))}

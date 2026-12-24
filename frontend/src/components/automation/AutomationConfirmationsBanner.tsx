@@ -45,7 +45,7 @@ export default function AutomationConfirmationsBanner({
 
   return (
     <section aria-label={t('automation.confirmations_pending_title')} className="space-y-3 rounded-3xl border-2 border-amber-300 bg-amber-50 p-5 dark:border-amber-500/40 dark:bg-amber-500/10">
-      <h2 className="flex items-center gap-2.5 text-lg font-black text-amber-900 dark:text-amber-100"><ShieldAlert size={21} aria-hidden="true" /> {t('automation.confirmations_pending_title')}</h2>
+      <h2 className="flex items-center gap-2.5 text-lg font-extrabold text-amber-900 dark:text-amber-100"><ShieldAlert size={21} aria-hidden="true" /> {t('automation.confirmations_pending_title')}</h2>
       <ul className="space-y-2.5">
         {confirmations.map((conf) => (
           <li key={conf.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/85 px-4 py-3 dark:bg-dream-surface">

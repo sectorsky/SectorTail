@@ -21,7 +21,7 @@ export default function EmptyState({ title, description, pose = 'puzzled', actio
     <div className="card-puffy flex flex-col items-center gap-4 px-6 py-10 text-center">
       <CastImage pose={pose} className="h-36 w-auto sm:h-44" />
       <div className="max-w-md space-y-1.5">
-        <h2 className="text-xl font-black text-gray-800 dark:text-white">{title}</h2>
+        <h2 className="text-xl font-extrabold text-gray-800 dark:text-white">{title}</h2>
         {description && <p className="text-sm text-gray-600 dark:text-gray-300">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap justify-center gap-3">{actions}</div>}

@@ -37,7 +37,7 @@ export default function ServerSettingsTabFooter({
 
   if (!canSave) {
     return (
-      <p className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
+      <p className="flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-300">
         <Lock size={17} aria-hidden="true" className="shrink-0" /> {t(permissionMessageKey)}
       </p>
     )

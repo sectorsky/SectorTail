@@ -83,7 +83,7 @@ export default function AdminMfaPolicyCard() {
               return (
                 <li key={user.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-3 pl-4">
                   <div className="min-w-0 flex-1 basis-44">
-                    <p className="break-all text-sm font-bold text-gray-800 dark:text-white">{user.display_name || user.username} <span className="font-semibold text-gray-600 dark:text-gray-300">@{user.username}</span></p>
+                    <p className="break-all text-sm font-bold text-gray-800 dark:text-white">{user.display_name || user.username} <span className="font-medium text-gray-600 dark:text-gray-300">@{user.username}</span></p>
                     <p className={cn('flex items-center gap-1.5 text-sm', user.mfa_enabled ? 'text-emerald-700 dark:text-dream-neon-green' : missing ? 'font-bold text-amber-800 dark:text-amber-200' : 'text-gray-600 dark:text-gray-300')}>
                       <Icon size={16} aria-hidden="true" className="shrink-0" /> {t(user.mfa_enabled ? 'mfa.enabled_badge' : missing ? 'mfa.missing_badge' : 'mfa.disabled_badge')}
                     </p>

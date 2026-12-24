@@ -149,7 +149,7 @@ function OAuthCallbackInner() {
       <div className="card-puffy w-full max-w-[520px] px-5 py-6 sm:px-7 sm:py-8">
         {status === 'success' && (
           <>
-            <h1 className="m-0 text-xl font-black text-gray-800 dark:text-white">
+            <h1 className="m-0 text-xl font-extrabold text-gray-800 dark:text-white">
               {t('oauth_callback.success_title')}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-300">
@@ -160,8 +160,8 @@ function OAuthCallbackInner() {
 
             {!hasOpener && (
               <div className="mt-4 rounded-2xl border border-amber-300/60 bg-amber-50/90 px-4 py-3 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200 space-y-1">
-                <p className="font-black">{t('oauth_callback.no_opener_title')}</p>
-                <p className="font-semibold leading-relaxed">{t('oauth_callback.no_opener_desc')}</p>
+                <p className="font-extrabold">{t('oauth_callback.no_opener_title')}</p>
+                <p className="font-medium leading-relaxed">{t('oauth_callback.no_opener_desc')}</p>
               </div>
             )}
 
@@ -217,7 +217,7 @@ function OAuthCallbackInner() {
 
         {status === 'error' && (
           <>
-            <h1 className="m-0 text-xl font-black text-red-600 dark:text-red-400">
+            <h1 className="m-0 text-xl font-extrabold text-red-600 dark:text-red-400">
               {t('oauth_callback.error_title')}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-300">
@@ -245,7 +245,7 @@ function OAuthCallbackInner() {
 
         {status === 'pending' && (
           <div className="space-y-4 text-center">
-            <h1 className="m-0 text-xl font-black text-gray-800 dark:text-white">
+            <h1 className="m-0 text-xl font-extrabold text-gray-800 dark:text-white">
               {t('oauth_callback.pending_title')}
             </h1>
             <LoadingSpinner size="md" message={t('oauth_callback.pending_description')} className="py-4" />

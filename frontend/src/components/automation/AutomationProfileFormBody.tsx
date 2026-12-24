@@ -55,7 +55,7 @@ export default function AutomationProfileFormBody({ tab, form, servers, backupPr
       <div className="min-w-0 space-y-4">
         {(tab === 'trigger' || tab === 'conditions' || tab === 'tasks') && (
           <div className="space-y-1">
-            <h3 className="text-lg font-black text-gray-800 dark:text-white">{t(`automation.tab_help.${tab}_title`)}</h3>
+            <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">{t(`automation.tab_help.${tab}_title`)}</h3>
             <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{t(`automation.tab_help.${tab}_desc`)}</p>
           </div>
         )}

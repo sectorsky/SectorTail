@@ -8,7 +8,7 @@
 export default function ServerSettingsSectionDivider({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header className="space-y-1 border-t-2 border-pastel-blue/40 pt-6 dark:border-dream-border">
-      <h2 className="text-lg font-black text-gray-800 dark:text-white">{title}</h2>
+      <h2 className="text-lg font-extrabold text-gray-800 dark:text-white">{title}</h2>
       <p className="text-sm text-gray-600 dark:text-gray-300">{subtitle}</p>
     </header>
   )

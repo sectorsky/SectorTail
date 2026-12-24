@@ -85,7 +85,7 @@ export default function ModListItem({
             .join(' ・ ')}
           {mod.description && <span className="text-gray-500 dark:text-gray-400"> — {mod.description}</span>}
         </p>
-        {mod.name && <p className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={mod.filename}>{mod.filename}</p>}
+        {mod.name && <p className="truncate tabular-nums text-xs text-gray-500 dark:text-gray-400" title={mod.filename}>{mod.filename}</p>}
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">

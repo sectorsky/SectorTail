@@ -24,7 +24,7 @@ export default function SectionCard({ title, icon: Icon, description, actions, c
     <section aria-labelledby={titleId} className={cn('card-puffy space-y-4 p-5 sm:p-6', className)}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={titleId} className="flex items-center gap-2.5 text-lg font-black text-gray-800 dark:text-white">
+          <h2 id={titleId} className="flex items-center gap-2.5 text-lg font-extrabold text-gray-800 dark:text-white">
             {Icon && <Icon size={21} className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />}
             {title}
           </h2>

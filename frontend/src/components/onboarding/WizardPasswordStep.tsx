@@ -15,7 +15,7 @@ import { userApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
 const INPUT =
-  'min-h-11 w-full rounded-2xl border-2 border-line bg-white py-2 pl-3.5 pr-12 text-base font-semibold text-gray-800 dark:bg-dream-surface dark:text-white'
+  'min-h-11 w-full rounded-2xl border-2 border-line bg-white py-2 pl-3.5 pr-12 text-base font-medium text-gray-800 dark:bg-dream-surface dark:text-white'
 
 interface PasswordFieldProps {
   label: string

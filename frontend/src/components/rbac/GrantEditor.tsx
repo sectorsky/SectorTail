@@ -69,7 +69,7 @@ export default function GrantEditor({ permissions, servers, saved, pending, remo
   return (
     <div className="space-y-3">
       {saved.length + pending.length === 0 ? (
-        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('grants.empty')}</p>
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('grants.empty')}</p>
       ) : (
         <ul className="space-y-2">
           {saved.map((grant) => row(grant.id, grant, removed.has(grant.id) ? 'removed' : grant.is_active ? 'saved' : 'inactive'))}

@@ -42,13 +42,13 @@ export default function AutomationPreviewPanel({ definition, definitions, server
       <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('automation.preview.title')}</h3>
       <section>
         <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.tab_trigger')}</h4>
-        <p className="break-words text-sm font-semibold text-gray-800 dark:text-gray-100">
+        <p className="break-words text-sm font-medium text-gray-800 dark:text-gray-100">
           {describeTrigger(t, trigger, { globalTimezone: globalTz, defs, servers: visibleServers })}
         </p>
       </section>
       <section>
         <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.tab_conditions')}</h4>
-        <p className="break-words text-sm font-semibold text-gray-800 dark:text-gray-100">{describeConditions(t, conditions, defs, visibleServers)}</p>
+        <p className="break-words text-sm font-medium text-gray-800 dark:text-gray-100">{describeConditions(t, conditions, defs, visibleServers)}</p>
       </section>
       {executionTexts.length > 0 && (
         <section>
@@ -70,7 +70,7 @@ export default function AutomationPreviewPanel({ definition, definitions, server
           ) : (
             <ul className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
               {nextRuns.map((iso) => (
-                <li key={iso} className="break-all font-mono">{formatIsoForDisplay(iso, timezone)}</li>
+                <li key={iso} className="break-all tabular-nums">{formatIsoForDisplay(iso, timezone)}</li>
               ))}
             </ul>
           )}

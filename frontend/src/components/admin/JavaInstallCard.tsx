@@ -23,7 +23,7 @@ export default function JavaInstallCard({ java }: { java: ReturnType<typeof useJ
   if (isTermux) {
     return (
       <SectionCard title={t('java.download.title')} icon={Download}>
-        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('java.termux_hint')}</p>
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('java.termux_hint')}</p>
       </SectionCard>
     )
   }

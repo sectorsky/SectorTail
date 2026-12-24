@@ -128,7 +128,7 @@ export default function UserEditModal({ user, onClose, onSaved }: { user: User; 
             </Field>
           </AdvancedSection>
           <AdvancedSection title={t('grants.title')} contents={[t('grants.user_desc'), t('users.what_they_can_do')]}>
-            {isAdmin ? <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('users.admin_can_all')}</p> : !grants.loaded ? <LoadingSpinner size="sm" className="py-4" /> : (
+            {isAdmin ? <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('users.admin_can_all')}</p> : !grants.loaded ? <LoadingSpinner size="sm" className="py-4" /> : (
               <>
                 <p className="text-sm text-gray-600 dark:text-gray-300">{t('grants.saved_together')}</p>
                 <GrantEditor {...grants.editor} canManage={hasPermission('user.update')} />

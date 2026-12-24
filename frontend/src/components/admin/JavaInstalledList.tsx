@@ -23,7 +23,7 @@ interface JavaInstalledListProps {
 export default function JavaInstalledList({ javas, loading, platform, deletingVersion, onRequestDelete }: JavaInstalledListProps) {
   const { t } = useI18n()
   if (loading) return <LoadingSpinner size="sm" className="py-6" />
-  if (javas.length === 0) return <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('java.installed.empty')}</p>
+  if (javas.length === 0) return <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('java.installed.empty')}</p>
 
   return (
     <ul className="space-y-2.5">

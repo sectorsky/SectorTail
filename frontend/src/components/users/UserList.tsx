@@ -40,7 +40,7 @@ export default function UserList({ users, canUpdate, canDelete, onEdit, onDelete
   const { t } = useI18n()
   const { user: me } = useAuth()
   const { formatDateTZ } = useAppSettings()
-  if (users.length === 0) return <p className="card-puffy px-6 py-10 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('users.no_users')}</p>
+  if (users.length === 0) return <p className="card-puffy px-6 py-10 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('users.no_users')}</p>
 
   return (
     <ul className="card-puffy divide-y divide-pastel-blue/30 px-4 dark:divide-dream-border sm:px-5">
@@ -56,13 +56,13 @@ export default function UserList({ users, canUpdate, canDelete, onEdit, onDelete
         ].filter(Boolean) as string[]
         return (
           <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
-            <span aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink text-base font-black text-ink', !user.is_active && 'opacity-40')}>
+            <span aria-hidden="true" className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink text-base font-extrabold text-ink', !user.is_active && 'opacity-40')}>
               {name.slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1 basis-48 space-y-0.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-extrabold text-gray-800 dark:text-white">
                 <span className="break-all">{name}</span>
-                {user.display_name && user.display_name !== user.username && <span className="break-all text-sm font-semibold text-gray-600 dark:text-gray-300">@{user.username}</span>}
+                {user.display_name && user.display_name !== user.username && <span className="break-all text-sm font-medium text-gray-600 dark:text-gray-300">@{user.username}</span>}
                 {user.id === me?.id && <Tag>{t('users.you')}</Tag>}
                 {admin && <Tag tone="bg-pastel-pink/60 text-ink dark:bg-dream-neon-pink/25 dark:text-dream-neon-pink">{t('users.account_type_admin')}</Tag>}
                 {!user.is_active && <Tag tone="bg-gray-200 text-gray-700 dark:bg-dream-border dark:text-gray-200">{t('users.inactive')}</Tag>}

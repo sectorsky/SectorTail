@@ -43,7 +43,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Activity size={18} className="text-pink-500 dark:text-dream-neon-pink" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_activity_timeline')}
           </h2>
         </div>
@@ -87,7 +87,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
 
       {effectiveTab === 'notifications' ? (
         notifications.length === 0 ? (
-          <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+          <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
             {t('dashboard.no_notifications')}
           </p>
         ) : (
@@ -109,14 +109,14 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
                         {resolveNotificationText(notif.title, t)}
                       </p>
                       {notif.message && (
-                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
+                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
                           {resolveNotificationText(notif.message, t)}
                         </p>
                       )}
                     </div>
                   </div>
                   {timeStr && (
-                    <span className="text-xs font-semibold text-gray-400 dark:text-gray-400 shrink-0">
+                    <span className="text-xs font-medium text-gray-400 dark:text-gray-400 shrink-0">
                       {timeStr}
                     </span>
                   )}
@@ -126,7 +126,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
           </div>
         )
       ) : auditLogs.length === 0 ? (
-        <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+        <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
           {t('dashboard.no_audit_logs')}
         </p>
       ) : (
@@ -150,13 +150,13 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
                     <p className="text-xs font-bold text-gray-800 dark:text-white truncate">
                       {actionLabel} {log.target ? `· ${log.target}` : ''}
                     </p>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
+                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
                       {log.actor_name}
                     </p>
                   </div>
                 </div>
                 {timeStr && (
-                  <span className="text-xs font-semibold text-gray-400 dark:text-gray-400 shrink-0">
+                  <span className="text-xs font-medium text-gray-400 dark:text-gray-400 shrink-0">
                     {timeStr}
                   </span>
                 )}

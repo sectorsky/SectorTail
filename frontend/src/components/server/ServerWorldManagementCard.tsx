@@ -81,7 +81,7 @@ export default function ServerWorldManagementCard({
             ].map(([label, value], index) => (
               <div key={label} className="flex items-center gap-2 rounded-3xl surface-inset p-4">
                 <div className="min-w-0 flex-1">
-                  <dt className="text-sm font-semibold text-gray-600 dark:text-gray-300">{label}</dt>
+                  <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">{label}</dt>
                   <dd className="break-all text-base font-extrabold text-gray-800 dark:text-white">{value}</dd>
                 </div>
                 {index === 2 && worldInfo?.level_seed && (
@@ -98,7 +98,7 @@ export default function ServerWorldManagementCard({
       {!loading && (
         <SectionCard title={t('world_manager.dimensions')} icon={RefreshCw} description={t('world_manager.subtitle')}>
           {isRunning && (
-            <p className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            <p className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertCircle size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('world_manager.reset_confirm_running')}
             </p>
           )}
@@ -107,7 +107,7 @@ export default function ServerWorldManagementCard({
               <li key={dimension.id} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-base font-extrabold text-gray-800 dark:text-white">{dimensionName(dimension)}</p>
-                  <p className="break-all text-sm text-gray-600 dark:text-gray-300">{formatBytes(dimension.size_mb * 1024 * 1024)}{dimension.path && <span className="block font-mono text-xs">{dimension.path}</span>}</p>
+                  <p className="break-all text-sm text-gray-600 dark:text-gray-300">{formatBytes(dimension.size_mb * 1024 * 1024)}{dimension.path && <span className="block tabular-nums text-xs">{dimension.path}</span>}</p>
                 </div>
                 <button type="button" disabled={locked || !dimension.resettable || resetting} onClick={() => setTargetDim(dimension)} className="btn-plain min-h-11 px-4 text-sm disabled:opacity-50">{t('world_manager.reset_btn')}</button>
               </li>

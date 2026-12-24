@@ -61,7 +61,7 @@ vi.mock('@/contexts/I18nContext', () => ({
 }))
 
 vi.mock('@/hooks/useUiPreferences', () => ({
-  useUiPreferences: () => ({ preferences: { advanced_open: true, dismissed_guides: [], home_seen_at: null } }),
+  useUiPreferences: () => ({ preferences: { advanced_open: true, dismissed_guides: [], home_seen_at: null, overview_layout: null } }),
 }))
 
 vi.mock('@/contexts/AuthContext', () => ({

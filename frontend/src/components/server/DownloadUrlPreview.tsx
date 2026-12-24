@@ -232,7 +232,7 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           {t('servers.download_preview_label')}
         </span>
         {preview?.filename && !showLoading && !errorMsg && (
-          <span className="text-xs font-mono text-gray-400 dark:text-gray-400 truncate max-w-[55%]">
+          <span className="text-xs tabular-nums text-gray-400 dark:text-gray-400 truncate max-w-[55%]">
             {t('servers.download_preview_filename', { filename: preview.filename })}
           </span>
         )}
@@ -248,12 +248,12 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
           <span>{t('servers.download_preview_loading')}</span>
         </div>
       ) : errorMsg ? (
-        <div className="flex items-start gap-1.5 text-xs text-red-500 dark:text-red-400 font-semibold">
+        <div className="flex items-start gap-1.5 text-xs text-red-500 dark:text-red-400 font-medium">
           <AlertCircle size={14} className="shrink-0 mt-0.5" />
           <span className="break-words">{errorMsg}</span>
         </div>
       ) : (
-        <div className="text-xs font-mono text-gray-600 dark:text-gray-300 break-all select-all leading-relaxed">
+        <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300 break-all select-all leading-relaxed">
           {preview?.download_url}
         </div>
       )}

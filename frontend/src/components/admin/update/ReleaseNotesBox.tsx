@@ -35,7 +35,7 @@ function renderInline(text: string): ReactNode[] {
     if (!part) return null
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-black text-gray-800 dark:text-white">
+        <strong key={idx} className="font-extrabold text-gray-800 dark:text-white">
           {part.slice(2, -2)}
         </strong>
       )
@@ -116,7 +116,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
       blocks.push(
         <h4
           key={`h-${idx}`}
-          className="pt-1 text-sm font-black text-gray-800 dark:text-white"
+          className="pt-1 text-sm font-extrabold text-gray-800 dark:text-white"
         >
           {renderInline(headingText)}
         </h4>,

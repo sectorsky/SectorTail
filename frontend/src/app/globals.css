@@ -48,6 +48,15 @@
          is missing from the first one.
      JA: 欧文は Nunito、和文は Rounded M+ で表示する。「ext」は、先の書体にない文字が現れたときだけ取得される。 */
   --font-sans: var(--font-nunito), var(--font-rounded), var(--font-rounded-ext), "Hiragino Maru Gothic ProN", sans-serif;
+  /* EN: For commands, logs, and code only. Japanese inside them still uses the UI typeface.
+     JA: コマンド・ログ・コードだけに使う。その中の和文も、UI と同じ書体で表示する。 */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", var(--font-rounded), var(--font-rounded-ext), monospace;
+
+  /* EN: Three weights, each bundled for Japanese as well, so both scripts in one line look equally heavy.
+     JA: 太さは 3 段階とする。和文にも同じ太さの書体を同梱し、1 行の中の和文と英数字の太さをそろえる。 */
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
 
   /* EN: Text scale. text-xs (13px) is the smallest size allowed in the UI.
      JA: 文字サイズ。UI で使える最小サイズは text-xs（13px）とする。 */
@@ -286,6 +295,7 @@
 
 body {
   background-color: var(--color-bg);
+  font-weight: var(--font-weight-medium);
 }
 
 /*
@@ -405,6 +415,10 @@ body {
 
   /* EN: Breaks Japanese headings and tab names between phrases instead of in the middle of a word. /
      JA: 日本語の見出しとタブの名前を、単語の途中ではなく文節の区切りで改行する。 */
+  kbd {
+    font-family: var(--font-sans);
+  }
+
   h1,
   h2,
   h3,

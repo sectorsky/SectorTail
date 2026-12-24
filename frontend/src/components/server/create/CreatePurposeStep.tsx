@@ -34,7 +34,7 @@ export default function CreatePurposeStep({ form: s, showAllTypes }: { form: Ret
         ))}
       </div>
       {s.isTermux && (
-        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('servers.bedrock_not_on_termux_hint')}</p>
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('servers.bedrock_not_on_termux_hint')}</p>
       )}
       {typesVisible ? (
         <ServerCategoryAppSelector value={s.form.server_type} onChange={s.handleServerTypeChange} isTermux={s.isTermux} />

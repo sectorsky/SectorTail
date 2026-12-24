@@ -31,7 +31,7 @@ const button = (text: string) => Array.from(document.querySelectorAll('button'))
 
 function Account({ advancedOpen, children }: { advancedOpen: boolean; children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>({
-    ui_preferences: { advanced_open: advancedOpen, dismissed_guides: [], home_seen_at: null },
+    ui_preferences: { advanced_open: advancedOpen, dismissed_guides: [], home_seen_at: null, overview_layout: null },
   } as unknown as AuthUser)
   return <AuthContext.Provider value={{ user, setUser } as never}>{children}</AuthContext.Provider>
 }

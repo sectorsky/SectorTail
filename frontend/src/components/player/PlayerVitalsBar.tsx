@@ -49,7 +49,7 @@ export default function PlayerVitalsBar({
         <div key={key} className="flex items-center gap-2.5 rounded-2xl surface-inset p-3">
           <Icon size={19} aria-hidden="true" className={`shrink-0 ${color}`} />
           <div className="min-w-0 leading-tight">
-            <dt className="text-xs font-semibold text-gray-600 dark:text-gray-300">{label}</dt>
+            <dt className="text-xs font-medium text-gray-600 dark:text-gray-300">{label}</dt>
             <dd className="break-words text-sm font-extrabold tabular-nums text-gray-800 dark:text-white">{value}</dd>
           </div>
         </div>

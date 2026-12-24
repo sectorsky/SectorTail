@@ -227,11 +227,11 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
                       <entry.icon size={17} className="flex-shrink-0 text-blue-500 dark:text-dream-neon-blue" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-extrabold truncate">{entry.label}</p>
-                        <p className="text-xs font-semibold text-gray-400 dark:text-gray-400 truncate">
+                        <p className="text-xs font-medium text-gray-400 dark:text-gray-400 truncate">
                           {entry.subtitle}
                         </p>
                       </div>
-                      <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-black surface-inset text-gray-600 dark:text-gray-300">
+                      <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-extrabold surface-inset text-gray-600 dark:text-gray-300">
                         {categoryLabel(entry.category)}
                       </span>
                       {isSelected && <CornerDownLeft size={14} className="flex-shrink-0 text-gray-500 dark:text-gray-300" />}

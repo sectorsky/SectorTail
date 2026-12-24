@@ -99,7 +99,7 @@ export default function CreateServerVersionFields({
                 onChange={(e) => verState.setShowSnapshot(e.target.checked)}
                 className="w-3 h-3 rounded accent-pastel-pink"
               />
-              <span className="text-xs text-gray-400 font-normal">{t('servers.show_snapshot')}</span>
+              <span className="text-xs text-gray-400 font-medium">{t('servers.show_snapshot')}</span>
             </label>
           )}
         </span>
@@ -118,7 +118,7 @@ export default function CreateServerVersionFields({
                   verState.setShowBedrockManual(false)
                 }}
                 className={[
-                  'px-3 py-1 rounded-xl text-xs font-black transition-all border',
+                  'px-3 py-1 rounded-xl text-xs font-extrabold transition-all border',
                   verState.bedrockChannel === ch && !verState.showBedrockManual
                     ? 'bg-gradient-to-r from-pastel-blue/40 to-pastel-pink/30 border-pastel-blue text-gray-800 dark:from-dream-neon-blue/30 dark:to-dream-neon-pink/30 dark:border-dream-neon-blue dark:text-white shadow-sm'
                     : 'bg-white/80 dark:bg-dream-surface border-line text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/10',
@@ -131,7 +131,7 @@ export default function CreateServerVersionFields({
           <div className="h-10 px-3 rounded-2xl surface-inset flex items-center justify-between gap-2 shadow-sm overflow-hidden">
             <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
               <YumekawaIcon name="package" tone="blue" size={15} />
-              <span className="text-gray-600 dark:text-gray-300 text-xs font-semibold truncate">
+              <span className="text-gray-600 dark:text-gray-300 text-xs font-medium truncate">
                 {verState.bedrockLatestVersion
                   ? t('servers.bedrock_resolved_version', { version: verState.bedrockLatestVersion })
                   : t('servers.bedrock_auto_download')}
@@ -147,7 +147,7 @@ export default function CreateServerVersionFields({
                 verState.setBedrockFetchFailed(false)
               }}
               className={[
-                'flex items-center gap-1 text-xs font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
+                'flex items-center gap-1 text-xs font-extrabold px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
                 verState.showBedrockManual
                   ? 'bg-panel text-gray-600 dark:text-gray-300 shadow-inner'
                   : verState.bedrockFetchFailed

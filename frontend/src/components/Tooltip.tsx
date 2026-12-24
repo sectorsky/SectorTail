@@ -271,7 +271,7 @@ export default function Tooltip({
               // 位置計算が終わるまでは visibility:hidden で隠す。
               visibility: positioned ? 'visible' : 'hidden',
             }}
-            className={`whitespace-normal break-words rounded-lg px-3 py-2 text-xs font-normal leading-relaxed shadow-xl ${colorCls}`}
+            className={`whitespace-normal break-words rounded-lg px-3 py-2 text-xs font-medium leading-relaxed shadow-xl ${colorCls}`}
           >
             <span className="block">{cleanText}</span>
             {cleanExample ? (

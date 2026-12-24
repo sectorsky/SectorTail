@@ -214,9 +214,9 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
                 const canExpand = hasGlobMagic(entryPath) && matchRootGlob(entryPath, visibleRoots).length > 0
                 return (
                   <span key={entryPath} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/60 bg-white/90 px-3 py-1.5 text-sm font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-well dark:text-amber-200">
-                    <span className="font-mono">{entryPath}</span>
+                    <span className="tabular-nums">{entryPath}</span>
                     {canExpand && (
-                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg surface-inset px-1.5 py-0.5 text-xs font-black text-gray-700 disabled:opacity-50 dark:text-gray-100">
+                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg surface-inset px-1.5 py-0.5 text-xs font-extrabold text-gray-700 disabled:opacity-50 dark:text-gray-100">
                         <Sparkles size={14} />
                         {t('backup.unmatched_expand_pattern')}
                       </button>

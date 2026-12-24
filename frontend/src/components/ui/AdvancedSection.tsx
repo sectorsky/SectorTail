@@ -54,7 +54,7 @@ export default function AdvancedSection({ contents, title, forceOpen = false, ch
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-extrabold text-gray-800 dark:text-white">{title ?? t('ui.advanced_title')}</span>
           {!open && contents.length > 0 && (
-            <span className="mt-0.5 block text-xs font-semibold text-gray-500 dark:text-gray-300">{contents.join(t('ui.list_separator'))}</span>
+            <span className="mt-0.5 block text-xs font-medium text-gray-500 dark:text-gray-300">{contents.join(t('ui.list_separator'))}</span>
           )}
         </span>
         <ChevronDown size={18} aria-hidden="true" className={cn('shrink-0 text-gray-500 transition-transform dark:text-gray-300', open && 'rotate-180')} />

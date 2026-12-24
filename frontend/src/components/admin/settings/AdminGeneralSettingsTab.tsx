@@ -73,7 +73,7 @@ export default function AdminGeneralSettingsTab({
           <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-line bg-white dark:divide-dream-border dark:bg-dream-surface">
             {languageFiles.map((file) => (
               <li key={file.code} className="flex items-center gap-2 py-1 pl-4 pr-1.5">
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-gray-800 dark:text-white">{file.label || file.code} <span className="font-mono text-xs font-normal text-gray-600 dark:text-gray-300">{file.code}</span></span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-gray-800 dark:text-white">{file.label || file.code} <span className="tabular-nums text-xs font-medium text-gray-600 dark:text-gray-300">{file.code}</span></span>
                 <button type="button" onClick={() => void onDownloadLanguage(file.code)} aria-label={`${t('common.download')}: ${file.code}`} title={t('common.download')} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-bg">
                   <Download size={17} aria-hidden="true" />
                 </button>

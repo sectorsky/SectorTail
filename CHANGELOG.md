@@ -23,6 +23,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Back up after playing (`play_time.py`)**: An automation template for machines that are switched off when not in use. It uses the new condition "play time since the last success", and catches up at the next start if the power went off right after playing.
 - **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else. For friends elsewhere, it explains port forwarding (automatic or by hand) and tunnels.
 - **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
+- **Arranging the overview (`OverviewCards.tsx`)**: Put the 13 cards of a server's overview in any order, including each graph from "More details". The layout is saved with your account, and one press brings back the initial one.
 - **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
 - **Search in server settings (`SettingsSearch.tsx`)**: Search by name or by `server.properties` key to open the right tab and see where the setting is.
 - **Install the recommended version (`ModDetailView.tsx`)**: The details of a mod or plugin offer the release that fits the server in one click. Every other version is still listed.
@@ -63,6 +64,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Sign-in page (`app/page.tsx`)**: Fields and buttons are larger, and other ways to sign in are kept apart from the help for people who cannot sign in.
 - **MOTD preview (`MotdPreview.tsx`)**: Its colors match the light theme. While you edit, it uses the dark background of the game.
 - **About SectorTail (`AboutAppModal.tsx`)**: App information and the licenses of the software it uses are shown separately.
+- **Text weight and typeface (`globals.css`, `frontend/src/app/fonts/`)**: Text uses three weights throughout, so it no longer looks heavier or different from page to page. The monospaced font in address and description fields is now limited to consoles, logs, and code.
 - **Clear edges (`globals.css`)**: Tabs, switches, panels, and inputs no longer blend into the background. Surface colors and edges have fixed roles in both themes and apply to every page, and only buttons that perform an action look raised.
 
 ### Fixed

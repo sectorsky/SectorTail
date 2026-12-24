@@ -150,7 +150,7 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
             onChange={(event) => setText(event.target.value)}
             rows={MOTD_MAX_LINES}
             placeholder={t('motd_editor.input_placeholder')}
-            className={`${INPUT_CLASS} font-mono`}
+            className={`${INPUT_CLASS} tabular-nums`}
           />
         </Field>
 

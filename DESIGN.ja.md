@@ -69,14 +69,14 @@ tokens:
       chart-1..8 dark: "#338CED, #E76624, #00A888, #D28E05, #E24D8B, #0AAC23, #9887EF, #EB6263"
   typography:
     font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, 同梱, 和文)"
-    weights: [400, 500, 600, 700, 800, 900]
+    weights: [500, 700, 800]
     base-scale:
       caption: "text-xs (13px、使用できる最小サイズ)"
       body-sm: "text-sm (15px、標準本文・フォームラベル)"
       body: "text-base (17px)"
       title: "text-lg (19px) / text-xl (22px) (カード・セクション見出し)"
       display: "text-2xl (26px) 以上 (ページ見出し・KPI 数値)"
-    emphasis: "font-bold を基本とし、ページタイトル・KPI 数値に font-black を使用"
+    emphasis: "文章は font-medium、操作とラベルは font-bold、見出しと KPI 数値は font-extrabold"
   spacing:
     unit: "4px (Tailwind 標準スペーシング単位)"
     card-padding: "p-4 〜 p-6"
@@ -186,8 +186,8 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 ## 3. タイポグラフィ
 
 - **フォントファミリ**: 欧文は **Nunito**（`next/font/google`、`--font-nunito`）、和文は **Rounded M+ 1c**（`next/font/local`、`--font-rounded`）です。和文書体は [frontend/src/app/fonts/](frontend/src/app/fonts/) に同梱し、[scripts/build_ui_fonts.py](scripts/build_ui_fonts.py) で生成します。使用頻度の低い文字は別ファイルに分け、必要なときだけブラウザが取得します。他書体の無断追加は禁止です。
-- **フォントウェイト**: `400`〜`900`。操作 UI は `font-semibold`/`font-bold`、見出しや KPI 数値には `font-black` を用います。
-- **等幅フォント**: コンソールウィンドウ、コード表示、ファイルエディタのみ `font-mono` を適用します。
+- **フォントウェイト**: 和文にも同梱している 3 段階だけを使います。文章は `font-medium`（500）、ボタン・ラベル・名前は `font-bold`（700）、見出しと主要な数値は `font-extrabold`（800）です。ほかの太さは 1 行の中で和文と英数字の太さがそろわないため、`check_design.py` で禁止しています。
+- **等幅フォント**: `font-mono` は、1 文字ずつの並びに意味があるもの（コンソール・ログ・コマンド・コード・ID・回復コード）だけに使います。接続先・ファイル名・日時・数値は、UI の書体に `tabular-nums` を付けて表示します。
 
 | レベル | 指定クラス | 用途 |
 |---|---|---|
@@ -195,7 +195,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 | Body Small | `text-sm`（15px） | 標準本文・フォーム入力・ラベル |
 | Body | `text-base`（17px） | 強調したい本文 |
 | Title | `text-lg` / `text-xl` + `font-bold` | カード・セクション見出し |
-| Display | `text-2xl` 以上 + `font-black` | ページ見出し・KPI 指標数値 |
+| Display | `text-2xl` 以上 + `font-extrabold` | ページ見出し・KPI 指標数値 |
 
 見出しとタブの名前は、`globals.css` の `word-break: auto-phrase` により文節の区切りで改行します。
 

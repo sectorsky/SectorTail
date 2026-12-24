@@ -97,7 +97,7 @@ export default function MetricChartGrid({ data, series, visible, onToggle, forma
     <section aria-label={t('analytics.section_charts')} className="card-puffy space-y-4 p-5 sm:p-6">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
+          <h2 className="text-lg font-extrabold text-gray-800 dark:text-white">{t('analytics.section_charts')}</h2>
           <p className="hidden text-sm text-gray-600 dark:text-gray-300 md:block">{t('analytics.zoom_hint')}</p>
         </div>
         {zoom && (

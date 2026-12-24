@@ -67,7 +67,7 @@ export default function AdminLogsPage() {
             </Field>
             <div className="max-h-80 overflow-y-auto border-t border-pastel-blue/30 dark:border-dream-border xl:max-h-none xl:min-h-0 xl:flex-1">
               {loadingList ? <LoadingSpinner size="sm" className="py-12" /> : files.length === 0 ? (
-                <p className="px-4 py-12 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('admin_logs.no_files')}</p>
+                <p className="px-4 py-12 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('admin_logs.no_files')}</p>
               ) : (
                 <ul className="divide-y divide-pastel-blue/30 dark:divide-dream-border">
                   {files.map((file) => {

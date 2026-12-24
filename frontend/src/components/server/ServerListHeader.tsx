@@ -59,7 +59,7 @@ export default function ServerListHeader({
     <>
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-3">
-          <p className="text-sm text-gray-500 dark:text-gray-400 font-semibold">
+          <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">
             {serverCount} {t('servers.server_count')}
           </p>
           {ghostCount > 0 && (
@@ -106,7 +106,7 @@ export default function ServerListHeader({
       </div>
 
       {isReordering && (
-        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl surface-inset text-sm font-semibold text-gray-700 dark:text-gray-200 shadow-xs">
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl surface-inset text-sm font-medium text-gray-700 dark:text-gray-200 shadow-xs">
           <ArrowUpDown size={16} className="text-gray-500 dark:text-dream-neon-blue shrink-0" />
           <span>{t('servers.reorder_hint')}</span>
         </div>

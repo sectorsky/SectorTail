@@ -33,7 +33,7 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
     <div className="space-y-3 text-sm">
       <div>
         <p className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('crash.probable_cause')}</p>
-        <p className="font-black text-gray-800 dark:text-white">{t(`crash.category.${category}`)}</p>
+        <p className="font-extrabold text-gray-800 dark:text-white">{t(`crash.category.${category}`)}</p>
         {javaText && <p className="font-bold text-gray-700 dark:text-gray-200">{javaText}</p>}
         <p className="mt-0.5 text-gray-600 dark:text-gray-300">{t(`crash.advice.${category}`)}</p>
         {params.exception && (
@@ -56,7 +56,7 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
                   <span className="break-all font-bold text-gray-800 dark:text-white">
                     {item.name} {item.version}
                   </span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-black', CONFIDENCE_CLS[item.confidence])}>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-extrabold', CONFIDENCE_CLS[item.confidence])}>
                     {t(`crash.confidence.${item.confidence}`)}
                   </span>
                   {item.file && (

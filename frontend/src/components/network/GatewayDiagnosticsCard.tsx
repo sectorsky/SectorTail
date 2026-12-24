@@ -105,7 +105,7 @@ export default function GatewayDiagnosticsCard() {
             {facts.map(([label, value]) => (
               <div key={label} className="flex justify-between gap-3 border-b border-pastel-blue/30 pb-2 text-sm dark:border-dream-border">
                 <dt className="font-bold text-gray-700 dark:text-gray-200">{label}</dt>
-                <dd className="break-all text-right font-semibold text-gray-800 dark:text-white">{value ? <PrivateAddress text={value} /> : t('common.unknown')}</dd>
+                <dd className="break-all text-right font-medium text-gray-800 dark:text-white">{value ? <PrivateAddress text={value} /> : t('common.unknown')}</dd>
               </div>
             ))}
           </dl>

@@ -107,7 +107,7 @@ export default function FileRow({ item, viewMode, isSelected, menuItems, onToggl
         </span>
         {viewMode === 'table' && (
           <>
-            <span className="hidden w-20 shrink-0 font-mono text-xs text-gray-600 dark:text-gray-300 lg:block">{item.is_dir ? '' : fileExtension(item.name).toUpperCase()}</span>
+            <span className="hidden w-20 shrink-0 tabular-nums text-xs text-gray-600 dark:text-gray-300 lg:block">{item.is_dir ? '' : fileExtension(item.name).toUpperCase()}</span>
             <span className="hidden w-24 shrink-0 text-right text-sm tabular-nums text-gray-600 dark:text-gray-300 lg:block">{size || '-'}</span>
             <span className="hidden w-44 shrink-0 text-right text-sm tabular-nums text-gray-600 dark:text-gray-300 lg:block">{formatDate(item.modified)}</span>
           </>

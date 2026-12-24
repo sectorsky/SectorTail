@@ -105,14 +105,14 @@ export default function PlayerItemListView({
             {/* EN: Details Container / JA: 詳細情報領域 */}
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black text-gray-800 dark:text-white break-words leading-tight">
+                <span className="text-xs font-extrabold text-gray-800 dark:text-white break-words leading-tight">
                   {displayName}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue">
                     {t('player_detail.slot_number', { slot: item.slot })}
                   </span>
-                  <span className="text-xs font-mono font-black text-pink-600 dark:text-dream-neon-pink">
+                  <span className="text-xs tabular-nums font-extrabold text-pink-600 dark:text-dream-neon-pink">
                     x{item.count}
                   </span>
                 </div>
@@ -131,7 +131,7 @@ export default function PlayerItemListView({
 
               {/* Durability label */}
               {durability && remainingDurability != null && item.max_damage != null && (
-                <div className="flex items-center gap-2 pt-0.5 text-xs text-gray-600 dark:text-gray-300 font-mono">
+                <div className="flex items-center gap-2 pt-0.5 text-xs text-gray-600 dark:text-gray-300 tabular-nums">
                   <span>
                     {t('player_detail.durability')}: {remainingDurability}/{item.max_damage} ({durability.percent}%)
                   </span>

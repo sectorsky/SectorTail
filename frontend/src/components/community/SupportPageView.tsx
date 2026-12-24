@@ -16,7 +16,7 @@ import { useCommunityData } from '@/hooks/useCommunityData'
 import { resolveLocalizedText } from '@/lib/appInfo'
 import { cn } from '@/lib/utils'
 
-const HEADING = 'text-lg font-black text-gray-800 dark:text-white'
+const HEADING = 'text-lg font-extrabold text-gray-800 dark:text-white'
 const TEXT = 'whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-200'
 
 export default function SupportPageView() {
@@ -33,7 +33,7 @@ export default function SupportPageView() {
       <section className="card-puffy flex flex-col items-center gap-5 p-6 text-center sm:flex-row sm:p-8 sm:text-left">
         <CastImage pose="wave" className="h-32 w-auto shrink-0" />
         <div className="space-y-2">
-          <h2 className="text-2xl font-black text-gray-800 dark:text-white">{text(data.title, t('community.support_title'))}</h2>
+          <h2 className="text-2xl font-extrabold text-gray-800 dark:text-white">{text(data.title, t('community.support_title'))}</h2>
           {text(data.subtitle) && <p className="text-base font-bold text-gray-700 dark:text-gray-200">{text(data.subtitle)}</p>}
           {text(data.intro) && <p className={TEXT}>{text(data.intro)}</p>}
         </div>
@@ -41,7 +41,7 @@ export default function SupportPageView() {
 
       <section className="space-y-3">
         <h2 className={HEADING}>{t('community.support_channels_heading')}</h2>
-        {channels.length === 0 ? <p className="card-puffy px-6 py-8 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('community.support_no_channels')}</p> : (
+        {channels.length === 0 ? <p className="card-puffy px-6 py-8 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('community.support_no_channels')}</p> : (
           <ul className="grid gap-4 md:grid-cols-2">
             {channels.map((channel) => (
               <li key={channel.id} className="card-puffy flex flex-col gap-3 p-5">

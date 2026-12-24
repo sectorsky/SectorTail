@@ -29,7 +29,7 @@ export default function BackupProfileAdvancedTab({ form, hasSavedPassword }: { f
             </Field>
           )}
         </div>
-        {encrypted && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">{t('backup.encryption_irreversible_warning')}</p>}
+        {encrypted && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-500/10 dark:text-red-200">{t('backup.encryption_irreversible_warning')}</p>}
       </section>
 
       <section className="space-y-3">

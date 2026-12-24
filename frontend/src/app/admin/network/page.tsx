@@ -67,7 +67,7 @@ export default function AdminNetworkPage() {
           )}
         >
           {loading ? <LoadingSpinner size="sm" className="py-6" /> : tunnels.length === 0 ? (
-            <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('network.tunnels.empty')}</p>
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('network.tunnels.empty')}</p>
           ) : (
             <ul className="space-y-2.5">
               {tunnels.map((tunnel) => (

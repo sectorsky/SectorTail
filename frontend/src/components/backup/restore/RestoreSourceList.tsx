@@ -60,7 +60,7 @@ export default function RestoreSourceList({ sources, checking, onRecheck, onChoo
         </button>
       </div>
       {usable.length === 0 && !checking && (
-        <p className="rounded-3xl bg-amber-50 p-4 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('backup.source_no_available')}</p>
+        <p className="rounded-3xl bg-amber-50 p-4 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('backup.source_no_available')}</p>
       )}
       <ul className="space-y-2.5">
         {usable.map(({ key, source, state }) => (

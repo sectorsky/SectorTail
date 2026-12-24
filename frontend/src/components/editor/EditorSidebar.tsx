@@ -41,7 +41,7 @@ export default function EditorSidebar({ isOpen, onClose, tree, loading, onToggle
             aria-current={isSelected ? 'true' : undefined}
             onClick={() => (node.is_dir ? onToggleNode(node.path) : onOpenFile(node.path, node.name))}
             style={{ paddingLeft: `${depth * 14 + 8}px` }}
-            className={cn('flex min-h-9 w-full items-center gap-1.5 rounded-xl pr-2 text-left text-sm font-semibold', isSelected ? 'bg-pastel-blue/40 text-gray-900 dark:bg-dream-neon-blue/20 dark:text-white' : 'text-gray-700 hover:bg-pastel-blue/15 dark:text-gray-200 dark:hover:bg-dream-bg')}
+            className={cn('flex min-h-9 w-full items-center gap-1.5 rounded-xl pr-2 text-left text-sm font-medium', isSelected ? 'bg-pastel-blue/40 text-gray-900 dark:bg-dream-neon-blue/20 dark:text-white' : 'text-gray-700 hover:bg-pastel-blue/15 dark:text-gray-200 dark:hover:bg-dream-bg')}
           >
             {node.is_dir ? (
               <>

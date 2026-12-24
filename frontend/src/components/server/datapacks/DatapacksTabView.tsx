@@ -105,7 +105,7 @@ export default function DatapacksTabView({
         <Layers size={16} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
         <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
           <span className="font-bold">{t('datapacks.world_badge', { level: levelName })}</span>
-          <span className="break-all font-mono text-xs">{data?.datapacks_dir || `${levelName}/datapacks`}</span>
+          <span className="break-all tabular-nums text-xs">{data?.datapacks_dir || `${levelName}/datapacks`}</span>
         </p>
         <button type="button" onClick={() => void refresh()} aria-label={t('common.refresh')} title={t('common.refresh')} className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-border/50">
           <RefreshCw size={16} aria-hidden="true" />

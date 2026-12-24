@@ -38,7 +38,7 @@ export default function CopyAddress({ address, label, className }: { address: st
       <div className="min-w-0 flex-1 basis-52 rounded-2xl border-2 border-line bg-white px-4 py-2 dark:bg-well">
         {label && <span className="block text-xs font-bold text-gray-500 dark:text-gray-300">{label}</span>}
         <span className="flex flex-wrap items-center justify-between gap-x-2">
-          <span className={cn('break-all font-mono text-lg font-bold text-gray-800 dark:text-white', !hidden && 'select-all')}>{shown}</span>
+          <span className={cn('break-all tabular-nums text-lg font-bold text-gray-800 dark:text-white', !hidden && 'select-all')}>{shown}</span>
           {isPrivate && <RevealButton hidden={hidden} onClick={toggle} />}
         </span>
       </div>

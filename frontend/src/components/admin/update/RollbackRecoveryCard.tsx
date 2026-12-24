@@ -29,13 +29,13 @@ export default function RollbackRecoveryCard({ info, isBusy, onRequestRollback }
       {version ? (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl surface-inset p-4">
           <div className="min-w-0">
-            <p className="text-lg font-black text-gray-800 dark:text-white">v{version}</p>
+            <p className="text-lg font-extrabold text-gray-800 dark:text-white">v{version}</p>
             {info?.last_backup_at && <p className="text-sm text-gray-600 dark:text-gray-300">{t('update.rollback.backup_created_at', { time: formatDateTZ(info.last_backup_at) })}</p>}
           </div>
           <button type="button" onClick={onRequestRollback} disabled={isBusy} className="btn-plain min-h-11 px-5 text-sm disabled:opacity-50">{t('update.rollback.btn')}</button>
         </div>
       ) : (
-        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t(isContainer ? 'update.container.rollback_disabled_desc' : 'update.rollback.no_backup')}</p>
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t(isContainer ? 'update.container.rollback_disabled_desc' : 'update.rollback.no_backup')}</p>
       )}
     </SectionCard>
   )

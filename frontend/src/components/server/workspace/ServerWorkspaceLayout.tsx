@@ -56,7 +56,7 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
       headerLeading={
         <div className="flex min-w-0 items-center gap-2.5">
           <ServerIcon server={server} size={36} refreshKey={iconRevision} className="shrink-0 rounded-xl" />
-          <h1 className="min-w-0 truncate text-lg font-black text-gray-800 dark:text-white lg:text-xl">{name}</h1>
+          <h1 className="min-w-0 truncate text-lg font-extrabold text-gray-800 dark:text-white lg:text-xl">{name}</h1>
           <StatusDot status={server.status} className="sm:hidden" />
           <StatusPill status={server.status} className="hidden sm:inline-flex" />
           <span className="hidden xl:inline-flex">{players}</span>

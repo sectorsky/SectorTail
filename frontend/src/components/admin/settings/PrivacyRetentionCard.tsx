@@ -73,7 +73,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
             <tbody className="divide-y divide-pastel-blue/25 dark:divide-dream-border">
               {targets.map((target, index) => (
                 <tr key={index}>
-                  <th scope="row" className="px-3.5 py-2 text-left font-semibold">{targetName(target)}</th>
+                  <th scope="row" className="px-3.5 py-2 text-left font-medium">{targetName(target)}</th>
                   <td className="px-3.5 py-2">{target.unlimited ? t('settings.retention_keep_forever_short') : t('settings.retention_days', { days: target.days, date: String(target.cutoff_at || '').slice(0, 10) })}</td>
                   <td className="px-3.5 py-2 text-right tabular-nums">{target.unlimited ? '—' : target.deletable_rows}</td>
                 </tr>
@@ -91,7 +91,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
         <p className="text-sm text-gray-700 dark:text-gray-200">{t('settings.retention_zero_days')}</p>
         <p className="text-sm text-gray-700 dark:text-gray-200">{t('settings.privacy_hash_policy')}</p>
         {privacy && (
-          <p className="break-words font-mono text-xs text-gray-600 dark:text-gray-300">
+          <p className="break-words tabular-nums text-xs text-gray-600 dark:text-gray-300">
             {`player_name_storage=${privacy.player_name_storage} / hash=${privacy?.hash?.algorithm} salt=${privacy?.hash?.salt_bytes}B rotate=${privacy?.hash?.salt_rotation_days}d keep=${privacy?.hash?.retention_days}d`}
           </p>
         )}

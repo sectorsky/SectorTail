@@ -93,7 +93,7 @@ export default function InviteRemoteSetup({ server, bedrock, invite }: InviteRem
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('invite.far_intro')}</p>
+      <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('invite.far_intro')}</p>
       {unreachable ? [tunnel, forwarding] : [forwarding, tunnel]}
       <ConfirmActionModal
         open={confirming}

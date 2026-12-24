@@ -7,12 +7,12 @@
 EN: Build the bundled Japanese UI font (Rounded M+ 1c, OFL-1.1) as compact WOFF2 subsets.
 JA: 同梱する日本語 UI 書体（Rounded M+ 1c、OFL-1.1）を、小さな WOFF2 サブセットとして生成する。
 
-EN: Usage: uv run --with fonttools --with brotli python scripts/build_ui_fonts.py <Medium.ttf> <ExtraBold.ttf>
+EN: Usage: uv run --with fonttools --with brotli python scripts/build_ui_fonts.py <Medium.ttf> <Bold.ttf> <ExtraBold.ttf>
     Get the TTF files from https://github.com/google/fonts/tree/main/ofl/mplusrounded1c.
     The "ui" files hold the characters of the bundled dictionaries. The "ext" files hold the remaining JIS X 0208
     characters, and browsers fetch them only when a name or message needs one. Rebuilding after editing a
     dictionary is optional, because a new character is still found in the "ext" files.
-JA: 使い方: 上のコマンドに、Google Fonts の mplusrounded1c から取得した Medium と ExtraBold の TTF を渡す。
+JA: 使い方: 上のコマンドに、Google Fonts の mplusrounded1c から取得した Medium・Bold・ExtraBold の TTF を渡す。
     「ui」には同梱辞書で使う文字、「ext」には JIS X 0208 の残りの文字を収める。「ext」は、名前や文章に必要な
     文字があるときだけブラウザが取得する。辞書に増えた文字は「ext」から表示されるため、辞書を編集するたびに
     作り直す必要はない。
@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "frontend" / "src" / "app" / "fonts"
 LANGUAGE_FILES = ("ja_JP.json", "en_US.json")
-WEIGHTS = ("500", "800")
+WEIGHTS = ("500", "700", "800")
 
 
 def jis_x_0208() -> set[str]:
@@ -73,14 +73,14 @@ def build(source: str, target: Path, characters: set[str]) -> None:
 
 def main() -> int:
     """
-    EN: Build the "ui" and "ext" subsets for both weights.
-    JA: 2 つのウェイトについて「ui」と「ext」のサブセットを生成する。
+    EN: Build the "ui" and "ext" subsets for every weight.
+    JA: すべてのウェイトについて「ui」と「ext」のサブセットを生成する。
     """
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) != len(WEIGHTS) + 1:
-        sys.stderr.write("usage: build_ui_fonts.py <Medium.ttf> <ExtraBold.ttf>\n")
+        sys.stderr.write("usage: build_ui_fonts.py <Medium.ttf> <Bold.ttf> <ExtraBold.ttf>\n")
         return 2
     used = dictionary_characters()
     rest = jis_x_0208() - used

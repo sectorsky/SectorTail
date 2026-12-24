@@ -42,7 +42,7 @@ function GuardNotice({ guard }: { guard: ServerCrashOverview['guard'] }) {
   const open = guard.state === 'open'
   return (
     <div className="rounded-2xl border border-amber-200 bg-pastel-yellow/35 p-3 text-sm text-gray-700 shadow-xs dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-gray-200">
-      <p className="font-black text-amber-800 dark:text-dream-neon-yellow">
+      <p className="font-extrabold text-amber-800 dark:text-dream-neon-yellow">
         {t(open ? 'crash.guard.open_title' : 'crash.guard.half_open_title')}
       </p>
       {open && guard.reason && (
@@ -94,7 +94,7 @@ export default function ServerCrashCard({
       className="card-puffy space-y-4 border-2 border-red-200 p-6 dark:border-red-900/50"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
+        <h3 className="flex items-center gap-2 text-lg font-extrabold text-gray-800 dark:text-white">
           <ServerCrash size={20} className="text-red-500 dark:text-red-400" />
           {t('crash.title')}
         </h3>
@@ -143,7 +143,7 @@ export default function ServerCrashCard({
           <ul className="mt-2 space-y-1">
             {earlier.map((item) => (
               <li key={item.id} className="flex flex-wrap gap-x-2">
-                <span className="font-semibold">{formatDate(item.occurred_at, timezone, locale)}</span>
+                <span className="font-medium">{formatDate(item.occurred_at, timezone, locale)}</span>
                 <span>{t(`crash.category.${item.category}`)}</span>
                 <span className="break-all text-gray-500 dark:text-gray-400">
                   {item.suspects.map((suspect) => suspect.name).join(', ')}

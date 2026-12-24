@@ -112,7 +112,7 @@ export default function ConditionGroupEditor({
         </div>
       )}
       {group.children.length === 0 && (
-        <p className="rounded-3xl surface-inset px-4 py-5 text-sm font-semibold text-gray-700 dark:text-gray-200">{t('automation.no_conditions_yet')}</p>
+        <p className="rounded-3xl surface-inset px-4 py-5 text-sm font-medium text-gray-700 dark:text-gray-200">{t('automation.no_conditions_yet')}</p>
       )}
       <div className="space-y-2">
         {group.children.map((child, idx) => {

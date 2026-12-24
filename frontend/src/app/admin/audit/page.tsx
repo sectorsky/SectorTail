@@ -74,7 +74,7 @@ export default function AuditPage() {
             </select>
             <button type="button" aria-expanded={filtersOpen} aria-label={t('audit.advanced_filters')} onClick={() => setFiltersOpen((open) => !open)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
               <SlidersHorizontal size={17} aria-hidden="true" />
-              {extraFilters > 0 && <span className="rounded-full bg-pastel-pink px-2 text-xs font-black leading-5 text-ink">{extraFilters}</span>}
+              {extraFilters > 0 && <span className="rounded-full bg-pastel-pink px-2 text-xs font-extrabold leading-5 text-ink">{extraFilters}</span>}
             </button>
             <button type="submit" className="btn-puffy min-h-11 px-5 text-sm">{t('common.search')}</button>
           </div>
@@ -91,7 +91,7 @@ export default function AuditPage() {
         </form>
 
         {loading && logs.length === 0 ? <LoadingSpinner className="py-12" /> : logs.length === 0 ? (
-          <p className="card-puffy px-6 py-10 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('audit.no_logs')}</p>
+          <p className="card-puffy px-6 py-10 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('audit.no_logs')}</p>
         ) : (
           <ul className={cn('card-puffy divide-y divide-pastel-blue/30 overflow-hidden dark:divide-dream-border', loading && 'opacity-60')}>
             {logs.map((log) => (
@@ -100,7 +100,7 @@ export default function AuditPage() {
                   <AuditActionIcon action={log.action} size={20} />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-bold text-gray-800 dark:text-white">
-                      {labelOf(log.action)}{log.target && <span className="font-semibold text-gray-600 dark:text-gray-300">{t('audit.target_separator')}{log.target}</span>}
+                      {labelOf(log.action)}{log.target && <span className="font-medium text-gray-600 dark:text-gray-300">{t('audit.target_separator')}{log.target}</span>}
                     </span>
                     <span className="block text-sm text-gray-600 dark:text-gray-300">{[log.actor_name || t('common.unknown'), formatDateTZ(log.timestamp), log.ip_address].filter(Boolean).join(' / ')}</span>
                   </span>

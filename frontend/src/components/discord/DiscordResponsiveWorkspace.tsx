@@ -119,7 +119,7 @@ export default function DiscordResponsiveWorkspace({
               className="card-puffy flex max-h-[90vh] w-full max-w-xl flex-col gap-3 p-4 sm:p-5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-sm font-black text-gray-800 dark:text-white">
+                <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-gray-800 dark:text-white">
                   <Eye size={16} className="text-blue-600 dark:text-dream-neon-blue" />
                   <span>{t('discord_ui.preview_fullscreen_title')}</span>
                 </span>

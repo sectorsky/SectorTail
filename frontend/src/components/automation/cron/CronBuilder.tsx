@@ -164,7 +164,7 @@ export default function CronBuilder({
       <div className="rounded-2xl surface-inset p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-gray-500">{t('automation.cron_summary')}</span>
-          <code className="rounded-xl bg-white/70 px-2 py-1 text-xs font-mono text-gray-700 dark:bg-dream-surface dark:text-gray-200">
+          <code className="rounded-xl bg-white/70 px-2 py-1 text-xs tabular-nums text-gray-700 dark:bg-dream-surface dark:text-gray-200">
             {cron}
           </code>
           {!validation.ok && (

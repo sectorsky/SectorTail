@@ -42,7 +42,7 @@ export default function DatapackLiveApplyModal({ prompt, loading, onApplyNow, on
       }
     >
       <p className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{t('datapacks.live_command_label')}</p>
-      <code className="block break-all rounded-2xl surface-inset px-4 py-3 font-mono text-sm text-gray-800 dark:text-gray-100">/{command}</code>
+      <code className="block break-all rounded-2xl surface-inset px-4 py-3 tabular-nums text-sm text-gray-800 dark:text-gray-100">/{command}</code>
     </Dialog>
   )
 }

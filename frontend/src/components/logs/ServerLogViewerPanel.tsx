@@ -157,7 +157,7 @@ export default function ServerLogViewerPanel({
             <AlertCircle size={18} className="mt-0.5 shrink-0 text-yellow-700 dark:text-yellow-300" />
             <div className="text-xs font-bold text-gray-800 dark:text-gray-200">
               <p>{t('server_logs.truncated_title', { shown: displayedLines.length, total: logData.total_lines })}</p>
-              <p className="mt-0.5 font-semibold text-gray-600 dark:text-gray-300">{t('server_logs.truncated_desc')}</p>
+              <p className="mt-0.5 font-medium text-gray-600 dark:text-gray-300">{t('server_logs.truncated_desc')}</p>
             </div>
           </div>
           <button
@@ -178,7 +178,7 @@ export default function ServerLogViewerPanel({
         <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5', CONSOLE_HEADER_BG_CLS)}>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
             <FileCode size={15} className="text-blue-500 dark:text-blue-400" />
-            <span className="font-black text-gray-800 dark:text-white">{displayName}</span>
+            <span className="font-extrabold text-gray-800 dark:text-white">{displayName}</span>
             {logData && (
               <>
                 <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-300">

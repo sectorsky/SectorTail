@@ -39,7 +39,7 @@ const STRATEGIES: ConflictStrategy[] = ['overwrite', 'skip', 'overwrite_delete']
 
 function PathList({ paths }: { paths: string[] }) {
   return (
-    <ul className="custom-scrollbar max-h-32 space-y-1 overflow-y-auto rounded-2xl surface-inset p-3 font-mono text-sm text-gray-700 dark:text-gray-200">
+    <ul className="custom-scrollbar max-h-32 space-y-1 overflow-y-auto rounded-2xl surface-inset p-3 tabular-nums text-sm text-gray-700 dark:text-gray-200">
       {paths.map((path) => <li key={path} className="break-all">{path}</li>)}
     </ul>
   )
@@ -141,7 +141,7 @@ export default function TransferModal({ sourceServerId, sourceServerName, paths,
             <PathList paths={paths} />
           </section>
           {servers?.length === 0 ? (
-            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('transfer.no_eligible_servers')}</p>
+            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{t('transfer.no_eligible_servers')}</p>
           ) : (
             <Field label={t('transfer.dest_server_label')}>
               <select value={serverId} onChange={(event) => { setServerId(event.target.value); setFolder('') }} disabled={servers === null} className={INPUT_CLASS}>
@@ -184,7 +184,7 @@ export default function TransferModal({ sourceServerId, sourceServerName, paths,
             ].map(([label, value]) => (
               <div key={label} className="flex gap-3">
                 <dt className="w-28 shrink-0 font-bold text-gray-600 dark:text-gray-300">{label}</dt>
-                <dd className="min-w-0 break-all font-semibold text-gray-800 dark:text-gray-100">{value}</dd>
+                <dd className="min-w-0 break-all font-medium text-gray-800 dark:text-gray-100">{value}</dd>
               </div>
             ))}
           </dl>

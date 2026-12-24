@@ -78,7 +78,7 @@ export default function AuthStateBadge({
         <Icon size={17} />
         <span>{label}</span>
         {hint ? (
-          <span className="font-semibold">
+          <span className="font-medium">
             {hint}
           </span>
         ) : null}
@@ -87,7 +87,7 @@ export default function AuthStateBadge({
   }
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${entry.color}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${entry.color}`}
     >
       <Icon size={14} />
       {label}
@@ -112,7 +112,7 @@ export function ConnectionResultBadge({
   return (
     <span
       title={message}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${klass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${klass}`}
     >
       <Icon size={14} />
       {success ? t('backup.destination.connectOkShort') : t('backup.destination.connectFailShort')}

@@ -36,7 +36,7 @@ export default function AutomationTestView({ serverId, backHref }: { serverId?: 
         <Link href={backHref} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-blue-600 hover:underline dark:text-dream-neon-blue">
           <ChevronLeft size={18} aria-hidden="true" /> {t('automation.test_console.back_to_automation')}
         </Link>
-        <h2 className="text-xl font-black text-gray-800 dark:text-white">
+        <h2 className="text-xl font-extrabold text-gray-800 dark:text-white">
           {t('automation.test_console.page_title')}
           {!serverId && t('automation.scope_global')}
         </h2>

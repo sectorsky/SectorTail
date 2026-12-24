@@ -43,7 +43,7 @@ export default function AppInfoTab({ stored, onNavigate }: { stored?: Partial<Ap
         <div className="flex min-w-0 items-center gap-4">
           <img src={app.logo} alt="" className="h-16 w-16 shrink-0 object-contain" />
           <div className="min-w-0">
-            <p className="text-2xl font-black text-gray-800 dark:text-white">{app.name}</p>
+            <p className="text-2xl font-extrabold text-gray-800 dark:text-white">{app.name}</p>
             <p className="text-sm text-gray-600 dark:text-gray-300">v{update?.current_version || app.version} / © {app.copyright.year} {app.copyright.holder}</p>
           </div>
         </div>

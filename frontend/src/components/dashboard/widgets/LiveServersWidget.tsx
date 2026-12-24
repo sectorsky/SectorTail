@@ -100,7 +100,7 @@ export default function LiveServersWidget({ servers = [], busyServerIds, widgetW
                     </span>
                   )}
                 </div>
-                {usage && <p className="text-xs font-semibold text-gray-500 dark:text-gray-300">{usage}</p>}
+                {usage && <p className="text-xs font-medium text-gray-500 dark:text-gray-300">{usage}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {stopped && server.can_start && (

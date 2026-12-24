@@ -90,7 +90,7 @@ export default function FileList({
             className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl border-4 border-dashed border-pastel-blue bg-white/85 dark:bg-dream-surface"
           >
             <UploadCloud size={56} aria-hidden="true" className="text-blue-600 dark:text-dream-neon-blue" />
-            <p className="text-xl font-black text-gray-800 dark:text-white">{t('files.drop_here')}</p>
+            <p className="text-xl font-extrabold text-gray-800 dark:text-white">{t('files.drop_here')}</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -98,7 +98,7 @@ export default function FileList({
       {items.length === 0 ? (
         loading
           ? <LoadingSpinner className="py-20" />
-          : <p className="py-20 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{emptyText}</p>
+          : <p className="py-20 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{emptyText}</p>
       ) : (
         <>
           <div className="mb-1 flex items-center gap-1 border-b border-pastel-blue/30 pr-1 dark:border-dream-border sm:gap-2">

@@ -75,7 +75,7 @@ export default function PlayersPage() {
   )
   const opBadge = (name: string) => mgr.opNameSet.has(name.toLowerCase()) && <PlayerBadge>{t('players.op_badge')}</PlayerBadge>
   const empty = (key: string) => (mgr.loaded ? (
-    <p className="py-10 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t(mgr.searchQuery.trim() ? 'players.no_match' : key)}</p>
+    <p className="py-10 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t(mgr.searchQuery.trim() ? 'players.no_match' : key)}</p>
   ) : <LoadingSpinner className="py-8" />)
 
   return (

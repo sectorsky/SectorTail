@@ -71,7 +71,7 @@ export default function OnlineUpdateCard({ info, checking, isBusy, onCheckNow, o
           <StateIcon size={26} aria-hidden="true" />
         </span>
         <div className="min-w-0 space-y-1">
-          <h2 className="text-xl font-black leading-snug text-gray-800 dark:text-white">{title}</h2>
+          <h2 className="text-xl font-extrabold leading-snug text-gray-800 dark:text-white">{title}</h2>
           <p className="text-sm text-gray-600 dark:text-gray-300">{description}</p>
         </div>
       </div>

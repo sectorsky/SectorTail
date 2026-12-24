@@ -203,7 +203,7 @@ export function ColorInput({ field, value, onChange, disabled }: BaseTaskInputPr
   return (
     <div className={`flex items-center gap-2 ${disabled ? 'opacity-60' : ''}`}>
       <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} disabled={disabled} aria-label={t(field.label_key)} className="h-9 w-11 shrink-0 cursor-pointer rounded-xl border-2 border-line bg-white p-0.5 disabled:cursor-not-allowed dark:bg-dream-surface" />
-      <input type="text" value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={tryTranslate(t, field.placeholder_key) ?? DISCORD_BRAND_HEX} disabled={disabled} className={`${INPUT_CLS} font-mono`} />
+      <input type="text" value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={tryTranslate(t, field.placeholder_key) ?? DISCORD_BRAND_HEX} disabled={disabled} className={`${INPUT_CLS} tabular-nums`} />
     </div>
   )
 }

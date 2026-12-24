@@ -189,7 +189,7 @@ export default function ServerDiscordChatRelayCard({
               disabled={disabled}
               value={discordToMc.format_template}
               onChange={(e) => updateDiscordToMc({ format_template: e.target.value })}
-              className={cn(INPUT_CLASS, 'font-mono text-sm')}
+              className={cn(INPUT_CLASS, 'tabular-nums text-sm')}
             />
           </div>
 

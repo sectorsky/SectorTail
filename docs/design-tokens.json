@@ -84,7 +84,7 @@
       "text-xl":   { "value": "1.375rem",  "description": "22px" },
       "text-2xl":  { "value": "1.625rem",  "description": "26px" }
     },
-    "weights":     { "value": [400, 500, 600, 700, 800, 900] }
+    "weights":     { "value": [500, 700, 800] }
   },
   "motion": {
     "fade-duration": { "value": 0.2, "unit": "s" },

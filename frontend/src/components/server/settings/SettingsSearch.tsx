@@ -74,7 +74,7 @@ export default function SettingsSearch({ serverType, onOpenTab }: Props) {
       />
       {open && (
         <ul id={listId} role="listbox" aria-label={t('server_settings.search_label')} className="card-puffy absolute inset-x-0 top-full z-30 mt-2 max-h-[60dvh] overflow-y-auto rounded-3xl p-2">
-          {results.length === 0 && <li className="px-3 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">{t('server_settings.search_empty')}</li>}
+          {results.length === 0 && <li className="px-3 py-4 text-sm font-medium text-gray-600 dark:text-gray-300">{t('server_settings.search_empty')}</li>}
           {results.map((entry, position) => (
             <li
               key={entry.id}

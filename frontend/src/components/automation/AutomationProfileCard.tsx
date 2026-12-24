@@ -38,7 +38,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-3">
       <dt className="w-20 shrink-0 text-sm font-bold text-gray-600 dark:text-gray-300">{label}</dt>
-      <dd className="min-w-0 flex-1 text-sm font-semibold text-gray-800 [overflow-wrap:anywhere] dark:text-gray-100">{children}</dd>
+      <dd className="min-w-0 flex-1 text-sm font-medium text-gray-800 [overflow-wrap:anywhere] dark:text-gray-100">{children}</dd>
     </div>
   )
 }
@@ -64,7 +64,7 @@ export default function AutomationProfileCard({ profile, servers, testHref, isRu
           <Icon size={21} aria-hidden="true" />
           <span className="sr-only">{t(`automation.type.${trigger.type}`)}</span>
         </span>
-        <h3 className="min-w-0 flex-1 self-center break-words text-lg font-black leading-snug text-gray-800 dark:text-white">{profile.name}</h3>
+        <h3 className="min-w-0 flex-1 self-center break-words text-lg font-extrabold leading-snug text-gray-800 dark:text-white">{profile.name}</h3>
         {canWrite ? (
           <div className="shrink-0 self-center">
             <Switch checked={profile.is_enabled} onChange={onToggle} label={<span className="sr-only">{`${profile.name}: ${stateLabel}`}</span>} />
@@ -86,7 +86,7 @@ export default function AutomationProfileCard({ profile, servers, testHref, isRu
                   <li key={index}>
                     {tasks.length > 1 && <span className="mr-1.5 tabular-nums text-gray-600 dark:text-gray-300">{index + 1}.</span>}
                     {typeLabel}
-                    {detail && <span className="font-normal text-gray-600 dark:text-gray-300"> ({detail})</span>}
+                    {detail && <span className="font-medium text-gray-600 dark:text-gray-300"> ({detail})</span>}
                   </li>
                 )
               })}

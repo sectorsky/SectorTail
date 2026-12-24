@@ -488,6 +488,20 @@ test.describe('SectorTail phone navigation smoke flow', () => {
     await page.reload({ waitUntil: 'networkidle' })
     await expect(advanced).toBeChecked()
 
+    // EN: A graph put on top of the overview stays there after a reload, and one press brings the initial layout back.
+    // JA: 「概要」の上に出したグラフは再読み込み後も残り、1 回の操作で初期の配置に戻せる。
+    await page.goto('/servers/e2e-demo', { waitUntil: 'networkidle' })
+    const saved = () => page.waitForResponse((res) => res.url().endsWith('/api/users/me/ui-preferences') && res.ok())
+    const details = page.getByRole('button', { name: /^(More details|くわしい状態)/ })
+    if (await details.getAttribute('aria-expanded') === 'false') await details.click()
+    await Promise.all([saved(), page.getByRole('button', { name: /Show "Basic information" on top|「基本の情報」を上に出す/ }).click()])
+    await page.reload({ waitUntil: 'networkidle' })
+    const reset = page.getByRole('button', { name: /Reset to the initial layout|初期の配置に戻す/ })
+    await expect(page.getByRole('button', { name: /Show "Basic information" on top|「基本の情報」を上に出す/ })).toHaveCount(0)
+    await Promise.all([saved(), reset.click()])
+    await expect(reset).toHaveCount(0)
+    await page.goto('/settings', { waitUntil: 'networkidle' })
+
     await page.getByRole('searchbox').fill('java')
     await expect(page.locator('main a[href="/admin/java"]')).toBeVisible()
     await expect(page.locator('main a[href="/admin/users"]')).toHaveCount(0)

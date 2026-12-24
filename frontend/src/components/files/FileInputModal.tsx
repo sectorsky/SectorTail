@@ -81,7 +81,7 @@ export default function FileInputModal({ config, busy, t, onClose, onSubmit }: F
         </Field>
         {mode === 'chmod' && (
           <div className="flex flex-wrap gap-2">
-            {CHMOD_PRESETS.map((preset) => <button key={preset} type="button" onClick={() => setValue(preset)} className="btn-plain min-h-10 px-3.5 font-mono text-sm">{preset}</button>)}
+            {CHMOD_PRESETS.map((preset) => <button key={preset} type="button" onClick={() => setValue(preset)} className="btn-plain min-h-10 px-3.5 tabular-nums text-sm">{preset}</button>)}
           </div>
         )}
       </form>

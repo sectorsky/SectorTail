@@ -27,7 +27,7 @@ import { appInfo } from '@/lib/appInfo'
 const nunito = Nunito({
   subsets: ['latin'],
   variable: '--font-nunito',
-  weight: ['400', '500', '600', '700', '800', '900'],
+  weight: ['500', '700', '800'],
 })
 
 /**
@@ -38,8 +38,9 @@ const nunito = Nunito({
  */
 const rounded = localFont({
   src: [
-    { path: './fonts/rounded-ui-500.woff2', weight: '400 600' },
-    { path: './fonts/rounded-ui-800.woff2', weight: '700 900' },
+    { path: './fonts/rounded-ui-500.woff2', weight: '400 500' },
+    { path: './fonts/rounded-ui-700.woff2', weight: '600 700' },
+    { path: './fonts/rounded-ui-800.woff2', weight: '800 900' },
   ],
   variable: '--font-rounded',
   preload: false,
@@ -48,8 +49,9 @@ const rounded = localFont({
 
 const roundedExt = localFont({
   src: [
-    { path: './fonts/rounded-ext-500.woff2', weight: '400 600' },
-    { path: './fonts/rounded-ext-800.woff2', weight: '700 900' },
+    { path: './fonts/rounded-ext-500.woff2', weight: '400 500' },
+    { path: './fonts/rounded-ext-700.woff2', weight: '600 700' },
+    { path: './fonts/rounded-ext-800.woff2', weight: '800 900' },
   ],
   variable: '--font-rounded-ext',
   preload: false,
@@ -233,7 +235,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   style: {
                     borderRadius: '16px',
                     fontFamily: 'var(--font-sans)',
-                    fontWeight: '600',
+                    fontWeight: '500',
                   },
                 }}
               />

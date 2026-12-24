@@ -18,7 +18,7 @@ import AdvancedSection from '@/components/ui/AdvancedSection'
 import { useI18n } from '@/contexts/I18nContext'
 
 export const CREATE_FIELD_CLASS =
-  'min-h-11 w-full rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-base font-semibold text-gray-800 dark:bg-dream-surface dark:text-white'
+  'min-h-11 w-full rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-base font-medium text-gray-800 dark:bg-dream-surface dark:text-white'
 
 interface CreateBasicsStepProps {
   form: ReturnType<typeof useCreateServerForm>

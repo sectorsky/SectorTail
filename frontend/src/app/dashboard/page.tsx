@@ -146,7 +146,7 @@ function Home() {
         <div className="card-puffy p-14 text-center space-y-4">
           <LayoutGrid size={44} className="mx-auto text-gray-300 dark:text-dream-border" />
           <div className="space-y-1">
-            <h3 className="text-lg font-black text-gray-700 dark:text-white">
+            <h3 className="text-lg font-extrabold text-gray-700 dark:text-white">
               {t('dashboard.all_hidden_title')}
             </h3>
             <p className="text-sm text-gray-400">{t('dashboard.all_hidden_hint')}</p>

@@ -35,7 +35,7 @@ export default function CheckList({ label, items, selected, onToggle, emptyText,
   const [query, setQuery] = useState('')
   const words = query.trim().toLowerCase()
   const shown = words ? items.filter((item) => `${item.label} ${item.detail ?? ''}`.toLowerCase().includes(words)) : items
-  if (items.length === 0) return <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{emptyText}</p>
+  if (items.length === 0) return <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{emptyText}</p>
 
   return (
     <div className="space-y-2">

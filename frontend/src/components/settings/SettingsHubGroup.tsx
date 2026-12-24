@@ -69,7 +69,7 @@ function Entry({ item, iconClass }: { item: SettingsHubItem; iconClass: string }
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 text-base font-extrabold leading-snug text-gray-800 dark:text-white">
           {item.label}
-          {item.badge && <span className="rounded-full bg-pastel-pink px-2 text-xs font-black leading-5 text-ink">{item.badge}</span>}
+          {item.badge && <span className="rounded-full bg-pastel-pink px-2 text-xs font-extrabold leading-5 text-ink">{item.badge}</span>}
         </span>
         <span className="mt-0.5 block text-sm leading-snug text-gray-600 dark:text-gray-300">{item.description}</span>
       </span>
@@ -101,7 +101,7 @@ export default function SettingsHubGroup({ id, label, icon: GroupIcon, tone, ite
   const colors = TONES[tone]
   return (
     <section aria-labelledby={`settings-${id}`} className={cn('mb-5 break-inside-avoid rounded-3xl border-2 bg-gradient-to-b p-3 sm:p-4', colors.panel)}>
-      <h2 id={`settings-${id}`} className="mb-3 flex items-center gap-2.5 px-1 text-lg font-black text-gray-800 dark:text-white">
+      <h2 id={`settings-${id}`} className="mb-3 flex items-center gap-2.5 px-1 text-lg font-extrabold text-gray-800 dark:text-white">
         <span aria-hidden="true" className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink', colors.badge)}>
           <GroupIcon size={19} />
         </span>

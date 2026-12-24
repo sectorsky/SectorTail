@@ -41,7 +41,7 @@ export default function ChoiceCard({ selected, onSelect, title, description, ico
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2 text-base font-extrabold leading-snug text-gray-800 dark:text-white">
           {title}
-          {badge && <span className="rounded-full bg-pastel-pink px-2 text-xs font-black leading-5 text-ink">{badge}</span>}
+          {badge && <span className="rounded-full bg-pastel-pink px-2 text-xs font-extrabold leading-5 text-ink">{badge}</span>}
         </span>
         {description && <span className="mt-1 block text-sm leading-relaxed text-gray-600 dark:text-gray-300">{description}</span>}
       </span>

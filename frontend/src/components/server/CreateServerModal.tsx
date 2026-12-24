@@ -117,7 +117,7 @@ export default function CreateServerModal({ onClose, onCreated }: CreateServerMo
         <div className="space-y-7">
           {STEPS.map((key) => (
             <section key={key} aria-labelledby={`create-${key}`} className="space-y-3">
-              <h3 id={`create-${key}`} className="text-lg font-black text-gray-800 dark:text-white">{t(`servers.create.${key}_title`)}</h3>
+              <h3 id={`create-${key}`} className="text-lg font-extrabold text-gray-800 dark:text-white">{t(`servers.create.${key}_title`)}</h3>
               {bodies[key]}
             </section>
           ))}

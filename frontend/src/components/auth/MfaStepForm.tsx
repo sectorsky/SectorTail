@@ -96,7 +96,7 @@ export default function MfaStepForm({
       )}
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <h2 className="text-lg font-black text-gray-800 dark:text-white">{headerTitle}</h2>
+          <h2 className="text-lg font-extrabold text-gray-800 dark:text-white">{headerTitle}</h2>
           <p className="text-sm text-gray-600 dark:text-gray-300">{hasTotp ? headerDesc : t('auth.passkey.second_factor_only_desc')}</p>
         </div>
         {canPasskey && (

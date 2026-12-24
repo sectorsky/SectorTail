@@ -98,7 +98,7 @@ export default function DashboardWidgetFrame({
             size={16}
             className="text-gray-400 dark:text-dream-neon-blue cursor-grab active:cursor-grabbing shrink-0"
           />
-          <span className="px-2 py-0.5 rounded-full text-xs font-black bg-white/90 dark:bg-well text-gray-700 dark:text-gray-200 border border-line">
+          <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-white/90 dark:bg-well text-gray-700 dark:text-gray-200 border border-line">
             #{index + 1}
           </span>
           <span className="text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate">

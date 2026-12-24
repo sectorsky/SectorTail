@@ -150,7 +150,7 @@ export default function CreateServerResourceFields({
       </div>
 
       {conflictingServerNames.length > 0 && (
-        <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-semibold">
+        <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-medium">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />
           <span>
             {t('servers.port_duplicate_warning', {

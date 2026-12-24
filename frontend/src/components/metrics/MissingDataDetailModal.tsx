@@ -100,7 +100,7 @@ export default function MissingDataDetailModal({ open, onClose, metrics, formatI
             {rows.map((row) => (
               <tr key={row.key}>
                 {row.cells.map((cell, index) => index === 0
-                  ? <th key={index} scope="row" className="px-3.5 py-2 text-left font-semibold">{cell}</th>
+                  ? <th key={index} scope="row" className="px-3.5 py-2 text-left font-medium">{cell}</th>
                   : <td key={index} className="px-3.5 py-2 text-right tabular-nums">{cell}</td>)}
               </tr>
             ))}

@@ -16,7 +16,7 @@ export const CONSOLE_HEADER_BG_CLS =
   'bg-panel border-b border-line'
 
 export const LOG_LEVEL_TEXT_CLS: Record<ServerLogLevel, string> = {
-  ERROR: 'text-red-600 dark:text-red-400 font-semibold',
+  ERROR: 'text-red-600 dark:text-red-400 font-medium',
   WARN: 'text-yellow-600 dark:text-yellow-400',
   INFO: 'text-blue-600 dark:text-green-400',
   DEBUG: 'text-purple-600 dark:text-purple-300',

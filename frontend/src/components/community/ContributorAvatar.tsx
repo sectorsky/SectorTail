@@ -62,7 +62,7 @@ export default function ContributorAvatar({
   return (
     <div
       aria-hidden="true"
-      className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${pickGradient(name)} text-xl font-black text-gray-800 shadow-btn dark:text-white`}
+      className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${pickGradient(name)} text-xl font-extrabold text-gray-800 shadow-btn dark:text-white`}
     >
       {extractInitial(name)}
     </div>

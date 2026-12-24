@@ -26,7 +26,7 @@ export default function BackupRunProfileModal({ profiles, onClose, onRun }: Prop
         {profiles.map((profile) => (
           <ChoiceCard key={profile.id} onSelect={() => onRun(profile.id)} title={profile.name} description={`${profile.format} (${preset(profile)})`} />
         ))}
-        {profiles.length === 0 && <p className="py-6 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('backup.no_profiles')}</p>}
+        {profiles.length === 0 && <p className="py-6 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('backup.no_profiles')}</p>}
       </div>
     </Dialog>
   )

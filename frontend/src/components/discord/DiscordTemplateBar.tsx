@@ -159,7 +159,7 @@ export default function DiscordTemplateBar({
           disabled={disabled}
           onChange={(e) => setSelectedId(e.target.value)}
           aria-label={t('discord_ui.tpl_bar_label')}
-          className="min-w-[180px] flex-1 rounded-xl border-2 border-line bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:bg-dream-surface dark:text-white"
+          className="min-w-[180px] flex-1 rounded-xl border-2 border-line bg-white px-2.5 py-1.5 text-sm font-medium text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:bg-dream-surface dark:text-white"
         >
           <option value="">{t('discord_ui.tpl_select_ph')}</option>
           {builtins.length > 0 && (

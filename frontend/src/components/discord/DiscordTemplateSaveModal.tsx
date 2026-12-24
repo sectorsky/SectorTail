@@ -122,7 +122,7 @@ export default function DiscordTemplateSaveModal({
             className="card-puffy w-full max-w-md space-y-4 p-6"
           >
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 text-base font-black text-gray-800 dark:text-white">
+              <h3 className="flex items-center gap-2 text-base font-extrabold text-gray-800 dark:text-white">
                 <Save size={16} className="text-blue-600 dark:text-dream-neon-blue" />
                 <span>{t('discord_ui.tpl_save_modal_title')}</span>
               </h3>

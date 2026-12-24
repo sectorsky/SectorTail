@@ -99,7 +99,7 @@ export default function UsersPage() {
             <button type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)} className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm">
               <SlidersHorizontal size={17} aria-hidden="true" />
               <span className="hidden sm:inline">{t('users.filter')}</span>
-              {activeFilters > 0 && <span className="rounded-full bg-pastel-pink px-2 text-xs font-black leading-5 text-ink">{activeFilters}</span>}
+              {activeFilters > 0 && <span className="rounded-full bg-pastel-pink px-2 text-xs font-extrabold leading-5 text-ink">{activeFilters}</span>}
             </button>
           </div>
           {filtersOpen && (

@@ -229,10 +229,10 @@ export default function DiscordPlaceholderPicker({
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <code className="rounded-lg bg-pastel-blue/20 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:bg-dream-neon-blue/15 dark:text-dream-neon-blue">
+                  <code className="rounded-lg bg-pastel-blue/20 px-1.5 py-0.5 tabular-nums text-xs font-bold text-gray-800 dark:bg-dream-neon-blue/15 dark:text-dream-neon-blue">
                     {item.token}
                   </code>
-                  <span className="text-sm font-black text-gray-800 dark:text-gray-100">
+                  <span className="text-sm font-extrabold text-gray-800 dark:text-gray-100">
                     {label}
                   </span>
                   {item.is_url && (
@@ -262,7 +262,7 @@ export default function DiscordPlaceholderPicker({
                   {desc}
                 </p>
                 {item.sample_value && (
-                  <p className="min-w-0 break-all font-mono text-sm text-gray-600 dark:text-gray-300">
+                  <p className="min-w-0 break-all tabular-nums text-sm text-gray-600 dark:text-gray-300">
                     {t('discord_ui.ph_sample_prefix')}: {item.sample_value}
                   </p>
                 )}

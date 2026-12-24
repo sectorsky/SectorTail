@@ -66,6 +66,16 @@ With "No", powering off right after playing is fine: the backup runs about a min
   - **Home IP address**: When you open "Set it up myself" and your router cannot tell the address, an outside service (`api.ipify.org` or `checkip.amazonaws.com`) is asked automatically. The address stays covered until you press "Show". Turn the lookup off under **Settings → Network & Tunnels → Advanced settings**.
   - **Use a tunnel**: Works even where port forwarding does not. Only administrators can add a tunnel.
 
+### Arranging the Overview
+
+The cards of a server's overview are split between "Always shown" and "More details", in any order you like.
+
+- Press **Show on top** below a card in "More details" to move it to the very top.
+- **Arrange** sets the order and place of every card. On a computer you can drag them as well.
+- **Reset to the initial layout** brings back the original order at once.
+
+The layout is saved with your account and applies to the overview of every server. Other people's pages do not change. Notices about crashes and unfinished setup always come first.
+
 ### Server Types & Setup
 
 From **Home** (`/dashboard`) and **Servers** (`/servers`), operators with appropriate RBAC permissions can create, start, stop, force-stop, restart, clone, tag, and remove server instances.

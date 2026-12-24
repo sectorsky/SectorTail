@@ -141,13 +141,13 @@ export default function TaskItemEditor({
           <span className="shrink-0 text-gray-500 dark:text-gray-300">
             {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           </span>
-          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-sm font-black tabular-nums text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
+          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-sm font-extrabold tabular-nums text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
             #{index + 1}
           </span>
           <span className="min-w-0 flex-1 break-words text-base font-extrabold text-gray-800 dark:text-white">
             {summary.typeLabel}
             {summary.detail && (
-              <span className="ml-1.5 font-normal text-gray-500 dark:text-gray-300">
+              <span className="ml-1.5 font-medium text-gray-500 dark:text-gray-300">
                 — {summary.detail}
               </span>
             )}

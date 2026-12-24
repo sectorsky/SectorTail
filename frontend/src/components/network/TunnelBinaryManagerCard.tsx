@@ -34,7 +34,7 @@ export default function TunnelBinaryManagerCard({ programs, installing, onInstal
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-base font-extrabold text-gray-800 dark:text-white">{item.provider}</p>
               <p className="text-sm text-gray-600 dark:text-gray-300">{t(`network.tunnels.source_${item.source}`)}</p>
-              {item.path && <p className="break-all font-mono text-xs text-gray-600 dark:text-gray-300">{item.path}</p>}
+              {item.path && <p className="break-all tabular-nums text-xs text-gray-600 dark:text-gray-300">{item.path}</p>}
               {item.platform_note && <p className="text-sm font-bold text-amber-800 dark:text-amber-200">{t(item.platform_note)}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-3">

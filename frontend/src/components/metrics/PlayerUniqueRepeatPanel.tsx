@@ -112,7 +112,7 @@ export default function PlayerUniqueRepeatPanel({ serverId, data, timezone, onRe
         {tiles.map(([label, value]) => (
           <div key={label} className="card-puffy min-w-0 px-4 py-4 sm:px-5">
             <dt className="text-xs font-bold text-gray-600 dark:text-gray-300">{label}</dt>
-            <dd className="mt-1 text-2xl font-black text-gray-800 dark:text-white">{value}</dd>
+            <dd className="mt-1 text-2xl font-extrabold text-gray-800 dark:text-white">{value}</dd>
           </div>
         ))}
       </dl>
@@ -142,7 +142,7 @@ export default function PlayerUniqueRepeatPanel({ serverId, data, timezone, onRe
                     const count = row.uu || row.new_count + row.returning_count || 1
                     return (
                       <tr key={row.date}>
-                        <th scope="row" className="whitespace-nowrap py-2 text-left font-semibold">{row.date}</th>
+                        <th scope="row" className="whitespace-nowrap py-2 text-left font-medium">{row.date}</th>
                         <td className="px-3 py-2 text-right font-bold tabular-nums">{row.uu}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{row.new_count}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{row.returning_count}</td>
@@ -162,7 +162,7 @@ export default function PlayerUniqueRepeatPanel({ serverId, data, timezone, onRe
           {sessions.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-gray-600 dark:text-gray-300">{label}</dt>
-              <dd className="text-lg font-black text-gray-800 dark:text-white">{value}</dd>
+              <dd className="text-lg font-extrabold text-gray-800 dark:text-white">{value}</dd>
             </div>
           ))}
         </dl>

@@ -182,7 +182,7 @@ function ItemIconImageLoader({
   if (status === 'error') {
     return (
       <span
-        className={`${FALLBACK_TEXT_CLASSES[size]} font-mono font-black text-blue-600 dark:text-dream-neon-blue flex items-center justify-center w-full h-full`}
+        className={`${FALLBACK_TEXT_CLASSES[size]} tabular-nums font-extrabold text-blue-600 dark:text-dream-neon-blue flex items-center justify-center w-full h-full`}
       >
         {initialChar}
       </span>
@@ -245,7 +245,7 @@ export default function PlayerItemIcon({
     const initialChar = displayName.charAt(0).toUpperCase() || '?'
     return (
       <span
-        className={`${FALLBACK_TEXT_CLASSES[size]} font-mono font-black text-blue-600 dark:text-dream-neon-blue flex items-center justify-center w-full h-full`}
+        className={`${FALLBACK_TEXT_CLASSES[size]} tabular-nums font-extrabold text-blue-600 dark:text-dream-neon-blue flex items-center justify-center w-full h-full`}
       >
         {initialChar}
       </span>

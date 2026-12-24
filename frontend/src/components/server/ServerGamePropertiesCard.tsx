@@ -101,7 +101,7 @@ export default function ServerGamePropertiesCard({ serverId, isProxy, disabled =
               ))}
             </div>
             {String(values['online-mode']) === 'false' && (
-              <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">
+              <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-500/10 dark:text-red-200">
                 <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('server_properties.online_mode_off_warning')}
               </p>
             )}

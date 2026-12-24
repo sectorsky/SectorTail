@@ -41,7 +41,7 @@ export default function CreateServerAdvancedAccordions({
         <button
           type="button"
           onClick={() => togglePanel('launch')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_launch')}</span>
           {openPanels.launch ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -95,7 +95,7 @@ export default function CreateServerAdvancedAccordions({
         <button
           type="button"
           onClick={() => togglePanel('limits')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_os_limits')}</span>
           {openPanels.limits ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -138,7 +138,7 @@ export default function CreateServerAdvancedAccordions({
         <button
           type="button"
           onClick={() => togglePanel('recovery')}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-black text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50"
         >
           <span>{t('servers.adv_section_recovery')}</span>
           {openPanels.recovery ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

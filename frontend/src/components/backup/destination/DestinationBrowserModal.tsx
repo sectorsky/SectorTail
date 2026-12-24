@@ -46,7 +46,7 @@ export default function DestinationBrowserModal({ title, target, serverId, profi
           <div className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
             <p className="font-bold text-gray-600 dark:text-gray-300">{t('backup.destination.browserSelected')}</p>
             <p className="break-all font-bold text-gray-800 dark:text-white">{chosen || t('backup.destination.browserUnselected')}</p>
-            {browser.chosenName && browser.chosenPath && <p className="break-all font-mono text-xs text-gray-500 dark:text-gray-300">{t('backup.destination.rootIdHint', { id: browser.chosenPath })}</p>}
+            {browser.chosenName && browser.chosenPath && <p className="break-all tabular-nums text-xs text-gray-500 dark:text-gray-300">{t('backup.destination.rootIdHint', { id: browser.chosenPath })}</p>}
           </div>
           <button type="button" onClick={onClose} className="btn-plain min-h-12 flex-1 px-5 text-base sm:flex-none">{t('common.cancel')}</button>
           <button type="button" disabled={!browser.chosenPath} onClick={() => { onConfirm(browser.chosenPath, browser.chosenName); onClose() }} className="btn-puffy inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50 sm:flex-none">
@@ -83,7 +83,7 @@ export default function DestinationBrowserModal({ title, target, serverId, profi
           ) : browser.error ? (
             <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:bg-red-500/10 dark:text-red-200">{browser.error}</p>
           ) : !browser.data?.entries.length ? (
-            <p className="py-12 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('backup.destination.browserEmpty')}</p>
+            <p className="py-12 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('backup.destination.browserEmpty')}</p>
           ) : (
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {browser.data.entries.map((entry) => {

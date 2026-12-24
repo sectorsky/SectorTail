@@ -68,7 +68,7 @@ export default function AdminSsoProvidersCard() {
       )}
     >
       {!providers ? <LoadingSpinner size="sm" className="py-4" /> : providers.length === 0 ? (
-        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('admin.sso.empty')}</p>
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('admin.sso.empty')}</p>
       ) : (
         <ul className="space-y-2.5">
           {providers.map((provider) => (

@@ -51,7 +51,7 @@ export default function BackupStatusCard({ serverId, serverType, latest, loading
           {automatic
             ? <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-emerald-700 dark:text-dream-neon-green" />
             : <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-amber-700 dark:text-amber-200" />}
-          <p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-gray-700 dark:text-gray-200">
+          <p className="min-w-0 flex-1 basis-48 text-sm font-medium text-gray-700 dark:text-gray-200">
             {automatic ? t('backup.status_auto', { names: automations.map((item) => item.name).join(t('ui.list_separator')) }) : t('care.backup_off')}
           </p>
           {automatic

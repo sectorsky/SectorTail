@@ -77,7 +77,7 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
             type="button"
             onClick={() => void handleCopyAddress()}
             title={t('server_detail.copy_address_hint')}
-            className="inline-flex items-center gap-1 rounded-full border border-line bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 tabular-nums text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
           >
             <span>{address.shown}</span>
             {copiedAddr ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} className="text-gray-400" />}

@@ -162,7 +162,7 @@ export default function DiscordPlaceholderInsertButton({
                 className="flex max-h-[82vh] w-full flex-col gap-2.5 rounded-t-3xl border-t border-pastel-blue/40 bg-white p-3.5 shadow-2xl dark:border-dream-border dark:bg-dream-surface"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-black text-gray-800 dark:text-white">
+                  <span className="truncate text-sm font-extrabold text-gray-800 dark:text-white">
                     {titleText}
                   </span>
                   <button
@@ -201,7 +201,7 @@ export default function DiscordPlaceholderInsertButton({
               className="card-puffy z-[80] space-y-2 border border-pastel-blue/40 p-3 shadow-2xl dark:border-dream-border"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-black text-gray-700 dark:text-gray-100">
+                <span className="truncate text-sm font-extrabold text-gray-700 dark:text-gray-100">
                   {titleText}
                 </span>
                 <button

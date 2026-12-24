@@ -46,7 +46,7 @@ export default function MotdPreview({ text, placeholder, variant = 'plain', clas
   const game = variant === 'game'
 
   return (
-    <div className={cn('select-text whitespace-pre-wrap break-words rounded-2xl border-2 px-4 py-2.5 font-mono text-sm leading-6', SURFACES[variant], className)}>
+    <div className={cn('select-text whitespace-pre-wrap break-words rounded-2xl border-2 px-4 py-2.5 tabular-nums text-sm leading-6', SURFACES[variant], className)}>
       {isEmpty ? (
         <span className={game ? 'text-gray-300' : 'text-gray-600 dark:text-gray-300'}>{placeholder}</span>
       ) : (

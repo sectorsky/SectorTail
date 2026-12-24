@@ -85,7 +85,7 @@ export default function ServerRuntimeSettingsTab({
   return (
     <div className="space-y-6">
       {hasPendingTypeChange && (
-        <p className="flex items-start gap-2.5 rounded-3xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="flex items-start gap-2.5 rounded-3xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           <Info size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('server_settings.runtime_server_type_pending_note')}
         </p>
       )}
@@ -107,7 +107,7 @@ export default function ServerRuntimeSettingsTab({
                 </select>
               </Field>
               {isCustomJavaMissing && (
-                <p className="mt-2 text-sm font-semibold text-amber-800 dark:text-amber-200">
+                <p className="mt-2 text-sm font-medium text-amber-800 dark:text-amber-200">
                   {t('server_settings.java_version_missing_warning', { version: form.java_version })}{' '}
                   <Link href="/admin/java" className="font-bold underline">{t('server_settings.java_manage_link')}</Link>
                 </p>
@@ -156,7 +156,7 @@ export default function ServerRuntimeSettingsTab({
           {!isModdedLauncher && (
             <Setting id="launch_file">
               <Field label={t('server_settings.launch_file')} hint={t('server_settings.launch_file_tip')}>
-                <input value={form.launch_file} onChange={(e) => onChangeForm({ launch_file: e.target.value })} disabled={!canUpdateServer} placeholder={t(isBedrockType ? 'server_settings.launch_file_placeholder_bedrock' : 'server_settings.launch_file_placeholder_java')} className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+                <input value={form.launch_file} onChange={(e) => onChangeForm({ launch_file: e.target.value })} disabled={!canUpdateServer} placeholder={t(isBedrockType ? 'server_settings.launch_file_placeholder_bedrock' : 'server_settings.launch_file_placeholder_java')} className={cn(INPUT_CLASS, 'tabular-nums text-sm')} />
               </Field>
             </Setting>
           )}
@@ -174,7 +174,7 @@ export default function ServerRuntimeSettingsTab({
           {safety.isUnsafe && safety.effectiveXmxMb !== null && safety.recommendedRssMb !== null && (
             <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-amber-50 p-4 dark:bg-amber-500/10">
               <AlertTriangle size={20} aria-hidden="true" className="shrink-0 text-amber-700 dark:text-amber-200" />
-              <p className="min-w-0 flex-1 basis-64 text-sm font-semibold text-amber-900 dark:text-amber-100">
+              <p className="min-w-0 flex-1 basis-64 text-sm font-medium text-amber-900 dark:text-amber-100">
                 {t('server_settings.rss_below_xmx_warning', { rss: safety.configuredRssMb ?? 0, xmx: safety.effectiveXmxMb, recommended: safety.recommendedRssMb })}
               </p>
               {canUpdateServer && (

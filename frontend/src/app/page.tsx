@@ -84,7 +84,7 @@ export default function LoginPage() {
         <div className="mb-7 flex flex-col items-center gap-3 text-center">
           <img src={appInfo.logo} alt="" className="h-16 w-16 object-contain" />
           <div>
-            <h1 className="text-3xl font-black text-gray-800 dark:text-white">{appInfo.name}</h1>
+            <h1 className="text-3xl font-extrabold text-gray-800 dark:text-white">{appInfo.name}</h1>
             <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">{resolveLocalizedText(appInfo.tagline, lang)}</p>
           </div>
         </div>

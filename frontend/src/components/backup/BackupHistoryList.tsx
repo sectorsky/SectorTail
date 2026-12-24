@@ -45,7 +45,7 @@ export default function BackupHistoryList({ loading, backups, resolveProfileName
   const [openKey, setOpenKey] = useState<string | null>(null)
 
   if (loading) return <LoadingSpinner className="py-10" />
-  if (backups.length === 0) return <p className="py-6 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('backup.no_backups')}</p>
+  if (backups.length === 0) return <p className="py-6 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('backup.no_backups')}</p>
 
   return (
     <ul className="space-y-2.5">
@@ -59,7 +59,7 @@ export default function BackupHistoryList({ loading, backups, resolveProfileName
                 <p className="flex flex-wrap items-center gap-x-2.5 text-base font-extrabold text-gray-800 dark:text-white">
                   {formatDateTZ(backup.created_at)}
                   {backup.status && backup.status !== 'done' && (
-                    <span className="rounded-full bg-amber-100 px-2.5 text-xs font-black leading-6 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">{t(`backup.status.${backup.status}`)}</span>
+                    <span className="rounded-full bg-amber-100 px-2.5 text-xs font-extrabold leading-6 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">{t(`backup.status.${backup.status}`)}</span>
                   )}
                   {backup.is_encrypted && (
                     <span className="inline-flex items-center gap-1 text-sm font-bold text-purple-700 dark:text-dream-neon-purple"><Lock size={14} aria-hidden="true" /> {t('backup.encrypted_badge')}</span>
@@ -89,7 +89,7 @@ export default function BackupHistoryList({ loading, backups, resolveProfileName
                 {[['backup.checksum_md5', backup.checksum_md5], ['backup.checksum_sha256', backup.checksum_sha256]].map(([label, value]) => (
                   <div key={label} className="flex flex-wrap gap-x-2">
                     <dt className="font-bold">{t(label as string)}</dt>
-                    <dd className="break-all font-mono">{value || '—'}</dd>
+                    <dd className="break-all tabular-nums">{value || '—'}</dd>
                   </div>
                 ))}
               </dl>

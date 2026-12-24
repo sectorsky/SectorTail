@@ -55,7 +55,7 @@ export default function PortForwardGuide({ server, bedrock, invite }: PortForwar
         ) : externalHost ? (
           <>
             <InviteAddressRow host={externalHost} port={server.port} bedrock={bedrock} />
-            {mismatch && <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('invite.ip_mismatch')}</p>}
+            {mismatch && <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('invite.ip_mismatch')}</p>}
             <p className={NOTE}>{t('invite.ip_private')}</p>
             <p className={NOTE}>
               {routerAddress ? t(found && !mismatch ? 'invite.ip_confirmed' : 'invite.ip_from_router') : t('invite.ip_from_service', { service: found?.provider ?? '' })}

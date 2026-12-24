@@ -137,7 +137,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
             className="card-puffy flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden"
           >
             <header className="flex items-center gap-2 px-5 pb-3 pt-4">
-              <h2 className="flex min-w-0 flex-1 items-center gap-2.5 text-lg font-black text-gray-800 dark:text-white">
+              <h2 className="flex min-w-0 flex-1 items-center gap-2.5 text-lg font-extrabold text-gray-800 dark:text-white">
                 {t('notifications.title')}
                 {running > 0 && (
                   <span className="rounded-full bg-pastel-blue/40 px-2.5 py-0.5 text-xs font-bold text-blue-700 dark:bg-blue-900/40 dark:text-dream-neon-blue">

@@ -73,7 +73,7 @@ export default function ServerCard({ server, tasks = [], selected = false, onTog
         <Link href={href} className="group flex min-w-0 flex-1 items-start gap-3.5 rounded-2xl">
           <ServerIcon server={server} size={56} className="shrink-0 rounded-2xl" />
           <span className="min-w-0 flex-1 space-y-1.5">
-            <span className="block break-words text-lg font-black leading-snug text-gray-800 group-hover:underline dark:text-white">{name}</span>
+            <span className="block break-words text-lg font-extrabold leading-snug text-gray-800 group-hover:underline dark:text-white">{name}</span>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <StatusPill status={server.status} />
               {server.status === 'running' && players !== null && (

@@ -51,18 +51,18 @@ function StatusBadge({ ok, bypass, passLabel, failLabel, bypassLabel }: {
 }) {
   if (bypass && bypassLabel) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-black text-violet-700 dark:bg-violet-500/20 dark:text-violet-200">
+      <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-extrabold text-violet-700 dark:bg-violet-500/20 dark:text-violet-200">
         {bypassLabel}
       </span>
     )
   }
   return ok ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-black text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200">
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-extrabold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200">
       <CheckCircle2 size={16} />
       {passLabel}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-black text-rose-700 dark:bg-rose-500/20 dark:text-rose-200">
+    <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-extrabold text-rose-700 dark:bg-rose-500/20 dark:text-rose-200">
       <XCircle size={16} />
       {failLabel}
     </span>
@@ -113,7 +113,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
             ? <CheckCircle2 size={26} aria-hidden="true" className="shrink-0 text-emerald-600 dark:text-emerald-300" />
             : <XCircle size={26} aria-hidden="true" className="shrink-0 text-amber-600 dark:text-amber-300" />}
           <div className="min-w-0">
-            <h3 className="text-lg font-black leading-snug text-gray-800 dark:text-white">{t(trace.would_execute ? 'automation.test_console.would_execute_yes' : 'automation.test_console.would_execute_no')}</h3>
+            <h3 className="text-lg font-extrabold leading-snug text-gray-800 dark:text-white">{t(trace.would_execute ? 'automation.test_console.would_execute_yes' : 'automation.test_console.would_execute_no')}</h3>
             <p className="text-sm text-gray-600 dark:text-gray-300">
               {[trace.profile_name, trace.server_name || t('automation.all_servers'), `${t('automation.test_console.effective_now_label')}: ${formatDateTZ(trace.effective_now)}`].join(t('ui.list_separator'))}
             </p>
@@ -160,7 +160,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
 
       <div className="card-puffy space-y-4 p-5">
           {trace.os_power_state !== 'online' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
               <Power size={16} />
               {formatOsPowerState(trace.os_power_state, t)}
             </span>
@@ -211,10 +211,10 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                   <div key={jsonKey} className="rounded-3xl surface-inset p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-blue/20 text-xs font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-white">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-blue/20 text-xs font-extrabold text-gray-700 dark:bg-dream-neon-blue/20 dark:text-white">
                           {sIdx + 1}
                         </span>
-                        <span className="text-sm font-black text-gray-800 dark:text-white">
+                        <span className="text-sm font-extrabold text-gray-800 dark:text-white">
                           {step.label || formatTaskTypeLabel(step.task_type, t)}
                         </span>
                       </div>
@@ -224,7 +224,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                             {t('automation.test_console.os_power_intercepted')}
                           </span>
                         )}
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                           step.status === 'failed'
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200'
                             : step.skipped

@@ -131,7 +131,7 @@ export default function DiscordMessageEditorFields({
     <div className="space-y-3">
       <div>
         {renderLabel('content', 'discord_ui.field_content')}
-        <textarea rows={2} {...bindText('content')} placeholder={t('discord_ui.field_content_ph')} className={`${inputCls} font-mono`} />
+        <textarea rows={2} {...bindText('content')} placeholder={t('discord_ui.field_content_ph')} className={`${inputCls} tabular-nums`} />
       </div>
 
       {showWebhookPersona && (
@@ -142,7 +142,7 @@ export default function DiscordMessageEditorFields({
           </div>
           <div>
             {renderLabel('webhook_avatar_url', 'discord_ui.field_webhook_avatar_url')}
-            <input type="text" {...bindText('webhook_avatar_url')} placeholder="{player_avatar_2d_url}" className={`${inputCls} font-mono`} />
+            <input type="text" {...bindText('webhook_avatar_url')} placeholder="{player_avatar_2d_url}" className={`${inputCls} tabular-nums`} />
           </div>
         </div>
       )}
@@ -175,7 +175,7 @@ export default function DiscordMessageEditorFields({
               </label>
               <div className="flex items-center gap-1.5">
                 <input type="color" value={safeHex} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className="h-8 w-10 cursor-pointer rounded-xl border border-line bg-white p-0.5 dark:bg-dream-surface" />
-                <input type="text" value={value.embed_color} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className={`${inputCls} w-24 font-mono`} />
+                <input type="text" value={value.embed_color} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className={`${inputCls} w-24 tabular-nums`} />
               </div>
             </div>
           </div>
@@ -192,15 +192,15 @@ export default function DiscordMessageEditorFields({
             </div>
             <div>
               {renderLabel('embed_author_icon_url', 'discord_ui.field_embed_author_icon_url')}
-              <input type="text" {...bindText('embed_author_icon_url')} placeholder="{player_avatar_2d_url}" className={`${inputCls} font-mono`} />
+              <input type="text" {...bindText('embed_author_icon_url')} placeholder="{player_avatar_2d_url}" className={`${inputCls} tabular-nums`} />
             </div>
             <div>
               {renderLabel('embed_thumbnail_url', 'discord_ui.field_embed_thumbnail_url')}
-              <input type="text" {...bindText('embed_thumbnail_url')} placeholder="{server_icon_url}" className={`${inputCls} font-mono`} />
+              <input type="text" {...bindText('embed_thumbnail_url')} placeholder="{server_icon_url}" className={`${inputCls} tabular-nums`} />
             </div>
             <div>
               {renderLabel('embed_image_url', 'discord_ui.field_embed_image_url')}
-              <input type="text" {...bindText('embed_image_url')} className={`${inputCls} font-mono`} />
+              <input type="text" {...bindText('embed_image_url')} className={`${inputCls} tabular-nums`} />
             </div>
             <div>
               {renderLabel('embed_footer', 'discord_ui.field_embed_footer')}
@@ -208,7 +208,7 @@ export default function DiscordMessageEditorFields({
             </div>
             <div>
               {renderLabel('embed_footer_icon_url', 'discord_ui.field_embed_footer_icon_url')}
-              <input type="text" {...bindText('embed_footer_icon_url')} placeholder="{server_icon_url}" className={`${inputCls} font-mono`} />
+              <input type="text" {...bindText('embed_footer_icon_url')} placeholder="{server_icon_url}" className={`${inputCls} tabular-nums`} />
             </div>
           </div>
 

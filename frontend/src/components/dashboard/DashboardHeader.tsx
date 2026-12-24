@@ -63,7 +63,7 @@ export default function DashboardHeader({
     return (
       <section aria-label={t('dashboard.edit_mode')} className="card-puffy space-y-4 p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 basis-60 text-sm font-semibold text-gray-700 dark:text-gray-200">{t('dashboard.edit_hint')}</p>
+          <p className="min-w-0 flex-1 basis-60 text-sm font-medium text-gray-700 dark:text-gray-200">{t('dashboard.edit_hint')}</p>
           <button type="button" onClick={onCancelEditing} disabled={savingLayout} className={`btn-plain ${BUTTON}`}>
             <X size={16} aria-hidden="true" /> {t('dashboard.edit_cancel')}
           </button>

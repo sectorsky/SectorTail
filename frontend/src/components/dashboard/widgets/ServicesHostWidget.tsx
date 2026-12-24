@@ -28,7 +28,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
     <div className="card-puffy p-5 space-y-4">
       <div className="flex items-center gap-2">
         <Shield size={18} className="text-blue-500 dark:text-dream-neon-blue" />
-        <h2 className="font-black text-base text-gray-800 dark:text-white">
+        <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
           {t('dashboard.widget_services_host')}
         </h2>
       </div>
@@ -39,7 +39,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
             <MessageSquare size={13} className="text-blue-500 dark:text-dream-neon-blue" />
             <span>{t('dashboard.service_discord')}</span>
           </div>
-          <p className="text-sm font-black text-gray-800 dark:text-white">
+          <p className="text-sm font-extrabold text-gray-800 dark:text-white">
             {t('dashboard.service_discord_detail', {
               running: data?.discord_running ?? 0,
               configured: data?.discord_configured ?? 0,
@@ -52,7 +52,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
             <Globe size={13} className="text-purple-500 dark:text-dream-neon-purple" />
             <span>{t('dashboard.host_os')} / {t('dashboard.uptime')}</span>
           </div>
-          <p className="text-sm font-black text-gray-800 dark:text-white truncate">
+          <p className="text-sm font-extrabold text-gray-800 dark:text-white truncate">
             {data?.host_os || '—'} · {uptimeText}
           </p>
         </div>
@@ -62,7 +62,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
               {t('dashboard.service_sftp')}
             </span>
-            <p className="text-sm font-black text-gray-800 dark:text-white">
+            <p className="text-sm font-extrabold text-gray-800 dark:text-white">
               {data.sftp.running ? t('dashboard.service_running') : t('dashboard.service_stopped')}
               {data.sftp.port ? ` (:${data.sftp.port})` : ''}
             </p>
@@ -74,7 +74,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
               {t('dashboard.service_java')}
             </span>
-            <p className="text-sm font-black text-gray-800 dark:text-white">
+            <p className="text-sm font-extrabold text-gray-800 dark:text-white">
               {t('dashboard.service_java_count', { count: data.java_count })}
             </p>
           </div>
@@ -84,7 +84,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
               <Cpu size={13} className="text-pink-500 dark:text-dream-neon-pink" />
               <span>{t('dashboard.host_cpu_mode')}</span>
             </div>
-            <p className="text-sm font-black text-gray-800 dark:text-white truncate">
+            <p className="text-sm font-extrabold text-gray-800 dark:text-white truncate">
               {data?.cpu_quota_mode || '—'}
             </p>
           </div>

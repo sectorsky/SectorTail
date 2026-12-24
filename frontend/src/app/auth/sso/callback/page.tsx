@@ -95,7 +95,7 @@ function SsoCallbackInner() {
         {errorMsg ? (
           <>
             <AlertCircle size={36} aria-hidden="true" className="mx-auto text-red-600 dark:text-red-300" />
-            <h1 className="text-xl font-black text-gray-800 dark:text-white">{t('auth.sso.callback_error_title')}</h1>
+            <h1 className="text-xl font-extrabold text-gray-800 dark:text-white">{t('auth.sso.callback_error_title')}</h1>
             <p role="alert" className="break-words text-sm text-gray-700 dark:text-gray-200">{errorMsg}</p>
             <Link href="/" className="btn-puffy inline-flex min-h-12 items-center px-6 text-base">{t('mfa.back_to_login')}</Link>
           </>

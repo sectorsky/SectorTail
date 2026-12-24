@@ -48,7 +48,7 @@ export default function BottomNav() {
             <span className={cn('relative flex h-8 w-14 items-center justify-center rounded-full transition-colors', current && 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink')}>
               <Icon size={21} />
               {item.key === 'notices' && noticeCount > 0 && (
-                <span className="absolute -top-1 right-1 min-w-5 rounded-full bg-pastel-pink px-1 text-center text-xs font-black leading-5 text-ink ring-2 ring-white dark:ring-dream-surface">
+                <span className="absolute -top-1 right-1 min-w-5 rounded-full bg-pastel-pink px-1 text-center text-xs font-extrabold leading-5 text-ink ring-2 ring-white dark:ring-dream-surface">
                   {noticeCount > 9 ? '9+' : noticeCount}
                 </span>
               )}

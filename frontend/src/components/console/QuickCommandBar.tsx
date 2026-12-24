@@ -16,7 +16,7 @@ import { isProxyServerType } from '@/lib/serverTypes'
 const CHIP =
   'min-h-10 rounded-full border-2 border-line bg-white px-4 text-sm font-bold text-gray-700 hover:bg-pastel-blue/20 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100'
 const FIELD =
-  'min-h-11 rounded-2xl border-2 border-line bg-white px-3.5 text-sm font-semibold text-gray-800 dark:bg-dream-surface dark:text-white'
+  'min-h-11 rounded-2xl border-2 border-line bg-white px-3.5 text-sm font-medium text-gray-800 dark:bg-dream-surface dark:text-white'
 
 interface QuickCommandBarProps {
   serverId: string

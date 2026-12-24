@@ -23,7 +23,7 @@ export default function AdminLogPreviewPanel({ state }: { state: ReturnType<type
   const { t } = useI18n()
   const { selectedFile: file, archiveEntries, selectedArchiveEntry: entry, tailData, filteredLines, loadingTail, lineLimit } = state
   if (!file) {
-    return <section className="card-puffy flex min-h-64 items-center justify-center p-6 text-center text-sm font-semibold text-gray-700 dark:text-gray-200 xl:h-full">{t('admin_logs.preview_select')}</section>
+    return <section className="card-puffy flex min-h-64 items-center justify-center p-6 text-center text-sm font-medium text-gray-700 dark:text-gray-200 xl:h-full">{t('admin_logs.preview_select')}</section>
   }
   const isZip = file.filename.toLowerCase().endsWith('.zip')
   const saving = state.downloadingFile === file.filename
@@ -84,7 +84,7 @@ export default function AdminLogPreviewPanel({ state }: { state: ReturnType<type
       </div>
       <div className={cn('h-[28rem] overflow-auto p-3 font-mono text-xs leading-5 xl:h-auto xl:min-h-0 xl:flex-1', CONSOLE_VIEWPORT_BG_CLS)}>
         {loadingTail ? <LoadingSpinner className="py-16" /> : message ? (
-          <p className="py-16 text-center font-sans text-sm font-semibold text-gray-700 dark:text-gray-200">{t(message)}</p>
+          <p className="py-16 text-center font-sans text-sm font-medium text-gray-700 dark:text-gray-200">{t(message)}</p>
         ) : filteredLines.map(({ lineNumber, line }) => (
           <div key={lineNumber} className="flex gap-3 rounded-lg px-1 py-0.5 hover:bg-pastel-blue/10 dark:hover:bg-white/5">
             <span className="w-9 shrink-0 select-none text-right text-gray-500 dark:text-gray-400">{lineNumber}</span>

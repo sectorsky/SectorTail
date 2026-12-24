@@ -141,7 +141,7 @@ export default function QuickActionsWidget() {
     <div className="card-puffy p-5 space-y-4">
       <div className="flex items-center gap-2">
         <Sparkles size={18} className="text-purple-500 dark:text-dream-neon-purple" />
-        <h2 className="font-black text-base text-gray-800 dark:text-white">
+        <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
           {t('dashboard.widget_quick_actions')}
         </h2>
       </div>
@@ -156,7 +156,7 @@ export default function QuickActionsWidget() {
               className={`flex items-center gap-2.5 p-3 rounded-2xl border dark:border-dream-border hover:scale-[1.02] transition-transform shadow-xs ${item.toneClass}`}
             >
               <Icon size={17} className="shrink-0" />
-              <span className="text-xs font-black text-gray-700 dark:text-gray-100 truncate">
+              <span className="text-xs font-extrabold text-gray-700 dark:text-gray-100 truncate">
                 {t(item.labelKey)}
               </span>
             </Link>

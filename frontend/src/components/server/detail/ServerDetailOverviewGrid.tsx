@@ -64,15 +64,15 @@ function InfoCard({
         <p className={cn('truncate font-bold text-gray-500 dark:text-gray-400', 'text-xs')}>
           {label}
         </p>
-        <p className={cn('break-words font-black leading-tight text-gray-700 dark:text-white', 'text-base')}>
+        <p className={cn('break-words font-extrabold leading-tight text-gray-700 dark:text-white', 'text-base')}>
           {value}
         </p>
         {subValue && (
           <p
             className={cn(
               sameSizeSub
-                ? 'break-words font-black leading-tight text-gray-700 dark:text-white'
-                : 'mt-0.5 break-words font-semibold leading-tight text-gray-500 dark:text-gray-400',
+                ? 'break-words font-extrabold leading-tight text-gray-700 dark:text-white'
+                : 'mt-0.5 break-words font-medium leading-tight text-gray-500 dark:text-gray-400',
               sameSizeSub ? 'text-base' : 'text-xs',
             )}
           >
@@ -165,8 +165,8 @@ export default function ServerDetailOverviewGrid({
   ]
 
   return (
-    <div className="mt-4 sm:mt-5">
-      <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3">
+    <div className="@container mt-4 sm:mt-5">
+      <div className="grid grid-cols-1 gap-2.5 @min-[22rem]:grid-cols-2 @min-[44rem]:grid-cols-3">
         {infoItems.map(item => (
           <InfoCard key={item.label} {...item} />
         ))}

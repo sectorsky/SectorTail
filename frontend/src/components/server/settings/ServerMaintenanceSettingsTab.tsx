@@ -99,7 +99,7 @@ export default function ServerMaintenanceSettingsTab({
       <div className="grid gap-6 lg:grid-cols-2">
         <Setting id="upgrade">
           <SectionCard title={t('server_upgrade.title')} icon={ArrowUpCircle} description={t('server_upgrade.subtitle')} className="h-full">
-            {hasPendingTypeChange && <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">{t('server_settings.upgrade_pending_type_note')}</p>}
+            {hasPendingTypeChange && <p className="text-sm font-medium text-amber-800 dark:text-amber-200">{t('server_settings.upgrade_pending_type_note')}</p>}
             {!canWriteSettings && <p className="text-sm text-gray-600 dark:text-gray-300">{t('server_settings.permission_settings_write_required')}</p>}
             <button type="button" onClick={onOpenUpgradeModal} disabled={!canWriteSettings} className="btn-puffy min-h-11 px-5 text-sm disabled:opacity-50">{t('server_upgrade.open_btn')}</button>
           </SectionCard>

@@ -61,7 +61,7 @@ export default function Header({ title, back, leading, actions, tabs, onOpenComm
           )}
           <div className="min-w-0 flex-1">
             {leading ?? (
-              <h1 className="truncate text-lg font-black text-gray-800 dark:text-white lg:text-xl">{title || appInfo.name}</h1>
+              <h1 className="truncate text-lg font-extrabold text-gray-800 dark:text-white lg:text-xl">{title || appInfo.name}</h1>
             )}
           </div>
           {actions && <div className="hidden shrink-0 items-center gap-2 sm:flex">{actions}</div>}
@@ -94,7 +94,7 @@ export default function Header({ title, back, leading, actions, tabs, onOpenComm
           >
             <Bell size={20} className={runningCount > 0 ? 'animate-pulse' : undefined} aria-hidden="true" />
             {attentionCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-pastel-pink px-1 text-center text-xs font-black leading-5 text-ink">
+              <span className="absolute right-0.5 top-0.5 min-w-5 rounded-full bg-pastel-pink px-1 text-center text-xs font-extrabold leading-5 text-ink">
                 {attentionCount > 9 ? '9+' : attentionCount}
               </span>
             )}

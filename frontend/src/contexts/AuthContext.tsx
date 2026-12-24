@@ -27,6 +27,8 @@ export interface UiPreferences {
   advanced_open: boolean
   dismissed_guides: string[]
   home_seen_at: string | null
+  /** EN: Cards of the server overview; null means the initial layout. JA: サーバーの「概要」の配置。null は初期の配置。 */
+  overview_layout: { top: string[]; details: string[] } | null
 }
 
 export interface AuthUser {

@@ -52,21 +52,21 @@ export default function ServerUpgradeNotices({
   return (
     <>
       {isAlreadyUpToDate && (
-        <div className="flex items-start gap-2 p-3 rounded-2xl border border-emerald-300/60 bg-emerald-50 dark:border-emerald-700/50 dark:bg-emerald-900/25 text-sm font-semibold text-emerald-700 dark:text-emerald-300 shadow-sm">
+        <div className="flex items-start gap-2 p-3 rounded-2xl border border-emerald-300/60 bg-emerald-50 dark:border-emerald-700/50 dark:bg-emerald-900/25 text-sm font-medium text-emerald-700 dark:text-emerald-300 shadow-sm">
           <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
           <span>{t('server_upgrade.already_latest_notice', { version: effectiveTargetVersion })}</span>
         </div>
       )}
 
       {isDowngrade && (
-        <div className="flex items-start gap-2 p-3 rounded-2xl border-2 border-red-300/70 bg-red-50 dark:border-red-700/50 dark:bg-red-900/25 text-sm font-semibold text-red-700 dark:text-red-300 shadow-sm">
+        <div className="flex items-start gap-2 p-3 rounded-2xl border-2 border-red-300/70 bg-red-50 dark:border-red-700/50 dark:bg-red-900/25 text-sm font-medium text-red-700 dark:text-red-300 shadow-sm">
           <AlertTriangle size={16} className="shrink-0 mt-0.5" />
           <span>{t('server_upgrade.downgrade_warning')}</span>
         </div>
       )}
 
       {(javaPinIncompatible || javaMissingRecommended) && recJava !== null && (
-        <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-sm font-semibold text-amber-700 dark:text-amber-300 shadow-sm">
+        <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-sm font-medium text-amber-700 dark:text-amber-300 shadow-sm">
           <AlertTriangle size={16} className="shrink-0 mt-0.5" />
           <span>
             {javaPinIncompatible
@@ -89,7 +89,7 @@ export default function ServerUpgradeNotices({
       )}
 
       {isSwitchingToFolia && (
-        <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-sm font-semibold text-amber-700 dark:text-amber-300 shadow-sm">
+        <div className="flex items-start gap-2 p-3 rounded-2xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/25 text-sm font-medium text-amber-700 dark:text-amber-300 shadow-sm">
           <AlertTriangle size={16} className="shrink-0 mt-0.5" />
           <span>{t('server_upgrade.folia_plugin_warning')}</span>
         </div>

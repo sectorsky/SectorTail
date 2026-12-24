@@ -45,7 +45,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <CalendarClock size={18} className="text-blue-500 dark:text-dream-neon-blue" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_backup_schedule')}
           </h2>
         </div>
@@ -78,7 +78,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
 
       {tab === 'schedules' ? (
         schedules.length === 0 ? (
-          <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+          <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
             {t('dashboard.no_upcoming_schedules')}
           </p>
         ) : (
@@ -101,11 +101,11 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                     <p className="text-sm font-bold text-gray-800 dark:text-white truncate">
                       {item.name}
                     </p>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
+                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">
                       {item.server_name || t('dashboard.triage_global_scope')}
                     </p>
                   </div>
-                  <span className="text-xs font-black text-blue-600 dark:text-dream-neon-blue shrink-0">
+                  <span className="text-xs font-extrabold text-blue-600 dark:text-dream-neon-blue shrink-0">
                     {timeLabel}
                   </span>
                 </Link>
@@ -114,7 +114,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
           </div>
         )
       ) : backups.length === 0 ? (
-        <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+        <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
           {t('dashboard.no_backup_servers')}
         </p>
       ) : (
@@ -158,7 +158,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                       <Lock size={12} className="text-purple-500 dark:text-dream-neon-purple shrink-0" />
                     )}
                   </div>
-                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mt-0.5">
+                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mt-0.5">
                     {bkTime} {item.size_bytes > 0 ? `· ${formatBytes(item.size_bytes)}` : ''}
                   </p>
                 </div>

@@ -45,7 +45,7 @@ function ServerLinks({ pathname }: { pathname: string }) {
                 'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors',
                 current
                   ? 'bg-pastel-blue/30 font-extrabold text-gray-900 dark:bg-dream-border/60 dark:text-white'
-                  : 'font-semibold text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40',
+                  : 'font-medium text-gray-600 hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-border/40',
               )}
             >
               <StatusDot status={server.status} className="h-2 w-2" />
@@ -82,7 +82,7 @@ export default function Sidebar() {
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-pastel-blue/25 bg-white/80 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface lg:flex">
       <Link href="/dashboard" className="mx-3 mt-4 flex items-center gap-3 rounded-2xl px-3 py-2">
         <img src={appInfo.logo} alt="" className="h-10 w-10 object-contain" />
-        <span className="text-xl font-black text-gray-800 dark:text-white">{appInfo.name}</span>
+        <span className="text-xl font-extrabold text-gray-800 dark:text-white">{appInfo.name}</span>
       </Link>
 
       <nav aria-label={t('nav.main')} className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -105,7 +105,7 @@ export default function Sidebar() {
               >
                 <Icon size={20} className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
-                {badge && <span className="shrink-0 rounded-full bg-pastel-pink px-2 text-xs font-black leading-5 text-ink">{badge}</span>}
+                {badge && <span className="shrink-0 rounded-full bg-pastel-pink px-2 text-xs font-extrabold leading-5 text-ink">{badge}</span>}
               </Link>
               {item.key === 'servers' && <ServerLinks pathname={pathname} />}
             </div>
@@ -126,7 +126,7 @@ export default function Sidebar() {
         </div>
         <div className="flex items-center gap-1">
           <Link href="/settings" title={t('settings_hub.group_personal')} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-1.5 transition-colors hover:bg-pastel-blue/20 dark:hover:bg-dream-border/40">
-            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink text-sm font-black text-ink">
+            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-pastel-blue to-pastel-pink text-sm font-extrabold text-ink">
               {name.charAt(0) || '?'}
             </span>
             <span className="min-w-0">

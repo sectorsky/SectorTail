@@ -27,13 +27,13 @@ export default function PortMapWidget({ ports = [] }: PortMapWidgetProps) {
     <div className="card-puffy p-5 space-y-4">
       <div className="flex items-center gap-2">
         <Network size={18} className="text-blue-500 dark:text-dream-neon-blue" />
-        <h2 className="font-black text-base text-gray-800 dark:text-white">
+        <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
           {t('dashboard.widget_port_map')}
         </h2>
       </div>
 
       {ports.length === 0 ? (
-        <p className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+        <p className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
           {t('dashboard.no_ports')}
         </p>
       ) : (

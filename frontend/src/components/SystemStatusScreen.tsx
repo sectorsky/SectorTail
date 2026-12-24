@@ -84,7 +84,7 @@ export default function SystemStatusScreen({ mode, phase = 'starting', diagnosti
           )}
         </div>
         <div role="status" aria-live="polite" className="space-y-1.5">
-          <h1 className="text-2xl font-black text-gray-800 dark:text-white">{t(starting ? 'system_status.starting_title' : 'system_status.offline_title')}</h1>
+          <h1 className="text-2xl font-extrabold text-gray-800 dark:text-white">{t(starting ? 'system_status.starting_title' : 'system_status.offline_title')}</h1>
           <p className="text-sm text-gray-600 dark:text-gray-300">{t(starting ? 'system_status.starting_desc' : 'system_status.offline_desc')}</p>
           {starting && <p className="text-sm font-bold text-gray-800 dark:text-gray-100">{t(`system_status.phase_${KNOWN_PHASES.has(phase) ? phase : 'starting'}`)}</p>}
         </div>

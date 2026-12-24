@@ -157,7 +157,7 @@ export default function DiscordBotTokenSourceField({
                 value={credentialId}
                 disabled={disabled}
                 onChange={(e) => onChangeCredentialId(e.target.value)}
-                className={`${inputClassName} text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60`}
+                className={`${inputClassName} text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60`}
               >
                 <option value="">{t('server_settings.discord_bot_cred_select_ph')}</option>
                 {options.map((cred) => {
@@ -195,13 +195,13 @@ export default function DiscordBotTokenSourceField({
             </>
           )}
           {!loadingOptions && isSelectedDisabled && !isMissingSelected && (
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-300/70 bg-pastel-yellow/35 p-2.5 text-sm font-semibold text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-200">
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-300/70 bg-pastel-yellow/35 p-2.5 text-sm font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-200">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <span>{t('server_settings.discord_bot_cred_disabled_warn')}</span>
             </div>
           )}
           {isMissingSelected && (
-            <div className="flex items-start gap-2 rounded-2xl border border-red-300/70 bg-red-50 p-2.5 text-sm font-semibold text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
+            <div className="flex items-start gap-2 rounded-2xl border border-red-300/70 bg-red-50 p-2.5 text-sm font-medium text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <span>{t('server_settings.discord_bot_cred_missing_warn')}</span>
             </div>

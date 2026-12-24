@@ -36,7 +36,7 @@ export default function ContributorsPageView() {
     <div className="space-y-5">
       <section className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-72 space-y-1.5">
-          <h2 className="text-2xl font-black text-gray-800 dark:text-white">{resolveLocalizedText(data.title, lang, t('community.contributors_title'))}</h2>
+          <h2 className="text-2xl font-extrabold text-gray-800 dark:text-white">{resolveLocalizedText(data.title, lang, t('community.contributors_title'))}</h2>
           {subtitle && <p className="max-w-3xl whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-200">{subtitle}</p>}
         </div>
         <Link href="/support" className="btn-plain inline-flex min-h-11 items-center px-5 text-sm">{t('community.contributors_cta_support_page')}</Link>
@@ -65,7 +65,7 @@ export default function ContributorsPageView() {
             />
             <p className="text-sm text-gray-600 dark:text-gray-300">{t('community.contributors_count', { count: shown.length })}</p>
           </div>
-          {shown.length === 0 ? <p className="card-puffy px-6 py-10 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('community.contributors_empty_filtered')}</p> : (
+          {shown.length === 0 ? <p className="card-puffy px-6 py-10 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('community.contributors_empty_filtered')}</p> : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((entry) => {
                 const note = resolveLocalizedText(entry.note, lang)

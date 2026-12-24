@@ -30,17 +30,17 @@ export default function OnlinePlayersWidget({ data }: OnlinePlayersWidgetProps) 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Users size={18} className="text-purple-500 dark:text-dream-neon-purple" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_online_players')}
           </h2>
         </div>
-        <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-pastel-purple/30 dark:bg-purple-900/40 text-purple-800 dark:text-dream-neon-purple">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-pastel-purple/30 dark:bg-purple-900/40 text-purple-800 dark:text-dream-neon-purple">
           {total} {t('dashboard.players_online')}
         </span>
       </div>
 
       {total === 0 || servers.every((s) => s.count === 0) ? (
-        <div className="py-6 text-center text-xs font-semibold text-gray-400 dark:text-gray-400">
+        <div className="py-6 text-center text-xs font-medium text-gray-400 dark:text-gray-400">
           {t('dashboard.no_online_players')}
         </div>
       ) : (

@@ -35,7 +35,7 @@ export default function NextStepsWidget({ steps = [] }: { steps?: DashboardNextS
       {visible.length === 0 ? (
         <div className="flex items-center gap-4">
           <CastImage pose="carry" className="h-20 w-auto" />
-          <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('home.steps_done')}</p>
+          <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('home.steps_done')}</p>
         </div>
       ) : (
         <ul className="space-y-2.5">

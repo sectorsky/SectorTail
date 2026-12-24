@@ -90,7 +90,7 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <h3 className="text-xl font-black leading-snug text-gray-800 dark:text-white">{modDetails.title}</h3>
+              <h3 className="text-xl font-extrabold leading-snug text-gray-800 dark:text-white">{modDetails.title}</h3>
               <p className="text-sm text-gray-600 dark:text-gray-300">
                 {[
                   modDetails.author && t('api.mods.by_author', { author: modDetails.author }),

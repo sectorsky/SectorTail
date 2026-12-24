@@ -115,7 +115,7 @@ export default function AutomationExecutionHistoryDrawer({
           {loading ? (
             <LoadingSpinner className="py-12" />
           ) : logs.length === 0 ? (
-            <p className="py-12 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('automation.history.empty')}</p>
+            <p className="py-12 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('automation.history.empty')}</p>
           ) : (
             logs.map((entry) => {
               const ok = entry.status === 'success'
@@ -132,7 +132,7 @@ export default function AutomationExecutionHistoryDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${statusTone(entry.status)}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${statusTone(entry.status)}`}
                       >
                         {ok ? (
                           <CheckCircle2 size={16} />
@@ -151,7 +151,7 @@ export default function AutomationExecutionHistoryDrawer({
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
-                      <span className="font-normal tabular-nums">{t('automation.history.duration', { seconds: (entry.duration_ms / 1000).toFixed(1) })}</span>
+                      <span className="font-medium tabular-nums">{t('automation.history.duration', { seconds: (entry.duration_ms / 1000).toFixed(1) })}</span>
                       <span>{formatDate(entry.started_at, timezone, locale)}</span>
                     </div>
                   </div>
@@ -188,7 +188,7 @@ export default function AutomationExecutionHistoryDrawer({
                                     <XCircle size={16} className="shrink-0 text-rose-500" />
                                   )}
                                   {item.task_type && (
-                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-200">
+                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 tabular-nums text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-200">
                                       {item.task_type}
                                     </span>
                                   )}
@@ -197,7 +197,7 @@ export default function AutomationExecutionHistoryDrawer({
                                   </span>
                                 </div>
                                 {typeof item.detail?.status_code === 'number' && (
-                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-sm text-gray-600 dark:text-gray-300 dark:bg-well">
+                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 tabular-nums text-sm text-gray-600 dark:text-gray-300 dark:bg-well">
                                     {t('automation.history.http_status', { status: item.detail.status_code })}
                                   </span>
                                 )}

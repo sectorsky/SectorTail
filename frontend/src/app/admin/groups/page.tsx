@@ -78,7 +78,7 @@ export default function GroupsPage() {
           )}
         />
         {!groups ? <LoadingSpinner className="py-12" /> : groups.length === 0 ? (
-          <p className="card-puffy px-6 py-10 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">{t('groups.no_groups')}</p>
+          <p className="card-puffy px-6 py-10 text-center text-sm font-medium text-gray-700 dark:text-gray-200">{t('groups.no_groups')}</p>
         ) : (
           <ul className="space-y-4">
             {groups.map((group) => (

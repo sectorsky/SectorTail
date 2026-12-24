@@ -150,7 +150,7 @@ export default function ConfirmActionModal({
                 </div>
                 <h3
                   id="confirm-action-modal-title"
-                  className="break-words text-lg font-black leading-snug text-gray-800 dark:text-white"
+                  className="break-words text-lg font-extrabold leading-snug text-gray-800 dark:text-white"
                 >
                   {title}
                 </h3>
@@ -195,7 +195,7 @@ export default function ConfirmActionModal({
                     maxLength={inputConfig.maxLength ?? 200}
                     autoFocus
                     disabled={loading}
-                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors disabled:opacity-50"
+                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-medium focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors disabled:opacity-50"
                   />
                 </div>
               )}

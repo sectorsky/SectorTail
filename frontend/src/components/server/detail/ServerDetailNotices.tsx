@@ -45,7 +45,7 @@ export default function ServerDetailNotices({
     <>
       {!server.eula_accepted && !isProxy && (
         <div className="card-puffy border-2 border-pink-200 p-6 dark:border-pink-800/40">
-          <h3 className="mb-3 flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
+          <h3 className="mb-3 flex items-center gap-2 text-lg font-extrabold text-gray-800 dark:text-white">
             <CheckSquare size={20} className="text-pink-400" />
             {t('server_detail.eula_title')}
           </h3>
@@ -54,7 +54,7 @@ export default function ServerDetailNotices({
               href="https://aka.ms/MinecraftEULA"
               target="_blank"
               rel="noopener noreferrer"
-              className="mx-1 font-semibold text-blue-500 underline"
+              className="mx-1 font-medium text-blue-500 underline"
             >
               Minecraft EULA
             </a>
@@ -76,7 +76,7 @@ export default function ServerDetailNotices({
             >
               {eulaChecked && <Check size={14} className="text-white" strokeWidth={3} />}
             </div>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
               {t('server_detail.eula_agree_label')}
             </span>
           </label>
@@ -86,7 +86,7 @@ export default function ServerDetailNotices({
             whileTap={{ scale: eulaChecked ? 0.97 : 1 }}
             disabled={!eulaChecked || eulaAccepting}
             onClick={onAcceptEula}
-            className="btn-puffy flex items-center gap-2 px-6 py-2.5 text-sm font-black text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="btn-puffy flex items-center gap-2 px-6 py-2.5 text-sm font-extrabold text-gray-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <CheckSquare size={16} />
             {eulaAccepting ? t('server_detail.eula_accepting') : t('server_detail.eula_btn')}
@@ -97,7 +97,7 @@ export default function ServerDetailNotices({
       {!server.jar_ready && (
         <div className="card-puffy flex flex-wrap items-center gap-4 border-2 border-amber-200 p-5 dark:border-amber-800/40">
           <div className="flex-1 min-w-[200px]">
-            <p className="flex items-center gap-2 text-sm font-black text-gray-800 dark:text-white">
+            <p className="flex items-center gap-2 text-sm font-extrabold text-gray-800 dark:text-white">
               <YumekawaIcon name="package" tone="yellow" size={18} />
               {isBedrock ? t('server_detail.jar_missing_bedrock') : t('server_detail.jar_missing_java')}
             </p>

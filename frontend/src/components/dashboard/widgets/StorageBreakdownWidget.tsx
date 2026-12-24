@@ -45,12 +45,12 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <HardDrive size={18} className="text-emerald-500 dark:text-dream-neon-green" />
-          <h2 className="font-black text-base text-gray-800 dark:text-white">
+          <h2 className="font-extrabold text-base text-gray-800 dark:text-white">
             {t('dashboard.widget_storage_breakdown')}
           </h2>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-black text-gray-600 dark:text-gray-300">
+          <span className="text-xs font-extrabold text-gray-600 dark:text-gray-300">
             {formatGbMb(data?.total_bytes ?? 0)}
           </span>
           <Link
@@ -112,7 +112,7 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
           {t('dashboard.storage_top_servers')}
         </p>
         {topServers.length === 0 ? (
-          <p className="text-xs font-semibold text-gray-400 py-2">{t('dashboard.storage_empty')}</p>
+          <p className="text-xs font-medium text-gray-400 py-2">{t('dashboard.storage_empty')}</p>
         ) : (
           topServers.map((srv) => (
             <Link
@@ -123,7 +123,7 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
               <span className="font-bold text-gray-700 dark:text-gray-200 truncate">
                 {srv.display_name || srv.name}
               </span>
-              <span className="font-black text-gray-600 dark:text-dream-neon-green shrink-0">
+              <span className="font-extrabold text-gray-600 dark:text-dream-neon-green shrink-0">
                 {formatGbMb(srv.size_bytes)}
               </span>
             </Link>

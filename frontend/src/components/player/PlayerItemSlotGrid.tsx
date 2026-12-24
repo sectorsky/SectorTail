@@ -131,7 +131,7 @@ export default function PlayerItemSlotGrid({
 
             {/* EN: Stack Count Badge / JA: スタック数バッジ */}
             {item.count > 1 && (
-              <span className="absolute bottom-0.5 right-1 text-xs font-mono font-black text-white bg-black/60 px-1 rounded-md leading-tight">
+              <span className="absolute bottom-0.5 right-1 text-xs tabular-nums font-extrabold text-white bg-black/60 px-1 rounded-md leading-tight">
                 {item.count}
               </span>
             )}

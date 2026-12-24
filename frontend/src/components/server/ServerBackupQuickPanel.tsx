@@ -81,9 +81,9 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
       }
     >
       {loadingBackups ? (
-        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('server_detail.backup_loading')}</p>
+        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('server_detail.backup_loading')}</p>
       ) : backups.length === 0 ? (
-        <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{t('server_detail.backup_empty')}</p>
+        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('server_detail.backup_empty')}</p>
       ) : (
         <ul className="space-y-2.5">
           {backups.slice(0, 3).map((backup) => (

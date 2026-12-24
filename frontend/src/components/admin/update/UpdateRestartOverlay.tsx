@@ -103,7 +103,7 @@ export default function UpdateRestartOverlay({
                     <AlertTriangle size={22} className="text-red-500 dark:text-red-400" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-gray-800 dark:text-white">
+                    <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">
                       {t('update.progress.failed_title')}
                     </h3>
                     <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
@@ -120,7 +120,7 @@ export default function UpdateRestartOverlay({
                 )}
 
                 {job?.error && (
-                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-well p-3.5 font-mono text-xs text-red-300">
+                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-well p-3.5 tabular-nums text-xs text-red-300">
                     {translateI18nText(job.error, t)}
                   </pre>
                 )}
@@ -129,7 +129,7 @@ export default function UpdateRestartOverlay({
                   <button
                     type="button"
                     onClick={onDismissFailed}
-                    className="btn-puffy px-6 py-2.5 text-sm font-black text-gray-800"
+                    className="btn-puffy px-6 py-2.5 text-sm font-extrabold text-gray-800"
                   >
                     {t('common.close')}
                   </button>
@@ -142,7 +142,7 @@ export default function UpdateRestartOverlay({
                   <PuffySpinnerVisual sizeClass="w-14 h-14" />
 
                   <div className="space-y-1">
-                    <h3 className="text-lg font-black text-gray-800 dark:text-white">
+                    <h3 className="text-lg font-extrabold text-gray-800 dark:text-white">
                       {phase === 'reloading'
                         ? t('update.progress.reloading_title')
                         : isRestarting
@@ -196,7 +196,7 @@ export default function UpdateRestartOverlay({
                           done
                             ? 'text-emerald-600 dark:text-dream-neon-green'
                             : current
-                              ? 'text-blue-600 dark:text-dream-neon-blue font-black'
+                              ? 'text-blue-600 dark:text-dream-neon-blue font-extrabold'
                               : 'text-gray-600 dark:text-gray-300'
                         }`}
                       >
@@ -228,7 +228,7 @@ export default function UpdateRestartOverlay({
                     <button
                       type="button"
                       onClick={onManualReload}
-                      className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-black text-gray-800"
+                      className="btn-puffy inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-extrabold text-gray-800"
                     >
                       <RefreshCw size={16} />
                       <span>{t('update.progress.manual_reload_btn')}</span>

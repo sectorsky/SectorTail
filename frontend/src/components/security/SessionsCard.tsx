@@ -91,7 +91,7 @@ export default function SessionsCard({ scope }: { scope: 'mine' | 'everyone' }) 
         </Field>
       )}
       {!sessions ? <LoadingSpinner size="sm" className="py-6" /> : sessions.length === 0 ? (
-        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('sessions.empty')}</p>
+        <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{t('sessions.empty')}</p>
       ) : (
         <ul className="custom-scrollbar max-h-[36rem] space-y-2.5 overflow-y-auto">
           {sessions.map((session) => (

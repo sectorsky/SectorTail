@@ -115,7 +115,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                     key={lvl}
                     type="button"
                     onClick={() => toggleCategory(lvl)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                       selectedCategories.includes(lvl)
                         ? 'bg-pink-500 text-white'
                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
@@ -135,7 +135,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                     key={cat}
                     type="button"
                     onClick={() => toggleCategory(cat)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                       selectedCategories.includes(cat)
                         ? 'bg-blue-500 text-white'
                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
@@ -156,7 +156,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
                       key={cat}
                       type="button"
                       onClick={() => toggleCategory(cat)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         selectedCategories.includes(cat)
                           ? 'bg-purple-500 text-white'
                           : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'

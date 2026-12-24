@@ -95,7 +95,7 @@ export default function LoadingSpinner({
         {!hideText && (
           <p className="text-xs font-bold text-gray-400 flex items-center whitespace-nowrap">
             <span>{displayMessage}</span>
-            <span className="inline-flex ml-0.5 text-pastel-pink font-black" aria-hidden="true">
+            <span className="inline-flex ml-0.5 text-pastel-pink font-extrabold" aria-hidden="true">
               <span className="loading-dot loading-dot--1">.</span>
               <span className="loading-dot loading-dot--2">.</span>
               <span className="loading-dot loading-dot--3">.</span>
@@ -125,7 +125,7 @@ export default function LoadingSpinner({
           className="text-sm font-bold text-gray-500 dark:text-gray-400 tracking-wide flex items-center"
         >
           <span>{displayMessage}</span>
-          <span className="inline-flex ml-0.5 text-pastel-pink font-black text-base" aria-hidden="true">
+          <span className="inline-flex ml-0.5 text-pastel-pink font-extrabold text-base" aria-hidden="true">
             <span className="loading-dot loading-dot--1">.</span>
             <span className="loading-dot loading-dot--2">.</span>
             <span className="loading-dot loading-dot--3">.</span>

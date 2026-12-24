@@ -104,7 +104,7 @@ export default function ServerDiscordSettingsSection({
     <div className="space-y-5">
       <Field label={t('server_settings.discord_webhook')} hint={t('server_settings.discord_webhook_tip')}>
         <span className="flex flex-col gap-2.5 sm:flex-row">
-          <input value={form.discord_webhook_url} onChange={(e) => onChangeForm({ discord_webhook_url: e.target.value })} disabled={!canUpdateServer} placeholder="https://discord.com/api/webhooks/..." className={cn(INPUT_CLASS, 'flex-1 font-mono text-sm')} />
+          <input value={form.discord_webhook_url} onChange={(e) => onChangeForm({ discord_webhook_url: e.target.value })} disabled={!canUpdateServer} placeholder="https://discord.com/api/webhooks/..." className={cn(INPUT_CLASS, 'flex-1 tabular-nums text-sm')} />
           <button type="button" onClick={onTestWebhook} disabled={!form.discord_webhook_url.trim() || webhookTesting || !canManageDiscord} className="btn-plain min-h-11 shrink-0 px-4 text-sm disabled:opacity-50">{t('server_settings.webhook_test')}</button>
         </span>
       </Field>
@@ -126,7 +126,7 @@ export default function ServerDiscordSettingsSection({
           </div>
         </div>
         {botStatus?.status === 'error' && botStatus.last_error && (
-          <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-200">{translateI18nText(botStatus.last_error, t)}</p>
+          <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:bg-red-500/10 dark:text-red-200">{translateI18nText(botStatus.last_error, t)}</p>
         )}
         <DiscordBotTokenSourceField
           mode={form.discord_bot_token_mode}
@@ -148,7 +148,7 @@ export default function ServerDiscordSettingsSection({
           onOpenCredentialsPanel={onOpenCredentialsPanel}
         />
         <Field label={t('server_settings.discord_channel')} hint={t('server_settings.discord_channel_tip')}>
-          <input value={form.discord_channel_id} onChange={(e) => onChangeForm({ discord_channel_id: e.target.value })} disabled={!canUpdateServer} placeholder={channelPlaceholder} className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+          <input value={form.discord_channel_id} onChange={(e) => onChangeForm({ discord_channel_id: e.target.value })} disabled={!canUpdateServer} placeholder={channelPlaceholder} className={cn(INPUT_CLASS, 'tabular-nums text-sm')} />
         </Field>
         <Switch checked={form.discord_chat_relay_enabled} onChange={(discord_chat_relay_enabled) => onChangeForm({ discord_chat_relay_enabled })} disabled={!canUpdateServer} label={t('server_settings.discord_chat_relay_enabled')} description={t('server_settings.discord_chat_relay_hint')} />
         <AdvancedSection contents={[t('server_settings.discord_auto_start_mode'), t('server_settings.discord_allowed_role_ids')]}>
@@ -160,7 +160,7 @@ export default function ServerDiscordSettingsSection({
             </select>
           </Field>
           <Field label={t('server_settings.discord_allowed_role_ids')} hint={t('server_settings.discord_allowed_role_ids_hint')}>
-            <input value={form.discord_allowed_role_ids} onChange={(e) => onChangeForm({ discord_allowed_role_ids: e.target.value })} disabled={!canUpdateServer} placeholder="123456789012345678, 987654321098765432" className={cn(INPUT_CLASS, 'font-mono text-sm')} />
+            <input value={form.discord_allowed_role_ids} onChange={(e) => onChangeForm({ discord_allowed_role_ids: e.target.value })} disabled={!canUpdateServer} placeholder="123456789012345678, 987654321098765432" className={cn(INPUT_CLASS, 'tabular-nums text-sm')} />
           </Field>
         </AdvancedSection>
       </section>

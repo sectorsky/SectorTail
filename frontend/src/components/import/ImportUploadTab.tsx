@@ -119,7 +119,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
       </div>
 
       {storage && (
-        <div className={`rounded-xl px-3 py-2.5 text-xs font-semibold ${storage.sufficient ? 'bg-pastel-green/20 text-gray-600 dark:text-gray-300' : 'bg-red-50 dark:bg-red-900/20 text-red-500'}`}>
+        <div className={`rounded-xl px-3 py-2.5 text-xs font-medium ${storage.sufficient ? 'bg-pastel-green/20 text-gray-600 dark:text-gray-300' : 'bg-red-50 dark:bg-red-900/20 text-red-500'}`}>
           {t('import.storage_line', { required: formatBytes(storage.required_bytes), free: formatBytes(storage.free_bytes), margin: formatBytes(64 * 1024 * 1024) })}
         </div>
       )}
@@ -135,7 +135,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
           />
 
           {patchError && (
-            <div className="rounded-xl px-3 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-500 text-sm font-semibold">
+            <div className="rounded-xl px-3 py-2.5 bg-red-50 dark:bg-red-900/20 text-red-500 text-sm font-medium">
               {t(patchError.i18nKey, patchError.params)} ({patchError.code})
             </div>
           )}
@@ -187,20 +187,20 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
             </div>
           )}
           {status === 'failed' && session.error && (
-            <div className="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2.5 text-sm text-red-500 font-semibold">
+            <div className="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2.5 text-sm text-red-500 font-medium">
               {t(session.error.i18n_key, session.error.params)} ({session.error.code})
             </div>
           )}
           {!eulaKnown && !isProxy && status !== 'completed' && (
             <label className="flex items-start gap-3 rounded-xl border-2 border-pastel-yellow bg-pastel-yellow/20 p-3 cursor-pointer">
               <input type="checkbox" checked={eulaChecked} onChange={(e) => setEulaChecked(e.target.checked)} className="mt-0.5 w-4 h-4 rounded" />
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t('import.eula_confirm')}</span>
+              <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{t('import.eula_confirm')}</span>
             </label>
           )}
           {!TERMINAL_IMPORT_STATES.includes(status) && (
             <div className="flex gap-3">
               <button type="button" onClick={handleBackgroundClose} className="flex-1 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 hover:bg-gray-50 dark:hover:bg-dream-surface transition-colors text-sm">{t('import.close_background')}</button>
-              <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)} onClick={handleCommit} className="flex-1 btn-puffy py-3 font-black text-gray-700 disabled:opacity-70 flex items-center justify-center gap-2 text-sm">
+              <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)} onClick={handleCommit} className="flex-1 btn-puffy py-3 font-extrabold text-gray-700 disabled:opacity-70 flex items-center justify-center gap-2 text-sm">
                 {busy ? <Loader2 size={15} className="animate-spin" /> : <HardDriveDownload size={15} />}
                 {commitLabel}
               </motion.button>
@@ -213,7 +213,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
       )}
       {!session && uploading && <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 size={14} className="animate-spin" /> {t('import.creating_session')}</div>}
       {error && (
-        <div className="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2.5 text-sm text-red-500 font-semibold">
+        <div className="rounded-xl bg-red-50 dark:bg-red-900/20 px-3 py-2.5 text-sm text-red-500 font-medium">
           <AlertTriangle size={14} className="inline mr-1" /> {t(error.i18nKey, error.params)} ({error.code})
         </div>
       )}

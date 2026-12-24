@@ -146,7 +146,7 @@ export default function ConsoleInput({
           placeholder={t('console.command_placeholder')}
           disabled={!isInteractive}
           aria-label={t('console.command_placeholder')}
-          className="min-h-12 w-full rounded-2xl border-2 border-line bg-white px-4 pr-24 font-mono text-base font-semibold text-gray-800 disabled:opacity-60 dark:bg-dream-surface dark:text-white"
+          className="min-h-12 w-full rounded-2xl border-2 border-line bg-white px-4 pr-24 font-mono text-base font-medium text-gray-800 disabled:opacity-60 dark:bg-dream-surface dark:text-white"
         />
         <div className="absolute right-2 flex gap-1">
           <button

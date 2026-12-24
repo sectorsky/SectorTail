@@ -138,7 +138,7 @@ export default function ReauthModal() {
             className="card-puffy max-h-[92dvh] w-full max-w-md space-y-4 overflow-y-auto p-6"
           >
             <div className="flex items-start justify-between gap-3">
-              <h2 className="text-xl font-black text-gray-800 dark:text-white">{t('reauth.modal_title')}</h2>
+              <h2 className="text-xl font-extrabold text-gray-800 dark:text-white">{t('reauth.modal_title')}</h2>
               <button
                 type="button"
                 onClick={cancel}

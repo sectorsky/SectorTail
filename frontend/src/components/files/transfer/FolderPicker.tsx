@@ -44,7 +44,7 @@ export default function FolderPicker({ serverId, serverName, path, onChange, t }
       <FileBreadcrumbs serverName={serverName} currentPath={path} label={t('transfer.dest_dir_label')} onNavigate={(target) => void open(target)} />
       <div className="custom-scrollbar mt-1 max-h-56 overflow-y-auto">
         {folders === null ? <LoadingSpinner className="py-8" /> : folders.length === 0 ? (
-          <p className="px-2 py-6 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('transfer.dest_empty_dir')}</p>
+          <p className="px-2 py-6 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('transfer.dest_empty_dir')}</p>
         ) : (
           <ul className="space-y-1">
             {folders.map((folder) => (

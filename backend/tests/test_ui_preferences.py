@@ -17,7 +17,7 @@ from services.ui_preferences_service import load_ui_preferences
 from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-DEFAULTS = {"advanced_open": False, "dismissed_guides": [], "home_seen_at": None}
+DEFAULTS = {"advanced_open": False, "dismissed_guides": [], "home_seen_at": None, "overview_layout": None}
 
 
 @pytest.mark.asyncio
@@ -72,3 +72,24 @@ async def test_existing_database_gains_the_preferences_column(tmp_path: Path):
             assert await conn.scalar(text("SELECT ui_preferences_json FROM users WHERE id = 'u1'")) == ""
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_overview_layout_is_saved_and_reset_without_touching_other_choices(async_client):
+    layout = {"top": ["players", "now"], "details": ["basics"]}
+    url = "/api/users/me/ui-preferences"
+    await async_client.patch(url, json={"advanced_open": True})
+    assert (await async_client.patch(url, json={"overview_layout": layout})).json()["overview_layout"] == layout
+    kept = (await async_client.patch(url, json={"dismissed_guides": ["a"]})).json()
+    assert (kept["overview_layout"], kept["advanced_open"]) == (layout, True)
+    assert (await async_client.patch(url, json={"overview_layout": None})).json()["overview_layout"] is None
+    assert (await async_client.get("/api/auth/me")).json()["ui_preferences"]["advanced_open"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "layout", [{"top": []}, {"top": ["Bad Id"], "details": []}, {"top": ["a"] * 61, "details": []}, {"top": [], "details": [], "x": 1}]
+)
+async def test_malformed_overview_layouts_are_rejected(async_client, layout):
+    response = await async_client.patch("/api/users/me/ui-preferences", json={"overview_layout": layout})
+    assert response.status_code == 422

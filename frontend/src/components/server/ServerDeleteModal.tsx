@@ -90,7 +90,7 @@ export default function ServerDeleteModal({
               <Trash2 size={22} className="text-red-500" />
             </div>
             <div className="min-w-0">
-              <h2 id="server-delete-modal-title" className="text-xl font-black text-gray-800 dark:text-white">
+              <h2 id="server-delete-modal-title" className="text-xl font-extrabold text-gray-800 dark:text-white">
                 {t('servers.delete_modal_title')}
               </h2>
               <p className="text-sm font-bold text-gray-500 dark:text-gray-300 truncate">{targetName}</p>

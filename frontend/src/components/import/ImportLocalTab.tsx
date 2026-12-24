@@ -102,7 +102,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
             className="w-full"
           />
           {effectiveMode === 'directory' && (
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-300/60 dark:border-amber-700/40 rounded-xl px-3 py-2">
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-300/60 dark:border-amber-700/40 rounded-xl px-3 py-2">
               {t('import.local_directory_admin_hint')}
             </p>
           )}
@@ -122,7 +122,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
       <label className="block">
         <span className={IMPORT_LABEL_CLASS}>{t(effectiveMode === 'directory' ? 'import.local_abs_path' : 'import.local_path')}</span>
         <input
-          className={`${IMPORT_FIELD_CLASS} font-mono`}
+          className={`${IMPORT_FIELD_CLASS} tabular-nums`}
           placeholder={effectiveMode === 'directory' ? '/opt/minecraft/my-server' : 'my-server'}
           value={localPath}
           onChange={(e) => setLocalPath(e.target.value)}
@@ -145,7 +145,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
             onChange={(e) => setEulaChecked(e.target.checked)}
             className="mt-0.5 w-4 h-4 rounded"
           />
-          <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">{t('import.eula_confirm')}</span>
+          <span className="text-xs font-medium text-gray-600 dark:text-gray-300">{t('import.eula_confirm')}</span>
         </label>
       )}
       <motion.button
@@ -154,7 +154,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
         whileTap={{ scale: 0.98 }}
         disabled={!effectivePath || versionsLoading || submitting}
         onClick={() => { void handleLocalSubmit() }}
-        className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-50 flex items-center justify-center gap-2"
+        className="w-full btn-puffy py-3 font-extrabold text-gray-700 disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {submitting ? <LoadingSpinner size="sm" /> : <HardDriveDownload size={17} />}
         {t('import.commit_button')}

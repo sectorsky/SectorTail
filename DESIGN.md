@@ -69,14 +69,14 @@ tokens:
       chart-1..8 dark: "#338CED, #E76624, #00A888, #D28E05, #E24D8B, #0AAC23, #9887EF, #EB6263"
   typography:
     font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, bundled, Japanese)"
-    weights: [400, 500, 600, 700, 800, 900]
+    weights: [500, 700, 800]
     base-scale:
       caption: "text-xs (13px, smallest size allowed)"
       body-sm: "text-sm (15px, standard body & form copy)"
       body: "text-base (17px)"
       title: "text-lg (19px) / text-xl (22px) (card & section titles)"
       display: "text-2xl (26px) and above (page headings, KPI numerals)"
-    emphasis: "font-bold default; headings and KPI metrics may use font-black"
+    emphasis: "font-medium for text, font-bold for controls and labels, font-extrabold for headings and KPI metrics"
   spacing:
     unit: "4px (standard Tailwind spacing grid)"
     card-padding: "p-4 to p-6"
@@ -186,8 +186,8 @@ Avoid flat gray disabled fills. Preserve pastel hue using `disabled:opacity-50` 
 ## 3. Typography
 
 - **Typeface**: **Nunito** (`next/font/google`, `--font-nunito`) for Latin text and **Rounded M+ 1c** for Japanese (`next/font/local`, `--font-rounded`). The Japanese font is bundled in [frontend/src/app/fonts/](frontend/src/app/fonts/) and built by [scripts/build_ui_fonts.py](scripts/build_ui_fonts.py); rarely used characters live in a second file that browsers fetch only when needed. No unapproved custom UI fonts.
-- **Weights**: `400`–`900`; use `font-semibold`/`font-bold` for controls and `font-black` for main headings and KPI numerals.
-- **Monospace**: Use `font-mono` exclusively for terminal console windows, code blocks, and raw file editors.
+- **Weights**: Only three, each bundled for Japanese as well: `font-medium` (500) for text, `font-bold` (700) for buttons, labels, and names, and `font-extrabold` (800) for headings and key figures. Any other weight makes Japanese and Latin text in one line look uneven, so `check_design.py` rejects it.
+- **Monospace**: Use `font-mono` only where every character matters: consoles, logs, commands, code, IDs, and recovery codes. Addresses, file names, dates, and numbers use the UI typeface with `tabular-nums`.
 
 | Level | Utility Classes | Usage |
 |---|---|---|
@@ -195,7 +195,7 @@ Avoid flat gray disabled fills. Preserve pastel hue using `disabled:opacity-50` 
 | Body Small | `text-sm` (15px) | Standard prose and form labels |
 | Body | `text-base` (17px) | Emphasized body copy |
 | Title | `text-lg` / `text-xl` + `font-bold` | Card and section headers |
-| Display | `text-2xl`+ + `font-black` | Page headings and primary KPIs |
+| Display | `text-2xl`+ + `font-extrabold` | Page headings and primary KPIs |
 
 Headings and tab names break between Japanese phrases (`word-break: auto-phrase` in `globals.css`).
 

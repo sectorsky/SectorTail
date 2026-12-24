@@ -60,13 +60,13 @@ export default function PlayerIpBanSection({ supported, bannedIps, canBan, onBan
         </form>
       )}
       {bannedIps.length === 0 ? (
-        <p className="py-3 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('players.ip_ban_empty')}</p>
+        <p className="py-3 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('players.ip_ban_empty')}</p>
       ) : (
         <ul className="space-y-2">
           {bannedIps.map((entry) => (
             <li key={entry.ip} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/70 px-4 py-2.5 dark:bg-dream-surface">
               <div className="min-w-0 flex-1">
-                <p className="break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{entry.ip}</p>
+                <p className="break-all tabular-nums text-sm font-bold text-gray-800 dark:text-white">{entry.ip}</p>
                 {entry.reason && <p className="break-words text-sm text-gray-600 dark:text-gray-300">{t('players.ban_reason', { reason: entry.reason })}</p>}
               </div>
               {canBan && <button type="button" onClick={() => setUnbanning(entry.ip)} className="btn-plain min-h-11 px-4 text-sm">{t('players.unban_ip_btn')}</button>}

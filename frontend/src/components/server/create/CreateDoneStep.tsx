@@ -52,7 +52,7 @@ export default function CreateDoneStep({ server }: { server: CreatedServer }) {
           </>
         )}
         {!server.backupReady && (
-          <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-left text-sm font-semibold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('care.backup_setup_failed')}</p>
+          <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-left text-sm font-medium text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('care.backup_setup_failed')}</p>
         )}
       </div>
     </div>

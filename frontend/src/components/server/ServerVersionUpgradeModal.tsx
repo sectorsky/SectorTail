@@ -164,7 +164,7 @@ export default function ServerVersionUpgradeModal({
     >
     <form id={formId} onSubmit={handleUpgrade} className="space-y-4">
       {isRunning && (
-        <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <p role="alert" className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" /> {t('server_upgrade.running_warn')}
         </p>
       )}
@@ -217,7 +217,7 @@ export default function ServerVersionUpgradeModal({
         onChangeAcknowledgedRisk={setAcknowledgedRisk}
       />
 
-      {previewBlocked && !verState.isAnyVersionLoading && <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">{t('server_upgrade.preview_not_ready')}</p>}
+      {previewBlocked && !verState.isAnyVersionLoading && <p className="text-sm font-medium text-amber-800 dark:text-amber-200">{t('server_upgrade.preview_not_ready')}</p>}
     </form>
     </Dialog>
   )

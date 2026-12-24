@@ -57,7 +57,7 @@ export default function PlayerInventoryModal({ onClose, serverId, playerIdentifi
       {loading ? (
         <LoadingSpinner size="md" className="py-10" message={t('player_detail.loading_inventory')} />
       ) : !detail ? (
-        <p className="py-10 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('player_detail.offline_data_missing')}</p>
+        <p className="py-10 text-center text-sm font-medium text-gray-600 dark:text-gray-300">{t('player_detail.offline_data_missing')}</p>
       ) : (
         <div className="space-y-4">
           <PlayerVitalsBar health={detail.health} foodLevel={detail.food_level} xpLevel={detail.xp_level} pos={detail.pos} dimension={detail.dimension} />

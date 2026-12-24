@@ -119,7 +119,7 @@ export function SftpForm(props: FormProps) {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           <Field label={t('sftp.form.privateKey')} hint={t('sftp.form.privateKeyHint')}>
-            <textarea value={credentials.private_key || ''} onChange={(ev) => onCredentialsChange({ private_key: ev.target.value })} className={`${INPUT} h-28 font-mono`} placeholder={t('sftp.form.privateKeyPlaceholder')} />
+            <textarea value={credentials.private_key || ''} onChange={(ev) => onCredentialsChange({ private_key: ev.target.value })} className={`${INPUT} h-28 tabular-nums`} placeholder={t('sftp.form.privateKeyPlaceholder')} />
           </Field>
           <div className="space-y-3">
             <Field label={t('sftp.form.passphrase')}>

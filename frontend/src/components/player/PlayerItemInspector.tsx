@@ -63,7 +63,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
 
           {/* Count Badge */}
           {item.count > 1 && (
-            <span className="absolute bottom-1 right-1.5 text-xs font-mono font-black text-white bg-black/60 px-1 rounded-md leading-tight">
+            <span className="absolute bottom-1 right-1.5 text-xs tabular-nums font-extrabold text-white bg-black/60 px-1 rounded-md leading-tight">
               x{item.count}
             </span>
           )}
@@ -84,7 +84,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <h4 className="text-sm font-black text-gray-800 dark:text-white break-words leading-tight">
+            <h4 className="text-sm font-extrabold text-gray-800 dark:text-white break-words leading-tight">
               {displayName}
             </h4>
             <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue shrink-0">
@@ -111,7 +111,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
               <ShieldAlert size={12} className="text-blue-600 dark:text-dream-neon-blue" />
               {t('player_detail.durability')}
             </span>
-            <span className="font-mono">
+            <span className="tabular-nums">
               {t('player_detail.durability_ratio', {
                 current: remainingDurability,
                 max: item.max_damage,

@@ -153,7 +153,7 @@ export default function ConditionRow({
 
       {!isEvent && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
             <input type="checkbox" checked={leaf.negate} onChange={(e) => update({ negate: e.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
             {t('automation.negate')}
             <Tooltip text={t('automation.negate_help')} ariaLabel={t('automation.tooltip_aria_negate')} />

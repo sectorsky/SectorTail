@@ -43,7 +43,7 @@ export default function PlayerAnalyticsCard({ data, timezone, formatIso }: Props
           {facts.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-gray-600 dark:text-gray-300">{label}</dt>
-              <dd className="text-lg font-black text-gray-800 dark:text-white">{value}</dd>
+              <dd className="text-lg font-extrabold text-gray-800 dark:text-white">{value}</dd>
             </div>
           ))}
         </dl>

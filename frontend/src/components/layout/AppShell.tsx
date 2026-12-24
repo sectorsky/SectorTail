@@ -124,10 +124,10 @@ export default function AppShell({
               <div className="flex items-start gap-3">
                 <YumekawaIcon name="warning" tone="yellow" size={20} className="mt-0.5 shrink-0" />
                 <div className="space-y-1">
-                  <h1 className="text-sm font-black text-amber-900 dark:text-dream-neon-yellow">
+                  <h1 className="text-sm font-extrabold text-amber-900 dark:text-dream-neon-yellow">
                     {t('auth.password_change_required_title')}
                   </h1>
-                  <p className="text-xs leading-relaxed font-semibold text-amber-800 dark:text-gray-200">
+                  <p className="text-xs leading-relaxed font-medium text-amber-800 dark:text-gray-200">
                     {t('auth.password_change_required_desc')}
                   </p>
                 </div>
