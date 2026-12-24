@@ -7,8 +7,8 @@
  * JA: インストール済み MOD・プラグインの検索、ステータス絞り込み、および並び替えツールバー。
  */
 
-import React from 'react'
-import { Search, X, Filter, ArrowUpDown } from 'lucide-react'
+import { ArrowUpDown, Search, X } from 'lucide-react'
+import SegmentedTabs, { type SegmentedOption } from '@/components/ui/SegmentedTabs'
 import { useI18n } from '@/contexts/I18nContext'
 
 export type ModStatusFilter = 'all' | 'enabled' | 'disabled' | 'updates'
@@ -37,11 +37,11 @@ export default function InstalledModFilterBar({
 }: InstalledModFilterBarProps) {
   const { t } = useI18n()
 
-  const filterTabs: { id: ModStatusFilter; label: string }[] = [
-    { id: 'all', label: t('api.mods.filter_all') },
-    { id: 'enabled', label: t('api.mods.filter_enabled') },
-    { id: 'disabled', label: t('api.mods.filter_disabled') },
-    { id: 'updates', label: t('api.mods.filter_updates') },
+  const filterTabs: SegmentedOption<ModStatusFilter>[] = [
+    { key: 'all', label: t('api.mods.filter_all') },
+    { key: 'enabled', label: t('api.mods.filter_enabled') },
+    { key: 'disabled', label: t('api.mods.filter_disabled') },
+    { key: 'updates', label: t('api.mods.filter_updates') },
   ]
 
   return (
@@ -91,28 +91,14 @@ export default function InstalledModFilterBar({
 
       {/* EN: Status filter tabs and filtered item count indicator. / JA: ステータス絞り込みタブと表示件数インジケータ。 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/15 pt-2 dark:border-dream-border xl:flex-nowrap xl:border-t-0 xl:pt-0">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="mr-1 hidden items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400 sm:flex">
-            <Filter size={13} />
-          </div>
-          {filterTabs.map((tab) => {
-            const isActive = statusFilter === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold transition-all ${
-                  isActive
-                    ? 'btn-puffy bg-pastel-blue/20 dark:bg-dream-neon-blue/20 text-gray-800 dark:text-dream-bg border-pastel-blue/50 dark:border-dream-neon-blue'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-pastel-blue/10 dark:hover:bg-white/5'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        <SegmentedTabs
+          size="small"
+          label={t('api.mods.filter_label')}
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={filterTabs}
+          className="w-full sm:w-auto"
+        />
 
         <div className="text-xs font-bold text-gray-500 dark:text-gray-400 ml-auto">
           {filteredCount === totalCount ? (

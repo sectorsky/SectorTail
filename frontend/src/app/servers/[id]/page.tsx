@@ -4,7 +4,7 @@
 
 /**
  * EN: Server overview page (/servers/[id]) showing what needs attention, current figures, and recent backups.
- * JA: 対応が必要なこと、現在の状態、最近のバックアップを表示するサーバーの「ようす」画面 (/servers/[id])。
+ * JA: 対応が必要なこと、現在の状態、最近のバックアップを表示するサーバーの「概要」画面 (/servers/[id])。
  */
 import { useParams } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'

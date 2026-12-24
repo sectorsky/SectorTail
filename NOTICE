@@ -36,6 +36,9 @@ Bundled Assets & Font Notices
   redistributed only as part of an unmodified copy of SectorTail. Remove or
   replace them when distributing a modified version. The full terms are in
   frontend/public/images/cast/LICENSE.md.
+  キャラクター画像は GPL の対象外です。SectorTail を改変せずに使用・再配布する
+  範囲で利用できます。改変版を配布する場合は、削除するか差し替えてください。
+  全文は frontend/public/images/cast/LICENSE.ja.md にあります。
 
 ------------------------------------------------------------------------
 Third-Party Apache-2.0 NOTICE Attributions

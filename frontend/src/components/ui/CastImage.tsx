@@ -7,7 +7,7 @@
  *     The artwork has its own terms (public/images/cast/LICENSE.md), so derived builds may ship without it;
  *     the app logo is shown when a file is missing.
  * JA: 初回案内・空の画面・完了画面だけで使う装飾用のキャラクター。
- *     画像には別の利用条件（public/images/cast/LICENSE.md）があり、派生版には含まれないことがある。
+ *     画像には別の利用条件（public/images/cast/LICENSE.ja.md）があり、派生版には含まれないことがある。
  *     ファイルがない場合はアプリのロゴを表示する。
  */
 import { useState } from 'react'

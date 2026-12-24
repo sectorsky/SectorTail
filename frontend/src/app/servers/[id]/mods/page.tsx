@@ -14,6 +14,7 @@ import { Package, Layers } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import ModsTabContent from '@/components/server/ModsTabContent'
 import DatapacksTabView from '@/components/server/datapacks/DatapacksTabView'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { PERM } from '@/lib/permissions'
@@ -81,44 +82,15 @@ export default function ServerModsPage() {
   return (
     <AppLayout title={pageTitle} maxWidth="standard">
       <div className="mx-auto max-w-6xl space-y-5">
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="flex items-center gap-2 text-2xl font-black text-gray-800 dark:text-white">
-            {activeTab === 'mods' ? (
-              <Package className="text-blue-600 dark:text-dream-neon-blue" />
-            ) : (
-              <Layers className="text-blue-600 dark:text-dream-neon-blue" />
-            )}
-            <span>{activeTab === 'mods' ? t('nav.mods') : t('datapacks.tab_label')}</span>
-          </h2>
-
-          <div className="inline-flex gap-2">
-            <button
-              type="button"
-              onClick={() => selectTab('mods')}
-              className={`btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-black transition-all ${
-                activeTab === 'mods'
-                  ? 'text-gray-900 ring-2 ring-blue-500/40 dark:text-dream-bg dark:ring-dream-neon-blue/60'
-                  : 'opacity-70 text-gray-700 dark:text-gray-800'
-              }`}
-            >
-              <Package size={15} />
-              <span>{t('mods.tab_mods_plugins')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => selectTab('datapacks')}
-              className={`btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-black transition-all ${
-                activeTab === 'datapacks'
-                  ? 'text-gray-900 ring-2 ring-blue-500/40 dark:text-dream-bg dark:ring-dream-neon-blue/60'
-                  : 'opacity-70 text-gray-700 dark:text-gray-800'
-              }`}
-            >
-              <Layers size={15} />
-              <span>{t('datapacks.tab_label')}</span>
-            </button>
-          </div>
-        </div>
+        <SegmentedTabs
+          label={t('mods.view_switch')}
+          value={activeTab}
+          onChange={selectTab}
+          options={[
+            { key: 'mods', label: t('mods.tab_mods_plugins'), icon: Package },
+            { key: 'datapacks', label: t('datapacks.tab_label'), icon: Layers },
+          ]}
+        />
 
         {activeTab === 'mods' ? (
           <ModsTabContent

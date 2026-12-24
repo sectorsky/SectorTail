@@ -14,8 +14,8 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 ### Added
 - **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
 - **Rounded Japanese typeface (`frontend/src/app/fonts/`)**: Japanese text uses Rounded M+ 1c, the same typeface as the official website. It is bundled, so it also works offline.
-- **Settings hub (`/settings`)**: Every setting is reached from one page, grouped by purpose, explained in plain words, and searchable. Only items the user may open are shown.
-- **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary.
+- **Settings hub (`/settings`)**: Every setting is reached from one page, grouped by purpose in its own color, explained in plain words, and searchable. Only items the user may open are shown.
+- **Tabs inside a server (`ServerWorkspaceLayout.tsx`)**: The server's name, state, and start or stop button stay at the top, and tabs lead straight from one page to another. Going back to the server page first is no longer necessary. On phones, a button with the current page name opens the list of every destination.
 - **Bottom tab bar on phones (`BottomNav.tsx`)**: The main destinations are always within reach of the thumb, replacing the slide-out menu.
 
 ### Changed
@@ -24,11 +24,14 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Five destinations (`navConfig.ts`)**: The menu is reduced from 20 entries to Home, Servers, Notifications, Analytics, and Settings. All URLs stay the same, and the former page names still work in the Ctrl+K search.
 - **Clearer names**: Dashboard is now Home, alert rules are Notification rules, incident history is the Trouble log, and Access Control (RBAC) is Users & permissions.
 - **One main button per server (`ServerPowerControls.tsx`)**: Start or stop is shown as the main action. Restart, force stop, the map, and analytics are in the "…" menu.
+- **Search and bulk actions in the server list (`ServerFilterBar.tsx`, `ServerBulkBar.tsx`)**: Search, filters, and actions on several servers open from the "…" menu. If you leave search and filters open, they are open the next time as well.
+- **Switching between mods and datapacks (`SegmentedTabs.tsx`)**: The switch no longer looks like the action buttons, and only the main action, finding and adding, has a strong color.
 - **Page changes (`NavigationProgress.tsx`)**: A thin bar at the top shows progress instead of covering the whole screen.
 
 ### Fixed
 - **Typeface (`layout.tsx`)**: The app's own typeface was never applied and the device's default font was shown instead.
 - **Broken link in Discord Bot settings**: The link to the settings page led to a 404 page.
+- **Console of a stopped server**: Opening it no longer shows the same pop-up every time. The explanation appears only inside the console.
 - **Console after a quick start (`useConsoleConnection.ts`)**: The console now reconnects even when a server finishes starting between two status checks.
 - **Sideways scrolling on phones**: Long text no longer pushes the notifications and security pages wider than the screen.
 

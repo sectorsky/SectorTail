@@ -70,47 +70,47 @@ export default function ModsTabContent({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept=".jar" multiple />
+        <button
+          type="button"
+          onClick={() => setSearchOpen(true)}
+          className="btn-puffy inline-flex min-h-11 w-full items-center justify-center gap-2 px-5 py-2 text-sm sm:w-auto"
+        >
+          <Plus size={17} aria-hidden="true" />
+          <span>{t('api.mods.search_and_add')}</span>
+        </button>
         <button
           type="button"
           onClick={checkUpdates}
           disabled={checkingUpdates}
-          className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-800 disabled:opacity-50 dark:text-gray-900"
+          className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
         >
-          <RefreshCw size={16} className={checkingUpdates ? 'animate-spin' : ''} />
+          <RefreshCw size={16} aria-hidden="true" className={checkingUpdates ? 'animate-spin' : ''} />
           <span>{t('common.check_update')}</span>
         </button>
+        {canWrite && !uploading && (
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
+          >
+            <Upload size={16} aria-hidden="true" />
+            <span>{t('common.upload')} (.jar)</span>
+          </button>
+        )}
         {canWrite && !uploading && server?.server_type?.toLowerCase() === 'youer' && (
           <select
             aria-label={t('api.mods.target_dir_label')}
             value={uploadTargetDir}
             onChange={(e) => setUploadTargetDir(e.target.value as 'auto' | 'mods' | 'plugins')}
-            className="rounded-xl border border-pastel-blue/40 bg-white/85 px-3 py-2 text-xs font-bold text-gray-800 shadow-soft dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white"
           >
             <option value="auto">{t('api.mods.target_dir_auto')}</option>
             <option value="mods">mods/</option>
             <option value="plugins">plugins/</option>
           </select>
         )}
-        {canWrite && !uploading && (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-black text-gray-800 dark:text-gray-900"
-          >
-            <Upload size={16} />
-            <span>{t('common.upload')} (.jar)</span>
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setSearchOpen(true)}
-          className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-black text-gray-800 shadow-btn dark:text-gray-900"
-        >
-          <Plus size={16} />
-          <span>{t('api.mods.search_and_add')}</span>
-        </button>
       </div>
 
       <AnimatePresence>

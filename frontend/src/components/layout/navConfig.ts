@@ -24,15 +24,18 @@ import {
   History,
   Home,
   KeyRound,
+  MonitorCog,
   Package,
   Server,
   Settings,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Terminal,
   UserCog,
   UserPlus,
+  UserRound,
   Users,
   Workflow,
 } from 'lucide-react'
@@ -79,11 +82,16 @@ export const PRIMARY_NAV: PrimaryNavItem[] = [
   { key: 'settings', href: '/settings', labelKey: 'nav.settings_hub', icon: Settings, sections: ['/settings', '/security', '/admin', '/support', '/contributors'] },
 ]
 
-export type SettingsGroupKey = 'personal' | 'app' | 'people' | 'records' | 'about'
+export type SettingsGroupKey = 'personal' | 'shared' | 'people' | 'system' | 'records' | 'about'
+
+/** EN: Colour family that tells the groups apart at a glance. JA: グループを一目で見分けるための色の系統。 */
+export type SettingsGroupTone = 'pink' | 'blue' | 'purple' | 'green' | 'yellow' | 'gray'
 
 export interface SettingsGroup {
   key: SettingsGroupKey
   labelKey: string
+  icon: NavIcon
+  tone: SettingsGroupTone
   items: NavItem[]
 }
 
@@ -91,22 +99,26 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: 'personal',
     labelKey: 'settings_hub.group_personal',
+    icon: UserRound,
+    tone: 'pink',
     items: [{ href: '/security', labelKey: 'nav.personal_security', descKey: 'settings_hub.desc_security', icon: KeyRound }],
   },
   {
-    key: 'app',
-    labelKey: 'settings_hub.group_app',
+    key: 'shared',
+    labelKey: 'settings_hub.group_shared',
+    icon: Server,
+    tone: 'blue',
     items: [
-      { href: '/admin/settings', labelKey: 'nav.settings', descKey: 'settings_hub.desc_settings', icon: SlidersHorizontal, adminOnly: true, requiredPermission: 'menu.settings.read' },
       { href: '/admin/network', labelKey: 'nav.network', descKey: 'settings_hub.desc_network', icon: Globe, adminOnly: true },
       { href: '/admin/automation', labelKey: 'nav.automation_all', descKey: 'settings_hub.desc_automation', icon: Workflow, adminOnly: true, requiredPermission: 'menu.automation.read' },
       { href: '/admin/java', labelKey: 'nav.java', descKey: 'settings_hub.desc_java', icon: JavaCupIcon, adminOnly: true, requiredPermission: 'menu.settings.read' },
-      { href: '/admin/update', labelKey: 'nav.system_update', descKey: 'settings_hub.desc_update', icon: ArrowUpCircle, adminOnly: true },
     ],
   },
   {
     key: 'people',
     labelKey: 'nav.admin_group_access',
+    icon: Users,
+    tone: 'purple',
     items: [
       { href: '/admin/users', labelKey: 'nav.users', descKey: 'settings_hub.desc_users', icon: Users, adminOnly: true, requiredPermission: 'user.read' },
       { href: '/admin/roles', labelKey: 'nav.roles', descKey: 'settings_hub.desc_roles', icon: ShieldCheck, adminOnly: true, requiredPermission: 'role.read' },
@@ -116,8 +128,20 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
+    key: 'system',
+    labelKey: 'settings_hub.group_system',
+    icon: MonitorCog,
+    tone: 'green',
+    items: [
+      { href: '/admin/settings', labelKey: 'nav.settings', descKey: 'settings_hub.desc_settings', icon: SlidersHorizontal, adminOnly: true, requiredPermission: 'menu.settings.read' },
+      { href: '/admin/update', labelKey: 'nav.system_update', descKey: 'settings_hub.desc_update', icon: ArrowUpCircle, adminOnly: true },
+    ],
+  },
+  {
     key: 'records',
     labelKey: 'nav.admin_group_audit',
+    icon: ClipboardList,
+    tone: 'yellow',
     items: [
       { href: '/admin/audit', labelKey: 'nav.audit', descKey: 'settings_hub.desc_audit', icon: ClipboardList, adminOnly: true, requiredPermission: 'menu.audit.read' },
       { href: '/admin/logs', labelKey: 'nav.admin_logs', descKey: 'settings_hub.desc_logs', icon: FileText, adminOnly: true },
@@ -126,6 +150,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: 'about',
     labelKey: 'settings_hub.group_about',
+    icon: Sparkles,
+    tone: 'gray',
     items: [
       { href: '/support', labelKey: 'nav.support', descKey: 'settings_hub.desc_support', icon: Heart },
       { href: '/contributors', labelKey: 'nav.contributors', descKey: 'settings_hub.desc_contributors', icon: Award },

@@ -612,7 +612,12 @@
     "select_all": "すべて選択",
     "select_server": "サーバー {name} を選択",
     "selected_count": "{count} 台選択中",
-    "delete_type_name_prompt": "ファイルを完全削除するには、下の入力欄にサーバー名「{name}」を正確に入力してください。"
+    "delete_type_name_prompt": "ファイルを完全削除するには、下の入力欄にサーバー名「{name}」を正確に入力してください。",
+    "filter_title": "検索・絞り込み",
+    "filter_close": "検索・絞り込みを閉じる",
+    "bulk_title": "まとめて操作",
+    "bulk_hint": "操作するサーバーを選んでください",
+    "bulk_close": "選択を終える"
   },
   "console": {
     "title": "サーバーコンソール",
@@ -625,7 +630,7 @@
     "no_logs_connected": "サーバーログが表示されます...",
     "no_logs_connecting": "WebSocketに接続中...",
     "server_offline": "サーバー停止中",
-    "server_offline_hint": "サーバーが停止しています。起動ボタンを押してください。",
+    "server_offline_hint": "サーバーは停止しています。画面上部の「起動」を押すと、ここにコンソールが表示されます。",
     "crash_keyword": "サーバーがクラッシュしました (検出キーワード: {kw})",
     "watchdog_cpu_exceeded": "Watchdog: CPU 使用率 ({cpu}%) が上限 ({quota}%) を {seconds} 秒間連続で超過しています",
     "crash_exit_code": "サーバーがクラッシュしました (終了コード: {code})",
@@ -690,7 +695,6 @@
     "ws_disconnected": "コンソール接続が切断されました。再接続中…",
     "ws_restored": "接続が復帰しました。リアルタイム表示に戻ります。",
     "command_send_failed": "コマンドの送信に失敗しました",
-    "server_stopped_notice": "サーバーは停止しています。起動するとコンソールが自動で接続されます",
     "ws_fallback_http": "WebSocket に接続できないため、HTTP ポーリングモードで動作しています (コンソール更新が遅れる場合があります)",
     "ws_connecting": "WebSocket へ接続しています…",
     "ws_ticket_failed": "コンソール WebSocket 接続の認証チケット取得に失敗しました。",
@@ -4081,11 +4085,12 @@
     "type_plugin": "プラグイン",
     "install_btn": "インストール",
     "type_modpack": "Modpack",
-    "tab_mods_plugins": "MOD・プラグイン",
+    "tab_mods_plugins": "Mod・プラグイン",
     "paid_badge": "有料",
     "external_badge": "外部サイト",
     "external_only_notice": "このプラグインは有料または外部サイトで配布されているため直接ダウンロードできません。公式ページを開いて手動で購入・ダウンロードしてください。",
-    "open_official_page": "公式ページを開く"
+    "open_official_page": "公式ページを開く",
+    "view_switch": "表示する種類"
   },
   "footer": "© 2026 SectorSky",
   "tasks": {
@@ -4573,7 +4578,6 @@
     "tab_maintenance": "保守・管理",
     "tabs_aria_label": "サーバー設定カテゴリタブ",
     "tab_unsaved_badge": "未保存の変更があります",
-    "tab_unsaved_aria": "{tab}（未保存の変更あり）",
     "discard_changes": "変更を破棄",
     "discard_done": "未保存の変更を元に戻しました",
     "save_changes_btn": "設定を保存",
@@ -5268,7 +5272,8 @@
       "download_too_large": "ダウンロード対象ファイルが許可サイズ上限を超えています",
       "invalid_identifier": "不正な Mod またはプロジェクト ID です",
       "too_many_redirects": "ファイルのダウンロード中にリダイレクト回数が上限を超えました",
-      "external_download_unsupported": "このリソースは有料または外部配布のため直接ダウンロードできません。公式ページから取得して手動でアップロードしてください。"
+      "external_download_unsupported": "このリソースは有料または外部配布のため直接ダウンロードできません。公式ページから取得して手動でアップロードしてください。",
+      "filter_label": "状態で絞り込む"
     },
     "oauth": {
       "invalid_provider": "不明な OAuth プロバイダです",
@@ -6594,7 +6599,8 @@
     "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.（本ソフトウェアは非公式の Minecraft 管理ツールであり、Mojang AB または Microsoft Corporation の承認・提携を受けたものではありません。）",
     "trademark_notice": "Minecraft は Mojang Synergies AB の商標です。その他の製品名・サーバーソフトウェア名および商標は、それぞれの所有者に帰属します。",
     "support_link": "寄付・支援ページを開く",
-    "contributors_link": "貢献者・支援者一覧を見る"
+    "contributors_link": "貢献者・支援者一覧を見る",
+    "artwork_heading": "キャラクター画像の利用条件"
   },
   "api.import.archive_unsupported": "サポートされていないアーカイブ形式です",
   "api.import.too_large": "アーカイブの展開後サイズまたは圧縮率が上限を超えています",
@@ -7981,14 +7987,15 @@
     "list_separator": "・",
     "more_actions": "そのほかの操作",
     "advanced_open_label": "くわしい設定をいつも開く",
-    "advanced_open_desc": "折りたたまれている項目を、どの画面でも最初から表示します。この設定は、同じアカウントのすべての端末に反映されます。"
+    "advanced_open_desc": "折りたたまれている項目を、どの画面でも最初から表示します。この設定は、同じアカウントのすべての端末に反映されます。",
+    "section_switch": "いま開いている画面: {name}。押すと一覧を表示します",
+    "section_list": "一覧"
   },
   "settings_hub": {
     "description": "やりたいことから選べます。Ctrl+K でも検索できます。",
     "search": "設定を検索",
     "no_match": "一致する設定がありません。",
     "group_personal": "自分の設定",
-    "group_app": "このアプリ",
     "group_about": "SectorTail について",
     "account": "表示言語とパスワード",
     "desc_account": "自分の画面の言語と、ログイン用パスワードを変えます。",
@@ -8009,11 +8016,13 @@
     "desc_contributors": "開発に協力してくれた人を紹介します。",
     "desc_about": "バージョン、ライセンス、使用しているソフトウェアを表示します。",
     "guide": "はじめの案内",
-    "desc_guide": "最初の準備の手順をもう一度開きます。"
+    "desc_guide": "最初の準備の手順をもう一度開きます。",
+    "group_shared": "全サーバー共通",
+    "group_system": "システム"
   },
   "server_tabs": {
     "label": "{name} のメニュー",
-    "overview": "ようす",
+    "overview": "概要",
     "console": "コンソール",
     "logs": "過去のログ",
     "players": "プレイヤー",

@@ -241,7 +241,8 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 - **Console (`.console-window`)**: Exceptionally dark terminal window (`bg-gray-950 text-green-400 font-mono`) for readable server logs.
 - **Loading States**: Use `LoadingSpinner` for view loaders and `.loading-dot` + `.loading-dot--1/2/3` classes for splash indicators (never combine shorthand animations with inline `animationDelay`). Respect `prefers-reduced-motion: reduce`.
 - **Toasts**: `react-hot-toast` with `16px` border radius and the shared UI font configured in layout.
-- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `TabNav`, `ActionMenu`, `AdvancedSection`, `StatusPill`, `Switch`, and `CastImage` before writing a new variant.
+- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `TabNav`, `SectionNav`, `SegmentedTabs`, `ActionMenu`, `AdvancedSection`, `StatusPill`, `Switch`, and `CastImage` before writing a new variant.
+- **Switching vs. Acting**: Move between pages or sections with `TabNav` (up to four) or `SectionNav` (five or more; it becomes a list button where the row does not fit), and switch the view of one page with `SegmentedTabs`. Keep `.btn-puffy` for actions, and give it to one main action per group; the rest use `.btn-plain` or `ActionMenu`. Never build tabs that scroll sideways.
 - **Vector Icons (`YumekawaIcon` & `CountryFlagIcon`)**: Avoid OS emoji inconsistency in Web UI by rendering gradient-filled `YumekawaIcon` tokens (`--yk-*`), `lucide-react` strokes, and `country-flag-icons` flags (falling back to `globe`). External Discord message templates remain exempt for Discord Unicode emoji compatibility.
 
 ---

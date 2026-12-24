@@ -223,7 +223,7 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     await page.locator('.fixed.inset-0.z-50 .border-b button').last().click()
     await expect(page.locator('.fixed.inset-0.z-50')).toHaveCount(0, { timeout: 10_000 })
 
-    await page.getByRole('button', { name: /Datapacks|データパック/i }).click()
+    await page.getByRole('tab', { name: /Datapacks|データパック/i }).click()
     await expect(page.getByText(/No datapacks installed in this world yet|このワールドにはデータパックがありません/i)).toBeVisible({
       timeout: 10_000,
     })
@@ -406,7 +406,17 @@ test.describe('SectorTail phone navigation smoke flow', () => {
 
     await page.goto('/servers/e2e-demo/backup', { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { level: 1, name: 'E2E Demo Paper' })).toBeVisible()
-    await expect(page.locator('header [aria-current="page"]')).toBeInViewport()
+
+    // EN: On a phone every section is listed behind one button instead of a row that scrolls sideways.
+    // JA: スマホでは、横にスクロールする列ではなく、1 つのボタンからすべての区分を選ぶ。
+    await page.getByRole('button', { name: /^(Current section: Backups|いま開いている画面: バックアップ)/ }).click()
+    const sections = page.locator('header nav').filter({ visible: true })
+    await expect(sections.getByRole('link')).toHaveCount(8)
+    await expect(sections.locator('[aria-current="page"]')).toHaveAttribute('href', '/servers/e2e-demo/backup')
+    await expect(sections.locator('a[href="/servers/e2e-demo/settings"]')).toBeInViewport({ ratio: 1 })
+    await sections.locator('a[href="/servers/e2e-demo/players"]').click()
+    await expect(page).toHaveURL(/\/servers\/e2e-demo\/players$/)
+    await expect(page.getByRole('button', { name: /^(Current section: Players|いま開いている画面: プレイヤー)/ })).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('main').getByRole('button', { name: /^(Start|起動)$/ })).toBeVisible()
 
     await tabBar.locator('a[href="/settings"]').click()

@@ -612,7 +612,12 @@
     "select_all": "Select All",
     "select_server": "Select server {name}",
     "selected_count": "{count} selected",
-    "delete_type_name_prompt": "To permanently delete all server files, type the server name \"{name}\" below."
+    "delete_type_name_prompt": "To permanently delete all server files, type the server name \"{name}\" below.",
+    "filter_title": "Search and filter",
+    "filter_close": "Close search and filter",
+    "bulk_title": "Select several",
+    "bulk_hint": "Choose the servers to control",
+    "bulk_close": "Done"
   },
   "console": {
     "title": "Server Console",
@@ -625,7 +630,7 @@
     "no_logs_connected": "Server logs will appear here...",
     "no_logs_connecting": "Connecting to WebSocket...",
     "server_offline": "Server Offline",
-    "server_offline_hint": "The server is stopped. Press the start button to launch it.",
+    "server_offline_hint": "The server is stopped. Press Start at the top of the page and the console appears here.",
     "crash_keyword": "Server crashed (keyword detected: {kw})",
     "watchdog_cpu_exceeded": "Watchdog: CPU usage ({cpu}%) exceeded quota ({quota}%) continuously for {seconds}s",
     "crash_exit_code": "Server crashed (exit code: {code})",
@@ -690,7 +695,6 @@
     "ws_disconnected": "Console connection lost. Reconnecting…",
     "ws_restored": "Connection restored. Returning to real-time updates.",
     "command_send_failed": "Failed to send command",
-    "server_stopped_notice": "The server is stopped. The console will connect automatically when it starts",
     "ws_fallback_http": "WebSocket is unavailable; running in HTTP polling mode (console updates may be delayed)",
     "ws_connecting": "Connecting to WebSocket…",
     "ws_ticket_failed": "Failed to authenticate console WebSocket connection.",
@@ -4081,11 +4085,12 @@
     "type_plugin": "Plugin",
     "install_btn": "Install",
     "type_modpack": "Modpack",
-    "tab_mods_plugins": "Mods / Plugins",
+    "tab_mods_plugins": "Mods & plugins",
     "paid_badge": "Paid",
     "external_badge": "External",
     "external_only_notice": "This plugin cannot be downloaded directly here because it is paid or hosted on an external site. Open the official resource page to purchase or download the JAR manually.",
-    "open_official_page": "Open Official Page"
+    "open_official_page": "Open Official Page",
+    "view_switch": "What to show"
   },
   "footer": "© 2026 SectorSky",
   "tasks": {
@@ -4573,7 +4578,6 @@
     "tab_maintenance": "Maintenance",
     "tabs_aria_label": "Server settings category tabs",
     "tab_unsaved_badge": "Unsaved changes",
-    "tab_unsaved_aria": "{tab} (unsaved changes)",
     "discard_changes": "Discard Changes",
     "discard_done": "Reverted unsaved changes",
     "save_changes_btn": "Save Changes",
@@ -5268,7 +5272,8 @@
       "download_too_large": "Download file exceeds the maximum allowed size",
       "invalid_identifier": "Invalid mod or project identifier",
       "too_many_redirects": "Too many redirects while downloading file",
-      "external_download_unsupported": "This resource is paid or hosted externally and cannot be downloaded directly. Please download it from the official page and upload the JAR manually."
+      "external_download_unsupported": "This resource is paid or hosted externally and cannot be downloaded directly. Please download it from the official page and upload the JAR manually.",
+      "filter_label": "Filter by status"
     },
     "settings": {
       "unknown_key": "Unknown setting key: {key}",
@@ -6594,7 +6599,8 @@
     "mojang_disclaimer": "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
     "trademark_notice": "Minecraft is a trademark of Mojang Synergies AB. All other product names, server software names, and trademarks belong to their respective owners.",
     "support_link": "Support & Donate",
-    "contributors_link": "Contributors & Sponsors"
+    "contributors_link": "Contributors & Sponsors",
+    "artwork_heading": "Mascot Artwork Terms"
   },
   "api.import.archive_unsupported": "Unsupported archive format",
   "api.import.too_large": "The archive exceeds the maximum extracted size or compression ratio",
@@ -7981,14 +7987,15 @@
     "list_separator": ", ",
     "more_actions": "More actions",
     "advanced_open_label": "Always open advanced settings",
-    "advanced_open_desc": "Shows collapsed settings from the start on every screen. This applies to all devices signed in to your account."
+    "advanced_open_desc": "Shows collapsed settings from the start on every screen. This applies to all devices signed in to your account.",
+    "section_switch": "Current section: {name}. Press to show the list",
+    "section_list": "All"
   },
   "settings_hub": {
     "description": "Pick what you want to change. You can also search with Ctrl+K.",
     "search": "Search settings",
     "no_match": "No matching settings.",
     "group_personal": "Your settings",
-    "group_app": "This app",
     "group_about": "About SectorTail",
     "account": "Language and password",
     "desc_account": "Change your display language and sign-in password.",
@@ -8009,7 +8016,9 @@
     "desc_contributors": "People who helped build SectorTail.",
     "desc_about": "Version, license, and the software SectorTail uses.",
     "guide": "Getting started guide",
-    "desc_guide": "Open the first setup steps again."
+    "desc_guide": "Open the first setup steps again.",
+    "group_shared": "For all servers",
+    "group_system": "System"
   },
   "server_tabs": {
     "label": "Menu for {name}",

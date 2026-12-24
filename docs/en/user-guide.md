@@ -18,9 +18,10 @@ There are five destinations on every device. They are on the left on a computer 
 | **Servers** (`/servers`) | Add, import, start, and stop servers |
 | **Notifications** (`/notifications`) | Switch between the inbox, the trouble log, and notification rules with tabs |
 | **Analytics** (`/analytics`) | See how player counts and load change over time |
-| **Settings** (`/settings`) | One entry point for your own settings, app-wide settings, users and permissions, and records. Only items you may open are shown |
+| **Settings** (`/settings`) | One entry point, in color-coded groups, for your own settings, settings for all servers, users and permissions, the system, and records. Only items you may open are shown |
 
-- Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. Restart and force stop are in the "…" menu.
+- Opening a server pins its name, state, and start or stop button to the top. The tabs below lead straight to the console, players, backups, and more. On a phone, press the button with the current page name to open the list. Restart and force stop are in the "…" menu.
+- In the server list, the "…" menu opens **Search and filter** (name, status, category, tag) and **Select several** (start, stop, or restart servers together).
 - Settings that most people never change are folded into "Advanced settings". The closed heading still names what is inside. Turn on **Always open advanced settings** on the settings page to see them from the start on every device.
 - Press **Ctrl+K** (⌘K on a Mac) to jump to a page or server by name. Page names used up to `v0.0.11` work too.
 

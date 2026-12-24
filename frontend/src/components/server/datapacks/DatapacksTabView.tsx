@@ -118,22 +118,14 @@ export default function DatapacksTabView({
             onChange={(e) => void handleUploadChange(e)}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="btn-puffy flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-gray-800 dark:text-gray-900"
-          >
-            <RefreshCw size={14} />
-            <span>{t('common.refresh')}</span>
-          </button>
-          {data?.server_running && canConsoleWrite && (
+          {canWrite && (
             <button
               type="button"
-              onClick={() => setLivePrompt({ action: 'reload' })}
-              className="btn-puffy btn-puffy-green flex items-center gap-1.5 px-3 py-2 text-xs font-black text-gray-800 dark:text-gray-900"
+              onClick={() => setSearchOpen(true)}
+              className="btn-puffy inline-flex min-h-11 w-full items-center justify-center gap-2 px-5 py-2 text-sm sm:w-auto"
             >
-              <Terminal size={14} />
-              <span>{t('datapacks.reload_live_btn')}</span>
+              <Plus size={17} aria-hidden="true" />
+              <span>{t('datapacks.search_modrinth')}</span>
             </button>
           )}
           {canWrite && (
@@ -141,22 +133,31 @@ export default function DatapacksTabView({
               type="button"
               disabled={uploading}
               onClick={() => uploadInputRef.current?.click()}
-              className="btn-puffy flex items-center gap-1.5 px-3 py-2 text-xs font-black text-gray-800 disabled:opacity-50 dark:text-gray-900"
+              className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
             >
-              <Upload size={14} />
+              <Upload size={16} aria-hidden="true" />
               <span>{t('datapacks.upload_zip')}</span>
             </button>
           )}
-          {canWrite && (
+          {data?.server_running && canConsoleWrite && (
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
-              className="btn-puffy flex items-center gap-1.5 px-3 py-2 text-xs font-black text-gray-800 shadow-btn dark:text-gray-900"
+              onClick={() => setLivePrompt({ action: 'reload' })}
+              className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
             >
-              <Plus size={14} />
-              <span>{t('datapacks.search_modrinth')}</span>
+              <Terminal size={16} aria-hidden="true" />
+              <span>{t('datapacks.reload_live_btn')}</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            aria-label={t('common.refresh')}
+            title={t('common.refresh')}
+            className="btn-plain inline-flex min-h-11 min-w-11 items-center justify-center px-3"
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
 

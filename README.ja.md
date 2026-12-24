@@ -266,7 +266,7 @@ SectorTail の改善と継続的な開発を支えてくださる皆さまへの
 ## ライセンス・著作権
 
 - **ライセンス**: SectorTail は **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** のもとで公開されています。[LICENSE](LICENSE)、[NOTICE](NOTICE)、[`data/license/node-licenses.json`](data/license/node-licenses.json)、および [`data/license/python-licenses.json`](data/license/python-licenses.json) をご確認ください。
-- **キャラクター画像**: [`frontend/public/images/cast/`](frontend/public/images/cast/) の画像は GPL の対象外です。SectorTail を改変せずに使う範囲で利用できます。詳細は[利用条件](frontend/public/images/cast/LICENSE.md)を参照してください。
+- **キャラクター画像**: [`frontend/public/images/cast/`](frontend/public/images/cast/) の画像は GPL の対象外です。SectorTail を改変せずに使う範囲で利用できます。詳細は[利用条件](frontend/public/images/cast/LICENSE.ja.md)を参照してください。
 - **著作権表記**: Copyright © 2026 SectorSky.
 
 > [!IMPORTANT]

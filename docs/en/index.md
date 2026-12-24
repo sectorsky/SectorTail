@@ -54,7 +54,8 @@ Welcome to the official **SectorTail v0.0.11** documentation library. Every tech
 | [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI Agents, Devs | Maintainer / Rule & stack changes | Synced | 2026-12-24 |
 | [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | Backend Devs/AI | Maintainer / Backend rule changes | Synced | 2026-12-24 |
 | [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | Frontend Devs/AI | Maintainer / Frontend rule changes | Synced | 2026-12-23 |
-| [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI Authors, Devs | UI Owner / Any `globals.css` token edit | Synced | 2026-12-23 |
+| [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI Authors, Devs | UI Owner / Any `globals.css` token edit | Synced | 2026-12-24 |
+| [`frontend/public/images/cast/LICENSE.md`](../../frontend/public/images/cast/LICENSE.md) | [`frontend/public/images/cast/LICENSE.ja.md`](../../frontend/public/images/cast/LICENSE.ja.md) | Anyone redistributing SectorTail | Maintainers / when artwork or its terms change | Synced | 2026-12-24 |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | [`CONTRIBUTING.ja.md`](../../CONTRIBUTING.ja.md) | Contributors | Maintainer / Policy updates | Synced | 2026-12-23 |
 | [`SECURITY.md`](../../SECURITY.md) | [`SECURITY.ja.md`](../../SECURITY.ja.md) | Security Researchers | Maintainer / Disclosure policy updates | Synced | 2026-11-28 |
 | [`CODE_OF_CONDUCT.md`](../../CODE_OF_CONDUCT.md) | [`CODE_OF_CONDUCT.ja.md`](../../CODE_OF_CONDUCT.ja.md) | Community | Maintainer / Governance updates | Synced | 2026-11-28 |
@@ -77,7 +78,7 @@ Welcome to the official **SectorTail v0.0.11** documentation library. Every tech
 | [`docs/en/configuration.md`](configuration.md) | [`docs/ja/configuration.md`](../ja/configuration.md) | Installers, Devs | Config Owner / Any `Settings` key edit | Synced | 2026-12-24 |
 | [`docs/en/security-model.md`](security-model.md) | [`docs/ja/security-model.md`](../ja/security-model.md) | Operators, Security | Security Owner / Auth/guard changes | Synced | 2026-12-24 |
 | [`docs/en/admin-recovery.md`](admin-recovery.md) | [`docs/ja/admin-recovery.md`](../ja/admin-recovery.md) | Operators, Maintainers | Auth Maintainer / CLI/trigger changes | Synced | 2026-12-23 |
-| [`docs/en/testing-and-licensing.md`](testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](../ja/testing-and-licensing.md) | Developers, QA | QA/Legal Owner / Test or license updates | Synced | 2026-12-23 |
+| [`docs/en/testing-and-licensing.md`](testing-and-licensing.md) | [`docs/ja/testing-and-licensing.md`](../ja/testing-and-licensing.md) | Developers, QA | QA/Legal Owner / Test or license updates | Synced | 2026-12-24 |
 | [`docs/en/glossary.md`](glossary.md) | [`docs/ja/glossary.md`](../ja/glossary.md) | Translators, Devs | Doc Owner / New domain terms | Synced | 2026-12-24 |
 | [`docs/release/v0.0.1/IMPLEMENTATION_PLAN.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.md) | [`IMPLEMENTATION_PLAN.ja.md`](../release/v0.0.1/IMPLEMENTATION_PLAN.ja.md) | Release Mgrs | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |
 | [`docs/release/v0.0.1/TEST_PLAN.md`](../release/v0.0.1/TEST_PLAN.md) | [`TEST_PLAN.ja.md`](../release/v0.0.1/TEST_PLAN.ja.md) | QA | Release Snapshot (`v0.0.1`) | Synced | 2026-11-28 |

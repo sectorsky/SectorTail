@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ActionMenu from '@/components/ui/ActionMenu'
 import AdvancedSection from '@/components/ui/AdvancedSection'
 import CastImage from '@/components/ui/CastImage'
+import SectionNav from '@/components/ui/SectionNav'
 import TabNav from '@/components/ui/TabNav'
 import { AuthContext, type AuthUser } from '@/contexts/AuthContext'
 import { useUiPreferences } from '@/hooks/useUiPreferences'
@@ -122,9 +123,35 @@ describe('ActionMenu', () => {
 })
 
 it('TabNav marks only the current page', async () => {
-  await render(<TabNav label="tabs" active="b" items={[{ key: 'a', href: '/a', label: 'A' }, { key: 'b', href: '/b', label: 'B', badge: 120 }]} />)
+  await render(<TabNav label="tabs" active="b" items={[{ key: 'a', href: '/a', label: 'A' }, { key: 'b', href: '/b', label: 'B', mark: 'unsaved' }]} />)
   expect(Array.from(host.querySelectorAll('[aria-current="page"]')).map((el) => el.getAttribute('href'))).toEqual(['/b'])
-  expect(host.textContent).toContain('99+')
+  expect(host.querySelector('[aria-current="page"]')?.textContent).toContain('unsaved')
+})
+
+it('SectionNav lists every section behind one button and closes after a choice', async () => {
+  const onSelect = vi.fn()
+  const items = ['one', 'two', 'three'].map((key) => ({ key, label: key, mark: key === 'three' ? 'unsaved' : undefined }))
+  await render(<SectionNav fit="medium" label="sections" active="one" items={items} onSelect={onSelect} />)
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  expect(trigger.textContent).toContain('unsaved')
+  expect(host.querySelector('nav')).toBeNull()
+  await click(trigger)
+  const entries = Array.from(host.querySelectorAll('nav button'))
+  expect(entries.map((el) => el.textContent)).toEqual(['one', 'two', 'threeunsaved'])
+  expect(entries.map((el) => el.getAttribute('aria-current'))).toEqual(['true', null, null])
+  await click(entries[1])
+  expect(onSelect).toHaveBeenCalledWith('two')
+  expect(host.querySelector('nav')).toBeNull()
+})
+
+it('SectionNav closes with Escape and returns focus to its button', async () => {
+  await render(<SectionNav fit="wide" label="sections" active="a" items={[{ key: 'a', href: '/a', label: 'A' }, { key: 'b', href: '/b', label: 'B' }]} />)
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!
+  await click(trigger)
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(trigger)
 })
 
 it('CastImage falls back to the logo when the artwork is missing', async () => {

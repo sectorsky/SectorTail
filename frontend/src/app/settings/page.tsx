@@ -12,7 +12,7 @@ import AboutAppModal from '@/components/about/AboutAppModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useAppShell } from '@/components/layout/AppShell'
 import { visibleSettingsGroups, type SettingsGroupKey } from '@/components/layout/navConfig'
-import SettingsHubEntry, { type SettingsHubItem } from '@/components/settings/SettingsHubEntry'
+import SettingsHubGroup, { type SettingsHubItem } from '@/components/settings/SettingsHubGroup'
 import PageIntro from '@/components/ui/PageIntro'
 import Switch from '@/components/ui/Switch'
 import { useAuth } from '@/contexts/AuthContext'
@@ -35,7 +35,7 @@ function SettingsHub() {
       personal: [
         { key: 'account', label: t('settings_hub.account'), description: t('settings_hub.desc_account'), icon: Languages, onSelect: () => shell?.openAccountSettings() },
       ],
-      app: isAdmin
+      system: isAdmin
         ? [{ key: 'guide', label: t('settings_hub.guide'), description: t('settings_hub.desc_guide'), icon: Rocket, onSelect: () => shell?.openSetupGuide() }]
         : [],
       about: [{ key: 'about', label: t('nav.about'), description: t('settings_hub.desc_about'), icon: Info, onSelect: () => setAboutOpen(true) }],
@@ -45,6 +45,8 @@ function SettingsHub() {
       .map((group) => ({
         key: group.key,
         label: t(group.labelKey),
+        icon: group.icon,
+        tone: group.tone,
         items: [
           ...(group.key === 'personal' ? (extras.personal ?? []) : []),
           ...group.items.map<SettingsHubItem>((item) => ({
@@ -78,28 +80,20 @@ function SettingsHub() {
 
       {groups.length === 0 && <p className="text-sm font-bold text-gray-500 dark:text-gray-300">{t('settings_hub.no_match')}</p>}
 
-      {groups.map((group) => (
-        <section key={group.key} aria-labelledby={`settings-${group.key}`} className="space-y-3">
-          <h2 id={`settings-${group.key}`} className="text-lg font-black text-gray-800 dark:text-white">{group.label}</h2>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {group.items.map((item) => (
-              <li key={item.key}>
-                <SettingsHubEntry item={item} />
-              </li>
-            ))}
-          </ul>
-          {group.key === 'personal' && !query.trim() && (
-            <div className="card-puffy flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+      <div className="gap-5 lg:columns-2">
+        {groups.map((group) => (
+          <SettingsHubGroup key={group.key} id={group.key} label={group.label} icon={group.icon} tone={group.tone} items={group.items}>
+            {group.key === 'personal' && !query.trim() && (
               <Switch
                 checked={preferences.advanced_open}
                 onChange={(checked) => void update({ advanced_open: checked })}
                 label={t('ui.advanced_open_label')}
                 description={t('ui.advanced_open_desc')}
               />
-            </div>
-          )}
-        </section>
-      ))}
+            )}
+          </SettingsHubGroup>
+        ))}
+      </div>
 
       <button type="button" onClick={() => void logout()} className="btn-plain inline-flex items-center gap-2 text-sm">
         <LogOut size={17} aria-hidden="true" />

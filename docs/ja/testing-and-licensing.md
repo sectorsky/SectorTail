@@ -58,7 +58,7 @@ npm run validate-licenses  # または node scripts/validate-licenses.js
 
 次の 2 つの同梱アセットには個別の条件があり、[NOTICE](../../NOTICE) にも記載しています。
 - **Rounded M+ 1c**（[frontend/src/app/fonts/](../../frontend/src/app/fonts/OFL.txt)）: SIL Open Font License 1.1。サブセットは [scripts/build_ui_fonts.py](../../scripts/build_ui_fonts.py) で再生成できます。
-- **キャラクター画像**（[frontend/public/images/cast/](../../frontend/public/images/cast/LICENSE.md)）: GPL の対象外です。改変版を配布する場合は削除または差し替えが必要です。画像がない場合、アプリはロゴを表示します。
+- **キャラクター画像**（[frontend/public/images/cast/](../../frontend/public/images/cast/LICENSE.ja.md)）: GPL の対象外です。改変版を配布する場合は削除または差し替えが必要です。画像がない場合、アプリはロゴを表示します。
 
 ---
 

@@ -162,7 +162,6 @@ export function useConsoleConnection(
         serverStoppedRef.current = true
         setServerStatus('stopped')
         setConnected(false)
-        toast(t('console.server_stopped_notice'))
         return
       }
       if (unmountedRef.current) return

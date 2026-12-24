@@ -18,17 +18,18 @@ import { useTaskPoller } from '@/hooks/useTaskPoller'
 import { YumekawaIcon } from '@/components/icons/YumekawaIcon'
 import CreateServerModal from '@/components/server/CreateServerModal'
 import ImportModal from '@/components/import/ImportModal'
+import ServerBulkBar, { type BulkAction } from '@/components/server/ServerBulkBar'
 import ServerCloneModal from '@/components/server/ServerCloneModal'
 import ServerDeleteModal from '@/components/server/ServerDeleteModal'
-import ServerFilterBulkBar from '@/components/server/ServerFilterBulkBar'
+import ServerFilterBar from '@/components/server/ServerFilterBar'
 import ServerListHeader from '@/components/server/ServerListHeader'
 import SortableServerCardItem from '@/components/server/SortableServerCardItem'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import { useServerFilters } from '@/hooks/useServerFilters'
 import { useServerOrder } from '@/hooks/useServerOrder'
 import { serverApi, isDocumentHidden, isBackgroundNetworkError } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
-import { getCategoryByServerType } from '@/lib/serverTypes'
 import { MinecraftServer } from '@/types'
 
 /**
@@ -49,10 +50,8 @@ export default function ServersPage() {
   const [cloneTarget, setCloneTarget] = useState<MinecraftServer | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
+  const filters = useServerFilters(servers)
+  const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
 
@@ -112,40 +111,36 @@ export default function ServersPage() {
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVis) }
   }, [load])
 
-  const allTags = useMemo(() => {
-    const s = new Set<string>()
-    servers.forEach((srv) => (srv.tags || []).forEach((tg) => s.add(tg)))
-    return Array.from(s).sort()
-  }, [servers])
-
-  const visibleServers = useMemo(() => {
-    if (isReordering) return displayServers
-    const q = search.trim().toLowerCase()
-    return displayServers.filter((srv) => {
-      if (statusFilter && srv.status !== statusFilter) return false
-      const cat = srv.category || getCategoryByServerType(srv.server_type)
-      if (categoryFilter && cat !== categoryFilter) return false
-      if (tagFilter && !(srv.tags || []).includes(tagFilter)) return false
-      if (q) {
-        const hay = [srv.name, srv.display_name, srv.mc_version, srv.server_type, ...(srv.tags || [])]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [displayServers, isReordering, search, statusFilter, categoryFilter, tagFilter])
+  const { apply: applyFilters } = filters
+  const visibleServers = useMemo(
+    () => (isReordering ? displayServers : applyFilters(displayServers)),
+    [applyFilters, displayServers, isReordering],
+  )
 
   const selectedServers = useMemo(
     () => servers.filter((s) => selectedIds.has(s.id)),
     [servers, selectedIds],
   )
-  const canBulkStart = selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_START, s.id))
-  const canBulkStop = selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_STOP, s.id))
-  const canBulkRestart = selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_RESTART, s.id))
+  const bulkAllowed = {
+    start: selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_START, s.id)),
+    stop: selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_STOP, s.id)),
+    restart: selectedServers.some((s) => hasServerPermission(PERM.LIFECYCLE_RESTART, s.id)),
+  }
 
-  const handleBulkAction = async (action: 'start' | 'stop' | 'restart') => {
+  const toggleSelected = (serverId: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (!next.delete(serverId)) next.add(serverId)
+      return next
+    })
+  }
+
+  const closeSelection = () => {
+    setSelecting(false)
+    setSelectedIds(new Set())
+  }
+
+  const handleBulkAction = async (action: BulkAction) => {
     const permKey = action === 'start' ? PERM.LIFECYCLE_START : action === 'stop' ? PERM.LIFECYCLE_STOP : PERM.LIFECYCLE_RESTART
     const targets = selectedServers.filter((s) => hasServerPermission(permKey, s.id))
     if (targets.length === 0) return
@@ -173,33 +168,35 @@ export default function ServersPage() {
           canCreate={canCreate}
           savingOrder={savingOrder}
           onRefresh={() => load(false)}
-          onStartReorder={() => { setSelectedIds(new Set()); startReorder() }}
+          onStartReorder={() => { closeSelection(); startReorder() }}
           onCancelReorder={cancelReorder}
           onSaveOrder={() => void saveOrder()}
           onOpenImport={() => setShowImport(true)}
           onOpenCreate={() => setShowCreate(true)}
+          onOpenFilters={() => filters.toggle(true)}
+          onOpenSelection={() => setSelecting(true)}
         />
 
-        {!loading && servers.length > 0 && !isReordering && (
-          <ServerFilterBulkBar
-            search={search}
-            onSearchChange={setSearch}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            categoryFilter={categoryFilter}
-            onCategoryFilterChange={setCategoryFilter}
-            tagFilter={tagFilter}
-            onTagFilterChange={setTagFilter}
-            allTags={allTags}
+        {!loading && servers.length > 0 && !isReordering && filters.open && (
+          <ServerFilterBar
+            values={filters.values}
+            tags={filters.allTags}
+            active={filters.active}
+            onChange={filters.update}
+            onReset={filters.reset}
+            onClose={() => filters.toggle(false)}
+          />
+        )}
+        {!loading && !isReordering && selecting && (
+          <ServerBulkBar
             visibleServers={visibleServers}
             selectedIds={selectedIds}
+            allowed={bulkAllowed}
+            busy={bulkBusy}
             onSelectAllVisible={() => setSelectedIds(new Set(visibleServers.map((s) => s.id)))}
             onClearSelection={() => setSelectedIds(new Set())}
-            onBulkAction={handleBulkAction}
-            bulkBusy={bulkBusy}
-            canBulkStart={canBulkStart}
-            canBulkStop={canBulkStop}
-            canBulkRestart={canBulkRestart}
+            onRun={handleBulkAction}
+            onClose={closeSelection}
           />
         )}
 
@@ -243,15 +240,8 @@ export default function ServersPage() {
                   isDragOver={dragOverId === s.id}
                   disabled={savingOrder}
                   selected={selectedIds.has(s.id)}
-                  onToggleSelect={(sid) =>
-                    setSelectedIds((cur) => {
-                      const next = new Set(cur)
-                      if (next.has(sid)) next.delete(sid)
-                      else next.add(sid)
-                      return next
-                    })
-                  }
-                  onTagClick={(tg) => setTagFilter((cur) => (cur === tg ? '' : tg))}
+                  onToggleSelect={selecting ? toggleSelected : undefined}
+                  onTagClick={filters.toggleTag}
                   onClone={() => setCloneTarget(s)}
                   onRefresh={() => load(true)}
                   onDelete={() => setDeleteTarget(s)}

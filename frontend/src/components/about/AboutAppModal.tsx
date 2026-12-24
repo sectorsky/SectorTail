@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowUpCircle, Award, ChevronDown, Heart, Info, Package, Search, Sparkles, X, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import LegalNotices from '@/components/about/LegalNotices'
 
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -151,6 +152,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
         ...(appInfo.legal?.trademarks ?? {}),
         ...(summary?.app?.legal?.trademarks ?? {}),
       },
+      artwork: summary?.app?.legal?.artwork ?? appInfo.legal?.artwork,
     },
   }
   const [summaryLoading, setSummaryLoading] = useState(false)
@@ -737,17 +739,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
             {resolveLocalizedText(activeAppInfo.license.summary, lang)}
           </p>
         </div>
-        <div className="rounded-2xl border border-pastel-blue/20 bg-white/60 p-4 shadow-sm dark:border-dream-border dark:bg-dream-surface/60">
-          <h4 className="mb-1.5 text-xs font-black text-gray-700 dark:text-gray-200">
-            {t('about.disclaimer_heading')}
-          </h4>
-          <p className="whitespace-pre-line text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-            {resolveLocalizedText(activeAppInfo.legal?.disclaimer, lang, t('about.mojang_disclaimer'))}
-          </p>
-          <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-            {resolveLocalizedText(activeAppInfo.legal?.trademarks, lang, t('about.trademark_notice'))}
-          </p>
-        </div>
+        <LegalNotices legal={activeAppInfo.legal} lang={lang} />
 
         <div className="flex flex-wrap gap-2">
           <Link

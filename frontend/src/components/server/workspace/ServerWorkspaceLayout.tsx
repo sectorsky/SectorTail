@@ -14,8 +14,8 @@ import AppShell from '@/components/layout/AppShell'
 import { findActiveServerTab, serverHref, visibleServerTabs } from '@/components/layout/navConfig'
 import ServerIcon from '@/components/server/ServerIcon'
 import ServerPowerControls, { ServerPowerDialogs, useServerPower } from '@/components/server/workspace/ServerPowerControls'
+import SectionNav from '@/components/ui/SectionNav'
 import StatusPill, { StatusDot } from '@/components/ui/StatusPill'
-import TabNav from '@/components/ui/TabNav'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerWorkspace } from '@/hooks/useServerWorkspace'
@@ -61,7 +61,8 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
       }
       headerActions={<ServerPowerControls power={power} />}
       headerBelow={
-        <TabNav
+        <SectionNav
+          fit="wide"
           label={t('server_tabs.label', { name })}
           active={findActiveServerTab(pathname, server.id)}
           items={tabs.map((tab) => ({ key: tab.key, href: serverHref(server.id, tab.suffix), label: t(tab.labelKey), icon: tab.icon }))}

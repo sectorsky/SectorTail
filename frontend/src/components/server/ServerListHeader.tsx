@@ -7,7 +7,7 @@
  * JA: サーバー一覧ページ上部のツールバー（件数・各操作ボタン・並べ替え保存ボタン）と案内バナー。
  */
 
-import { AlertTriangle, ArrowUpDown, Check, FolderOpen, HardDriveDownload, Plus, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpDown, Check, CheckSquare, FolderOpen, HardDriveDownload, Plus, RefreshCw, Search, X } from 'lucide-react'
 import ActionMenu from '@/components/ui/ActionMenu'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -28,6 +28,8 @@ interface ServerListHeaderProps {
   onSaveOrder: () => void
   onOpenImport: () => void
   onOpenCreate: () => void
+  onOpenFilters: () => void
+  onOpenSelection: () => void
 }
 
 /**
@@ -47,6 +49,8 @@ export default function ServerListHeader({
   onSaveOrder,
   onOpenImport,
   onOpenCreate,
+  onOpenFilters,
+  onOpenSelection,
 }: ServerListHeaderProps) {
   const { t } = useI18n()
   const { hasPermission } = useAuth()
@@ -89,6 +93,8 @@ export default function ServerListHeader({
               )}
               <ActionMenu
                 items={[
+                  { key: 'filter', label: t('servers.filter_title'), icon: Search, onSelect: onOpenFilters, hidden: serverCount === 0 },
+                  { key: 'bulk', label: t('servers.bulk_title'), icon: CheckSquare, onSelect: onOpenSelection, hidden: serverCount === 0 },
                   { key: 'reorder', label: t('servers.reorder_mode'), icon: ArrowUpDown, onSelect: onStartReorder, hidden: !canReorder },
                   { key: 'files', label: t('nav.files'), icon: FolderOpen, href: '/files', hidden: !hasPermission(PERM.MENU_FILES_READ) },
                   { key: 'refresh', label: t('common.refresh'), icon: RefreshCw, onSelect: onRefresh },
