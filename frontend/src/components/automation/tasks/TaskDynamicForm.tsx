@@ -129,7 +129,7 @@ export default function TaskDynamicForm({
 
   if (visibleFields.length === 0) {
     return (
-      <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+      <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
         {t('automation.task_no_fields')}
       </p>
     )
@@ -163,7 +163,7 @@ export default function TaskDynamicForm({
 
       {advanced.length > 0 && (
         <div className="rounded-2xl border border-pastel-blue/25 bg-white/40 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-          <div className="flex w-full items-center gap-1 px-1 py-0.5 text-xs font-black text-gray-500 dark:text-gray-300">
+          <div className="flex w-full items-center gap-1 px-1 py-0.5 text-sm font-bold text-gray-700 dark:text-gray-100">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
@@ -171,7 +171,7 @@ export default function TaskDynamicForm({
               aria-controls={advancedPanelId}
               className="-mx-1 -my-0.5 flex flex-1 items-center gap-1 rounded-xl px-1.5 py-1 text-left transition hover:bg-pastel-blue/20 dark:hover:bg-dream-surface"
             >
-              {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+              {showAdvanced ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               <span>{t('automation.task_advanced_section')}</span>
             </button>
             <Tooltip text={t('automation.task_advanced_section_tip')} />
@@ -209,7 +209,7 @@ export default function TaskDynamicForm({
       )}
 
       {!definition.implemented && (
-        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           {t('automation.task_pending_impl')}
         </p>
       )}

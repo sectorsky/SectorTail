@@ -166,7 +166,13 @@ describe('DatapacksTabView', () => {
     expect(container.textContent).toContain('pack_format: 48')
     expect(container.textContent).toContain('Helpful vanilla tweaks')
 
-    const toggleBtn = container.querySelector('button[title="api.mods.disable_btn"]') as HTMLButtonElement
+    // EN: The menu and the dialog render outside the component. JA: メニューとダイアログは部品の外側に描画される。
+    await act(async () => {
+      (container.querySelector('button[aria-label="mods.item_actions"]') as HTMLButtonElement).click()
+    })
+    const toggleBtn = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((item) =>
+      item.textContent?.includes('api.mods.disable_btn'),
+    ) as HTMLElement
     expect(toggleBtn).toBeTruthy()
     await act(async () => {
       toggleBtn.click()
@@ -174,10 +180,10 @@ describe('DatapacksTabView', () => {
     await flushAsync()
 
     expect(mockToggle).toHaveBeenCalledWith('srv-java', 'vanilla_tweaks.zip', false)
-    expect(container.textContent).toContain('datapacks.live_modal_title')
-    expect(container.textContent).toContain('/datapack disable "file/vanilla_tweaks.zip"')
+    expect(document.body.textContent).toContain('datapacks.live_modal_title')
+    expect(document.body.textContent).toContain('/datapack disable "file/vanilla_tweaks.zip"')
 
-    const applyBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const applyBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('datapacks.live_apply_now_btn'),
     ) as HTMLButtonElement
     expect(applyBtn).toBeTruthy()

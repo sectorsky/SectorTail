@@ -12,14 +12,14 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Optional, Sequence
 
-from models import AutomationProfile, Backup, MinecraftServer, ServerCrashRecord, ServerMetric, User
+from models import AutomationProfile, Backup, MinecraftServer, Notification, ServerCrashRecord, ServerMetric, User
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import permission_service as perms
 from services.automation_engine.play_time import played_minutes
 from services.automation_engine.task_normalize import parse_tasks_field
-from services.dashboard_widget_builders import as_utc, to_utc_iso
+from services.dashboard_widget_builders import BACKUP_SUCCEEDED, as_utc, to_utc_iso
 from services.server_capabilities import get_server_capabilities
 
 DEFAULT_AWAY = timedelta(hours=24)
@@ -103,10 +103,18 @@ async def build_away_digest_widget(
             )
         if await allowed("server.backup.read", server.id):
             row["backups"] = await _count_since(
-                db, Backup, Backup.created_at, server.id, since, Backup.status == "completed"
+                db, Backup, Backup.created_at, server.id, since, Backup.status == BACKUP_SUCCEEDED
             )
+            # EN: A backup that fails early leaves no backup row, but always a notification.
+            # JA: 早い段階で失敗したバックアップは記録の行を残さないが、通知は必ず残る。
             row["failed_backups"] = await _count_since(
-                db, Backup, Backup.created_at, server.id, since, Backup.status == "failed"
+                db,
+                Notification,
+                Notification.created_at,
+                server.id,
+                since,
+                Notification.type == "backup",
+                Notification.status == "failed",
             )
         rows.append(row)
     return {"since": to_utc_iso(since), "servers": rows}

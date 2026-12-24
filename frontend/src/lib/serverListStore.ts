@@ -13,9 +13,11 @@ import type { MinecraftServer } from '@/types'
 export interface ServerListSnapshot {
   servers: MinecraftServer[]
   loaded: boolean
+  /** EN: The first request finished, even if it failed. JA: 最初の取得が、失敗も含めて終わったかどうか。 */
+  settled: boolean
 }
 
-const EMPTY: ServerListSnapshot = { servers: [], loaded: false }
+const EMPTY: ServerListSnapshot = { servers: [], loaded: false, settled: false }
 const MIN_INTERVAL_MS = 1000
 
 let snapshot: ServerListSnapshot = EMPTY
@@ -74,10 +76,11 @@ export function refreshServerList({ force = false }: { force?: boolean } = {}): 
   inFlight = serverApi
     .list()
     .then((res) => {
-      if (requestedBy === ownerId) publish({ servers: Array.isArray(res.data) ? res.data : [], loaded: true })
+      if (requestedBy === ownerId) publish({ servers: Array.isArray(res.data) ? res.data : [], loaded: true, settled: true })
     })
     .catch(() => {
       // EN: Keep the last known list; the next refresh recovers. JA: 直前の一覧を維持し、次回の更新で回復させる。
+      if (requestedBy === ownerId && !snapshot.settled) publish({ ...snapshot, settled: true })
     })
     .finally(() => {
       inFlight = null

@@ -10,6 +10,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { Users } from 'lucide-react'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import AppShell from '@/components/layout/AppShell'
 import { findActiveServerTab, serverHref, visibleServerTabs } from '@/components/layout/navConfig'
 import ServerIcon from '@/components/server/ServerIcon'
@@ -87,11 +88,15 @@ function ServerFrame({ server, live, onRefresh, children }: ServerFrameProps) {
 
 export default function ServerWorkspaceLayout({ serverId, children }: { serverId: string; children: ReactNode }) {
   const { t } = useI18n()
-  const { server, live, refresh } = useServerWorkspace(serverId)
+  const { user } = useAuth()
+  const { server, settled, live, refresh } = useServerWorkspace(serverId)
   if (!server) {
+    // EN: Rendering the page before the frame is known would mount it twice and repeat all of its requests.
+    // JA: 枠が決まる前に中身を表示すると、画面が 2 回作られ、すべての通信が繰り返される。
+    const waiting = Boolean(user) && !settled
     return (
       <AppShell title="" back={{ href: '/servers', label: t('nav.servers') }}>
-        {children}
+        {waiting ? <LoadingSpinner size="lg" className="py-24" /> : children}
       </AppShell>
     )
   }

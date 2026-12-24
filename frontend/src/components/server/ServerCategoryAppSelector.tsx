@@ -95,7 +95,7 @@ export default function ServerCategoryAppSelector({
   const labelCls =
     variant === 'settings'
       ? 'block text-sm font-bold text-gray-700 dark:text-white mb-1'
-      : 'text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block'
+      : 'text-sm font-bold text-gray-700 dark:text-gray-100 mb-1 block'
 
   const handleCategoryChange = (nextCategory: ServerCategory) => {
     setSelectedCategory(nextCategory)
@@ -130,7 +130,7 @@ export default function ServerCategoryAppSelector({
             ))}
           </select>
           {categoryDesc && (
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate" title={categoryDesc}>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mt-1 truncate" title={categoryDesc}>
               {categoryDesc}
             </p>
           )}
@@ -181,7 +181,7 @@ export default function ServerCategoryAppSelector({
               </span>
             </div>
             {appDesc && (
-              <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5 truncate" title={appDesc}>
+              <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5 truncate" title={appDesc}>
                 {appDesc}
               </p>
             )}

@@ -241,7 +241,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **コンソール窓 (`.console-window`)**: ログ可読性のため例外的に暗色端末スタイル（`bg-gray-950 text-green-400 font-mono`）を採用する領域です。
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
 - **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
-- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CopyAddress`・`CastImage` を使います。
+- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`Field`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CopyAddress`・`CastImage` を使います。
 - **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅では一覧ボタンになる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブは作りません。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 

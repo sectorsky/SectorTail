@@ -254,7 +254,6 @@ export default function EditorContainer({
               isDirty={activeTab.isDirty}
               isSaving={actions.isSaving}
               encoding={activeTab.encoding || 'utf-8'}
-              syntaxError={syntaxValidation.error}
               onEncodingChange={actions.handleEncodingChange}
               onToggleEol={handleToggleEol}
             />

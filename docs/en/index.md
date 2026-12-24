@@ -53,7 +53,7 @@ Welcome to the official **SectorTail v0.0.11** documentation library. Every tech
 | [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | All Visitors | Maintainer / Release & feature changes | Synced | 2026-12-24 |
 | [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI Agents, Devs | Maintainer / Rule & stack changes | Synced | 2026-12-24 |
 | [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | Backend Devs/AI | Maintainer / Backend rule changes | Synced | 2026-12-24 |
-| [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | Frontend Devs/AI | Maintainer / Frontend rule changes | Synced | 2026-12-23 |
+| [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | Frontend Devs/AI | Maintainer / Frontend rule changes | Synced | 2026-12-24 |
 | [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI Authors, Devs | UI Owner / Any `globals.css` token edit | Synced | 2026-12-24 |
 | [`frontend/public/images/cast/LICENSE.md`](../../frontend/public/images/cast/LICENSE.md) | [`frontend/public/images/cast/LICENSE.ja.md`](../../frontend/public/images/cast/LICENSE.ja.md) | Anyone redistributing SectorTail | Maintainers / when artwork or its terms change | Synced | 2026-12-24 |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | [`CONTRIBUTING.ja.md`](../../CONTRIBUTING.ja.md) | Contributors | Maintainer / Policy updates | Synced | 2026-12-23 |

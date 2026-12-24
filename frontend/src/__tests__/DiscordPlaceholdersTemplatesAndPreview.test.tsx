@@ -85,6 +85,10 @@ const mockAuthValue = {
   hasServerPermission: () => true,
 }
 
+vi.mock('@/hooks/useUiPreferences', () => ({
+  useUiPreferences: () => ({ preferences: { advanced_open: true, dismissed_guides: [], home_seen_at: null } }),
+}))
+
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => mockAuthValue,
 }))
@@ -539,7 +543,7 @@ describe('Discord placeholders, portal picker, responsive preview, relay, and ev
     })
     const boxes = Array.from(container.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[]
     await act(async () => {
-      boxes[2].click()
+      boxes[1].click()
     })
     expect(latest.events.crash.use_custom_template).toBe(true)
 

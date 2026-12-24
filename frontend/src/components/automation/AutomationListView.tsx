@@ -7,9 +7,7 @@
  * JA: 種別タブと操作を備え、全体画面とサーバー別画面で共用するオートメーション一覧。
  */
 
-import { AnimatePresence, motion } from 'framer-motion'
-import { FlaskConical, History, Plus, Upload, Workflow } from 'lucide-react'
-import Link from 'next/link'
+import { FlaskConical, History, Plus, Upload } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
@@ -21,6 +19,9 @@ import AutomationRunNowModal from '@/components/automation/AutomationRunNowModal
 import type { AutomationTemplateId } from '@/components/automation/automationTemplates'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import ActionMenu from '@/components/ui/ActionMenu'
+import EmptyState from '@/components/ui/EmptyState'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAutomations } from '@/hooks/useAutomations'
 import type { Automation, TriggerType } from '@/lib/automation'
@@ -28,9 +29,6 @@ import { langToBcp47 } from '@/lib/utils'
 
 const FILTERS = ['all', 'schedule', 'event'] as const
 type Filter = 'all' | TriggerType
-
-const TOOL_BTN =
-  'flex items-center gap-1.5 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg'
 
 interface Props {
   serverId?: string
@@ -71,49 +69,44 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
     type === 'all' ? api.automations.length : api.automations.filter((a) => a.trigger.type === type).length
   const visible = api.automations.filter((a) => filter === 'all' || a.trigger.type === filter)
 
+  const createButton = canWrite && (
+    <button type="button" onClick={() => setEditing({ automation: null })} className="btn-puffy inline-flex min-h-12 items-center gap-2 px-5 text-base">
+      <Plus size={18} aria-hidden="true" /> {t('automation.create_profile')}
+    </button>
+  )
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2.5 font-black text-gray-800 dark:text-white">
-          <Workflow size={20} className="text-pink-400 dark:text-dream-neon-pink" />
-          {t('automation.title')}
-          {!serverId && <span className="text-sm text-gray-400">{t('automation.scope_global')}</span>}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setHistoryTarget({})} className={TOOL_BTN}>
-            <History size={14} /> {t('automation.history.open_all')}
-          </button>
-          <Link href={`${pathname}/test`} title={t('automation.test_console.open_tooltip')} className={TOOL_BTN}>
-            <FlaskConical size={14} /> {t('automation.test_console.open_button')}
-          </Link>
-          {canWrite && (
-            <>
-              <input
-                ref={importInputRef}
-                type="file"
-                accept=".json,application/json"
-                aria-label={t('automation.import_json')}
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (file) void api.importJson(file)
-                }}
-              />
-              <button type="button" onClick={() => importInputRef.current?.click()} className={TOOL_BTN}>
-                <Upload size={14} /> {t('automation.import_json')}
-              </button>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => setEditing({ automation: null })}
-                className="btn-puffy flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-gray-700"
-              >
-                <Plus size={14} /> {t('automation.create_profile')}
-              </motion.button>
-            </>
-          )}
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedTabs
+          size="small"
+          label={t('automation.filter.label')}
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((type) => ({ key: type, label: t(type === 'all' ? 'automation.filter.all' : `automation.type.${type}`), count: countOf(type) }))}
+          className="w-full sm:w-auto"
+        />
+        <div className="ml-auto flex items-center gap-2.5">
+          {createButton}
+          <ActionMenu
+            items={[
+              { key: 'history', label: t('automation.history.open_all'), icon: History, onSelect: () => setHistoryTarget({}) },
+              { key: 'test', label: t('automation.test_console.open_button'), icon: FlaskConical, href: `${pathname}/test` },
+              { key: 'import', label: t('automation.import_json'), icon: Upload, onSelect: () => importInputRef.current?.click(), hidden: !canWrite },
+            ]}
+          />
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label={t('automation.import_json')}
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void api.importJson(file)
+            }}
+          />
         </div>
       </div>
 
@@ -126,34 +119,14 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         onDecision={api.decideConfirmation}
       />
 
-      <div role="tablist" aria-label={t('automation.filter.label')} className="grid grid-cols-3 gap-1.5 rounded-2xl bg-pastel-blue/15 p-1 sm:inline-grid sm:min-w-96 dark:bg-dream-bg/60">
-        {FILTERS.map((type) => (
-          <button
-            key={type}
-            type="button"
-            role="tab"
-            aria-selected={filter === type}
-            onClick={() => setFilter(type)}
-            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-black transition sm:px-4 ${
-              filter === type
-                ? 'bg-white text-gray-800 shadow-sm dark:bg-dream-surface dark:text-white'
-                : 'text-gray-500 hover:bg-white/50 dark:text-gray-300 dark:hover:bg-dream-surface/50'
-            }`}
-          >
-            <span className="truncate">{t(type === 'all' ? 'automation.filter.all' : `automation.type.${type}`)}</span>
-            <span className="rounded-full bg-pastel-blue/30 px-1.5 text-xs dark:bg-dream-border">{countOf(type)}</span>
-          </button>
-        ))}
-      </div>
-
       {api.loading ? (
         <LoadingSpinner className="py-12" />
       ) : visible.length === 0 ? (
-        <p className="rounded-3xl border-2 border-dashed border-pastel-blue/30 py-10 text-center text-sm text-gray-400 dark:border-dream-border">
-          {t(filter === 'all' ? 'automation.no_profiles' : 'automation.filter.empty')}
-        </p>
+        filter === 'all'
+          ? <EmptyState title={t('automation.empty_title')} description={t('automation.empty_desc')} actions={createButton} />
+          : <p className="py-12 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('automation.filter.empty')}</p>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-2">
           {visible.map((item) => (
             <AutomationProfileCard
               key={item.id}
@@ -175,48 +148,41 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
         </div>
       )}
 
-      <AnimatePresence>
-        {editing && (
-          <AutomationProfileModal
-            profile={editing.automation}
-            serverId={serverId}
-            servers={api.servers}
-            backupProfiles={api.backupProfiles}
-            initialTemplate={initialTemplate}
-            onSave={async (data) => { if (await api.save(data, editing.automation?.id)) closeEditor() }}
-            onClose={closeEditor}
-          />
-        )}
-        {historyTarget && (
-          <AutomationExecutionHistoryDrawer
-            open
-            serverId={serverId}
-            profileId={historyTarget.profileId}
-            profileName={historyTarget.name}
-            onClose={() => setHistoryTarget(null)}
-          />
-        )}
-      </AnimatePresence>
+      {editing && (
+        <AutomationProfileModal
+          profile={editing.automation}
+          serverId={serverId}
+          servers={api.servers}
+          backupProfiles={api.backupProfiles}
+          initialTemplate={initialTemplate}
+          onSave={async (data) => { if (await api.save(data, editing.automation?.id)) closeEditor() }}
+          onClose={closeEditor}
+        />
+      )}
+      {historyTarget && (
+        <AutomationExecutionHistoryDrawer serverId={serverId} profileId={historyTarget.profileId} profileName={historyTarget.name} onClose={() => setHistoryTarget(null)} />
+      )}
 
       <ConfirmActionModal
         open={Boolean(deleteTarget)}
         tone="danger"
-        title={t('common.delete')}
-        description={deleteTarget ? t('automation.delete_confirm', { name: deleteTarget.name }) : ''}
+        title={t('automation.delete_title')}
+        description={deleteTarget ? t('automation.delete_desc', { name: deleteTarget.name }) : ''}
         confirmLabel={t('common.delete')}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={async () => { if (deleteTarget && (await api.remove(deleteTarget.id))) setDeleteTarget(null) }}
       />
-      <AutomationRunNowModal
-        profile={runNowTarget}
-        loading={Boolean(runNowTarget && api.runningIds.has(runNowTarget.id))}
-        onCancel={() => setRunNowTarget(null)}
-        onConfirm={async ({ bypassConditions }) => {
-          if (!runNowTarget) return
-          await api.runNow(runNowTarget.id, bypassConditions)
-          setRunNowTarget(null)
-        }}
-      />
+      {runNowTarget && (
+        <AutomationRunNowModal
+          profile={runNowTarget}
+          loading={api.runningIds.has(runNowTarget.id)}
+          onCancel={() => setRunNowTarget(null)}
+          onConfirm={async ({ bypassConditions }) => {
+            await api.runNow(runNowTarget.id, bypassConditions)
+            setRunNowTarget(null)
+          }}
+        />
+      )}
     </div>
   )
 }

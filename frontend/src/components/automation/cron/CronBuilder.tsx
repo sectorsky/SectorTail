@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
 import { useI18n } from '@/contexts/I18nContext'
 import { automationApi } from '@/lib/api'
 import { translateI18nText } from '@/lib/utils'
@@ -43,11 +44,6 @@ interface Props {
     presetId?: string
   }) => void
 }
-
-const TAB_ACTIVE =
-  'bg-gradient-to-r from-pastel-blue to-pastel-pink text-gray-800 shadow-btn dark:text-white'
-const TAB_IDLE =
-  'bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
 
 export default function CronBuilder({
   cron,
@@ -136,35 +132,18 @@ export default function CronBuilder({
     onChange({ ...next, fields: f, mode: 'raw', presetId })
   }
 
-  // localFields は state として保持しているがレンダーには使わない。
-  // (CronAdvancedMode へは props.fields を直接流す)
   const advFields = fields ?? parseCronToFields(cron, seconds, year)
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('easy')}
-          className={`rounded-2xl px-3 py-1.5 text-xs font-black transition ${tab === 'easy' ? TAB_ACTIVE : TAB_IDLE}`}
-        >
-          {t('automation.cron_tab.easy')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('advanced')}
-          className={`rounded-2xl px-3 py-1.5 text-xs font-black transition ${tab === 'advanced' ? TAB_ACTIVE : TAB_IDLE}`}
-        >
-          {t('automation.cron_tab.advanced')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('raw')}
-          className={`rounded-2xl px-3 py-1.5 text-xs font-black transition ${tab === 'raw' ? TAB_ACTIVE : TAB_IDLE}`}
-        >
-          {t('automation.cron_tab.raw')}
-        </button>
-      </div>
+      <SegmentedTabs
+        size="small"
+        label={t('automation.cron_tab.label')}
+        value={tab}
+        onChange={setTab}
+        options={(['easy', 'advanced', 'raw'] as const).map((key) => ({ key, label: t(`automation.cron_tab.${key}`) }))}
+        className="w-full sm:w-auto"
+      />
 
       {tab === 'easy' && (
         <CronEasyMode presets={presets} cron={cron} onChange={updateFromEasy} selectedPresetId={presetId} />
@@ -184,17 +163,17 @@ export default function CronBuilder({
           JA: Cron 式とローカライズ済み自然文サマリーを 1 枚のカードに集約（次回実行予定は AutomationPreviewPanel で表示）。 */}
       <div className="rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-gray-500">{t('automation.cron_summary')}</span>
+          <span className="text-sm font-bold text-gray-500">{t('automation.cron_summary')}</span>
           <code className="rounded-xl bg-white/70 px-2 py-1 text-xs font-mono text-gray-700 dark:bg-dream-surface dark:text-gray-200">
             {cron}
           </code>
           {!validation.ok && (
-            <span className="text-xs text-red-500">
+            <span className="text-sm text-red-500">
               {t('automation.cron_invalid', { reason: translateI18nText(validation.reason, t, '') })}
             </span>
           )}
           {preview && preview.valid === false && validation.ok && (
-            <span className="text-xs text-amber-500">
+            <span className="text-sm text-amber-500">
               {t('automation.cron_warning', { reason: translateI18nText(preview.reason, t, '') })}
             </span>
           )}
@@ -202,7 +181,7 @@ export default function CronBuilder({
         <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">
           {describeSchedule(t, { ...defaultSchedule(), cron, seconds, year, timezone })}
         </p>
-        <p className="mt-1 text-xs text-gray-400">{t('automation.cron_next_runs_hint')}</p>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{t('automation.cron_next_runs_hint')}</p>
       </div>
     </div>
   )

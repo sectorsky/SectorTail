@@ -26,12 +26,6 @@ export function useModSearch(
 
   const [provider, setProviderState] = useState<ModProvider>('modrinth')
   const [projectType, setProjectType] = useState<'auto' | 'modpack'>('auto')
-  const setProvider = useCallback((next: ModProvider) => {
-    setProviderState(next)
-    if (next === 'hangar' || next === 'spigotmc') {
-      setProjectType('auto')
-    }
-  }, [])
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [hits, setHits] = useState<ModHitItem[]>([])
@@ -57,6 +51,15 @@ export function useModSearch(
   const [resolvedDeps, setResolvedDeps] = useState<DependencyItem[]>([])
   const [resolvingDeps, setResolvingDeps] = useState(false)
   const [depSelection, setDepSelection] = useState<Record<string, boolean>>({})
+
+  // EN: An open project belongs to one catalogue; keeping it after a switch would install it under the wrong provider.
+  // JA: 開いている項目は検索元ごとのもの。検索元を変えたあとも残すと、別の検索元の項目として導入してしまう。
+  const setProvider = useCallback((next: ModProvider) => {
+    setProviderState(next)
+    setSelectedModId(null)
+    setModDetails(null)
+    if (next === 'hangar' || next === 'spigotmc') setProjectType('auto')
+  }, [])
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 300)

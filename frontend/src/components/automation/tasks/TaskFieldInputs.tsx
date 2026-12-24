@@ -110,9 +110,9 @@ export function BoolInput({ field, value, onChange, disabled }: BaseTaskInputPro
         checked={Boolean(value)}
         onChange={(e) => onChange(e.target.checked)}
         disabled={disabled}
-        className="h-4 w-4 accent-pink-500 disabled:cursor-not-allowed"
+        className="h-5 w-5 shrink-0 accent-pink-500 disabled:cursor-not-allowed"
       />
-      <span className="text-xs text-gray-600 dark:text-gray-200">{labelText}</span>
+      <span className="text-sm text-gray-600 dark:text-gray-300">{labelText}</span>
     </label>
   )
 }
@@ -198,7 +198,7 @@ export function WeekdaysInput({ value, onChange, disabled }: BaseTaskInputProps)
           type="button"
           onClick={() => toggle(idx)}
           disabled={disabled}
-          className={`min-w-0 rounded-2xl border px-3 py-1 text-xs font-bold transition disabled:cursor-not-allowed ${
+          className={`min-w-0 rounded-2xl border min-h-9 px-3 py-1 text-sm font-bold transition disabled:cursor-not-allowed ${
             has(idx)
               ? 'border-pastel-blue bg-pastel-blue/40 text-gray-800 dark:bg-pastel-blue/30 dark:text-white'
               : 'border-pastel-blue/30 bg-white/60 text-gray-500 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
@@ -227,7 +227,7 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {pairs.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
           {t('automation.task_headers_empty')}
         </p>
       )}
@@ -259,7 +259,7 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
               className="flex h-9 w-9 items-center justify-center rounded-2xl text-red-400 transition hover:bg-red-50 disabled:opacity-40 dark:hover:bg-red-500/10"
               aria-label={t('automation.task_headers_remove')}
             >
-              <Minus size={14} />
+              <Minus size={16} />
             </button>
           </div>
         )
@@ -268,9 +268,9 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
         type="button"
         onClick={add}
         disabled={disabled}
-        className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 px-3 py-1 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200"
+        className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200"
       >
-        <Plus size={12} /> {t('automation.task_headers_add')}
+        <Plus size={16} /> {t('automation.task_headers_add')}
       </button>
     </div>
   )

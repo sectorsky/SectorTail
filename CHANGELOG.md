@@ -24,6 +24,9 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Invite friends (`InviteFriendsCard.tsx`)**: Copy the address that works for the friend, whether they are on the same Wi-Fi or somewhere else.
 - **"While you were away" and "What to do next" on Home (`dashboard_guide_service.py`)**: Shows play time, backups, and stops caused by errors, and suggests the next step.
 - **Getting started guide (`SetupGuide.tsx`)**: While there are no servers, it leads from the language and time zone to the first server.
+- **Search in server settings (`SettingsSearch.tsx`)**: Search by name or by `server.properties` key to open the right tab and see where the setting is.
+- **Install the recommended version (`ModDetailView.tsx`)**: The details of a mod or plugin offer the release that fits the server in one click. Every other version is still listed.
+- **Choosing what to restore (`RestoreModal.tsx`)**: Restoring first asks whether to bring back only the world, everything, or selected files.
 - **Bottom tab bar on phones (`BottomNav.tsx`)**: The main destinations are always within reach of the thumb, replacing the slide-out menu.
 
 ### Changed
@@ -34,6 +37,13 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **One main button per server (`ServerPowerControls.tsx`)**: Start or stop is shown as the main action. Restart, force stop, the map, and analytics are in the "…" menu.
 - **Search and bulk actions in the server list (`ServerFilterBar.tsx`, `ServerBulkBar.tsx`)**: Search, filters, and actions on several servers open from the "…" menu. If you leave search and filters open, they are open the next time as well.
 - **Switching between mods and datapacks (`SegmentedTabs.tsx`)**: The switch no longer looks like the action buttons, and only the main action, finding and adding, has a strong color.
+- **Main actions first, details below on every server page**: The console, players, mods and plugins, backups, automation, files, and settings show the common actions first. No option was removed.
+- **Backup page (`BackupStatusCard.tsx`)**: It starts with when the last backup was made and whether automatic backups are on, and lets you back up or restore right there.
+- **Automation list and editor (`describe.ts`)**: Each automation reads as a sentence: when something happens, do something. A trial run tells you first whether it would run.
+- **Player page (`PlayerRow.tsx`)**: People who are playing come first, and the actions for each person are under "…".
+- **File list and editor (`FileRow.tsx`, `EditorToolbar.tsx`)**: Besides right-clicking, every row has a "…" menu. The editor shows only the four most used buttons.
+- **Server settings (`ServerSettingsTabs`)**: `server.properties` entries have explanations and named choices. The save button stays at the bottom of the screen only while there are unsaved changes.
+- **Discord connections**: What was called a "credential set" is now called a "connection".
 - **Default Home layout**: Home shows what needs attention, the servers, what happened while you were away, and what to do next. The former layout is available as "Cockpit", and layouts you have changed stay as they are.
 - **Server overview**: The current state comes first in one sentence, followed by inviting friends and what is looked after automatically. Figures, graphs, and the MOTD are under "More details".
 - **Cards in the server list (`ServerCard.tsx`)**: Cards show the number of players and one main button. Everything else is in the "…" menu.
@@ -48,6 +58,16 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Address to share with friends**: When SectorTail was opened as `localhost`, it showed an address that other people could not use.
 - **Setup guide that never opened**: After a standard installation, the guide did not appear at all.
 - **Console after a quick start (`useConsoleConnection.ts`)**: The console now reconnects even when a server finishes starting between two status checks.
+- **"Unlimited" backup count (`backup_runtime.py`)**: Older backups were deleted beyond 10 even when the number to keep was set to unlimited.
+- **Backups failing because of a hook (`backup_runtime.py`)**: The safe flush preset ran server commands on the host computer, which made the backup fail. `say` is now sent to the server console.
+- **Deleting backup settings (`backup.py`)**: Deleting settings that had been used caused an internal error (HTTP 500). Existing backups are kept.
+- **Stopping the server for a restore (`RestoreModal.tsx`)**: "Stop automatically" did not stop the server, so the restore was refused. The message shown when a restore starts no longer says that it has finished.
+- **"Outdated" backup warning (`dashboard_widget_builders.py`)**: Home kept calling backups outdated even after a successful one.
+- **Version filter for mods and datapacks (`useModVersions.ts`)**: Searching right after opening the page ignored the server's version.
+- **Changing the catalogue (`useModSearch.ts`)**: Switching catalogues with an item open tried to install it as if it came from the new catalogue.
+- **Leaving the file list (`useFileManager.ts`)**: Going to another page at the moment the list finished loading cancelled the page change.
+- **Wrong messages while loading**: "No permission" and "nobody is playing" no longer appear for a moment while the page is loading.
+- **Memory settings (`ServerResourceLimitsCard.tsx`)**: A minimum above the maximum showed a misleading message about permissions.
 - **Sideways scrolling on phones**: Long text no longer pushes the notifications and security pages wider than the screen.
 
 ---

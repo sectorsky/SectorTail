@@ -68,7 +68,7 @@ export default function ConditionValueInput({
       {isTimeRange && (
         <>
           <input type="time" value={String(leaf.value ?? '')} onChange={(e) => onChange({ value: e.target.value })} aria-label={t('automation.time_range.start')} className={`${inputCls} flex-1`} />
-          <span className="shrink-0 text-xs text-gray-400">–</span>
+          <span className="shrink-0 text-sm text-gray-600 dark:text-gray-300">–</span>
           <input type="time" value={String(leaf.value2 ?? '')} onChange={(e) => onChange({ value2: e.target.value })} aria-label={t('automation.time_range.end')} className={`${inputCls} flex-1`} />
         </>
       )}
@@ -94,7 +94,7 @@ export default function ConditionValueInput({
             placeholder={placeholder}
             className={`${inputCls} w-full flex-1`}
           />
-          {unit && <span className="shrink-0 text-xs font-bold text-gray-400">{unit}</span>}
+          {unit && <span className="shrink-0 text-sm font-bold text-gray-400">{unit}</span>}
         </>
       )}
       {isTaskRef && (
@@ -142,7 +142,7 @@ export default function ConditionValueInput({
                         : [...selectedIds, p.id]
                       onChange({ value: next.join(', ') })
                     }}
-                    className={`rounded-xl border px-2 py-0.5 text-xs font-bold transition ${
+                    className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                       active
                         ? 'border-pastel-purple bg-pastel-purple/25 text-purple-800 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
                         : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'

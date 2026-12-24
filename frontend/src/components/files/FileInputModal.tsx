@@ -3,177 +3,88 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Unified input modal replacing browser prompts for file/folder creation, archive compression, extraction target, and chmod.
- * JA: ファイル/フォルダ新規作成、アーカイブ圧縮・展開先指定、および権限変更を行う統一入力モーダル。
+ * EN: Dialog with one text field, used for new items, renaming, archives, and permissions.
+ * JA: 入力欄が 1 つのダイアログ。新しい項目、名前の変更、圧縮と展開、アクセス権の変更で使う。
  */
-
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { X } from 'lucide-react'
+import { useId, useState } from 'react'
+import Dialog from '@/components/ui/Dialog'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SegmentedTabs from '@/components/ui/SegmentedTabs'
 
 export type FileInputModalConfig =
   | { mode: 'new_file'; currentPath: string }
   | { mode: 'new_folder'; currentPath: string }
+  | { mode: 'rename'; path: string; name: string }
   | { mode: 'compress'; paths: string[]; currentPath: string }
   | { mode: 'extract'; path: string }
   | { mode: 'chmod'; path: string }
 
+type ArchiveFormat = 'zip' | 'tar.gz'
+
 interface FileInputModalProps {
-  config: FileInputModalConfig | null
+  config: FileInputModalConfig
   busy: boolean
   t: (key: string, params?: Record<string, string | number>) => string
   onClose: () => void
-  onSubmit: (value: string, extra?: { format?: 'zip' | 'tar.gz' }) => Promise<void> | void
+  onSubmit: (value: string, extra?: { format?: ArchiveFormat }) => Promise<void> | void
 }
 
 const CHMOD_PRESETS = ['0644', '0755', '0600'] as const
 
+function initialValue(config: FileInputModalConfig): string {
+  if (config.mode === 'compress') return 'archive.zip'
+  if (config.mode === 'chmod') return '0644'
+  return config.mode === 'rename' ? config.name : ''
+}
+
 export default function FileInputModal({ config, busy, t, onClose, onSubmit }: FileInputModalProps) {
-  const [value, setValue] = useState('')
-  const [archiveFormat, setArchiveFormat] = useState<'zip' | 'tar.gz'>('zip')
+  const formId = useId()
+  const [value, setValue] = useState(() => initialValue(config))
+  const [format, setFormat] = useState<ArchiveFormat>('zip')
+  const { mode } = config
+  const trimmed = value.trim()
+  const canSubmit = mode === 'extract' || (trimmed !== '' && !(mode === 'rename' && trimmed === config.name))
 
-  useEffect(() => {
-    if (!config) return
-    if (config.mode === 'compress') {
-      setArchiveFormat('zip')
-      setValue('archive.zip')
-    } else if (config.mode === 'chmod') {
-      setValue('0644')
-    } else {
-      setValue('')
-    }
-  }, [config])
-
-  if (!config) return null
-
-  const titleKey: Record<FileInputModalConfig['mode'], string> = {
-    new_file: 'files.new_file',
-    new_folder: 'files.new_folder',
-    compress: 'files.archive_modal_title',
-    extract: 'files.extract_dest_title',
-    chmod: 'files.chmod_title',
-  }
-
-  const placeholderKey: Record<FileInputModalConfig['mode'], string> = {
-    new_file: 'files.file_name_placeholder',
-    new_folder: 'files.folder_placeholder',
-    compress: 'files.archive_name_prompt',
-    extract: 'files.extract_dest_placeholder',
-    chmod: 'files.chmod_placeholder',
-  }
-
-  const handleFormatSwitch = (nextFmt: 'zip' | 'tar.gz') => {
-    setArchiveFormat(nextFmt)
-    setValue((prev) => {
-      const stripped = prev.replace(/\.(zip|tar\.gz|tgz)$/i, '') || 'archive'
-      return `${stripped}.${nextFmt === 'tar.gz' ? 'tar.gz' : 'zip'}`
-    })
-  }
-
-  const canSubmit = config.mode === 'extract' ? true : Boolean(value.trim())
-
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!canSubmit || busy) return
-    await onSubmit(value.trim(), config.mode === 'compress' ? { format: archiveFormat } : undefined)
+  const changeFormat = (next: ArchiveFormat) => {
+    setFormat(next)
+    setValue((current) => `${current.replace(/\.(zip|tar\.gz|tgz)$/i, '') || 'archive'}.${next}`)
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose()
-      }}
+    <Dialog
+      open
+      onClose={() => { if (!busy) onClose() }}
+      closeOnBackdrop={false}
+      size="sm"
+      title={t(`files.dialog_${mode}`)}
+      description={(mode === 'extract' || mode === 'chmod') && <span className="break-all">{config.path}</span>}
+      footer={(
+        <>
+          <button type="button" disabled={busy} onClick={onClose} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
+          <button type="submit" form={formId} disabled={!canSubmit || busy} className="btn-puffy min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t(`files.dialog_${mode}_submit`)}</button>
+        </>
+      )}
     >
-      <motion.div
-        initial={{ scale: 0.9, y: 20, opacity: 0 }}
-        animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.9, y: 20, opacity: 0 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy w-full max-w-md space-y-4 p-5"
+      <form
+        id={formId}
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (canSubmit && !busy) void onSubmit(trimmed, mode === 'compress' ? { format } : undefined)
+        }}
+        className="space-y-4"
       >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-black text-gray-800 dark:text-white">{t(titleKey[config.mode])}</h3>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="rounded-xl p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-bg"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <form onSubmit={handleFormSubmit} className="space-y-3">
-          {config.mode === 'compress' && (
-            <div className="flex gap-2">
-              {(['zip', 'tar.gz'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => handleFormatSwitch(fmt)}
-                  className={`flex-1 rounded-xl border-2 py-1.5 text-xs font-black uppercase transition-colors ${
-                    archiveFormat === fmt
-                      ? 'border-pastel-blue bg-pastel-blue/30 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
-                      : 'border-pastel-blue/25 bg-white text-gray-500 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
-                  }`}
-                >
-                  .{fmt}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {config.mode === 'chmod' && (
-            <div className="space-y-1.5">
-              <p className="font-mono text-xs text-gray-500 dark:text-gray-400">{config.path}</p>
-              <div className="flex gap-1.5">
-                {CHMOD_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setValue(preset)}
-                    className={`rounded-xl border px-3 py-1 font-mono text-xs font-bold ${
-                      value === preset
-                        ? 'border-pastel-blue bg-pastel-blue/30 text-gray-800 dark:border-dream-neon-blue dark:text-white'
-                        : 'border-pastel-blue/30 bg-white text-gray-500 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <input
-            autoFocus
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={t(placeholderKey[config.mode])}
-            className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          />
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onClose}
-              className="rounded-xl border border-pastel-blue/30 bg-white px-4 py-2 text-xs font-bold text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit || busy}
-              className="btn-puffy px-5 py-2 text-xs font-bold text-gray-800 disabled:opacity-45"
-            >
-              {t('common.confirm')}
-            </button>
+        {mode === 'compress' && (
+          <SegmentedTabs label={t('files.archive_format')} value={format} onChange={changeFormat} options={[{ key: 'zip', label: 'ZIP' }, { key: 'tar.gz', label: 'TAR.GZ' }]} className="w-full" />
+        )}
+        <Field label={t(`files.dialog_${mode}_label`)} hint={(mode === 'extract' || mode === 'chmod') && t(`files.dialog_${mode}_hint`)}>
+          <input autoFocus value={value} onChange={(event) => setValue(event.target.value)} className={INPUT_CLASS} />
+        </Field>
+        {mode === 'chmod' && (
+          <div className="flex flex-wrap gap-2">
+            {CHMOD_PRESETS.map((preset) => <button key={preset} type="button" onClick={() => setValue(preset)} className="btn-plain min-h-10 px-3.5 font-mono text-sm">{preset}</button>)}
           </div>
-        </form>
-      </motion.div>
-    </div>
+        )}
+      </form>
+    </Dialog>
   )
 }

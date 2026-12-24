@@ -7,7 +7,7 @@
  * JA: 継続秒数、クールダウン、発生回数、および状態変化エッジを設定する時間修飾子パネル。
  */
 
-import Tooltip from '@/components/Tooltip'
+import Field from '@/components/ui/Field'
 import type { ConditionLeaf, AutomationDefinitions } from '@/lib/automation'
 import NumberDraftInput from '../NumberDraftInput'
 
@@ -26,45 +26,19 @@ interface Props {
 
 export default function ConditionModifierPanel({ leaf, defs, allowEdge, onChange, t, inputCls }: Props) {
   return (
-    <div className="mt-2 grid gap-2 rounded-2xl bg-pastel-blue/10 p-2 text-xs dark:bg-dream-bg/40 sm:grid-cols-2 md:grid-cols-3">
-      <label className="flex min-w-0 items-center gap-1">
-        <span className="text-gray-500">{t('automation.duration_seconds')}</span>
-        <Tooltip text={t('automation.duration_seconds_help')} />
-        <NumberDraftInput
-          value={leaf.duration_seconds}
-          onChange={(n) => onChange({ duration_seconds: n })}
-          min={0}
-          className={`${inputCls} ml-auto w-20`}
-          ariaLabel={t('automation.duration_seconds')}
-        />
-      </label>
-      <label className="flex min-w-0 items-center gap-1">
-        <span className="text-gray-500">{t('automation.debounce_seconds')}</span>
-        <Tooltip text={t('automation.debounce_seconds_help')} />
-        <NumberDraftInput
-          value={leaf.debounce_seconds}
-          onChange={(n) => onChange({ debounce_seconds: n })}
-          min={0}
-          className={`${inputCls} ml-auto w-20`}
-          ariaLabel={t('automation.debounce_seconds')}
-        />
-      </label>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label={t('automation.duration_seconds')} hint={t('automation.duration_seconds_help')}>
+        <NumberDraftInput value={leaf.duration_seconds} onChange={(n) => onChange({ duration_seconds: n })} min={0} className={inputCls} ariaLabel={t('automation.duration_seconds')} />
+      </Field>
+      <Field label={t('automation.debounce_seconds')} hint={t('automation.debounce_seconds_help')}>
+        <NumberDraftInput value={leaf.debounce_seconds} onChange={(n) => onChange({ debounce_seconds: n })} min={0} className={inputCls} ariaLabel={t('automation.debounce_seconds')} />
+      </Field>
       {allowEdge && (
-        <label className="flex min-w-0 items-center gap-1">
-          <span className="text-gray-500">{t('automation.edge_label')}</span>
-          <Tooltip text={t('automation.edge_help')} />
-          <select
-            value={leaf.edge || ''}
-            onChange={(e) => onChange({ edge: e.target.value })}
-            className={`${inputCls} ml-auto`}
-          >
-            {defs.edges.map((e) => (
-              <option key={e.id} value={e.id}>
-                {t(e.label_key)}
-              </option>
-            ))}
+        <Field label={t('automation.edge_label')} hint={t('automation.edge_help')}>
+          <select value={leaf.edge || ''} onChange={(e) => onChange({ edge: e.target.value })} className={inputCls}>
+            {defs.edges.map((e) => <option key={e.id} value={e.id}>{t(e.label_key)}</option>)}
           </select>
-        </label>
+        </Field>
       )}
     </div>
   )

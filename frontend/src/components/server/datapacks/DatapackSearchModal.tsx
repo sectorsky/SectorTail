@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Modrinth Data Pack search and version installation modal for server worlds.
- * JA: サーバーワールド向けに Modrinth Data Pack を検索して導入するモーダルコンポーネント。
+ * EN: Finds datapacks on Modrinth and installs the chosen version into the server's world.
+ * JA: Modrinth でデータパックを探し、選んだバージョンをサーバーのワールドへ導入するダイアログ。
  */
 
-import React, { useCallback, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { Search, Download, ExternalLink, X, ArrowLeft, Layers } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ChevronLeft, Download, ExternalLink, Layers, Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Dialog from '@/components/ui/Dialog'
+import { INPUT_CLASS } from '@/components/ui/Field'
+import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   datapacksApi,
@@ -37,7 +39,8 @@ export default function DatapackSearchModal({
 }: DatapackSearchModalProps) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
-  const [filterVersion, setFilterVersion] = useState(Boolean(serverVersion))
+  const [versionChoice, setFilterVersion] = useState<boolean | null>(null)
+  const filterVersion = versionChoice ?? Boolean(serverVersion)
   const [hits, setHits] = useState<DatapackSearchHit[]>([])
   const [searching, setSearching] = useState(false)
   const [selected, setSelected] = useState<DatapackDetailsResponse | null>(null)
@@ -101,179 +104,105 @@ export default function DatapackSearchModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 12 }}
-        className="card-puffy flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden"
-      >
-        <div className="flex items-center justify-between border-b border-pastel-blue/20 px-5 py-4 dark:border-dream-border">
-          <div className="flex items-center gap-2.5">
-            {selected && (
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="btn-puffy p-1.5 text-gray-700 dark:text-gray-800"
-                aria-label={t('common.back')}
-              >
-                <ArrowLeft size={16} />
-              </button>
-            )}
-            <Layers className="text-blue-600 dark:text-dream-neon-blue" size={20} />
-            <h3 className="text-lg font-black text-gray-800 dark:text-white">
-              {selected ? selected.title : t('datapacks.search_title')}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-            aria-label={t('common.close')}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {!selected && (
-          <div className="space-y-3 border-b border-pastel-blue/20 p-4 dark:border-dream-border">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void runSearch()
-              }}
-              className="flex flex-col gap-2 sm:flex-row"
-            >
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('datapacks.search_placeholder')}
-                className="flex-1 rounded-xl border border-pastel-blue/40 bg-white/90 px-3 py-2 text-sm font-bold text-gray-800 shadow-soft focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-              />
-              <button
-                type="submit"
-                disabled={searching}
-                className="btn-puffy flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-black text-gray-800 disabled:opacity-50 dark:text-gray-900"
-              >
-                <Search size={16} />
-                <span>{t('common.search')}</span>
-              </button>
-            </form>
-            {serverVersion && (
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
-                <input
-                  type="checkbox"
-                  checked={filterVersion}
-                  onChange={(e) => setFilterVersion(e.target.checked)}
-                  className="rounded border-pastel-blue/50"
-                />
-                <span>{t('datapacks.filter_mc_version', { version: serverVersion })}</span>
-              </label>
-            )}
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto p-4">
-          {searching || loadingDetail ? (
-            <LoadingSpinner size="md" className="py-12" />
-          ) : selected ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-gray-500 dark:text-gray-400">
-                <span>{selected.author}</span>
-                {/^https?:\/\//i.test(selected.website_url) && (
-                  <a
-                    href={selected.website_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-dream-neon-blue"
-                  >
-                    <span>{t('mods.open_official_page')}</span>
-                    <ExternalLink size={13} />
-                  </a>
-                )}
-              </div>
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                {selected.description}
-              </p>
-              <div className="space-y-2">
-                {selected.versions.length === 0 ? (
-                  <p className="py-6 text-center text-sm font-bold text-gray-500">
-                    {t('common.empty')}
-                  </p>
-                ) : (
-                  selected.versions.slice(0, 15).map((ver) => (
-                    <div
-                      key={ver.id}
-                      className="flex flex-col justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-surface sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-bold text-gray-800 dark:text-white">
-                          {ver.name || ver.version_number}
-                        </div>
-                        <div className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                          {ver.game_versions.slice(0, 5).join(', ')}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={Boolean(installingId) || ver.files.length === 0}
-                        onClick={() => void installVersion(ver)}
-                        className="btn-puffy btn-puffy-green flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-black text-gray-800 disabled:opacity-50 dark:text-gray-900"
-                      >
-                        {installingId === ver.id ? (
-                          <LoadingSpinner size="sm" />
-                        ) : (
-                          <Download size={14} />
-                        )}
-                        <span>{t('datapacks.install_btn')}</span>
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          ) : hits.length === 0 ? (
-            <div className="py-12 text-center text-sm font-bold text-gray-500">
-              {t('common.empty')}
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {hits.map((hit) => (
-                <button
-                  key={hit.id}
-                  type="button"
-                  onClick={() => void openDetails(hit.id)}
-                  className="flex w-full items-start gap-3 rounded-xl border border-pastel-blue/25 bg-white/70 p-3 text-left transition hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface/70 dark:hover:bg-dream-surface"
-                >
-                  {hit.icon_url ? (
-                    <img
-                      src={hit.icon_url}
-                      alt={hit.title}
-                      className="h-11 w-11 flex-shrink-0 rounded-xl object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
-                      <Layers size={20} />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-black text-gray-800 dark:text-white">
-                        {hit.title}
-                      </span>
-                      <span className="text-xs font-bold text-gray-400">{hit.author}</span>
-                    </div>
-                    <p className="line-clamp-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
-                      {hit.description}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+    <Dialog
+      open
+      fill
+      size="lg"
+      onClose={onClose}
+      closeOnBackdrop={false}
+      title={selected ? selected.title : t('datapacks.search_title')}
+      eyebrow={selected && (
+        <button type="button" onClick={() => setSelected(null)} className="-ml-2 inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-sm font-bold text-blue-700 hover:bg-pastel-blue/20 dark:text-dream-neon-blue">
+          <ChevronLeft size={18} aria-hidden="true" />
+          {t('api.mods.back_to_list')}
+        </button>
+      )}
+    >
+      {!selected && (
+        <div className="shrink-0 space-y-3 pb-4">
+          <form role="search" className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void runSearch() }}>
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={t('datapacks.search_placeholder')}
+              placeholder={t('datapacks.search_placeholder')}
+              className={`${INPUT_CLASS} min-w-0 flex-1`}
+            />
+            <button type="submit" disabled={searching} aria-label={t('common.search')} title={t('common.search')} className="btn-puffy inline-flex min-h-11 min-w-12 items-center justify-center px-3 disabled:opacity-50">
+              <Search size={19} aria-hidden="true" />
+            </button>
+          </form>
+          {serverVersion && (
+            <Switch checked={filterVersion} onChange={setFilterVersion} label={<span className="text-sm">{t('datapacks.filter_mc_version', { version: serverVersion })}</span>} />
           )}
         </div>
-      </motion.div>
-    </div>
+      )}
+
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+        {searching || loadingDetail ? (
+          <LoadingSpinner size="md" className="py-12" />
+        ) : selected ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-700 dark:text-gray-200">{selected.description}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {selected.author && <span className="text-sm text-gray-600 dark:text-gray-300">{t('api.mods.by_author', { author: selected.author })}</span>}
+              {/^https?:\/\//i.test(selected.website_url) && (
+                <a href={selected.website_url} target="_blank" rel="noopener noreferrer" className="btn-plain inline-flex min-h-10 items-center gap-2 px-4 text-sm">
+                  <ExternalLink size={16} aria-hidden="true" />
+                  {t('mods.open_official_page')}
+                </a>
+              )}
+            </div>
+            {selected.versions.length === 0 ? (
+              <p className="py-8 text-center text-sm text-gray-600 dark:text-gray-300">{t('api.mods.no_compatible_versions')}</p>
+            ) : (
+              <ul className="space-y-2">
+                {selected.versions.slice(0, 15).map((ver) => (
+                  <li key={ver.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-pastel-blue/40 px-4 py-3 dark:border-dream-border">
+                    <div className="min-w-0 flex-1 basis-44">
+                      <p className="break-words text-sm font-bold text-gray-800 dark:text-white">{ver.name || ver.version_number}</p>
+                      <p className="text-xs text-gray-600 dark:text-gray-300">Minecraft {ver.game_versions.slice(0, 5).join(', ')}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(installingId) || ver.files.length === 0}
+                      onClick={() => void installVersion(ver)}
+                      className="btn-puffy inline-flex min-h-10 items-center gap-1.5 px-4 text-sm disabled:opacity-50"
+                    >
+                      {installingId === ver.id ? <LoadingSpinner size="sm" hideText className="py-0" /> : <Download size={16} aria-hidden="true" />}
+                      {t('datapacks.install_btn')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : hits.length === 0 ? (
+          <p className="py-12 text-center text-sm text-gray-600 dark:text-gray-300">{t('mods.catalogue_empty')}</p>
+        ) : (
+          <ul className="space-y-2">
+            {hits.map((hit) => (
+              <li key={hit.id}>
+                <button type="button" onClick={() => void openDetails(hit.id)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/30 p-3 text-left transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:hover:bg-dream-bg/50">
+                  {hit.icon_url ? (
+                    <img src={hit.icon_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  ) : (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                      <Layers size={21} aria-hidden="true" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-bold text-gray-800 dark:text-white">{hit.title}</span>
+                    <span className="line-clamp-2 text-sm text-gray-600 dark:text-gray-300">{hit.description}</span>
+                    {hit.author && <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{t('api.mods.by_author', { author: hit.author })}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Dialog>
   )
 }

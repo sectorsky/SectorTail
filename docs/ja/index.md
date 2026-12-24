@@ -53,7 +53,7 @@
 | [`README.md`](../../README.md) | [`README.ja.md`](../../README.ja.md) | 全訪問者 | メンテナ / リリース・機能更新時 | 同期済み | 2026-12-24 |
 | [`AGENTS.md`](../../AGENTS.md) | [`AGENTS.ja.md`](../../AGENTS.ja.md) | AI エージェント・開発者 | メンテナ / ルール・構成変更時 | 同期済み | 2026-12-24 |
 | [`backend/AGENTS.md`](../../backend/AGENTS.md) | [`backend/AGENTS.ja.md`](../../backend/AGENTS.ja.md) | バックエンド担当者 | メンテナ / BE 規約変更時 | 同期済み | 2026-12-24 |
-| [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | フロントエンド担当者 | メンテナ / FE 規約変更時 | 同期済み | 2026-12-23 |
+| [`frontend/AGENTS.md`](../../frontend/AGENTS.md) | [`frontend/AGENTS.ja.md`](../../frontend/AGENTS.ja.md) | フロントエンド担当者 | メンテナ / FE 規約変更時 | 同期済み | 2026-12-24 |
 | [`DESIGN.md`](../../DESIGN.md) | [`DESIGN.ja.md`](../../DESIGN.ja.md) | UI 担当者・開発者 | UI 担当者 / `globals.css` 変更時 | 同期済み | 2026-12-24 |
 | [`frontend/public/images/cast/LICENSE.md`](../../frontend/public/images/cast/LICENSE.md) | [`frontend/public/images/cast/LICENSE.ja.md`](../../frontend/public/images/cast/LICENSE.ja.md) | SectorTail を再配布する人 | メンテナ / 画像・利用条件の変更時 | 同期済み | 2026-12-24 |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | [`CONTRIBUTING.ja.md`](../../CONTRIBUTING.ja.md) | 外部貢献者 | メンテナ / 貢献ポリシー変更時 | 同期済み | 2026-12-23 |

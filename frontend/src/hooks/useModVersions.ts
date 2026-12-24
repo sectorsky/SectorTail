@@ -24,6 +24,15 @@ export function useModVersions(
     Boolean(!skipProxyLock && initialServerVersion),
   )
 
+  // EN: The search can be opened before the server details arrive, so apply the version once it is known.
+  // JA: サーバー情報が届く前に検索を開けるため、バージョンが分かった時点で絞り込みに反映する。
+  useEffect(() => {
+    if (skipProxyLock || !initialServerVersion) return
+    setServerVersion(initialServerVersion)
+    setVersion(initialServerVersion)
+    setIsServerVersionOnly(true)
+  }, [initialServerVersion, skipProxyLock])
+
   useEffect(() => {
     let active = true
     const initVersions = async () => {

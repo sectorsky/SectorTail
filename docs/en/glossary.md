@@ -17,7 +17,8 @@ This glossary standardizes English and Japanese terminology across documentation
 | **Step-Up Re-Authentication** | ステップアップ再認証 (高危険操作再認証) | Temporary password/MFA proof required (`X-Reauth-Token`) before sensitive actions |
 | **Scoped RBAC** | サーバースコープ付 RBAC | Role/group permissions restricted to specific `RoleServerScope` targets |
 | **Delegation Rule** | 権限委任ルール | Upper-bounded administrative delegation governing assignable roles/grants (`DelegationRule`) |
-| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs) |
+| **Backup Profile** | バックアッププロファイル | Named retention, encryption, and multi-destination order/priority policy (paired with `AutomationProfile` for automatic runs). Shown as "Backup settings" in the UI |
+| **Discord Connection** | Discord の接続情報 | A webhook URL or bot token saved under a name (`DiscordCredentialSet`) |
 | **Automation** | オートメーション | Unit of automatic work made of a trigger, conditions, and actions, started by a schedule or an event (called Scheduler up to v0.0.9) |
 | **World Reset Reservation** | ワールドリセットの予約 | A reset to run right before the next start (`pending` in `WorldResetJob`). One per server |
 | **Dry-Run Simulator** | Dry-run シミュレータ | Side-effect-free prediction check for automations or alert rules |

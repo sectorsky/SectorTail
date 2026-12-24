@@ -11,11 +11,33 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 
 import { toastInfo, toastWarning } from '@/components/icons/yumekawaToast'
-import type { OfflinePlayerSummary } from '@/components/player/PlayerOfflineTab'
-import type { OpEntry } from '@/components/player/PlayerOpsTab'
-import type { BannedIpEntry } from '@/components/player/PlayerIpBanSection'
 import { playerApi, serverApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
+
+export interface KnownPlayer {
+  uuid?: string | null
+  name: string
+  is_online?: boolean
+  last_seen?: string | null
+  dimension?: string | null
+}
+
+export interface OpEntry {
+  name?: string
+  uuid?: string
+  xuid?: string
+  level?: number
+  permission?: string
+  bypassesPlayerLimit?: boolean
+}
+
+export interface BannedIpEntry {
+  ip: string
+  created?: string
+  source?: string
+  expires?: string
+  reason?: string
+}
 
 export type PendingPlayerAction =
   | { kind: 'kick' | 'ban' | 'op' | 'deop' | 'wl_remove' | 'unban'; player: string; opLevel?: number }
@@ -31,11 +53,12 @@ export function usePlayerManagement(
   const [bannedIps, setBannedIps] = useState<BannedIpEntry[]>([])
   const [ipBanSupported, setIpBanSupported] = useState(true)
   const [ops, setOps] = useState<OpEntry[]>([])
-  const [historyList, setHistoryList] = useState<OfflinePlayerSummary[]>([])
+  const [historyList, setHistoryList] = useState<KnownPlayer[]>([])
   const [wlConfig, setWlConfig] = useState<{ supported: boolean; enabled: boolean }>({ supported: false, enabled: false })
   const [serverType, setServerType] = useState<string>('vanilla')
   const [wlBusy, setWlBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
@@ -62,6 +85,7 @@ export function usePlayerManagement(
       ])
     } finally {
       setRefreshing(false)
+      setLoaded(true)
     }
   }, [serverId])
 
@@ -128,6 +152,7 @@ export function usePlayerManagement(
   const q = searchQuery.trim().toLowerCase()
 
   const onlineNameSet = useMemo(() => new Set(online.map((n) => n.toLowerCase())), [online])
+  const whitelistNameSet = useMemo(() => new Set(whitelist.map((entry) => String(entry.name || '').toLowerCase())), [whitelist])
   const opNameSet = useMemo(() => new Set(ops.map((e) => (e.name || '').toLowerCase()).filter(Boolean)), [ops])
   const filteredOnline = useMemo(() => (q ? online.filter((p) => p.toLowerCase().includes(q)) : online), [online, q])
   const offlineList = useMemo(
@@ -158,10 +183,12 @@ export function usePlayerManagement(
     filteredBannedIps,
     ipBanSupported,
     opNameSet,
+    whitelistNameSet,
     wlConfig,
     isBedrock,
     wlBusy,
     refreshing,
+    loaded,
     autoRefresh,
     setAutoRefresh,
     searchQuery,

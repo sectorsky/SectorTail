@@ -30,6 +30,10 @@ logger = get_logger(__name__)
 # JA: 最終バックアップからこの日数を超過した場合に要警告（古いバックアップ）として扱う閾値。
 BACKUP_STALE_DAYS = 7
 
+# EN: Status that backup_runtime stores for a finished backup.
+# JA: backup_runtime が、完了したバックアップに記録する状態。
+BACKUP_SUCCEEDED = "done"
+
 
 def as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     """
@@ -194,7 +198,7 @@ async def build_backup_schedule_widget(
         age_days = ((now - latest_dt).total_seconds() / 86400.0) if latest_dt is not None else None
         is_stale = (
             latest is None
-            or latest.status != "completed"
+            or latest.status != BACKUP_SUCCEEDED
             or (age_days is not None and age_days > BACKUP_STALE_DAYS)
         )
         backup_health.append(

@@ -16,9 +16,10 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from database import Base
-from models import AutomationProfile, Backup, MinecraftServer, ServerCrashRecord, ServerMetric, User
+from models import AutomationProfile, Backup, MinecraftServer, Notification, ServerCrashRecord, ServerMetric, User
 from services import dashboard_guide_service as guide
 from services import permission_service as perms
+from services.dashboard_widget_builders import build_backup_schedule_widget
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 NOW = datetime(2026, 3, 10, 9, 0, tzinfo=timezone.utc)
@@ -53,6 +54,10 @@ def _backup(server_id: str, status: str, at: datetime) -> Backup:
     return Backup(server_id=server_id, name="b", path=f"/b/{server_id}/{at.isoformat()}", status=status, created_at=at)
 
 
+def _failure(server_id: str, at: datetime) -> Notification:
+    return Notification(server_id=server_id, type="backup", status="failed", title="t", created_at=at)
+
+
 def _automation(server_id: str | None, **columns: Any) -> AutomationProfile:
     task = {"task_type": "backup_run_profile", "server_id": "covered", "params": {"profile_id": "p"}}
     columns.setdefault("is_enabled", True)
@@ -84,9 +89,11 @@ async def test_digest_counts_only_what_happened_since(db):
         *samples,
         ServerCrashRecord(server_id="s1", occurred_at=SINCE + timedelta(hours=1)),
         ServerCrashRecord(server_id="s1", occurred_at=SINCE - timedelta(hours=1)),
-        _backup("s1", "completed", SINCE + timedelta(hours=2)),
-        _backup("s1", "completed", SINCE - timedelta(hours=2)),
-        _backup("s1", "failed", SINCE + timedelta(hours=3)),
+        _backup("s1", "done", SINCE + timedelta(hours=2)),
+        _backup("s1", "done", SINCE - timedelta(hours=2)),
+        _backup("s1", "cancelled", SINCE + timedelta(hours=3)),
+        _failure("s1", SINCE + timedelta(hours=4)),
+        _failure("s1", SINCE - timedelta(hours=4)),
     )
     digest = await guide.build_away_digest_widget(db, ADMIN, [server], SINCE, is_admin=True)
     assert digest["since"].startswith("2026-03-09T23:00:00")
@@ -106,7 +113,7 @@ async def test_digest_counts_only_what_happened_since(db):
 @pytest.mark.asyncio
 async def test_digest_leaves_out_figures_the_user_may_not_read(db, monkeypatch):
     server = _server("s1")
-    await _save(db, server, _backup("s1", "completed", NOW))
+    await _save(db, server, _backup("s1", "done", NOW))
 
     async def only_backups(_db, _user, permission, _server_id):
         return permission == "server.backup.read"
@@ -164,3 +171,18 @@ async def test_steps_are_limited_to_what_the_user_may_do(db, monkeypatch):
     monkeypatch.setattr(perms, "user_has_server_permission", may_start)
     steps = await guide.build_next_steps_widget(db, MEMBER, [server], is_admin=False)
     assert [s["kind"] for s in steps] == ["start_server"]
+
+
+@pytest.mark.asyncio
+async def test_a_recent_finished_backup_is_not_reported_as_outdated(db):
+    servers = [_server("fresh"), _server("old"), _server("broken"), _server("none")]
+    now = datetime.now(timezone.utc)
+    await _save(
+        db,
+        *servers,
+        _backup("fresh", "done", now - timedelta(days=1)),
+        _backup("old", "done", now - timedelta(days=8)),
+        _backup("broken", "failed", now),
+    )
+    health = (await build_backup_schedule_widget(db, ADMIN, servers, None, is_admin=True))["backup_health"]
+    assert {row["server_id"]: row["stale"] for row in health} == {"fresh": False, "old": True, "broken": True, "none": True}

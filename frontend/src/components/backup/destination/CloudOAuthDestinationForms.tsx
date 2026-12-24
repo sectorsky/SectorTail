@@ -34,13 +34,13 @@ function OAuthCommonFields({ credentials, onCredentialsChange, vaultClient }: Fo
   return (
     <div className="space-y-3">
       <div
-        className={`rounded-2xl border px-3.5 py-2.5 text-xs ${
+        className={`rounded-2xl border px-4 py-3 text-sm ${
           hasVault
             ? 'border-emerald-300/60 bg-emerald-50 text-emerald-700 dark:border-emerald-700/40 dark:bg-emerald-900/20 dark:text-emerald-300'
             : 'border-amber-300/60 bg-amber-50 text-amber-700 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-300'
         }`}
       >
-        <p className="font-bold">
+        <p className="font-semibold">
           {hasVault ? t('backup.destination.vaultReadyNotice') : t('backup.destination.vaultMissingNotice')}
         </p>
       </div>
@@ -48,14 +48,15 @@ function OAuthCommonFields({ credentials, onCredentialsChange, vaultClient }: Fo
       <div className="overflow-hidden rounded-2xl border border-pastel-blue/30 bg-white/60 dark:border-dream-border dark:bg-dream-surface/40">
         <button
           type="button"
+          aria-expanded={showCustomOAuth}
           onClick={() => setShowCustomOAuth((v) => !v)}
-          className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-bold text-gray-600 transition-colors hover:bg-pastel-blue/10 dark:text-gray-200"
+          className="flex w-full items-center justify-between min-h-11 px-4 py-2.5 text-sm font-bold text-gray-700 transition-colors hover:bg-pastel-blue/10 dark:text-gray-200"
         >
           <span className="flex items-center gap-1.5">
-            <SlidersHorizontal size={13} className="text-pastel-blue dark:text-dream-neon-blue" />
+            <SlidersHorizontal size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
             <span>{t('backup.destination.customOauthToggle')}</span>
           </span>
-          {showCustomOAuth ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {showCustomOAuth ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </button>
         {showCustomOAuth && (
           <div className="grid gap-3 border-t border-pastel-blue/20 p-3.5 pt-2 md:grid-cols-2 dark:border-dream-border">
@@ -85,7 +86,7 @@ export function GoogleDriveForm(props: FormProps) {
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-2 text-xs font-semibold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-3 text-sm font-semibold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
         {t('googleDrive.help.scopeNote')}
       </p>
       <RootPathField {...props} storageType="google_drive" placeholder={t('googleDrive.form.folderIdPlaceholder')} browseDisabled={browseDisabled} browseDisabledReason={browseDisabled ? t('googleDrive.help.credentialsRequired') : undefined} />

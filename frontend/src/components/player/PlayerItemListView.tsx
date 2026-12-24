@@ -36,7 +36,7 @@ export default function PlayerItemListView({
 
   if (validItems.length === 0) {
     return (
-      <div className="py-8 text-center text-xs text-gray-400 dark:text-gray-500 card-puffy bg-pastel-blue/5 dark:bg-dream-surface/40 border border-pastel-blue/20 flex items-center justify-center gap-2">
+      <div className="py-8 text-center text-xs text-gray-600 dark:text-gray-300 card-puffy bg-pastel-blue/5 dark:bg-dream-surface/40 border border-pastel-blue/20 flex items-center justify-center gap-2">
         <Layers size={14} className="text-pastel-blue/60 shrink-0" />
         <span>{emptyLabel || t('player_detail.inspector_no_selection')}</span>
       </div>
@@ -109,10 +109,10 @@ export default function PlayerItemListView({
                   {displayName}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue">
+                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue">
                     {t('player_detail.slot_number', { slot: item.slot })}
                   </span>
-                  <span className="text-xs font-mono font-black text-pastel-pink dark:text-pastel-pink">
+                  <span className="text-xs font-mono font-black text-pink-600 dark:text-dream-neon-pink">
                     x{item.count}
                   </span>
                 </div>
@@ -120,18 +120,18 @@ export default function PlayerItemListView({
 
               {/* Custom Anvil Name */}
               {item.custom_name && item.custom_name !== displayName && (
-                <p className="text-xs italic text-pastel-pink dark:text-pastel-pink break-words">
+                <p className="text-xs italic text-pink-600 dark:text-dream-neon-pink break-words">
                   &quot;{item.custom_name}&quot;
                 </p>
               )}
 
-              <p className="text-xs font-mono text-gray-400 dark:text-gray-500 break-all leading-tight">
+              <p className="text-xs font-mono text-gray-600 dark:text-gray-300 break-all leading-tight">
                 {fullId}
               </p>
 
               {/* Durability label */}
               {durability && remainingDurability != null && item.max_damage != null && (
-                <div className="flex items-center gap-2 pt-0.5 text-xs text-gray-500 dark:text-gray-400 font-mono">
+                <div className="flex items-center gap-2 pt-0.5 text-xs text-gray-600 dark:text-gray-300 font-mono">
                   <span>
                     {t('player_detail.durability')}: {remainingDurability}/{item.max_damage} ({durability.percent}%)
                   </span>
@@ -144,7 +144,7 @@ export default function PlayerItemListView({
                   {item.enchantments.map((ench, eIdx) => (
                     <span
                       key={eIdx}
-                      className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue border border-pastel-blue/20 flex items-center gap-0.5"
+                      className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue border border-pastel-blue/20 flex items-center gap-0.5"
                     >
                       <Sparkles size={8} />
                       {ench.display_name || `${ench.id} ${ench.level}`}

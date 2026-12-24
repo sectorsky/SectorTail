@@ -12,7 +12,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { describeConditions, type ConditionGroup } from '@/lib/automation'
+import { describeConditions, describeTrigger, type AutomationTrigger, type ConditionGroup } from '@/lib/automation'
 
 function translator(lang: string) {
   const dictionary = JSON.parse(fs.readFileSync(path.join(process.cwd(), '..', 'data', 'lang', `${lang}.json`), 'utf8'))
@@ -37,7 +37,15 @@ describe('automation condition summaries', () => {
   })
 
   it('does not double the particle in Japanese', () => {
-    expect(summary('ja_JP', 'ge', 90)).toBe('CPU 使用率 が 90 以上')
+    expect(summary('ja_JP', 'ge', 90)).toBe('CPU 使用率が 90 以上')
     expect(summary('ja_JP', 'exists', null)).toBe('CPU 使用率が存在する')
+  })
+
+  it('writes times and lengths the way people say them', () => {
+    const schedule = (values: object) => ({ type: 'schedule', kind: 'cron', cron: '0 4 * * *', seconds: '0', ...values }) as unknown as AutomationTrigger
+    const text = (lang: string, trigger: AutomationTrigger) => describeTrigger(translator(lang) as Parameters<typeof describeTrigger>[0], trigger)
+    expect(text('ja_JP', schedule({}))).toBe('毎日 04:00')
+    expect(text('ja_JP', schedule({ kind: 'interval', interval_seconds: 1800 }))).toBe('30 分ごと')
+    expect(text('en_US', schedule({ kind: 'interval', interval_seconds: 5400 }))).toBe('Every 1 h 30 min')
   })
 })

@@ -3,232 +3,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Basic configuration tab for BackupProfileModal featuring retention presets and format/compression tooltips.
- * JA: バックアップ保持プリセットおよび形式・圧縮方式ツールチップを備えた BackupProfileModal 基本設定タブ。
+ * EN: Name and retention first; size and day limits, archive format, compression, and folder are advanced settings.
+ * JA: 名前と残す回数を先に置く。容量や日数の上限、形式、圧縮、保存するフォルダは、くわしい設定に入れる。
  */
-
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { Sparkles } from 'lucide-react'
-
-import Tooltip from '@/components/Tooltip'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import Field, { INPUT_CLASS, NumberInput } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
+import type { BackupProfileForm } from '@/hooks/useBackupProfileForm'
 import type { BackupCompressionPreset } from '@/types'
-
-export const BACKUP_MODAL_INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-2.5 text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white'
 
 const PRESETS: BackupCompressionPreset[] = ['none', 'low', 'medium', 'high', 'max']
 
-export function BackupNumberField({
-  value,
-  onCommit,
-  defaultValue = 0,
-  min,
-  max,
-  className = BACKUP_MODAL_INPUT_CLS,
-  helper,
-  label,
-  tooltip,
-  inputMode = 'numeric',
-}: {
-  value: number
-  onCommit: (next: number) => void
-  defaultValue?: number
-  min?: number
-  max?: number
-  className?: string
-  helper?: string
-  label?: string
-  tooltip?: string
-  inputMode?: 'numeric' | 'decimal'
-}) {
-  const [text, setText] = useState<string>(String(value))
+/** EN: Count, GB, and days. 0 follows the app-wide count, -1 has no count limit. JA: 回数・GB・日数。回数の 0 は全体設定に従い、-1 は回数で制限しない。 */
+const RETENTION_PRESETS = [
+  { key: 'backup.retention_preset_7', limits: [7, 0, 0] },
+  { key: 'backup.retention_preset_30d_20gb', limits: [-1, 20, 30] },
+  { key: 'backup.retention_preset_unlimited', limits: [-1, 0, 0] },
+] as const
 
-  useEffect(() => {
-    setText(String(value))
-  }, [value])
-
-  const handleChange = (raw: string) => {
-    if (raw === '' || /^-?\d*\.?\d*$/.test(raw)) {
-      setText(raw)
-      const n = Number(raw)
-      if (raw !== '' && !Number.isNaN(n)) onCommit(n)
-    }
-  }
-
-  const handleBlur = () => {
-    if (text === '' || text === '-' || text === '.') {
-      setText(String(defaultValue))
-      onCommit(defaultValue)
-      return
-    }
-    const n = Number(text)
-    if (Number.isNaN(n)) {
-      setText(String(defaultValue))
-      onCommit(defaultValue)
-      return
-    }
-    let final = n
-    if (typeof min === 'number' && final < min) final = min
-    if (typeof max === 'number' && final > max) final = max
-    setText(String(final))
-    onCommit(final)
-  }
-
-  return (
-    <label className="block">
-      {label && (
-        <span className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-          <span>{label}</span>
-          {tooltip && <Tooltip text={tooltip} />}
-        </span>
-      )}
-      <input
-        type="text"
-        inputMode={inputMode}
-        value={text}
-        onChange={(event) => handleChange(event.target.value)}
-        onBlur={handleBlur}
-        className={className}
-      />
-      {helper && <p className="mt-1 text-xs text-gray-400">{helper}</p>}
-    </label>
-  )
-}
-
-interface Props {
-  name: string
-  setName: (v: string) => void
-  maxKeepCount: number
-  setMaxKeepCount: (v: number) => void
-  maxKeepBytes: number
-  setMaxKeepBytes: (v: number) => void
-  maxKeepDays: number
-  setMaxKeepDays: (v: number) => void
-  format: 'zip' | 'tar.gz' | '7z'
-  setFormat: (v: 'zip' | 'tar.gz' | '7z') => void
-  storagePath: string
-  setStoragePath: (v: string) => void
-  compressionMode: 'preset' | 'custom'
-  setCompressionMode: (v: 'preset' | 'custom') => void
-  compressionPreset: BackupCompressionPreset
-  setCompressionPreset: (v: BackupCompressionPreset) => void
-  compressionLevel: number
-  setCompressionLevel: (v: number) => void
-}
-
-export default function BackupProfileBasicTab({
-  name, setName,
-  maxKeepCount, setMaxKeepCount, maxKeepBytes, setMaxKeepBytes, maxKeepDays, setMaxKeepDays,
-  format, setFormat, storagePath, setStoragePath,
-  compressionMode, setCompressionMode, compressionPreset, setCompressionPreset,
-  compressionLevel, setCompressionLevel,
-}: Props) {
+export default function BackupProfileBasicTab({ form }: { form: BackupProfileForm }) {
   const { t } = useI18n()
-  const unlimitedHelper = t('backup.unlimited_helper')
-
-  const applyRetention = (count: number, gb: number, days: number) => {
-    setMaxKeepCount(count)
-    setMaxKeepBytes(gb)
-    setMaxKeepDays(days)
-  }
+  const countMode = form.maxKeepCount > 0 ? 'count' : form.maxKeepCount === 0 ? 'shared' : 'none'
 
   return (
-    <motion.div
-      key="basic"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      className="space-y-3 sm:space-y-4"
-    >
-      <label className="block">
-        <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">
-          {t('backup.profile_name')}
-        </span>
-        <input
-          required
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          className={BACKUP_MODAL_INPUT_CLS}
-          placeholder={t('backup.profile_name_placeholder')}
-        />
-      </label>
+    <div className="space-y-5">
+      <Field label={t('backup.profile_name')}>
+        <input required value={form.name} onChange={(event) => form.setName(event.target.value)} className={INPUT_CLASS} placeholder={t('backup.profile_name_placeholder')} />
+      </Field>
 
-      <div className="space-y-2 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-bg/40">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-black text-gray-600 dark:text-gray-300">
-            <Sparkles size={12} className="text-pastel-pink dark:text-dream-neon-pink" />
-            <span>{t('backup.retention_presets_title')}</span>
-            <Tooltip text={t('backup.tip_retention_rules')} />
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => applyRetention(7, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-              {t('backup.retention_preset_7')}
-            </button>
-            <button type="button" onClick={() => applyRetention(0, 20, 30)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-              {t('backup.retention_preset_30d_20gb')}
-            </button>
-            <button type="button" onClick={() => applyRetention(0, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
-              {t('backup.retention_preset_unlimited')}
-            </button>
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <BackupNumberField label={t('backup.max_count')} value={maxKeepCount} onCommit={setMaxKeepCount} min={0} helper={t('backup.retention_count_helper')} />
-          <BackupNumberField label={t('backup.max_gb')} value={maxKeepBytes} onCommit={setMaxKeepBytes} min={0} helper={unlimitedHelper} />
-          <BackupNumberField label={t('backup.max_days')} value={maxKeepDays} onCommit={setMaxKeepDays} min={0} helper={unlimitedHelper} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
-        <label className="block">
-          <span className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-            <span>{t('backup.format')}</span>
-            <Tooltip text={t('backup.tip_archive_format')} />
-          </span>
-          <select value={format} onChange={(event) => setFormat(event.target.value as 'zip' | 'tar.gz' | '7z')} className={BACKUP_MODAL_INPUT_CLS}>
-            <option value="zip">ZIP</option>
-            <option value="tar.gz">TAR.GZ</option>
-            <option value="7z">7Z</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('backup.local_storage_path')}</span>
-          <input value={storagePath} onChange={(event) => setStoragePath(event.target.value)} className={BACKUP_MODAL_INPUT_CLS} placeholder={t('backup.local_storage_path_placeholder')} />
-        </label>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
-        <label className="block">
-          <span className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
-            <span>{t('backup.compression_mode')}</span>
-            <Tooltip text={t('backup.tip_compression_level')} />
-          </span>
-          <select value={compressionMode} onChange={(event) => setCompressionMode(event.target.value as 'preset' | 'custom')} className={BACKUP_MODAL_INPUT_CLS}>
-            <option value="preset">{t('backup.compression_mode_preset')}</option>
-            <option value="custom">{t('backup.compression_mode_custom')}</option>
-          </select>
-        </label>
-        {compressionMode === 'preset' ? (
-          <label className="block">
-            <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('backup.compression')}</span>
-            <select value={compressionPreset} onChange={(event) => setCompressionPreset(event.target.value as BackupCompressionPreset)} className={BACKUP_MODAL_INPUT_CLS}>
-              {PRESETS.map((preset) => (
-                <option key={preset} value={preset}>{t(`backup.compression_preset_${preset}`)}</option>
-              ))}
+      <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <Field label={t('backup.max_count')}>
+            <select
+              value={countMode}
+              onChange={(event) => form.setMaxKeepCount(event.target.value === 'count' ? 7 : event.target.value === 'shared' ? 0 : -1)}
+              className={INPUT_CLASS}
+            >
+              <option value="count">{t('backup.keep_mode_count')}</option>
+              <option value="shared">{t('backup.keep_mode_shared')}</option>
+              <option value="none">{t('backup.keep_mode_none')}</option>
             </select>
-          </label>
-        ) : (
-          <label className="block">
-            <span className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('backup.compression_level')}</span>
-            <div className="space-y-2 rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 dark:border-dream-border dark:bg-dream-bg">
-              <input type="range" min="0" max="9" value={compressionLevel} onChange={(event) => setCompressionLevel(Number(event.target.value))} className="w-full accent-pink-500" />
-              <BackupNumberField value={compressionLevel} onCommit={setCompressionLevel} min={0} max={9} defaultValue={6} />
-            </div>
-          </label>
-        )}
+          </Field>
+          {countMode === 'count' && (
+            <Field label={t('backup.keep_number')}>
+              <NumberInput value={form.maxKeepCount} onCommit={(count) => { if (count > 0) form.setMaxKeepCount(count) }} fallback={7} min={1} />
+            </Field>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('backup.retention_presets_title')}</span>
+          {RETENTION_PRESETS.map(({ key, limits: [count, size, days] }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => { form.setMaxKeepCount(count); form.setMaxKeepBytes(size); form.setMaxKeepDays(days) }}
+              className="btn-plain min-h-10 px-3.5 text-sm"
+            >
+              {t(key)}
+            </button>
+          ))}
+        </div>
       </div>
-    </motion.div>
+
+      <AdvancedSection contents={[t('backup.max_gb'), t('backup.max_days'), t('backup.format'), t('backup.compression'), t('backup.local_storage_path')]}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('backup.max_gb')} hint={t('backup.unlimited_helper')} tooltip={t('backup.tip_retention_rules')}>
+            <NumberInput value={form.maxKeepBytes} onCommit={form.setMaxKeepBytes} min={0} />
+          </Field>
+          <Field label={t('backup.max_days')} hint={t('backup.unlimited_helper')}>
+            <NumberInput value={form.maxKeepDays} onCommit={form.setMaxKeepDays} min={0} />
+          </Field>
+          <Field label={t('backup.format')} tooltip={t('backup.tip_archive_format')}>
+            <select value={form.format} onChange={(event) => form.setFormat(event.target.value as typeof form.format)} className={INPUT_CLASS}>
+              <option value="zip">ZIP</option>
+              <option value="tar.gz">TAR.GZ</option>
+              <option value="7z">7Z</option>
+            </select>
+          </Field>
+          <Field label={t('backup.local_storage_path')} hint={t('backup.local_storage_path_hint')}>
+            <input value={form.storagePath} onChange={(event) => form.setStoragePath(event.target.value)} className={INPUT_CLASS} placeholder={t('backup.default_destination')} />
+          </Field>
+          <Field label={t('backup.compression_mode')} tooltip={t('backup.tip_compression_level')}>
+            <select value={form.compressionMode} onChange={(event) => form.setCompressionMode(event.target.value as typeof form.compressionMode)} className={INPUT_CLASS}>
+              <option value="preset">{t('backup.compression_mode_preset')}</option>
+              <option value="custom">{t('backup.compression_mode_custom')}</option>
+            </select>
+          </Field>
+          {form.compressionMode === 'preset' ? (
+            <Field label={t('backup.compression')}>
+              <select value={form.compressionPreset} onChange={(event) => form.setCompressionPreset(event.target.value as BackupCompressionPreset)} className={INPUT_CLASS}>
+                {PRESETS.map((preset) => <option key={preset} value={preset}>{t(`backup.compression_preset_${preset}`)}</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field label={`${t('backup.compression_level')}: ${form.compressionLevel}`}>
+              <input type="range" min={0} max={9} value={form.compressionLevel} onChange={(event) => form.setCompressionLevel(Number(event.target.value))} className="min-h-11 w-full accent-pink-500" />
+            </Field>
+          )}
+        </div>
+      </AdvancedSection>
+    </div>
   )
 }

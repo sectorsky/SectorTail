@@ -162,6 +162,9 @@ export function useConsoleConnection(
         serverStoppedRef.current = true
         setServerStatus('stopped')
         setConnected(false)
+        // EN: Show how the last run ended, which explains a crash without opening another page.
+        // JA: 前回の終わり方を表示し、別の画面を開かなくてもクラッシュの様子が分かるようにする。
+        void refreshLogsHttp()
         return
       }
       if (unmountedRef.current) return
@@ -205,7 +208,7 @@ export function useConsoleConnection(
         clearTimeoutRef(reconnectTimer)
       }
     }
-  }, [enterHttpFallback, resetWsFallback, serverId, t])
+  }, [enterHttpFallback, refreshLogsHttp, resetWsFallback, serverId, t])
 
   const tryReconnectWs = useCallback(() => {
     if (unmountedRef.current || !wsFallbackRef.current || serverStoppedRef.current) return

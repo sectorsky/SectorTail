@@ -15,9 +15,7 @@ import {
   ChevronRight,
   Clock,
   Code2,
-  FlaskConical,
   Power,
-  ShieldCheck,
   XCircle,
 } from 'lucide-react'
 
@@ -60,12 +58,12 @@ function StatusBadge({ ok, bypass, passLabel, failLabel, bypassLabel }: {
   }
   return ok ? (
     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-black text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200">
-      <CheckCircle2 size={12} />
+      <CheckCircle2 size={16} />
       {passLabel}
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-black text-rose-700 dark:bg-rose-500/20 dark:text-rose-200">
-      <XCircle size={12} />
+      <XCircle size={16} />
       {failLabel}
     </span>
   )
@@ -74,9 +72,9 @@ function StatusBadge({ ok, bypass, passLabel, failLabel, bypassLabel }: {
 function CheckCard({ title, ok, bypassed, children }: { title: string; ok: boolean; bypassed: boolean; children: React.ReactNode }) {
   const { t } = useI18n()
   return (
-    <section className="space-y-1.5 rounded-2xl border border-pastel-blue/25 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-bg/50">
+    <section className="space-y-1.5 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-xs font-black text-gray-700 dark:text-gray-200">{title}</h4>
+        <h4 className="text-sm font-bold text-gray-700 dark:text-gray-100">{title}</h4>
         <StatusBadge
           ok={ok}
           bypass={bypassed && !ok}
@@ -100,46 +98,40 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
 
   if (!trace) {
     return (
-      <div className="card-puffy flex min-h-[320px] flex-col items-center justify-center p-8 text-center xl:min-h-[480px]">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-pastel-blue/20 text-pastel-blue dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
-          <FlaskConical size={22} />
-        </div>
-        <h3 className="text-sm font-black text-gray-800 dark:text-white">{t('automation.test_console.empty_trace_title')}</h3>
-        <p className="mt-1.5 max-w-md text-xs text-gray-500 dark:text-gray-400">{t('automation.test_console.empty_trace_desc')}</p>
+      <div className="card-puffy flex min-h-40 flex-col items-center justify-center gap-1.5 p-8 text-center">
+        <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('automation.test_console.empty_trace_title')}</h3>
+        <p className="max-w-md text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.empty_trace_desc')}</p>
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      <div className="card-puffy p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-black text-gray-800 dark:text-white">{trace.profile_name}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {t('automation.test_console.effective_now_label')}: {formatDateTZ(trace.effective_now)}
+      <div className="card-puffy space-y-4 p-5">
+        <div className="flex items-start gap-3">
+          {trace.would_execute
+            ? <CheckCircle2 size={26} aria-hidden="true" className="shrink-0 text-emerald-600 dark:text-emerald-300" />
+            : <XCircle size={26} aria-hidden="true" className="shrink-0 text-amber-600 dark:text-amber-300" />}
+          <div className="min-w-0">
+            <h3 className="text-lg font-black leading-snug text-gray-800 dark:text-white">{t(trace.would_execute ? 'automation.test_console.would_execute_yes' : 'automation.test_console.would_execute_no')}</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {[trace.profile_name, trace.server_name || t('automation.all_servers'), `${t('automation.test_console.effective_now_label')}: ${formatDateTZ(trace.effective_now)}`].join(t('ui.list_separator'))}
             </p>
+            {trace.side_effects_guaranteed_zero && <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.zero_side_effects_tip')}</p>}
           </div>
-          {trace.side_effects_guaranteed_zero && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200">
-              <ShieldCheck size={13} />
-              {t('automation.test_console.zero_side_effects_badge')}
-              <Tooltip text={t('automation.test_console.zero_side_effects_tip')} />
-            </span>
-          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <CheckCard title={t('automation.tab_trigger')} ok={trace.trigger_check.passed} bypassed={trace.bypass_conditions}>
             {trace.trigger_check.type === 'schedule' ? (
-              <p className="text-xs text-gray-600 dark:text-gray-300">
+              <p className="text-sm text-gray-600 dark:text-gray-300">
                 {t('automation.test_console.schedule_assumed')} ({trace.trigger_check.timezone})
               </p>
             ) : (
               <ul className="space-y-1">
                 {trace.trigger_check.events.map((event) => (
-                  <li key={event.id} className="flex items-start gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                    {event.matched ? <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-emerald-500" /> : <XCircle size={13} className="mt-0.5 shrink-0 text-rose-400" />}
+                  <li key={event.id} className="flex items-start gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+                    {event.matched ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-rose-400" />}
                     <span>
                       {t(`automation.event.${event.kind}`)}
                       {event.reasons.length > 0 && ` — ${event.reasons.map((r) => formatConditionReason(r, t)).join(', ')}`}
@@ -151,64 +143,52 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
           </CheckCard>
 
           <CheckCard title={t('automation.test_console.control_check_title')} ok={trace.control_check.passed} bypassed={trace.bypass_conditions}>
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
               {trace.control_check.reasons.length === 0
                 ? t('automation.test_console.controls_clear')
                 : trace.control_check.reasons.map((r) => translateKeySafe(t, `automation.suppressed_reason_${r}`, r)).join(' / ')}
             </p>
             {trace.control_check.max_runs_per_period > 0 && (
-              <p className="text-xs text-gray-400">{t('automation.test_console.runs_counter')}: {trace.control_check.runs_in_period}/{trace.control_check.max_runs_per_period}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.runs_counter')}: {trace.control_check.runs_in_period}/{trace.control_check.max_runs_per_period}</p>
             )}
             {trace.control_check.require_confirmation && (
-              <p className="text-xs font-bold text-amber-600 dark:text-amber-300">{t('automation.test_console.confirm_simulated_note')}</p>
+              <p className="text-sm font-bold text-amber-600 dark:text-amber-300">{t('automation.test_console.confirm_simulated_note')}</p>
             )}
           </CheckCard>
         </div>
       </div>
 
-      <div className="card-puffy p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-black text-gray-800 dark:text-white">
-                {trace.server_name || t('automation.scope_global')}
-              </span>
-              <StatusBadge
-                ok={trace.would_execute}
-                passLabel={t('automation.test_console.would_execute_yes')}
-                failLabel={t('automation.test_console.would_execute_no')}
-              />
-            </div>
-            {trace.os_power_state !== 'online' && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
-                <Power size={12} />
-                {formatOsPowerState(trace.os_power_state, t)}
-              </span>
-            )}
-          </div>
+      <div className="card-puffy space-y-4 p-5">
+          {trace.os_power_state !== 'online' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
+              <Power size={16} />
+              {formatOsPowerState(trace.os_power_state, t)}
+            </span>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-pastel-blue/10 px-3 py-2 text-xs dark:bg-dream-bg/60">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-pastel-blue/10 px-3 py-2 text-sm dark:bg-dream-bg/60">
             <span className="font-bold text-gray-600 dark:text-gray-300">{t('automation.test_console.virtual_state_transition')}</span>
             <Tooltip text={t('automation.test_console.virtual_state_tip')} />
             <span className="rounded-lg bg-white px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
               {formatServerStatus(trace.initial_server_status, t)}
             </span>
-            <ArrowRight size={13} className="text-pastel-blue dark:text-dream-neon-blue" />
+            <ArrowRight size={16} className="text-blue-600 dark:text-dream-neon-blue" />
             <span className="rounded-lg bg-white px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
               {formatServerStatus(trace.final_virtual_server_status, t)}
             </span>
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-black text-gray-700 dark:text-gray-200">{t('automation.test_console.conditions_title')}</p>
+            <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('automation.test_console.conditions_title')}</p>
             {trace.condition_check.leaf_traces.length === 0 ? (
-              <p className="text-xs text-gray-500 dark:text-gray-400">{t('automation.test_console.no_conditions')}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.test_console.no_conditions')}</p>
             ) : (
               <div className="space-y-1.5">
                 {trace.condition_check.leaf_traces.map((leaf) => (
-                  <div key={leaf.index} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-white/70 px-3 py-2 text-xs dark:border-dream-border dark:bg-dream-bg/50">
+                  <div key={leaf.index} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-pastel-blue/15 px-4 py-3 text-sm dark:bg-dream-bg/60">
                     <div className="space-y-0.5">
                       <span className="font-bold text-gray-700 dark:text-gray-200">{formatConditionLeafKind(leaf.category, leaf.kind, t)}</span>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                      <p className="text-sm text-gray-600 dark:text-gray-300">
                         {t('automation.test_console.observed_value')}: {leaf.observed == null ? '-' : String(leaf.observed)}
                         {leaf.reasons.length > 0 ? ` — ${leaf.reasons.map((r) => formatConditionReason(r, t)).join(', ')}` : ''}
                       </p>
@@ -222,19 +202,19 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
 
           {trace.task_steps.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-black text-gray-700 dark:text-gray-200">{t('automation.test_console.task_steps_title')}</p>
+              <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('automation.test_console.task_steps_title')}</p>
               {trace.task_steps.map((step, sIdx) => {
                 const jsonKey = `step-${sIdx}`
                 const isJsonOpen = Boolean(expandedJsonKeys[jsonKey])
                 const hasPreview = step.preview && Object.keys(step.preview).length > 0
                 return (
-                  <div key={jsonKey} className="rounded-2xl border border-pastel-blue/25 bg-white/80 p-3 dark:border-dream-border dark:bg-dream-bg/50 space-y-2">
+                  <div key={jsonKey} className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-blue/20 text-xs font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-white">
                           {sIdx + 1}
                         </span>
-                        <span className="text-xs font-black text-gray-800 dark:text-white">
+                        <span className="text-sm font-black text-gray-800 dark:text-white">
                           {step.label || formatTaskTypeLabel(step.task_type, t)}
                         </span>
                       </div>
@@ -255,11 +235,11 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                         </span>
                       </div>
                     </div>
-                    <p className="text-xs text-gray-600 dark:text-gray-300">{formatStepMessage(step.message, t)}</p>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 dark:text-gray-400">
+                    <p className="text-sm text-gray-600 dark:text-gray-300">{formatStepMessage(step.message, t)}</p>
+                    <div className="flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
                       <span>{formatServerStatus(step.status_before, t)} → {formatServerStatus(step.status_after, t)}</span>
                       <span className="inline-flex items-center gap-1">
-                        <Clock size={11} />
+                        <Clock size={16} />
                         {t('automation.test_console.virtual_clock')}: {formatDateTZ(step.clock_before)} → {formatDateTZ(step.clock_after)}
                       </span>
                     </div>
@@ -268,14 +248,14 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                         <button
                           type="button"
                           onClick={() => toggleJson(jsonKey)}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
+                          className="inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"
                         >
-                          <Code2 size={12} />
+                          <Code2 size={16} />
                           <span>{t('automation.test_console.toggle_raw_preview')}</span>
-                          {isJsonOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                          {isJsonOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                         </button>
                         {isJsonOpen && (
-                          <pre className="mt-1.5 max-h-48 overflow-auto rounded-xl bg-gray-900/90 p-2.5 text-xs text-gray-100">
+                          <pre className="mt-1.5 max-h-48 overflow-auto rounded-xl bg-gray-900/90 p-2.5 text-sm text-gray-100">
                             {JSON.stringify(step.preview, null, 2)}
                           </pre>
                         )}

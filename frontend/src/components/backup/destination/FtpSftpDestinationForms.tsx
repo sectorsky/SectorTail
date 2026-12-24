@@ -37,8 +37,8 @@ function FtpCommonFields(props: FormProps & { tls?: boolean }) {
       <Field label={t('ftp.form.password')}>
         <input type="password" value={credentials.password || ''} onChange={(ev) => onCredentialsChange({ password: ev.target.value })} className={INPUT} placeholder={t('ftp.form.passwordPlaceholder')} />
       </Field>
-      <label className="flex items-center gap-2 text-sm font-bold text-gray-600 md:col-span-2 dark:text-gray-300">
-        <input type="checkbox" checked={credentials.active_mode === true} onChange={(ev) => onCredentialsChange({ active_mode: ev.target.checked })} className="h-4 w-4 accent-pink-500" />
+      <label className="flex items-center gap-2 text-sm font-bold text-gray-700 md:col-span-2 dark:text-gray-100">
+        <input type="checkbox" checked={credentials.active_mode === true} onChange={(ev) => onCredentialsChange({ active_mode: ev.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
         <span>{t('ftp.form.activeMode')}</span>
         <Tooltip text={t('ftp.tip_active_mode')} />
       </label>
@@ -52,8 +52,8 @@ export function FtpForm(props: FormProps) {
   const browseDisabled = !credentials.host
   return (
     <div className="space-y-3">
-      <p className="rounded-2xl bg-amber-100 px-4 py-3 text-xs font-bold text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
-        <Lock size={12} className="mr-1 inline" />
+      <p className="rounded-2xl bg-amber-100 px-4 py-3 text-sm font-bold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+        <Lock size={15} className="mr-1 inline" />
         {t('ftp.form.insecureNote')}
       </p>
       <FtpCommonFields {...props} />
@@ -71,13 +71,13 @@ export function FtpsForm(props: FormProps) {
     <div className="space-y-3">
       <FtpCommonFields {...props} tls />
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
-          <input type="checkbox" checked={credentials.implicit_tls === true} onChange={(ev) => onCredentialsChange({ implicit_tls: ev.target.checked })} className="h-4 w-4 accent-pink-500" />
+        <label className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <input type="checkbox" checked={credentials.implicit_tls === true} onChange={(ev) => onCredentialsChange({ implicit_tls: ev.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
           <span>{t('ftp.form.implicitTls')}</span>
           <Tooltip text={t('ftp.tip_implicit_tls')} />
         </label>
-        <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
-          <input type="checkbox" checked={credentials.tls_verify !== false} onChange={(ev) => onCredentialsChange({ tls_verify: ev.target.checked })} className="h-4 w-4 accent-pink-500" />
+        <label className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <input type="checkbox" checked={credentials.tls_verify !== false} onChange={(ev) => onCredentialsChange({ tls_verify: ev.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
           <span>{t('ftp.form.tlsVerify')}</span>
           <Tooltip variant="warning" text={t('ftp.tip_tls_verify')} />
         </label>
@@ -130,8 +130,8 @@ export function SftpForm(props: FormProps) {
         </div>
       )}
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
-          <input type="checkbox" checked={credentials.strict_host_key === true} onChange={(ev) => onCredentialsChange({ strict_host_key: ev.target.checked })} className="h-4 w-4 accent-pink-500" />
+        <label className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <input type="checkbox" checked={credentials.strict_host_key === true} onChange={(ev) => onCredentialsChange({ strict_host_key: ev.target.checked })} className="h-5 w-5 shrink-0 accent-pink-500" />
           <span>{t('sftp.form.strictHostKey')}</span>
           <Tooltip text={t('sftp.tip_strict_host_key')} />
         </label>

@@ -173,40 +173,19 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
     [normalizedSelected, disabled, onChange, loadedMap, registerLoaded, computeState, toggleNode],
   )
 
-  const headerText = mode === 'include' ? t('backup.target_hint_include') : t('backup.target_hint_exclude')
-  const emptyHint = mode === 'include' ? t('backup.target_empty_full_backup_include') : t('backup.target_empty_full_backup_exclude')
-
   return (
     <TreeCtx.Provider value={ctxValue}>
-      <div className="space-y-2 rounded-[28px] border border-pastel-blue/30 bg-white/60 p-4 dark:border-dream-border dark:bg-dream-surface/70">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-sm font-black text-gray-700 dark:text-white">
-              {mode === 'include' ? t('backup.include_paths') : t('backup.exclude_paths')}
-            </p>
-            <p className="text-xs text-gray-400 dark:text-gray-300">{headerText}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {normalizedSelected.length > 0 && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => !disabled && onChange([])}
-                className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition hover:bg-pastel-pink/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
-              >
-                <Trash2 size={12} />
-                {t('backup.clear_all_paths')}
-              </button>
-            )}
-            {unmatchedPaths.length > 0 && (
-              <span className="rounded-full border border-amber-300/60 bg-amber-50/80 px-2.5 py-1 text-xs font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
-                {t('backup.unmatched_badge_label', { count: unmatchedPaths.length })}
-              </span>
-            )}
-            <span className="rounded-full bg-pastel-blue/30 px-3 py-1 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-200">
-              {matchedPaths.length}
-            </span>
-          </div>
+          <h3 className="text-base font-extrabold text-gray-800 dark:text-white">
+            {t(mode === 'include' ? 'backup.include_paths' : 'backup.exclude_paths')}
+            <span className="ml-2 text-sm font-bold text-gray-600 dark:text-gray-300">{t('ui.count_items', { count: matchedPaths.length })}</span>
+          </h3>
+          {normalizedSelected.length > 0 && (
+            <button type="button" disabled={disabled} onClick={() => onChange([])} className="btn-plain inline-flex min-h-10 items-center gap-2 px-3.5 text-sm disabled:opacity-50">
+              <Trash2 size={16} aria-hidden="true" /> {t('backup.clear_all_paths')}
+            </button>
+          )}
         </div>
 
         {mode === 'include' && (
@@ -216,7 +195,7 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
         {rootsReady && unmatchedPaths.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-amber-200/70 bg-amber-50/70 p-3 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-black text-amber-700 dark:text-amber-200">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-200">
                 <AlertTriangle size={14} className="shrink-0" />
                 <span>{t('backup.unmatched_paths_title', { count: unmatchedPaths.length })}</span>
               </div>
@@ -224,26 +203,26 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
                 type="button"
                 disabled={disabled}
                 onClick={() => !disabled && onChange(normalizedSelected.filter((p) => !unmatchedPaths.includes(p)))}
-                className="rounded-xl border border-amber-300/70 bg-white/90 px-2.5 py-1 text-xs font-bold text-amber-700 shadow-sm hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-500/30 dark:bg-dream-bg dark:text-amber-200"
+                className="btn-plain min-h-10 px-3.5 text-sm disabled:opacity-50"
               >
                 {t('backup.unmatched_remove_all')}
               </button>
             </div>
-            <p className="text-xs font-semibold text-amber-700/90 dark:text-amber-200/80">{t('backup.unmatched_paths_desc')}</p>
+            <p className="text-sm text-amber-800 dark:text-amber-200">{t('backup.unmatched_paths_desc')}</p>
             <div className="flex flex-wrap gap-1.5">
               {unmatchedPaths.map((entryPath) => {
                 const canExpand = hasGlobMagic(entryPath) && matchRootGlob(entryPath, visibleRoots).length > 0
                 return (
-                  <span key={entryPath} className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/60 bg-white/90 px-2.5 py-1 text-xs font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-dream-bg/90 dark:text-amber-200">
+                  <span key={entryPath} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/60 bg-white/90 px-3 py-1.5 text-sm font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-dream-bg/90 dark:text-amber-200">
                     <span className="font-mono">{entryPath}</span>
                     {canExpand && (
                       <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-xs font-black text-gray-700 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100">
-                        <Sparkles size={10} />
+                        <Sparkles size={14} />
                         {t('backup.unmatched_expand_pattern')}
                       </button>
                     )}
                     <button type="button" disabled={disabled} onClick={() => !disabled && onChange(normalizedSelected.filter((p) => p !== entryPath))} aria-label={t('backup.unmatched_remove_item')} className="rounded-lg p-0.5 text-amber-600 hover:bg-amber-100 disabled:opacity-50 dark:text-amber-300">
-                      <X size={12} />
+                      <X size={16} />
                     </button>
                   </span>
                 )
@@ -252,19 +231,13 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
           </div>
         )}
 
-        {normalizedSelected.length === 0 && (
-          <div className="rounded-2xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-xs font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-            {emptyHint}
-          </div>
-        )}
-
-        <div className="max-h-80 min-h-[8rem] overflow-y-auto rounded-2xl bg-white/70 p-2 dark:bg-dream-bg/70">
+        <div className="custom-scrollbar max-h-80 min-h-[8rem] overflow-y-auto rounded-3xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60">
           {loading ? (
-            <div className="flex h-32 items-center justify-center text-xs text-gray-400">{t('common.loading')}</div>
+            <div className="flex h-32 items-center justify-center text-sm text-gray-600 dark:text-gray-300">{t('common.loading')}</div>
           ) : visibleRoots.length === 0 ? (
-            <div className="flex h-32 items-center justify-center text-xs text-gray-400">{t('backup.tree_empty') || ''}</div>
+            <div className="flex h-32 items-center justify-center text-sm text-gray-600 dark:text-gray-300">{t('backup.tree_empty')}</div>
           ) : (
-            visibleRoots.map((item) => <PathNode key={item.path} item={item} level={0} mode={mode} serverId={serverId} />)
+            visibleRoots.map((item) => <PathNode key={item.path} item={item} level={0} serverId={serverId} />)
           )}
         </div>
       </div>

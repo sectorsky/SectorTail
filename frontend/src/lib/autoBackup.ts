@@ -47,10 +47,19 @@ export function buildAutoBackupPayload(serverId: string, profileId: string, mode
   }
 }
 
+/**
+ * EN: Basic settings that cover the whole server folder. A new server has no world yet, so listing the folders that
+ *     exist now would leave the world out later.
+ * JA: サーバーのフォルダ全体を対象にした基本の設定。作成直後のサーバーにはまだワールドがなく、いま存在するフォルダだけを
+ *     指定すると、あとでできるワールドが対象から漏れるため。
+ */
+export async function createBasicBackupProfile(serverId: string, t: Translate): Promise<BackupProfile> {
+  return (await backupApi.createProfile(serverId, { name: t('care.backup_profile_name'), max_keep_count: AUTO_BACKUP_GENERATIONS })).data
+}
+
 export async function setUpAutoBackup(serverId: string, mode: AutoBackupMode, t: Translate): Promise<void> {
   const existing = (await backupApi.listProfiles(serverId)).data as BackupProfile[]
-  const profile = existing[0]
-    ?? ((await backupApi.createProfile(serverId, { name: t('care.backup_profile_name'), max_keep_count: AUTO_BACKUP_GENERATIONS })).data as BackupProfile)
+  const profile = existing[0] ?? (await createBasicBackupProfile(serverId, t))
   await automationApi.create(buildAutoBackupPayload(serverId, profile.id, mode, t), serverId)
 }
 

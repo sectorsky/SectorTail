@@ -47,6 +47,11 @@ export function isSecretPresent(value: any): boolean {
   return true
 }
 
+/** EN: Drops masked values, which only mean that the server keeps the real one. JA: サーバーが保持していることを示すだけの、伏せ字の値を取り除く。 */
+export function stripMaskedSecrets(credentials: Record<string, any>): Record<string, any> {
+  return Object.fromEntries(Object.entries(credentials || {}).filter(([, value]) => value !== SECRET_MASK))
+}
+
 function nowSec(): number {
   return Math.floor(Date.now() / 1000)
 }

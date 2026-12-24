@@ -13,24 +13,24 @@ import Dialog from '@/components/ui/Dialog'
 import { useI18n } from '@/contexts/I18nContext'
 import { setUpAutoBackup, supportsAfterPlayBackup, type AutoBackupMode } from '@/lib/autoBackup'
 import { extractErrorMessage } from '@/lib/utils'
-import type { MinecraftServer } from '@/types'
 
 interface AutoBackupDialogProps {
-  server: MinecraftServer
+  serverId: string
+  serverType: string | undefined
   onClose: () => void
   onDone: () => void
 }
 
-export default function AutoBackupDialog({ server, onClose, onDone }: AutoBackupDialogProps) {
+export default function AutoBackupDialog({ serverId, serverType, onClose, onDone }: AutoBackupDialogProps) {
   const { t } = useI18n()
-  const asks = supportsAfterPlayBackup(server.server_type)
+  const asks = supportsAfterPlayBackup(serverType)
   const [mode, setMode] = useState<AutoBackupMode>(asks ? 'after_play' : 'nightly')
   const [busy, setBusy] = useState(false)
 
   const start = async () => {
     setBusy(true)
     try {
-      await setUpAutoBackup(server.id, mode, t)
+      await setUpAutoBackup(serverId, mode, t)
       toast.success(t('care.backup_started'))
       onDone()
       onClose()

@@ -66,9 +66,9 @@ export default function MotdField({
           placeholder={t('server_settings.server_name_placeholder')}
           className={inputClassName}
         />
-        <p className="text-xs text-gray-400 mt-1">{t('server_settings.server_name_hint')}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">{t('server_settings.server_name_hint')}</p>
         {errKey && (
-          <p className="text-xs font-bold text-red-500 mt-1">{t(errKey)}</p>
+          <p className="text-sm font-bold text-red-500 mt-1">{t(errKey)}</p>
         )}
       </div>
     )
@@ -89,10 +89,10 @@ export default function MotdField({
           onClick={() => setEditorOpen(true)}
           className="flex items-center gap-1.5 px-4 py-2.5 btn-puffy text-gray-700 font-bold text-sm rounded-2xl flex-shrink-0"
         >
-          <Pencil size={14} /> {t('server_settings.motd_edit_btn')}
+          <Pencil size={16} /> {t('server_settings.motd_edit_btn')}
         </button>
       </div>
-      <p className="text-xs text-gray-400 mt-1">{t('server_settings.motd_hint')}</p>
+      <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">{t('server_settings.motd_hint')}</p>
 
       {editorOpen && (
         <MotdEditorModal

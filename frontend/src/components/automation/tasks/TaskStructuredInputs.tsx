@@ -11,6 +11,7 @@ import { useRef } from 'react'
 import { Minus, Plus } from 'lucide-react'
 
 import DiscordPlaceholderInsertButton from '@/components/discord/DiscordPlaceholderInsertButton'
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
 import { insertTextAtCaret } from '@/lib/discordHelpers'
 import { normalizeEmbedFields } from '@/lib/automation/taskDefinitions'
@@ -25,8 +26,7 @@ import type {
 // JA: Discord 公式ブランドカラー（外部サービス固定色のため HEX を保持）。
 export const DISCORD_BRAND_HEX = '#5865F2' // design-allow: discord ブランド色 (外部固定色)
 
-export const INPUT_CLS =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none transition focus:border-pastel-blue disabled:cursor-not-allowed disabled:opacity-60 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+export { INPUT_CLS }
 
 export interface BaseTaskInputProps {
   field: TaskFieldDef
@@ -141,7 +141,7 @@ export function EmbedFieldsInput({
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {fields.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
           {t('automation.embed_fields_empty')}
         </p>
       )}
@@ -154,7 +154,7 @@ export function EmbedFieldsInput({
               <div className="min-w-0">
                 {enableDiscordPlaceholders && (
                   <div className="mb-1 flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_name_ph')}</span>
+                    <span className="truncate text-sm font-bold text-gray-700 dark:text-gray-100">{t('automation.embed_fields_name_ph')}</span>
                     <DiscordPlaceholderInsertButton context="automation" fieldLabel={t('automation.embed_fields_name_ph')} disabled={disabled} onInsert={(tok) => insertAt(nameKey, f.name, tok, (n) => setOne(idx, { ...f, name: n }))} />
                   </div>
                 )}
@@ -163,7 +163,7 @@ export function EmbedFieldsInput({
               <div className="min-w-0">
                 {enableDiscordPlaceholders && (
                   <div className="mb-1 flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_value_ph')}</span>
+                    <span className="truncate text-sm font-bold text-gray-700 dark:text-gray-100">{t('automation.embed_fields_value_ph')}</span>
                     <DiscordPlaceholderInsertButton context="automation" fieldLabel={t('automation.embed_fields_value_ph')} disabled={disabled} onInsert={(tok) => insertAt(valKey, f.value, tok, (v) => setOne(idx, { ...f, value: v }))} />
                   </div>
                 )}
@@ -171,19 +171,19 @@ export function EmbedFieldsInput({
               </div>
             </div>
             <div className="flex items-center justify-between">
-              <label className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
+              <label className="inline-flex items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
                 <input type="checkbox" checked={Boolean(f.inline)} onChange={(e) => setOne(idx, { ...f, inline: e.target.checked })} disabled={disabled} className="h-3.5 w-3.5 accent-pink-500" />
                 {t('automation.embed_fields_inline')}
               </label>
               <button type="button" onClick={() => remove(idx)} disabled={disabled} className="flex h-7 w-7 items-center justify-center rounded-xl text-red-400 transition hover:bg-red-50 disabled:opacity-40 dark:hover:bg-red-500/10" aria-label={t('automation.embed_fields_remove')}>
-                <Minus size={14} />
+                <Minus size={16} />
               </button>
             </div>
           </div>
         )
       })}
-      <button type="button" onClick={add} disabled={disabled} className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 px-3 py-1 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200">
-        <Plus size={12} /> {t('automation.embed_fields_add')}
+      <button type="button" onClick={add} disabled={disabled} className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200">
+        <Plus size={16} /> {t('automation.embed_fields_add')}
       </button>
     </div>
   )

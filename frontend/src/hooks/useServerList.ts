@@ -17,7 +17,7 @@ const REALTIME_POLL_MS = 30000
 export function useServerList(enabled = true) {
   const { user } = useAuth()
   const { connected, subscribe } = useRealtime()
-  const { servers, loaded } = useSyncExternalStore(subscribeServerList, getServerListSnapshot, getEmptyServerList)
+  const { servers, loaded, settled } = useSyncExternalStore(subscribeServerList, getServerListSnapshot, getEmptyServerList)
   const userId = user?.id ?? null
 
   useEffect(() => {
@@ -40,5 +40,5 @@ export function useServerList(enabled = true) {
     }
   }, [connected, enabled, subscribe, userId])
 
-  return { servers, loaded }
+  return { servers, loaded, settled }
 }

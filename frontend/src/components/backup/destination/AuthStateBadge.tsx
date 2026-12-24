@@ -20,33 +20,31 @@ type Entry = {
   Icon: any
 }
 
-// 修正: ラベルは googleDrive.auth.* の翻訳キーを参照。
-//       Google Drive 以外の OAuth 保存先でも同じ文言セットを流用するため、
-//       namespace は `googleDrive` を共通表示ラベルとして利用している。
+// EN: Every destination type shares the wording under googleDrive.auth. JA: どの種類のコピー先でも googleDrive.auth の文言を使う。
 const STATE_MAP: Record<BackupDestinationAuthState, Entry> = {
   not_configured: {
     labelKey: 'googleDrive.auth.notConfigured',
-    color: 'text-gray-500 bg-gray-100 dark:bg-gray-800',
+    color: 'text-gray-700 bg-gray-100 dark:text-gray-200 dark:bg-dream-border/60',
     Icon: Circle,
   },
   configured: {
     labelKey: 'googleDrive.auth.configured',
-    color: 'text-blue-600 bg-blue-50 dark:bg-blue-500/10',
+    color: 'text-blue-700 bg-blue-50 dark:text-blue-200 dark:bg-blue-500/15',
     Icon: Circle,
   },
   authenticated: {
     labelKey: 'googleDrive.auth.authenticated',
-    color: 'text-green-600 bg-emerald-50 dark:bg-emerald-500/10',
+    color: 'text-emerald-700 bg-emerald-50 dark:text-emerald-200 dark:bg-emerald-500/15',
     Icon: CheckCircle,
   },
   expired: {
     labelKey: 'googleDrive.auth.expired',
-    color: 'text-yellow-600 bg-amber-50 dark:bg-amber-500/10',
+    color: 'text-amber-800 bg-amber-50 dark:text-amber-200 dark:bg-amber-500/15',
     Icon: Clock,
   },
   error: {
     labelKey: 'googleDrive.auth.error',
-    color: 'text-red-600 bg-red-50 dark:bg-red-500/10',
+    color: 'text-red-700 bg-red-50 dark:text-red-200 dark:bg-red-500/15',
     Icon: XCircle,
   },
 }
@@ -75,12 +73,12 @@ export default function AuthStateBadge({
   if (variant === 'inline') {
     return (
       <div
-        className={`flex flex-wrap items-center gap-2 rounded-2xl border border-transparent px-3 py-2 text-xs font-bold ${entry.color}`}
+        className={`flex flex-wrap items-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold ${entry.color}`}
       >
-        <Icon size={14} />
+        <Icon size={17} />
         <span>{label}</span>
         {hint ? (
-          <span className="ml-auto text-xs font-semibold opacity-80">
+          <span className="font-semibold">
             {hint}
           </span>
         ) : null}
@@ -91,7 +89,7 @@ export default function AuthStateBadge({
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${entry.color}`}
     >
-      <Icon size={12} />
+      <Icon size={14} />
       {label}
     </span>
   )
@@ -109,14 +107,14 @@ export function ConnectionResultBadge({
   const success = status === 'success'
   const Icon = success ? CheckCircle : AlertTriangle
   const klass = success
-    ? 'text-green-600 bg-emerald-50 dark:bg-emerald-500/10'
-    : 'text-red-600 bg-red-50 dark:bg-red-500/10'
+    ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-200 dark:bg-emerald-500/15'
+    : 'text-red-700 bg-red-50 dark:text-red-200 dark:bg-red-500/15'
   return (
     <span
       title={message}
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${klass}`}
     >
-      <Icon size={12} />
+      <Icon size={14} />
       {success ? t('backup.destination.connectOkShort') : t('backup.destination.connectFailShort')}
     </span>
   )

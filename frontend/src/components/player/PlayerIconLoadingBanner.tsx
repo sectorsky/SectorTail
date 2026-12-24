@@ -65,7 +65,7 @@ export default function PlayerIconLoadingBanner({
                 {t('player_detail.icon_generating')}
               </span>
             </div>
-            <span className="text-xs font-mono font-bold text-pastel-blue dark:text-dream-neon-blue shrink-0">
+            <span className="text-xs font-mono font-bold text-blue-600 dark:text-dream-neon-blue shrink-0">
               {t('player_detail.icon_generating_progress', {
                 done: doneCount,
                 total: totalCount,

@@ -3,23 +3,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: General & Appearance settings tab showing read-only application identity, MOTD/ports form, and instant icon/tag tools.
- * JA: 基本・外観タブ。読み取り専用の種別・アプリケーション表示、表示名・MOTD・ポート設定、およびアイコン・タグ管理を扱う。
+ * EN: Basics of a server: what it is, its name, message, and port, followed by the icon and tags that save on their own.
+ * JA: サーバーの基本設定。種類、名前、説明文、ポートに続けて、その場で保存されるアイコンとタグを置く。
  */
-
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, FolderOpen, Zap } from 'lucide-react'
+import { AlertTriangle, FolderOpen, Settings } from 'lucide-react'
 import MotdField from '@/components/server/MotdField'
 import ServerIconUploaderCard from '@/components/server/ServerIconUploaderCard'
 import ServerTagManager from '@/components/server/ServerTagManager'
+import { AdvancedSettings, Setting } from '@/components/server/settings/SettingFocus'
 import ServerSettingsSectionDivider from '@/components/server/settings/ServerSettingsSectionDivider'
 import ServerSettingsTabFooter from '@/components/server/settings/ServerSettingsTabFooter'
+import Field, { INPUT_CLASS } from '@/components/ui/Field'
+import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
 import { getDefaultServerIcon } from '@/lib/serverIcon'
-import { ServerSettingsForm, SETTINGS_INPUT_CLS } from '@/lib/serverSettings'
-import { getCategoryByServerType, isProxyServerType } from '@/lib/serverTypes'
-import { cn, SERVER_TYPE_COLORS } from '@/lib/utils'
-import { MinecraftServer } from '@/types'
+import type { ServerSettingsForm } from '@/lib/serverSettings'
+import { isProxyServerType } from '@/lib/serverTypes'
+import type { MinecraftServer } from '@/types'
 
 interface Props {
   server: MinecraftServer
@@ -39,222 +40,77 @@ interface Props {
 }
 
 export default function ServerGeneralSettingsTab({
-  server,
-  form,
-  savedServerType,
-  conflictingPortServerNames,
-  hasCustomIcon,
-  canUpdateServer,
-  canWriteSettings,
-  isDirty,
-  saving,
-  onChangeForm,
-  onSave,
-  onDiscard,
-  onNavigateToMaintenance,
-  onIconChanged,
+  server, form, savedServerType, conflictingPortServerNames, hasCustomIcon, canUpdateServer, canWriteSettings,
+  isDirty, saving, onChangeForm, onSave, onDiscard, onNavigateToMaintenance, onIconChanged,
 }: Props) {
   const { t } = useI18n()
-  const isBedrockType = savedServerType === 'bedrock'
-  const isProxyType = isProxyServerType(savedServerType)
-  const category = getCategoryByServerType(savedServerType)
-  const categoryLabel = t(`server.category.${category}`) || category
-  const appLabel = t(`server.type.${savedServerType}`) || savedServerType
-  const displayVersion = isBedrockType
-    ? server.bedrock_version || server.mc_version
-    : server.mc_version
-  const descKey = `server.description.${savedServerType}`
-  const descRaw = t(descKey)
-  const appDesc = descRaw !== descKey ? descRaw : ''
-
-  const autoTags = Array.from(
-    new Set([server.server_type, server.status].filter(Boolean).map(String)),
-  )
+  const isBedrock = savedServerType === 'bedrock'
+  const isProxy = isProxyServerType(savedServerType)
+  const appLabel = t(`server.type.${savedServerType}`)
+  const version = isBedrock ? server.bedrock_version || server.mc_version : server.mc_version
+  const secondaryPortLabel = t(isBedrock ? 'server_settings.port_ipv6' : 'server_settings.query_port')
 
   return (
     <div className="space-y-6">
-      {/* EN: Scope sticky save bar strictly to the basic settings form above instant tools.
-          JA: 追従型保存バーの適用範囲を上部の基本設定フォーム領域のみに限定する。 */}
+      {/* EN: The sticky save bar belongs to this block only. JA: 追従する保存ボタンの範囲を、このまとまりだけに限定する。 */}
       <div className="space-y-6">
-        <div className="card-puffy p-6 space-y-5">
-          <h2 className="font-black text-gray-800 dark:text-white text-xl flex items-center gap-2">
-            <Zap size={20} className="text-pastel-blue" /> {t('server_settings.basic_title')}
-          </h2>
-
-          {/* EN: Read-only server category & application card; editing and core upgrades live in Maintenance.
-              JA: 読み取り専用のサーバー種別・アプリケーション表示領域（変更・アップグレードは保守・管理タブへ集約）。 */}
-          <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-gradient-to-r from-pastel-blue/15 via-pastel-purple/10 to-pastel-pink/15 dark:from-dream-surface dark:via-dream-bg dark:to-dream-surface p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src={getDefaultServerIcon(savedServerType)}
-                  alt={appLabel}
-                  width={40}
-                  height={40}
-                  className="w-10 h-10 rounded-xl shrink-0 object-contain"
-                />
-                <div className="min-w-0 space-y-1">
-                  <p className="text-xs font-bold text-gray-500 dark:text-gray-400">
-                    {t('server_settings.application_readonly_title')}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-700 dark:text-gray-200 border border-pastel-blue/30 dark:border-dream-border">
-                      {categoryLabel}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-xs font-bold px-2.5 py-0.5 rounded-full',
-                        SERVER_TYPE_COLORS[savedServerType] ||
-                          'bg-pastel-blue/20 text-gray-700 dark:text-gray-200',
-                      )}
-                    >
-                      {appLabel}
-                    </span>
-                    {displayVersion && (
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-white/70 dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-blue/25 dark:border-dream-border">
-                        v{displayVersion}
-                      </span>
-                    )}
-                  </div>
-                  {appDesc && (
-                    <p className="text-xs text-gray-600 dark:text-gray-300 leading-snug">{appDesc}</p>
-                  )}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onNavigateToMaintenance}
-                className="px-3.5 py-2 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/15 dark:hover:bg-dream-bg flex items-center gap-1.5 self-start sm:self-center shrink-0 transition"
-              >
-                <span>{t('server_settings.application_manage_in_maintenance_btn')}</span>
-                <ArrowRight size={14} />
-              </button>
+        <SectionCard title={t('server_settings.basic_title')} icon={Settings}>
+          <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <img src={getDefaultServerIcon(savedServerType)} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-xl object-contain" />
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="text-base font-extrabold text-gray-800 dark:text-white">{appLabel} {version}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t(`server.description.${savedServerType}`)}</p>
             </div>
+            <button type="button" onClick={onNavigateToMaintenance} className="btn-plain min-h-11 px-4 text-sm">{t('server_settings.application_manage_in_maintenance_btn')}</button>
+          </div>
 
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {t('server_settings.application_readonly_hint')}
+          <Setting id="display_name">
+            <Field label={t('server_settings.display_name')} hint={t('server_settings.display_name_hint')}>
+              <input value={form.display_name} onChange={(e) => onChangeForm({ display_name: e.target.value })} disabled={!canUpdateServer} className={INPUT_CLASS} />
+            </Field>
+          </Setting>
+          {isProxy ? (
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
+              {t('servers.settings_proxy_config_notice')}
+              <Link href={`/servers/${server.id}/files`} className="inline-flex min-h-10 items-center gap-1.5 font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"><FolderOpen size={17} aria-hidden="true" /> {t('servers.go_to_files')}</Link>
             </p>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                {t('server_settings.display_name')}
-              </label>
-              <input
-                value={form.display_name}
-                onChange={(e) => onChangeForm({ display_name: e.target.value })}
-                disabled={!canUpdateServer}
-                className={SETTINGS_INPUT_CLS + ' disabled:opacity-60'}
-              />
-            </div>
-
-            {isProxyType && (
-              <div className="flex items-start gap-3 p-4 rounded-2xl bg-pastel-blue/15 dark:bg-dream-surface border border-pastel-blue/30 dark:border-dream-border">
-                <FolderOpen className="text-pastel-blue shrink-0 mt-0.5" size={20} />
-                <div className="flex-1 text-xs text-gray-600 dark:text-gray-300 space-y-2">
-                  <p className="font-bold text-gray-800 dark:text-white">
-                    {t('servers.settings_proxy_config_notice')}
-                  </p>
-                  <Link
-                    href={`/servers/${server.id}/files`}
-                    className="inline-flex items-center gap-1.5 font-bold text-pastel-blue hover:underline"
-                  >
-                    <FolderOpen size={14} />
-                    <span>{t('servers.go_to_files')}</span>
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {!isProxyType && (
-              <MotdField
-                serverType={savedServerType}
-                mcVersion={server.mc_version}
-                value={form.motd}
-                onChange={(v) => onChangeForm({ motd: v })}
-                inputClassName={SETTINGS_INPUT_CLS}
-              />
-            )}
-
-            <div className={isBedrockType || !isProxyType ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : ''}>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                  {isBedrockType ? t('server_settings.port_ipv4') : t('server_settings.port')}
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={form.port}
-                  onChange={(e) => onChangeForm({ port: e.target.value })}
-                  disabled={!canUpdateServer}
-                  className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
-                />
-                <p className="text-xs text-gray-400 mt-1">{t('server_settings.port_hint')}</p>
-              </div>
-              {(isBedrockType || !isProxyType) && (
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 dark:text-white mb-1">
-                    {isBedrockType ? t('server_settings.port_ipv6') : t('server_settings.query_port')}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={form.port_secondary}
-                    onChange={(e) => onChangeForm({ port_secondary: e.target.value })}
-                    disabled={!canUpdateServer}
-                    placeholder={t('server_settings.port_auto_placeholder')}
-                    className={SETTINGS_INPUT_CLS + ' font-mono disabled:opacity-60'}
-                  />
-                  <p className="text-xs text-gray-400 mt-1">
-                    {isBedrockType ? t('server_settings.port_ipv6_hint') : t('server_settings.query_port_hint')}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {conflictingPortServerNames.length > 0 && (
-              <div className="p-3 rounded-xl border border-amber-300/60 bg-amber-50 dark:border-amber-700/40 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-1.5 font-semibold">
-                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                <span>
-                  {t('server_settings.port_duplicate_warning', {
-                    port: String(form.port || '').trim(),
-                    names: conflictingPortServerNames.join(', '),
-                  })}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <ServerSettingsTabFooter
-          isDirty={isDirty}
-          saving={saving}
-          canSave={canUpdateServer}
-          saveLabel={t('server_settings.save_changes_btn')}
-          onSave={onSave}
-          onDiscard={onDiscard}
-        />
+          ) : (
+            <Setting id="motd">
+              <MotdField serverType={savedServerType} mcVersion={server.mc_version} value={form.motd} onChange={(motd) => onChangeForm({ motd })} inputClassName={INPUT_CLASS} />
+            </Setting>
+          )}
+          <Setting id="port">
+            <Field className="max-w-sm" label={t(isBedrock ? 'server_settings.port_ipv4' : 'server_settings.port')} hint={t('server_settings.port_hint')}>
+              <input type="number" min={1} max={65535} value={form.port} onChange={(e) => onChangeForm({ port: e.target.value })} disabled={!canUpdateServer} className={INPUT_CLASS} />
+            </Field>
+          </Setting>
+          {conflictingPortServerNames.length > 0 && (
+            <p className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+              {t('server_settings.port_duplicate_warning', { port: String(form.port || '').trim(), names: conflictingPortServerNames.join(', ') })}
+            </p>
+          )}
+          {!isProxy && (
+            <AdvancedSettings ids={['port_secondary']} contents={[secondaryPortLabel]}>
+              <Setting id="port_secondary">
+                <Field className="max-w-sm" label={secondaryPortLabel} hint={t(isBedrock ? 'server_settings.port_ipv6_hint' : 'server_settings.query_port_hint')}>
+                  <input type="number" min={1} max={65535} value={form.port_secondary} onChange={(e) => onChangeForm({ port_secondary: e.target.value })} disabled={!canUpdateServer} placeholder={t('server_settings.port_auto_placeholder')} className={INPUT_CLASS} />
+                </Field>
+              </Setting>
+            </AdvancedSettings>
+          )}
+        </SectionCard>
+        <ServerSettingsTabFooter isDirty={isDirty} saving={saving} canSave={canUpdateServer} saveLabel={t('server_settings.save_changes_btn')} onSave={onSave} onDiscard={onDiscard} />
       </div>
 
-      <ServerSettingsSectionDivider
-        title={t('server_settings.immediate_tools_section_title')}
-        subtitle={t('server_settings.immediate_tools_section_desc')}
-        badgeLabel={t('server_settings.instant_apply_badge')}
-      />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <ServerIconUploaderCard
-          serverId={server.id}
-          serverType={savedServerType}
-          hasCustomIcon={hasCustomIcon}
-          canWriteSettings={canWriteSettings}
-          onIconChanged={onIconChanged}
-        />
-        <ServerTagManager serverId={server.id} autoTags={autoTags} />
+      <ServerSettingsSectionDivider title={t('server_settings.immediate_tools_section_title')} subtitle={t('server_settings.immediate_tools_section_desc')} />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Setting id="icon">
+          <ServerIconUploaderCard serverId={server.id} serverType={savedServerType} hasCustomIcon={hasCustomIcon} canWriteSettings={canWriteSettings} onIconChanged={onIconChanged} />
+        </Setting>
+        <Setting id="tags">
+          <ServerTagManager serverId={server.id} autoTags={[...new Set([server.server_type, server.status].filter(Boolean).map(String))]} />
+        </Setting>
       </div>
     </div>
   )

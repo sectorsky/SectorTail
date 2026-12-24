@@ -123,7 +123,7 @@ export default function DiscordTemplateSaveModal({
           >
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-base font-black text-gray-800 dark:text-white">
-                <Save size={16} className="text-pastel-blue dark:text-dream-neon-blue" />
+                <Save size={16} className="text-blue-600 dark:text-dream-neon-blue" />
                 <span>{t('discord_ui.tpl_save_modal_title')}</span>
               </h3>
               <button
@@ -139,7 +139,7 @@ export default function DiscordTemplateSaveModal({
 
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-gray-100">
                   {t('discord_ui.tpl_name_label')} *
                 </label>
                 <input
@@ -153,7 +153,7 @@ export default function DiscordTemplateSaveModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-gray-100">
                   {t('discord_ui.tpl_category_label')}
                 </label>
                 <select
@@ -171,11 +171,11 @@ export default function DiscordTemplateSaveModal({
 
               {serverId && canSaveGlobal && canSaveServer && (
                 <div>
-                  <span className="mb-1 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                  <span className="mb-1 block text-sm font-bold text-gray-700 dark:text-gray-100">
                     {t('discord_ui.tpl_scope_label')}
                   </span>
                   <div className="flex gap-3">
-                    <label className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
+                    <label className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
                       <input
                         type="radio"
                         checked={scope === 'server'}
@@ -183,7 +183,7 @@ export default function DiscordTemplateSaveModal({
                       />
                       {t('discord_ui.tpl_scope_server')}
                     </label>
-                    <label className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
+                    <label className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
                       <input
                         type="radio"
                         checked={scope === 'global'}
@@ -196,7 +196,7 @@ export default function DiscordTemplateSaveModal({
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-bold text-gray-600 dark:text-gray-300">
+                <label className="mb-1 block text-sm font-bold text-gray-700 dark:text-gray-100">
                   {t('discord_ui.tpl_desc_label')}
                 </label>
                 <input
@@ -214,14 +214,14 @@ export default function DiscordTemplateSaveModal({
                 type="button"
                 disabled={saving}
                 onClick={onClose}
-                className="rounded-2xl border border-pastel-blue/40 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:text-gray-300"
+                className="rounded-2xl border border-pastel-blue/40 px-4 py-2 text-sm font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:text-gray-300"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={saving || !name.trim()}
-                className="btn-puffy-green inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-black text-gray-800 disabled:opacity-50"
+                className="btn-puffy-green inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-black text-gray-800 disabled:opacity-50"
               >
                 {saving && <LoadingSpinner size="sm" />}
                 <span>{t('common.save')}</span>

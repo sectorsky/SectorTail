@@ -227,15 +227,16 @@ test.describe('SectorTail mods catalogs & datapacks tab smoke flow', () => {
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 20_000 })
 
     await page.goto('/servers/e2e-demo/mods', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /Find & Add Mods|MOD を検索・追加/i }).click()
+    await page.getByRole('button', { name: /Find and add|探して追加/ }).first().click()
+    const catalogue = page.getByRole('dialog')
     for (const providerName of ['Modrinth', 'CurseForge', 'Hangar', 'SpigotMC']) {
-      await expect(page.getByRole('button', { name: providerName, exact: true })).toBeVisible({ timeout: 10_000 })
+      await expect(catalogue.getByRole('tab', { name: providerName, exact: true })).toBeVisible({ timeout: 10_000 })
     }
-    await page.locator('.fixed.inset-0.z-50 .border-b button').last().click()
-    await expect(page.locator('.fixed.inset-0.z-50')).toHaveCount(0, { timeout: 10_000 })
+    await catalogue.getByRole('button', { name: /^(Close|閉じる)$/ }).click()
+    await expect(catalogue).toHaveCount(0, { timeout: 10_000 })
 
     await page.getByRole('tab', { name: /Datapacks|データパック/i }).click()
-    await expect(page.getByText(/No datapacks installed in this world yet|このワールドにはデータパックがありません/i)).toBeVisible({
+    await expect(page.getByText(/No datapacks yet|まだデータパックがありません/)).toBeVisible({
       timeout: 10_000,
     })
     await expect(page.getByRole('button', { name: /Upload \(\.zip\)|アップロード \(\.zip\)/i })).toBeVisible()
@@ -528,43 +529,44 @@ test.describe('SectorTail automation smoke flow', () => {
     await assertRenderedWithoutNext404(page, /\/admin\/automation\?type=event$/, 'redirect /admin/scheduler')
 
     const name = `E2E-webhook-${Date.now()}`
-    await page.getByRole('button', { name: /^(Create|新規作成)$/ }).click()
+    await page.getByRole('button', { name: /^(Add|追加)$/ }).click()
     const editor = page.getByRole('dialog')
-    await editor.getByRole('button', { name: /^(Event|イベント)/ }).click()
+    await editor.getByRole('button', { name: /^(When something happens|何かが起きたとき)/ }).click()
     await editor.getByRole('button', { name: /Start from Scratch|空白から作成/ }).click()
     await editor.getByLabel(/^(Name|名前)/).fill(name)
-    await expect(editor.getByRole('radio', { name: /Failures only|失敗時のみ/ })).toBeChecked()
-    await editor.getByRole('radio', { name: /^(Always|常に表示)/ }).check({ force: true })
+    await expect(editor.getByRole('radio', { name: /Only failures|失敗したときだけ/ })).toBeChecked()
+    await editor.getByRole('radio', { name: /^(Every run|いつも出す)/ }).check({ force: true })
 
-    await editor.getByRole('tab', { name: /^(Trigger|トリガー)/ }).click()
-    await editor.getByRole('combobox', { name: /Event|イベント/ }).first().selectOption('external.webhook')
+    await editor.getByRole('tab', { name: /^(When|いつ)/ }).click()
+    await editor.getByRole('combobox', { name: /Event|できごと/ }).first().selectOption('external.webhook')
     await editor.getByRole('tab', { name: /^(Actions|アクション)/ }).click()
     await editor.getByRole('button', { name: /Add action|アクションを追加/ }).click()
     await editor.locator('select:has(option[value="execution_control"])').selectOption('execution_control')
     await editor.locator('select:has(option[value="wait"])').selectOption('wait')
 
-    for (const tab of [/^(Basic|基本)/, /^(Trigger|トリガー)/, /^(Conditions|条件)/, /^(Actions|アクション)/, /^(Options|詳細)/]) {
-      await page.setViewportSize({ width: 390, height: 844 })
-      await editor.getByRole('tab', { name: tab }).click()
-      const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
-      expect(width[0], `horizontal overflow on ${tab}`).toBeLessThanOrEqual(width[1])
-    }
+    // EN: On phones one button lists the five parts of the editor; every entry has to fit the narrow screen.
+    // JA: スマホでは 1 つのボタンから編集画面の 5 つの区分を選ぶ。どの項目も狭い画面に収まることを確かめる。
+    const picker = editor.getByRole('button', { name: /^(Current section|いま開いている画面)/ })
+    const parts = [/^(Name|名前)/, /^(When|いつ)/, /^(Only if|条件)/, /^(Actions|アクション)/, /^(Fine-tuning|くわしい設定)/]
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: 844 })
-      const tabs = await editor.getByRole('tab').evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const box = node.getBoundingClientRect()
-          const label = node.querySelector('span') as HTMLElement
-          return { top: Math.round(box.top), right: box.right, clipped: label.scrollWidth > label.clientWidth }
-        }),
-      )
-      expect(new Set(tabs.map((item) => item.top)).size, `tabs share one row at ${width}px`).toBe(1)
-      expect(tabs.every((item) => item.right <= width && !item.clipped), `tabs fully visible at ${width}px`).toBe(true)
+      for (const part of parts) {
+        await picker.click()
+        const entries = editor.getByRole('navigation').filter({ visible: true }).getByRole('button')
+        await expect(entries).toHaveCount(parts.length)
+        const clipped = await entries.evaluateAll((nodes) =>
+          nodes.filter((node) => node.scrollWidth > node.clientWidth || node.getBoundingClientRect().right > window.innerWidth).length,
+        )
+        expect(clipped, `entries cut off at ${width}px`).toBe(0)
+        await entries.filter({ hasText: part }).click()
+        const [content, viewport] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
+        expect(content, `horizontal overflow on ${part} at ${width}px`).toBeLessThanOrEqual(viewport)
+      }
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await editor.getByRole('button', { name: /^(Save|保存)$/ }).click()
     await expect(editor).toHaveCount(0, { timeout: 15_000 })
-    await expect(page.getByText(name)).toBeVisible()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
 
     const created = (await (await page.request.get('/api/automations')).json()).find(
       (item: { name: string }) => item.name === name,
@@ -592,11 +594,11 @@ test.describe('SectorTail automation smoke flow', () => {
       expect(await notified()).toBe(expectedRuns)
     }
 
-    await page.getByRole('tab', { name: /^(Schedule|スケジュール)/ }).click()
+    await page.getByRole('tab', { name: /^(Time|時刻)/ }).click()
     await expect(page).toHaveURL(/type=schedule$/)
-    await expect(page.getByText(name)).toHaveCount(0)
-    await page.getByRole('tab', { name: /^(Event|イベント)/ }).click()
-    await expect(page.getByText(name)).toBeVisible()
+    await expect(page.getByRole('heading', { name })).toHaveCount(0)
+    await page.getByRole('tab', { name: /^(Event|できごと)/ }).click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
     await assertNoRawI18nKeys(page)
     tracker.assertNoErrors()
   })

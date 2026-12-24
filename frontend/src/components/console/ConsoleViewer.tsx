@@ -20,6 +20,7 @@ import {
   getLogLineColorClass,
   matchesLevelAndCategory,
 } from '@/lib/logClassifier'
+import ActionMenu, { type ActionMenuItem } from '@/components/ui/ActionMenu'
 import ConsoleFilter from './ConsoleFilter'
 import { buildConsoleSearchRegex, ConsoleLineContent } from './consoleViewerHelpers'
 
@@ -47,9 +48,14 @@ interface Props {
   serverStopped: boolean
   connected: boolean
   serverType: string
+  /** EN: Further entries for the menu above the log. JA: ログの上のメニューに加える項目。 */
+  extraActions?: ActionMenuItem[]
 }
 
-export default function ConsoleViewer({ logs, serverStopped, connected, serverType }: Props) {
+const TOOL_BUTTON =
+  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl border-2 border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/20 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
+
+export default function ConsoleViewer({ logs, serverStopped, connected, serverType, extraActions = [] }: Props) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const logsEndRef = useRef<HTMLDivElement>(null)
@@ -149,70 +155,42 @@ export default function ConsoleViewer({ logs, serverStopped, connected, serverTy
   return (
     <div className="card-puffy relative flex flex-col overflow-hidden p-0 lg:min-h-0 lg:flex-1">
       <div className={`flex shrink-0 flex-wrap items-center gap-2 p-3 ${CONSOLE_HEADER_BG_CLS}`}>
-        <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
-        <div className="flex min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-pastel-blue/30 bg-white px-3 py-1.5 lg:max-w-md dark:border-gray-700 dark:bg-gray-900">
-          <Search size={14} className="shrink-0 text-gray-400" />
+        <label className="flex min-h-11 min-w-0 flex-1 basis-36 items-center gap-2 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 lg:max-w-md dark:border-gray-700 dark:bg-gray-900">
+          <Search size={16} aria-hidden="true" className="shrink-0 text-gray-500" />
+          <span className="sr-only">{t('console.search_placeholder')}</span>
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('console.search_placeholder')}
-            className="w-full border-none bg-transparent text-sm text-gray-700 focus:outline-none dark:text-gray-200"
+            className="w-full min-w-0 border-none bg-transparent text-sm text-gray-700 outline-none dark:text-gray-200"
           />
-          {matchIndices.length > 0 && (
-            <span className="whitespace-nowrap text-xs text-gray-400">
-              {currentMatchIdx + 1} / {matchIndices.length}
+          {searchQuery && !regexError && (
+            <span aria-live="polite" className="whitespace-nowrap text-xs font-bold text-gray-500 dark:text-gray-300">
+              {matchIndices.length > 0 ? `${currentMatchIdx + 1} / ${matchIndices.length}` : t('console.search_no_results')}
             </span>
           )}
-          {searchQuery && !regexError && matchIndices.length === 0 && (
-            <span className="whitespace-nowrap text-xs text-gray-400">{t('console.search_no_results')}</span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1 lg:ml-auto">
-          <button
-            type="button"
-            aria-pressed={useRegex}
-            onClick={() => setUseRegex((v) => !v)}
-            title={t('console.regex_toggle')}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${
-              useRegex
-                ? 'border-purple-400 bg-pastel-purple/40 text-purple-900 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
-                : 'border-pastel-blue/30 bg-white text-gray-500 hover:bg-pastel-blue/15 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'
-            }`}
-          >
-            <Regex size={14} />
-          </button>
-          <button
-            type="button"
-            aria-pressed={showAnsiColors}
-            onClick={() => setShowAnsiColors((v) => !v)}
-            title={t('console.ansi_toggle')}
-            className={`rounded-lg border px-2 py-1.5 text-xs font-bold transition-colors ${
-              showAnsiColors
-                ? 'border-pastel-blue bg-pastel-blue/30 text-blue-900 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
-                : 'border-pastel-blue/30 bg-white text-gray-500 hover:bg-pastel-blue/15 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'
-            }`}
-          >
-            <Palette size={14} />
-          </button>
-          <button
-            type="button"
-            disabled={filteredLogs.length === 0}
-            onClick={() => void copyVisibleLogs()}
-            title={t('console.copy_visible')}
-            className="rounded-lg border border-pastel-blue/30 bg-white p-1.5 text-gray-600 transition-colors hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          >
-            <Copy size={14} />
-          </button>
-          <button type="button" onClick={prevMatch} disabled={matchIndices.length === 0} className="rounded-lg border border-pastel-blue/30 bg-white p-1.5 transition-colors hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800" title={t('console.search_prev')} aria-label={t('console.search_prev')}>
-            <ChevronUp size={16} className="text-gray-600 dark:text-gray-300" />
-          </button>
-          <button type="button" onClick={nextMatch} disabled={matchIndices.length === 0} className="rounded-lg border border-pastel-blue/30 bg-white p-1.5 transition-colors hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800" title={t('console.search_next')} aria-label={t('console.search_next')}>
-            <ChevronDown size={16} className="text-gray-600 dark:text-gray-300" />
-          </button>
-        </div>
+        </label>
+        {matchIndices.length > 0 && (
+          <>
+            <button type="button" onClick={prevMatch} title={t('console.search_prev')} aria-label={t('console.search_prev')} className={TOOL_BUTTON}><ChevronUp size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={nextMatch} title={t('console.search_next')} aria-label={t('console.search_next')} className={TOOL_BUTTON}><ChevronDown size={18} aria-hidden="true" /></button>
+          </>
+        )}
+        <ConsoleFilter serverType={serverType} selectedCategories={selectedCategories} onChange={setSelectedCategories} />
+        <ActionMenu
+          label={t('console.view_options')}
+          items={[
+            { key: 'copy', label: t('console.copy_visible'), icon: Copy, onSelect: () => void copyVisibleLogs(), disabled: filteredLogs.length === 0 },
+            { key: 'color', label: t('console.ansi_toggle'), icon: Palette, checked: showAnsiColors, onSelect: () => setShowAnsiColors((value) => !value) },
+            { key: 'regex', label: t('console.regex_toggle'), icon: Regex, checked: useRegex, onSelect: () => setUseRegex((value) => !value) },
+            ...extraActions,
+          ]}
+        />
       </div>
 
+      {serverStopped && logs.length > 0 && (
+        <p className="shrink-0 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">{t('console.showing_last_run')}</p>
+      )}
       {regexError && (
         <div className="border-b border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-600 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
           {t('console.regex_error', { error: regexError })}

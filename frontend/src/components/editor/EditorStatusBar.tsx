@@ -29,10 +29,9 @@ interface Props {
   isAutoSave: boolean
   isDirty: boolean
   isSaving: boolean
-  encoding?: string
-  syntaxError?: string | null
-  onEncodingChange?: (targetEncoding: string) => void
-  onToggleEol?: () => void
+  encoding: string
+  onEncodingChange: (targetEncoding: string) => void
+  onToggleEol: () => void
 }
 
 export default function EditorStatusBar({
@@ -40,66 +39,30 @@ export default function EditorStatusBar({
   isAutoSave,
   isDirty,
   isSaving,
-  encoding = 'utf-8',
-  syntaxError = null,
+  encoding,
   onEncodingChange,
   onToggleEol,
 }: Props) {
   const { t } = useI18n()
-  
-  const lines = getLineCount(content)
-  const words = getWordCount(content)
-  const chars = getCharCount(content)
-  const eol = detectLineEnding(content)
+  const state = isSaving ? 'editor.saving' : isDirty ? 'editor.unsaved' : 'editor.saved'
 
   return (
-    <div className="flex items-center justify-between px-4 py-1.5 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-t border-pastel-blue/20 dark:border-dream-border text-xs font-bold text-gray-500 dark:text-gray-400 select-none">
-      <div className="flex items-center gap-4">
-        <span>{lines} {t('editor.lines')}</span>
-        <span>{words} {t('editor.words')}</span>
-        <span>{chars} {t('editor.chars')}</span>
-      </div>
-      
-      <div className="flex items-center gap-4">
-        {syntaxError && <span className="max-w-[200px] truncate text-red-500">{syntaxError}</span>}
-        {isAutoSave && (
-          <span className="flex items-center gap-1 text-pastel-blue dark:text-dream-neon-blue">
-            <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-            {t('editor.auto_save')} ON
-          </span>
-        )}
-        {isSaving ? (
-          <span className="text-yellow-500">{t('editor.saving')}</span>
-        ) : isDirty ? (
-          <span className="text-orange-400">{t('editor.unsaved')}</span>
-        ) : (
-          <span className="text-green-500">{t('editor.saved')}</span>
-        )}
-        {/* EN: Selector triggers encoding reload or save-time conversion dialog. JA: 選択で指定文字コードの再読込または保存時変換ダイアログを起動。 */}
-        {onEncodingChange ? (
-          <select
-            aria-label={t('editor.encoding')}
-            title={t('editor.encoding')}
-            value={encoding}
-            onChange={(e) => onEncodingChange(e.target.value)}
-            className="rounded-lg bg-pastel-blue/10 dark:bg-dream-bg border border-pastel-blue/30 dark:border-dream-border px-2 py-0.5 text-xs font-bold text-gray-700 dark:text-gray-200 focus:outline-none cursor-pointer"
-          >
-            {SUPPORTED_ENCODINGS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span>{encoding.toUpperCase()}</span>
-        )}
-        {onToggleEol ? (
-          <button type="button" onClick={onToggleEol} title={t('editor.convert_eol')} className="hover:underline">
-            {eol}
-          </button>
-        ) : (
-          <span>{eol}</span>
-        )}
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-pastel-blue/30 bg-white px-3 py-1.5 text-xs font-bold text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300 sm:px-4">
+      <span role="status" className={isDirty || isSaving ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}>{t(state)}</span>
+      {isAutoSave && <span>{t('editor.auto_save_on')}</span>}
+      <span className="hidden tabular-nums sm:inline">{t('editor.counts', { lines: getLineCount(content), words: getWordCount(content), chars: getCharCount(content) })}</span>
+      <div className="ml-auto flex items-center gap-3">
+        {/* EN: Choosing an encoding offers to read the file again or convert it when saving. JA: 選ぶと、読み込み直すか、保存時に変換するかを確認する。 */}
+        <select
+          aria-label={t('editor.encoding')}
+          title={t('editor.encoding')}
+          value={encoding}
+          onChange={(e) => onEncodingChange(e.target.value)}
+          className="min-h-9 cursor-pointer rounded-xl border-2 border-pastel-blue/50 bg-white px-2 text-xs font-bold text-gray-700 outline-none focus:border-blue-400 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+        >
+          {SUPPORTED_ENCODINGS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+        </select>
+        <button type="button" onClick={onToggleEol} title={t('editor.convert_eol')} className="min-h-9 px-1 hover:underline">{detectLineEnding(content)}</button>
       </div>
     </div>
   )

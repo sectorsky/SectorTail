@@ -3,23 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Java Edition IP ban management section displaying banned-ips.json records with add and unban actions.
- * JA: Java 版専用の IP BAN 管理セクション（banned-ips.json の一覧表示・IP BAN 追加・解除）。
+ * EN: Blocks by IP address, for people who come back under another name.
+ * JA: 名前を変えて参加し直す人のための、IP アドレスによる参加禁止。
  */
-
 import { useState } from 'react'
-import { Globe, ShieldBan } from 'lucide-react'
-
+import { ShieldBan } from 'lucide-react'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import { INPUT_CLASS } from '@/components/ui/Field'
 import { useI18n } from '@/contexts/I18nContext'
-
-export interface BannedIpEntry {
-  ip: string
-  created?: string
-  source?: string
-  expires?: string
-  reason?: string
-}
+import type { BannedIpEntry } from '@/hooks/usePlayerManagement'
+import { cn } from '@/lib/utils'
 
 interface PlayerIpBanSectionProps {
   supported: boolean
@@ -29,131 +23,67 @@ interface PlayerIpBanSectionProps {
   onUnbanIp: (ip: string) => Promise<void>
 }
 
-export default function PlayerIpBanSection({
-  supported,
-  bannedIps,
-  canBan,
-  onBanIp,
-  onUnbanIp,
-}: PlayerIpBanSectionProps) {
+export default function PlayerIpBanSection({ supported, bannedIps, canBan, onBanIp, onUnbanIp }: PlayerIpBanSectionProps) {
   const { t } = useI18n()
-  const [ipInput, setIpInput] = useState('')
-  const [reasonInput, setReasonInput] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [pendingUnbanIp, setPendingUnbanIp] = useState<string | null>(null)
+  const [ip, setIp] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [unbanning, setUnbanning] = useState<string | null>(null)
 
-  if (!supported) {
-    return (
-      <div className="mt-6 rounded-xl border border-pastel-blue/25 bg-pastel-blue/5 p-3.5 text-xs font-semibold text-gray-500 dark:border-dream-border/50 dark:bg-dream-bg/50 dark:text-gray-400">
-        {t('players.ip_ban_unsupported')}
-      </div>
-    )
-  }
+  if (!supported) return <p className="text-sm text-gray-600 dark:text-gray-300">{t('players.ip_ban_unsupported')}</p>
 
-  const handleAddBan = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const targetIp = ipInput.trim()
-    if (!targetIp || submitting) return
-    setSubmitting(true)
+  const run = async (work: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
     try {
-      await onBanIp(targetIp, reasonInput.trim())
-      setIpInput('')
-      setReasonInput('')
+      await work()
     } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleConfirmUnban = async () => {
-    if (!pendingUnbanIp || submitting) return
-    setSubmitting(true)
-    try {
-      await onUnbanIp(pendingUnbanIp)
-      setPendingUnbanIp(null)
-    } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
   }
 
   return (
-    <div className="mt-6 space-y-3 border-t border-pastel-blue/25 pt-5 dark:border-dream-border/60">
-      <div className="flex items-center gap-2">
-        <Globe size={15} className="text-red-500 dark:text-red-400" />
-        <h3 className="text-sm font-black text-gray-800 dark:text-white">{t('players.ip_ban_title')}</h3>
-        <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-xs font-bold text-red-700 dark:bg-red-900/40 dark:text-red-300">
-          {bannedIps.length}
-        </span>
-      </div>
-
+    <AdvancedSection title={t('players.ip_ban_title')} contents={[t('players.ip_ban_count', { count: bannedIps.length })]} forceOpen={bannedIps.length > 0}>
       {canBan && (
-        <form onSubmit={handleAddBan} className="flex max-w-3xl flex-col gap-2 sm:flex-row">
-          <input
-            value={ipInput}
-            onChange={(e) => setIpInput(e.target.value)}
-            placeholder={t('players.ip_placeholder')}
-            className="min-w-0 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 font-mono text-sm font-semibold focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white sm:w-52 sm:flex-none"
-          />
-          <input
-            value={reasonInput}
-            onChange={(e) => setReasonInput(e.target.value)}
-            placeholder={t('players.reason_placeholder')}
-            maxLength={100}
-            className="min-w-0 flex-1 rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          />
-          <button
-            type="submit"
-            disabled={!ipInput.trim() || submitting}
-            className="btn-puffy btn-puffy-pink flex shrink-0 items-center justify-center gap-1.5 rounded-xl! px-4! py-2! text-xs font-bold text-gray-800! disabled:opacity-45"
-          >
-            <ShieldBan size={13} />
-            <span>{t('players.ban_ip_btn')}</span>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (ip.trim()) void run(async () => { await onBanIp(ip.trim(), reason.trim()); setIp(''); setReason('') })
+          }}
+          className="flex flex-wrap gap-2.5"
+        >
+          <input value={ip} onChange={(event) => setIp(event.target.value)} aria-label={t('players.ip_placeholder')} placeholder={t('players.ip_placeholder')} className={cn(INPUT_CLASS, 'w-auto min-w-0 flex-1 basis-56')} />
+          <input value={reason} onChange={(event) => setReason(event.target.value)} aria-label={t('players.reason_label')} placeholder={t('players.reason_placeholder')} maxLength={100} className={cn(INPUT_CLASS, 'w-auto min-w-0 flex-1 basis-56')} />
+          <button type="submit" disabled={!ip.trim() || busy} className="btn-puffy btn-puffy-danger inline-flex min-h-11 items-center gap-2 px-5 text-sm disabled:opacity-50">
+            <ShieldBan size={17} aria-hidden="true" /> {t('players.ban_ip_btn')}
           </button>
         </form>
       )}
-
       {bannedIps.length === 0 ? (
-        <p className="py-4 text-center text-xs font-semibold text-gray-400 dark:text-gray-500">
-          {t('players.ip_ban_empty')}
-        </p>
+        <p className="py-3 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('players.ip_ban_empty')}</p>
       ) : (
-        <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+        <ul className="space-y-2">
           {bannedIps.map((entry) => (
-            <div
-              key={entry.ip}
-              className="flex items-center justify-between gap-2 rounded-xl border border-red-200/60 bg-red-50 px-4 py-2.5 transition hover:bg-red-100/70 dark:border-red-800/40 dark:bg-red-900/20 dark:hover:bg-red-900/30"
-            >
+            <li key={entry.ip} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/70 px-4 py-2.5 dark:bg-dream-surface/70">
               <div className="min-w-0 flex-1">
                 <p className="break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{entry.ip}</p>
-                {entry.reason && (
-                  <p className="break-words text-xs text-gray-500 dark:text-gray-300">
-                    {t('players.ban_reason', { reason: entry.reason })}
-                  </p>
-                )}
+                {entry.reason && <p className="break-words text-sm text-gray-600 dark:text-gray-300">{t('players.ban_reason', { reason: entry.reason })}</p>}
               </div>
-              {canBan && (
-                <button
-                  type="button"
-                  onClick={() => setPendingUnbanIp(entry.ip)}
-                  className="shrink-0 whitespace-nowrap rounded-xl bg-green-100 px-3 py-1.5 text-xs font-bold text-green-700 shadow-sm transition hover:bg-green-200 dark:bg-green-900/40 dark:text-green-300 dark:hover:bg-green-900/60"
-                >
-                  {t('players.unban_ip_btn')}
-                </button>
-              )}
-            </div>
+              {canBan && <button type="button" onClick={() => setUnbanning(entry.ip)} className="btn-plain min-h-11 px-4 text-sm">{t('players.unban_ip_btn')}</button>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
       <ConfirmActionModal
-        open={Boolean(pendingUnbanIp)}
+        open={unbanning !== null}
         tone="info"
-        title={t('players.confirm_unban_ip_title', { ip: pendingUnbanIp ?? '' })}
-        description={t('players.confirm_unban_ip_desc', { ip: pendingUnbanIp ?? '' })}
+        title={t('players.confirm_unban_ip_title', { ip: unbanning ?? '' })}
+        description={t('players.confirm_unban_ip_desc', { ip: unbanning ?? '' })}
         confirmLabel={t('players.unban_ip_btn')}
-        loading={submitting}
-        onCancel={() => setPendingUnbanIp(null)}
-        onConfirm={handleConfirmUnban}
+        loading={busy}
+        onCancel={() => setUnbanning(null)}
+        onConfirm={() => { if (unbanning) void run(async () => { await onUnbanIp(unbanning); setUnbanning(null) }) }}
       />
-    </div>
+    </AdvancedSection>
   )
 }

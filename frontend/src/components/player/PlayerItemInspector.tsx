@@ -25,7 +25,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
 
   if (!item) {
     return (
-      <div className="card-puffy p-4 border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/50 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2 min-h-[90px]">
+      <div className="card-puffy p-4 border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/50 text-center text-xs text-gray-600 dark:text-gray-300 flex items-center justify-center gap-2 min-h-[90px]">
         <Layers size={16} className="text-pastel-blue/60 shrink-0" />
         <span>{t('player_detail.inspector_no_selection')}</span>
       </div>
@@ -63,7 +63,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
 
           {/* Count Badge */}
           {item.count > 1 && (
-            <span className="absolute bottom-1 right-1.5 text-xs font-mono font-black text-pastel-pink dark:text-pastel-pink bg-black/40 px-1 rounded-md leading-tight">
+            <span className="absolute bottom-1 right-1.5 text-xs font-mono font-black text-white bg-black/60 px-1 rounded-md leading-tight">
               x{item.count}
             </span>
           )}
@@ -87,19 +87,19 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
             <h4 className="text-sm font-black text-gray-800 dark:text-white break-words leading-tight">
               {displayName}
             </h4>
-            <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue shrink-0">
+            <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue shrink-0">
               {t('player_detail.slot_number', { slot: item.slot })}
             </span>
           </div>
 
           {/* Custom Anvil Name */}
           {item.custom_name && item.custom_name !== displayName && (
-            <p className="text-xs italic text-pastel-pink dark:text-pastel-pink break-words">
+            <p className="text-xs italic text-pink-600 dark:text-dream-neon-pink break-words">
               &quot;{item.custom_name}&quot;
             </p>
           )}
 
-          <p className="text-xs font-mono text-gray-500 dark:text-gray-400 break-all">{fullId}</p>
+          <p className="text-xs font-mono text-gray-600 dark:text-gray-300 break-all">{fullId}</p>
         </div>
       </div>
 
@@ -108,7 +108,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
         <div className="space-y-1 pt-1 border-t border-pastel-blue/10 dark:border-dream-border/40">
           <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-300">
             <span className="flex items-center gap-1">
-              <ShieldAlert size={12} className="text-pastel-blue" />
+              <ShieldAlert size={12} className="text-blue-600 dark:text-dream-neon-blue" />
               {t('player_detail.durability')}
             </span>
             <span className="font-mono">
@@ -134,15 +134,15 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
       {/* EN: Enchantments List / JA: 付与エンチャント一覧 */}
       {item.enchantments && item.enchantments.length > 0 && (
         <div className="space-y-1.5 pt-1 border-t border-pastel-blue/10 dark:border-dream-border/40">
-          <span className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1">
-            <Sparkles size={12} className="text-pastel-blue" />
+          <span className="text-xs font-bold text-gray-600 dark:text-gray-300 flex items-center gap-1">
+            <Sparkles size={12} className="text-blue-600 dark:text-dream-neon-blue" />
             {t('player_detail.enchantments')}
           </span>
           <div className="flex flex-wrap gap-1.5">
             {item.enchantments.map((ench, idx) => (
               <span
                 key={idx}
-                className="text-xs font-bold px-2 py-0.5 rounded-lg bg-pastel-blue/15 text-pastel-blue dark:bg-pastel-blue/20 dark:text-pastel-blue border border-pastel-blue/30"
+                className="text-xs font-bold px-2 py-0.5 rounded-lg bg-pastel-blue/15 text-blue-600 dark:text-dream-neon-blue dark:bg-pastel-blue/20 border border-pastel-blue/30"
               >
                 {ench.display_name || `${ench.id} ${ench.level}`}
               </span>
@@ -154,8 +154,8 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
       {/* EN: Lore lines / JA: 説明文 (Lore) */}
       {item.lore && item.lore.length > 0 && (
         <div className="space-y-1 pt-1 border-t border-pastel-blue/10 dark:border-dream-border/40">
-          <span className="text-xs font-bold text-gray-500 dark:text-gray-400 flex items-center gap-1">
-            <BookOpen size={12} className="text-pastel-blue" />
+          <span className="text-xs font-bold text-gray-600 dark:text-gray-300 flex items-center gap-1">
+            <BookOpen size={12} className="text-blue-600 dark:text-dream-neon-blue" />
             {t('player_detail.lore')}
           </span>
           <div className="p-2 rounded-xl bg-black/5 dark:bg-white/5 space-y-0.5">

@@ -17,7 +17,7 @@ const POLL_MS = 10000
 const REALTIME_POLL_MS = 30000
 
 export function useServerWorkspace(serverId: string) {
-  const { servers, loaded } = useServerList()
+  const { servers, settled } = useServerList()
   const { connected, subscribe } = useRealtime()
   const [live, setLive] = useState<ServerStatusInfo | null>(null)
   const server = servers.find((item) => item.id === serverId) ?? null
@@ -52,5 +52,5 @@ export function useServerWorkspace(serverId: string) {
     void refreshServerList({ force: true })
   }, [])
 
-  return { server, loaded, live, refresh }
+  return { server, settled, live, refresh }
 }

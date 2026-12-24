@@ -69,14 +69,16 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 transition-colors ${
+        aria-expanded={isOpen}
+        aria-label={t('console.filter')}
+        className={`flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-2xl border-2 px-3 transition-colors ${
           selectedCategories.length > 0
-            ? 'border-pastel-blue bg-pastel-blue/20 text-blue-700 dark:text-blue-300'
-            : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
+            ? 'border-blue-400 bg-pastel-blue/20 text-blue-700 dark:border-dream-neon-blue dark:text-blue-200'
+            : 'border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
         }`}
       >
-        <Filter size={14} />
-        <span className="text-sm font-bold">{t('console.filter')}</span>
+        <Filter size={16} aria-hidden="true" />
+        <span className="hidden text-sm font-bold sm:inline">{t('console.filter')}</span>
         {selectedCategories.length > 0 && (
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-xs text-white">
             {selectedCategories.length}

@@ -7,10 +7,9 @@
  * JA: サーバー過去ログアーカイブ（.log.gz / latest.log 等）およびクラッシュレポート確認画面 (/servers/[id]/logs)。
  */
 
-import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
-import { FileText, Terminal } from 'lucide-react'
 
+import ConsoleTabs from '@/components/console/ConsoleTabs'
 import AppLayout from '@/components/layout/AppLayout'
 import LogCrashAnalysisPanel from '@/components/logs/LogCrashAnalysisPanel'
 import ServerLogsToolbar from '@/components/logs/ServerLogsToolbar'
@@ -79,22 +78,7 @@ export default function ServerLogsPage() {
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle} maxWidth="wide">
       <div className="space-y-3 lg:flex lg:h-[calc(100vh-var(--shell-offset))] lg:flex-col lg:space-y-3">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <FileText size={20} className="text-blue-400" />
-            <h2 className="font-black text-gray-800 dark:text-white">{t('server_logs.title')}</h2>
-            <span className="hidden text-xs font-semibold text-gray-500 dark:text-gray-400 sm:inline">
-              {t('server_logs.subtitle')}
-            </span>
-          </div>
-          <Link
-            href={`/servers/${serverId}/console`}
-            className="flex items-center gap-1.5 rounded-2xl border border-pastel-blue/50 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-          >
-            <Terminal size={14} className="text-blue-400" />
-            <span>{t('server_logs.go_to_live_console')}</span>
-          </Link>
-        </div>
+        <div className="flex shrink-0"><ConsoleTabs serverId={serverId} active="logs" /></div>
 
         <ServerLogsToolbar
           t={t}

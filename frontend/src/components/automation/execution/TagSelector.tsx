@@ -7,6 +7,7 @@
  * JA: サーバー種別、稼働ステータス、およびカスタムタグにより対象サーバーを絞り込むタグセレクター。
  */
 
+import { INPUT_CLASS as INPUT_CLS } from '@/components/ui/Field'
 import { useMemo, useState } from 'react'
 
 import type { ServerTagGroups } from './useExecutionCandidates'
@@ -39,14 +40,12 @@ interface Props {
 }
 
 const CHIP_BASE =
-  'rounded-xl border px-2 py-1 text-xs font-bold transition select-none cursor-pointer break-all max-w-full'
+  'rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition select-none cursor-pointer break-all max-w-full'
 const CHIP_ON =
   'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-pastel-pink/40'
 const CHIP_OFF =
   'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
 
-const INPUT_CLS =
-  'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
 
 interface GroupRow {
   key: 'type' | 'status' | 'custom' | 'saved'
@@ -130,7 +129,7 @@ export default function TagSelector({
           placeholder={placeholder || ''}
         />
         {emptyHint && (
-          <p className="text-xs text-gray-400 break-words">{emptyHint}</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300 break-words">{emptyHint}</p>
         )}
       </div>
     )
@@ -140,7 +139,7 @@ export default function TagSelector({
     <div className="space-y-2 max-w-full">
       {rows.map((row) => (
         <div key={row.key} className="min-w-0">
-          <div className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+          <div className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-600 dark:text-gray-300">
             {row.label}
           </div>
           <div className="flex max-w-full flex-wrap gap-1.5">

@@ -29,10 +29,12 @@ interface DialogProps {
   footer?: ReactNode
   /** EN: Off for forms, so a stray tap does not discard input. JA: 入力欄がある場合は false にし、誤操作で入力が消えるのを防ぐ。 */
   closeOnBackdrop?: boolean
+  /** EN: Fixed height for content that scrolls in its own panes. JA: 中身が区画ごとにスクロールする場合に、高さを固定する。 */
+  fill?: boolean
   children: ReactNode
 }
 
-export default function Dialog({ open, onClose, title, description, eyebrow, size = 'md', footer, closeOnBackdrop = true, children }: DialogProps) {
+export default function Dialog({ open, onClose, title, description, eyebrow, size = 'md', footer, closeOnBackdrop = true, fill = false, children }: DialogProps) {
   const { t } = useI18n()
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -93,7 +95,7 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className={cn('card-puffy flex max-h-[92dvh] w-full flex-col rounded-b-none outline-none sm:max-h-[90dvh] sm:rounded-3xl', WIDTHS[size])}
+            className={cn('card-puffy flex max-h-[92dvh] w-full flex-col rounded-b-none outline-none sm:max-h-[90dvh] sm:rounded-3xl', WIDTHS[size], fill && 'h-[92dvh] sm:h-[90dvh]')}
           >
             <header className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-7 sm:pt-6">
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -110,7 +112,7 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
                 <X size={21} aria-hidden="true" />
               </button>
             </header>
-            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-7">{children}</div>
+            <div className={cn('min-h-0 flex-1 px-5 pb-5 sm:px-7', fill ? 'flex flex-col overflow-hidden' : 'custom-scrollbar overflow-y-auto overscroll-contain')}>{children}</div>
             {footer && (
               <footer className="flex flex-wrap items-center gap-3 border-t border-pastel-blue/30 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 dark:border-dream-border sm:px-7 sm:pb-5">{footer}</footer>
             )}

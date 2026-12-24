@@ -3,51 +3,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server restart reminder banner displayed when mods or plugins have been modified.
- * JA: MOD やプラグインが変更された際にサーバー再起動を促す通知バナーコンポーネント。
+ * EN: Notice shown while a running server has mod or plugin changes that take effect after a restart.
+ * JA: 起動中のサーバーに、再起動するまで反映されない Mod・プラグインの変更があることを伝える案内。
  */
-
-import React from 'react'
 import { motion } from 'framer-motion'
-import { AlertTriangle, RotateCcw } from 'lucide-react'
-import { useI18n } from '@/contexts/I18nContext'
+import { RotateCcw } from 'lucide-react'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import { useI18n } from '@/contexts/I18nContext'
 
-interface ModRestartBannerProps {
-  onRestart: () => void
-  restarting: boolean
-}
-
-export default function ModRestartBanner({ onRestart, restarting }: ModRestartBannerProps) {
+export default function ModRestartBanner({ onRestart, restarting }: { onRestart: () => void; restarting: boolean }) {
   const { t } = useI18n()
-
   return (
     <motion.div
+      role="status"
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className="card-puffy p-4 bg-pastel-yellow/30 dark:bg-dream-surface border border-pastel-yellow dark:border-dream-border flex flex-col sm:flex-row items-center justify-between gap-3"
+      className="flex flex-col gap-3 rounded-3xl border border-amber-300/70 bg-amber-50 px-5 py-4 dark:border-amber-700/50 dark:bg-amber-900/20 sm:flex-row sm:items-center"
     >
-      <div className="flex items-center gap-3">
-        <div className="p-2 rounded-2xl bg-pastel-yellow/50 text-amber-700 dark:bg-dream-surface dark:text-dream-neon-yellow flex-shrink-0">
-          <AlertTriangle size={20} />
-        </div>
-        <p className="font-bold text-sm text-gray-800 dark:text-gray-100">
-          {t('api.mods.restart_required_banner')}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onRestart}
-        disabled={restarting}
-        className="btn-puffy btn-puffy-pink px-4 py-2 text-gray-800 dark:text-gray-900 font-black text-xs flex items-center gap-2 transition-opacity disabled:opacity-50 whitespace-nowrap flex-shrink-0"
-      >
-        {restarting ? (
-          <LoadingSpinner size="sm" hideText className="py-0" />
-        ) : (
-          <RotateCcw size={14} />
-        )}
-        <span>{t('api.mods.restart_now_btn')}</span>
+      <p className="min-w-0 flex-1 text-sm font-bold text-amber-900 dark:text-dream-neon-yellow">{t('api.mods.restart_required_banner')}</p>
+      <button type="button" onClick={onRestart} disabled={restarting} className="btn-puffy inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-5 text-sm">
+        {restarting ? <LoadingSpinner size="sm" hideText className="py-0" /> : <RotateCcw size={16} aria-hidden="true" />}
+        {t('api.mods.restart_now_btn')}
       </button>
     </motion.div>
   )

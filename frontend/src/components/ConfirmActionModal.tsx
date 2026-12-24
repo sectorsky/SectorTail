@@ -7,7 +7,7 @@
  * JA: 任意の理由入力欄および警告トーン切り替えを備えた再利用可能な確認モーダル。
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, AlertTriangle, HelpCircle, X } from 'lucide-react'
 
@@ -83,6 +83,16 @@ export default function ConfirmActionModal({
 }: ConfirmActionModalProps) {
   const { t } = useI18n()
   const [inputValue, setInputValue] = useState(inputConfig?.initialValue ?? '')
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // EN: Taking the focus keeps a dialog underneath from reacting to the same key, such as Escape.
+  // JA: 選択位置を受け取ることで、下に開いているダイアログが Escape などの同じキーに反応するのを防ぐ。
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    if (!panelRef.current?.contains(previous)) panelRef.current?.focus()
+    return () => previous?.focus?.()
+  }, [open])
 
   useEffect(() => {
     if (open) {
@@ -124,11 +134,13 @@ export default function ConfirmActionModal({
           aria-labelledby="confirm-action-modal-title"
         >
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
             transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-            className="card-puffy w-full max-w-md p-6 space-y-4"
+            className="card-puffy w-full max-w-md space-y-4 p-6 outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -138,7 +150,7 @@ export default function ConfirmActionModal({
                 </div>
                 <h3
                   id="confirm-action-modal-title"
-                  className="font-bold text-gray-800 dark:text-white text-base leading-snug break-words"
+                  className="break-words text-lg font-black leading-snug text-gray-800 dark:text-white"
                 >
                   {title}
                 </h3>
@@ -148,9 +160,9 @@ export default function ConfirmActionModal({
                 onClick={onCancel}
                 disabled={loading}
                 aria-label={t('common.cancel')}
-                className="text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-200 transition-colors disabled:opacity-50"
+                className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-gray-500 hover:bg-pastel-blue/20 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-dream-border/50"
               >
-                <X size={18} />
+                <X size={20} aria-hidden="true" />
               </button>
             </div>
 
@@ -159,10 +171,10 @@ export default function ConfirmActionModal({
             </p>
 
             {details && details.length > 0 && (
-              <ul className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-4 py-3 space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+              <ul className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 space-y-1.5 px-4 py-3 text-sm text-gray-700 dark:text-gray-200">
                 {details.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-pastel-pink dark:bg-dream-neon-pink shrink-0" />
+                    <span className="mt-2 h-1.5 w-1.5 rounded-full bg-pastel-pink dark:bg-dream-neon-pink shrink-0" />
                     <span className="break-words">{item}</span>
                   </li>
                 ))}
@@ -172,7 +184,7 @@ export default function ConfirmActionModal({
             <form onSubmit={handleSubmit} className="space-y-4">
               {inputConfig && (
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5">
+                  <label className="mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-100">
                     {inputConfig.label}
                   </label>
                   <input
@@ -193,14 +205,14 @@ export default function ConfirmActionModal({
                   type="button"
                   onClick={onCancel}
                   disabled={loading}
-                  className="px-4 py-2.5 rounded-2xl text-sm font-bold text-gray-600 dark:text-gray-200 bg-white/80 dark:bg-dream-surface border border-pastel-blue/40 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-bg transition-colors disabled:opacity-50"
+                  className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50"
                 >
                   {cancelLabel ?? t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading || isInputMissing}
-                  className={`${style.buttonClass} px-5 py-2.5 rounded-2xl font-bold text-ink text-sm shadow-btn transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
+                  className={`${style.buttonClass} flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50`}
                 >
                   {loading && <LoadingSpinner size="sm" hideText />}
                   <span>{confirmLabel}</span>

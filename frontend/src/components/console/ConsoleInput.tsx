@@ -134,52 +134,51 @@ export default function ConsoleInput({
   }
 
   return (
-    <div className="shrink-0 space-y-2">
-      <form onSubmit={sendCommand} className="flex gap-2 sm:gap-3">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <input
-            value={cmd}
-            onChange={(e) => {
-              completionRef.current = null
-              setCmd(e.target.value)
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder={t('console.command_placeholder')}
-            disabled={!isInteractive}
-            className="w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 pr-20 font-mono font-semibold focus:border-pastel-blue focus:outline-none disabled:opacity-60 dark:border-dream-border dark:bg-dream-surface dark:text-white"
-          />
-          <div className="absolute right-2 flex gap-1">
-            <button
-              type="button"
-              onClick={() => navigateHistory('up')}
-              disabled={!isInteractive || cmdHistory.length === 0}
-              className="rounded-lg bg-gray-100 p-1.5 text-gray-500 transition-colors hover:bg-pastel-blue/30 disabled:opacity-30 dark:bg-gray-800"
-              title={t('console.history_prev')}
-              aria-label={t('console.history_prev')}
-            >
-              <ArrowUp size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateHistory('down')}
-              disabled={!isInteractive || cmdHistory.length === 0}
-              className="rounded-lg bg-gray-100 p-1.5 text-gray-500 transition-colors hover:bg-pastel-blue/30 disabled:opacity-30 dark:bg-gray-800"
-              title={t('console.history_next')}
-              aria-label={t('console.history_next')}
-            >
-              <ArrowDown size={16} />
-            </button>
-          </div>
+    <form onSubmit={sendCommand} className="flex shrink-0 gap-2 sm:gap-3">
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <input
+          value={cmd}
+          onChange={(e) => {
+            completionRef.current = null
+            setCmd(e.target.value)
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder={t('console.command_placeholder')}
+          disabled={!isInteractive}
+          aria-label={t('console.command_placeholder')}
+          className="min-h-12 w-full rounded-2xl border-2 border-pastel-blue/60 bg-white px-4 pr-24 font-mono text-base font-semibold text-gray-800 disabled:opacity-60 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+        />
+        <div className="absolute right-2 flex gap-1">
+          <button
+            type="button"
+            onClick={() => navigateHistory('up')}
+            disabled={!isInteractive || cmdHistory.length === 0}
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-gray-600 hover:bg-pastel-blue/30 disabled:opacity-40 dark:text-gray-200"
+            title={t('console.history_prev')}
+            aria-label={t('console.history_prev')}
+          >
+            <ArrowUp size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateHistory('down')}
+            disabled={!isInteractive || cmdHistory.length === 0}
+            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl text-gray-600 hover:bg-pastel-blue/30 disabled:opacity-40 dark:text-gray-200"
+            title={t('console.history_next')}
+            aria-label={t('console.history_next')}
+          >
+            <ArrowDown size={16} />
+          </button>
         </div>
-        <button
-          type="submit"
-          disabled={!isInteractive || !cmd.trim()}
-          className="btn-puffy flex items-center gap-2 rounded-2xl px-4 py-3 font-bold text-gray-700 disabled:opacity-50 sm:px-6"
-        >
-          <Send size={16} /> <span className="hidden sm:inline">{t('common.send')}</span>
-        </button>
-      </form>
-      <p className="pl-2 text-xs text-gray-400">{t('console.history_hint')}</p>
-    </div>
+      </div>
+      <button
+        type="submit"
+        disabled={!isInteractive || !cmd.trim()}
+        aria-label={t('common.send')}
+        className="btn-puffy inline-flex min-h-12 items-center gap-2 px-4 text-base disabled:opacity-50 sm:px-6"
+      >
+        <Send size={16} /> <span className="hidden sm:inline">{t('common.send')}</span>
+      </button>
+    </form>
   )
 }

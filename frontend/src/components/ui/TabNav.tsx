@@ -17,6 +17,7 @@ export interface TabNavItem {
   label: string
   icon?: ComponentType<{ size?: number; className?: string }>
   href?: string
+  count?: number
   /** EN: Description of the dot shown on the tab, such as "unsaved changes". JA: タブに付ける点の説明（「未保存の変更」など）。 */
   mark?: string
 }
@@ -58,6 +59,7 @@ export default function TabNav({ items, active, label, onSelect, iconClassName =
           <>
             {Icon && <Icon size={16} className={cn('shrink-0', iconClassName)} />}
             <span>{item.label}</span>
+            {item.count !== undefined && <span className="text-xs font-bold tabular-nums opacity-80">{item.count}</span>}
             {item.mark && <TabMark text={item.mark} />}
           </>
         )

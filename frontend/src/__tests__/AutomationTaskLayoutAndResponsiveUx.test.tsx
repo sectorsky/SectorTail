@@ -4,7 +4,7 @@
 /**
  * EN: Unit tests verifying collapsible automation task lists, expand/collapse all, full-width Tasks tab,
  *     2-column TaskDynamicForm grid, legacy discord_send template hiding, single-border TaskCommonMetaEditor,
- *     and AutomationProfileCard task pipeline chips.
+ *     and AutomationProfileCard action list.
  * JA: オートメーションタスクの折りたたみ・一括開閉・tasks タブ全幅化・2 カラムグリッド・旧 template 非表示・
  *     TaskCommonMetaEditor 単一枠・一覧カードのタスク要約チップを検証する単体テスト。
  */
@@ -72,7 +72,8 @@ const mockAuthValue = {
   hasServerPermission: () => true,
 }
 
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('@/contexts/AuthContext', async () => ({
+  AuthContext: (await import('react')).createContext(null),
   useAuth: () => mockAuthValue,
 }))
 
@@ -211,7 +212,7 @@ describe('Automation task layout overhaul & responsive UX', () => {
       )
     })
 
-    const headers = Array.from(container.querySelectorAll('button[aria-expanded]'))
+    const headers = Array.from(container.querySelectorAll('button[aria-expanded]:not([aria-controls])'))
     expect(headers.length).toBe(3)
     expect(headers[0].getAttribute('aria-expanded')).toBe('true')
     expect(headers[1].getAttribute('aria-expanded')).toBe('false')
@@ -224,7 +225,7 @@ describe('Automation task layout overhaul & responsive UX', () => {
     await act(async () => {
       findButtonByText(container, 'automation.tasks_expand_all').click()
     })
-    Array.from(container.querySelectorAll('button[aria-expanded]')).forEach((h) => {
+    Array.from(container.querySelectorAll('button[aria-expanded]:not([aria-controls])')).forEach((h) => {
       expect(h.getAttribute('aria-expanded')).toBe('true')
     })
 
@@ -233,7 +234,7 @@ describe('Automation task layout overhaul & responsive UX', () => {
     await act(async () => {
       findButtonByText(container, 'automation.tasks_collapse_all').click()
     })
-    Array.from(container.querySelectorAll('button[aria-expanded]')).forEach((h) => {
+    Array.from(container.querySelectorAll('button[aria-expanded]:not([aria-controls])')).forEach((h) => {
       expect(h.getAttribute('aria-expanded')).toBe('false')
     })
   })
@@ -272,7 +273,7 @@ describe('Automation task layout overhaul & responsive UX', () => {
     expect(container.innerHTML).toContain('lg:grid-cols-4')
   })
 
-  it('renders up to 3 task pipeline chips and "+N more" on AutomationProfileCard', async () => {
+  it('lists every action in order on AutomationProfileCard', async () => {
     const profile: Automation = {
       trigger: defaultTrigger('event'),
       conditions: { ...defaultConditions(), children: [newConditionLeaf()] },
@@ -312,14 +313,14 @@ describe('Automation task layout overhaul & responsive UX', () => {
       )
     })
 
-    expect(container.textContent).toContain('1. Run Command')
-    expect(container.textContent).toContain('2. Wait')
-    expect(container.textContent).toContain('3. Run Command')
-    expect(container.textContent).toContain('+2 more')
+    const actions = [...container.querySelectorAll('ol > li')].map((item) => item.textContent)
+    expect(actions).toHaveLength(5)
+    expect(actions[0]).toContain('1.Run Command')
+    expect(actions[4]).toContain('5.Restart Server')
     // EN: Type, notification mode, and the trigger and conditions summary are visible without opening the editor.
     // JA: 種別・通知モード・トリガー・条件の要約が、編集画面を開かずに分かる。
     expect(container.textContent).toContain('automation.type.event')
-    expect(container.textContent).toContain('automation.notify_mode.on_error')
+    expect(container.textContent).toContain('automation.card.notify_mode')
     expect(container.textContent).toContain('automation.event.player.join')
     expect(container.textContent).toContain('automation.desc.leaf_op_value')
   })

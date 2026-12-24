@@ -378,7 +378,7 @@ async def test_dashboard_rbac_and_scope_isolation(async_client, db_session, tmp_
     # JA: 非権限ユーザーから遮断すべき監査ログおよび他サーバーのアラートを投入する。
     db_session.add(AuditLog(action="user_role_change", target="admin", detail="secret"))
     db_session.add(AlertIncident(id="inc-alpha", server_id="srv-alpha", metric="cpu", severity="high", status="open"))
-    db_session.add(Backup(id="bk-alpha", server_id="srv-alpha", name="alpha.zip", path="/tmp/a.zip", status="completed", size_bytes=123))
+    db_session.add(Backup(id="bk-alpha", server_id="srv-alpha", name="alpha.zip", path="/tmp/a.zip", status="done", size_bytes=123))
     await db_session.commit()
 
     monkeypatch.setattr(

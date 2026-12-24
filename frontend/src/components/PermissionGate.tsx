@@ -9,6 +9,7 @@
 
 import { ReactNode } from 'react'
 import { ShieldX } from 'lucide-react'
+import LoadingSpinner from '@/components/LoadingSpinner'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 
@@ -35,8 +36,12 @@ interface Props {
  * JA: 権限を検証し、拒否された場合はアクセス不可メッセージを代替表示します。
  */
 export default function PermissionGate({ permission, adminOnly = false, children }: Props) {
-  const { user, hasPermission } = useAuth()
+  const { user, isLoading, hasPermission } = useAuth()
   const { t } = useI18n()
+
+  // EN: Permissions are unknown until the account has loaded, so nothing is refused before that.
+  // JA: アカウントを読み込むまでは権限が分からないため、その間は拒否の表示を出さない。
+  if (isLoading && !user) return <LoadingSpinner className="py-20" />
 
   const deniedByAdmin = adminOnly && (!user || !user.is_active || user.role !== 'admin')
   const deniedByPermission = Boolean(permission && !hasPermission(permission))
@@ -44,8 +49,8 @@ export default function PermissionGate({ permission, adminOnly = false, children
   if (deniedByAdmin || deniedByPermission) {
     return (
       <div className="card-puffy flex flex-col items-center justify-center gap-3 py-16 text-center">
-        <ShieldX size={40} className="text-gray-300 dark:text-gray-600" />
-        <p className="text-sm font-bold text-gray-500 dark:text-gray-400">
+        <ShieldX size={40} aria-hidden="true" className="text-gray-500 dark:text-gray-300" />
+        <p className="text-base font-bold text-gray-700 dark:text-gray-100">
           {t('common.no_permission')}
         </p>
       </div>

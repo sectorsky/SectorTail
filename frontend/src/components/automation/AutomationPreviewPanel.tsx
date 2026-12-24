@@ -38,20 +38,21 @@ export default function AutomationPreviewPanel({ definition, definitions, server
   const timezone = resolveEffectiveTimezone(trigger.type === 'schedule' ? trigger.timezone : '', globalTz)
 
   return (
-    <div className="space-y-2.5 rounded-2xl bg-gradient-to-br from-pastel-pink/10 via-white to-pastel-blue/10 p-3 shadow-xs dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg">
+    <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+      <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('automation.preview.title')}</h3>
       <section>
-        <h4 className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('automation.tab_trigger')}</h4>
-        <p className="break-words text-sm text-gray-700 dark:text-gray-200">
+        <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.tab_trigger')}</h4>
+        <p className="break-words text-sm font-semibold text-gray-800 dark:text-gray-100">
           {describeTrigger(t, trigger, { globalTimezone: globalTz, defs, servers: visibleServers })}
         </p>
       </section>
       <section>
-        <h4 className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('automation.tab_conditions')}</h4>
-        <p className="break-words text-sm text-gray-700 dark:text-gray-200">{describeConditions(t, conditions, defs, visibleServers)}</p>
+        <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.tab_conditions')}</h4>
+        <p className="break-words text-sm font-semibold text-gray-800 dark:text-gray-100">{describeConditions(t, conditions, defs, visibleServers)}</p>
       </section>
       {executionTexts.length > 0 && (
         <section>
-          <h4 className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('automation.preview.execution')}</h4>
+          <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.preview.execution')}</h4>
           <ul className="list-disc pl-4 text-sm text-gray-700 dark:text-gray-200">
             {executionTexts.map((line) => (
               <li key={line} className="break-words">{line}</li>
@@ -61,13 +62,13 @@ export default function AutomationPreviewPanel({ definition, definitions, server
       )}
       {trigger.type === 'schedule' && trigger.kind !== 'manual' && (
         <section>
-          <h4 className="text-xs font-bold text-gray-500 dark:text-gray-300">{t('automation.next_runs')}</h4>
+          <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.next_runs')}</h4>
           {hasError ? (
-            <p className="text-xs text-red-400">{t('automation.preview.error')}</p>
+            <p className="text-sm text-red-400">{t('automation.preview.error')}</p>
           ) : nextRuns.length === 0 ? (
-            <p className="text-xs text-gray-400">{t('automation.next_runs_empty')}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('automation.next_runs_empty')}</p>
           ) : (
-            <ul className="space-y-1 text-xs text-gray-600 dark:text-gray-300">
+            <ul className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
               {nextRuns.map((iso) => (
                 <li key={iso} className="break-all font-mono">{formatIsoForDisplay(iso, timezone)}</li>
               ))}

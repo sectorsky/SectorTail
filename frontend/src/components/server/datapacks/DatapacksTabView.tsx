@@ -7,29 +7,18 @@
  * JA: ワールド別データパックの一覧・Modrinth検索・アップロード・稼働中ライブ反映を提供する専用タブUI。
  */
 
-import React, { useState } from 'react'
-import { AnimatePresence } from 'framer-motion'
-import {
-  Layers,
-  Upload,
-  Plus,
-  RefreshCw,
-  Power,
-  PowerOff,
-  Trash2,
-  Terminal,
-  Info,
-  FolderOpen,
-  FileArchive,
-} from 'lucide-react'
+import { useState } from 'react'
+import { FileArchive, FolderOpen, Layers, Plus, Power, PowerOff, RefreshCw, Terminal, Trash2, Upload } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import DatapackLiveApplyModal from '@/components/server/datapacks/DatapackLiveApplyModal'
 import DatapackSearchModal from '@/components/server/datapacks/DatapackSearchModal'
+import ActionMenu from '@/components/ui/ActionMenu'
+import EmptyState from '@/components/ui/EmptyState'
 import { useI18n } from '@/contexts/I18nContext'
 import { useServerDatapacks } from '@/hooks/useServerDatapacks'
-import { formatBytes } from '@/lib/utils'
+import { cn, formatBytes } from '@/lib/utils'
 
 interface DatapacksTabViewProps {
   serverId: string
@@ -80,199 +69,116 @@ export default function DatapacksTabView({
       ? t(data.unsupported_reason.slice(5))
       : data.unsupported_reason || t('datapacks.unsupported_desc')
 
-    return (
-      <div className="card-puffy flex flex-col items-center gap-3 p-10 text-center">
-        <div className="rounded-2xl bg-pastel-blue/25 p-3 text-blue-600 dark:bg-dream-surface dark:text-dream-neon-blue">
-          <Info size={28} />
-        </div>
-        <h3 className="text-lg font-black text-gray-800 dark:text-white">
-          {t('datapacks.unsupported_title')}
-        </h3>
-        <p className="max-w-lg text-sm font-bold text-gray-600 dark:text-gray-300">
-          {reasonText}
-        </p>
-      </div>
-    )
+    return <EmptyState title={t('datapacks.unsupported_title')} description={reasonText} />
   }
 
   const items = data?.items || []
 
+  const levelName = data?.level_name || 'world'
+  const openSearch = () => setSearchOpen(true)
+
   return (
     <div className="space-y-4">
-      <div className="card-puffy flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-gray-600 dark:text-gray-300">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-pastel-blue/25 px-3 py-1 text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
-            <Layers size={14} />
-            <span>{t('datapacks.world_badge', { level: data?.level_name || 'world' })}</span>
-          </span>
-          <span className="font-mono text-gray-500 dark:text-gray-400">
-            {data?.datapacks_dir || `${data?.level_name || 'world'}/datapacks`}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={uploadInputRef}
-            type="file"
-            accept=".zip"
-            onChange={(e) => void handleUploadChange(e)}
-            className="hidden"
-          />
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="btn-puffy inline-flex min-h-11 w-full items-center justify-center gap-2 px-5 py-2 text-sm sm:w-auto"
-            >
-              <Plus size={17} aria-hidden="true" />
-              <span>{t('datapacks.search_modrinth')}</span>
-            </button>
-          )}
-          {canWrite && (
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => uploadInputRef.current?.click()}
-              className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
-            >
-              <Upload size={16} aria-hidden="true" />
-              <span>{t('datapacks.upload_zip')}</span>
-            </button>
-          )}
-          {data?.server_running && canConsoleWrite && (
-            <button
-              type="button"
-              onClick={() => setLivePrompt({ action: 'reload' })}
-              className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4"
-            >
-              <Terminal size={16} aria-hidden="true" />
-              <span>{t('datapacks.reload_live_btn')}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            aria-label={t('common.refresh')}
-            title={t('common.refresh')}
-            className="btn-plain inline-flex min-h-11 min-w-11 items-center justify-center px-3"
-          >
-            <RefreshCw size={16} aria-hidden="true" />
+      <input ref={uploadInputRef} type="file" accept=".zip" onChange={(event) => void handleUploadChange(event)} className="hidden" />
+      <div className="flex flex-wrap items-center gap-2.5">
+        {canWrite && (
+          <button type="button" onClick={openSearch} className="btn-puffy inline-flex min-h-11 w-full items-center justify-center gap-2 px-5 py-2 text-sm sm:w-auto">
+            <Plus size={17} aria-hidden="true" />
+            {t('datapacks.search_modrinth')}
           </button>
-        </div>
+        )}
+        {canWrite && (
+          <button type="button" disabled={uploading} onClick={() => uploadInputRef.current?.click()} className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm disabled:opacity-50 sm:flex-none sm:px-4">
+            <Upload size={16} aria-hidden="true" />
+            {t('datapacks.upload_zip')}
+          </button>
+        )}
+        {data?.server_running && canConsoleWrite && (
+          <button type="button" onClick={() => setLivePrompt({ action: 'reload' })} className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm sm:flex-none sm:px-4">
+            <Terminal size={16} aria-hidden="true" />
+            {t('datapacks.reload_live_btn')}
+          </button>
+        )}
       </div>
 
-      <div className="card-puffy overflow-hidden">
-        {items.length === 0 ? (
-          <div className="p-12 text-center text-sm font-bold text-gray-500 dark:text-gray-400">
-            {t('datapacks.empty')}
-          </div>
-        ) : (
-          <div className="divide-y divide-pastel-blue/20 dark:divide-dream-border">
-            {items.map((item) => {
-              const isBusy = busyName === item.name
-              return (
-                <div
-                  key={item.name}
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div
-                      className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl ${
-                        item.enabled
-                          ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
-                          : 'bg-pastel-blue/20 text-gray-500 dark:bg-dream-surface dark:text-gray-400'
-                      }`}
-                    >
-                      {item.kind === 'directory' ? <FolderOpen size={18} /> : <FileArchive size={18} />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate font-black text-gray-800 dark:text-white">
-                          {item.base_name}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                            item.enabled
-                              ? 'bg-pastel-green/35 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
-                              : 'bg-pastel-pink/35 text-rose-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
-                          }`}
-                        >
-                          {item.enabled ? t('api.mods.status_enabled') : t('api.mods.status_disabled')}
-                        </span>
-                        {item.pack_format !== null && (
-                          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-xs font-bold text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
-                            pack_format: {item.pack_format}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs font-bold text-gray-500 dark:text-gray-400">
-                        <span className="font-mono">{item.name}</span>
-                        <span>{formatBytes(item.size_bytes)}</span>
-                      </div>
-                      {item.description && (
-                        <p className="mt-1 truncate text-xs font-semibold text-gray-600 dark:text-gray-300">
-                          {item.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+      <div className="flex items-center gap-2.5 px-1 text-sm text-gray-600 dark:text-gray-300">
+        <Layers size={16} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
+        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
+          <span className="font-bold">{t('datapacks.world_badge', { level: levelName })}</span>
+          <span className="break-all font-mono text-xs">{data?.datapacks_dir || `${levelName}/datapacks`}</span>
+        </p>
+        <button type="button" onClick={() => void refresh()} aria-label={t('common.refresh')} title={t('common.refresh')} className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl hover:bg-pastel-blue/20 dark:hover:bg-dream-border/50">
+          <RefreshCw size={16} aria-hidden="true" />
+        </button>
+      </div>
 
-                  <div className="flex flex-shrink-0 items-center justify-end gap-1.5">
-                    {canWrite && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleToggle(item)}
-                        className={`btn-puffy p-2 disabled:opacity-50 ${
-                          item.enabled
-                            ? 'text-emerald-700 dark:text-emerald-900'
-                            : 'text-amber-700 dark:text-amber-900'
-                        }`}
-                        title={item.enabled ? t('api.mods.disable_btn') : t('api.mods.enable_btn')}
-                      >
-                        {item.enabled ? <PowerOff size={16} /> : <Power size={16} />}
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => setPendingDelete(item)}
-                        className="btn-puffy p-2 text-rose-700 disabled:opacity-50 dark:text-rose-900"
-                        title={t('api.mods.delete_btn')}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
+      {items.length === 0 ? (
+        <EmptyState
+          title={t('datapacks.empty')}
+          description={t('datapacks.empty_desc')}
+          actions={canWrite && (
+            <button type="button" onClick={openSearch} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-6 text-sm">
+              <Plus size={17} aria-hidden="true" />
+              {t('datapacks.search_modrinth')}
+            </button>
+          )}
+        />
+      ) : (
+        <ul className="card-puffy divide-y divide-pastel-blue/20 overflow-hidden dark:divide-dream-border">
+          {items.map((item) => {
+            const Icon = item.kind === 'directory' ? FolderOpen : FileArchive
+            const isBusy = busyName === item.name
+            return (
+              <li key={item.name} className="flex items-center gap-3 px-4 py-3.5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3 className="max-w-full truncate text-base font-bold text-gray-800 dark:text-white" title={item.name}>{item.base_name}</h3>
+                    <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-bold', item.enabled ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-dream-neon-yellow')}>
+                      {item.enabled ? t('api.mods.status_enabled') : t('api.mods.status_disabled')}
+                    </span>
                   </div>
+                  {item.description && <p className="mt-0.5 line-clamp-2 text-sm text-gray-600 dark:text-gray-300">{item.description}</p>}
+                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                    {[formatBytes(item.size_bytes), item.pack_format !== null && `pack_format: ${item.pack_format}`, item.name !== item.base_name && item.name].filter(Boolean).join(' ・ ')}
+                  </p>
                 </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                <ActionMenu
+                  label={t('mods.item_actions', { name: item.base_name })}
+                  items={[
+                    {
+                      key: 'toggle',
+                      label: item.enabled ? t('api.mods.disable_btn') : t('api.mods.enable_btn'),
+                      icon: item.enabled ? PowerOff : Power,
+                      onSelect: () => void handleToggle(item),
+                      disabled: isBusy,
+                      hidden: !canWrite,
+                    },
+                    { key: 'delete', label: t('api.mods.delete_btn'), icon: Trash2, onSelect: () => setPendingDelete(item), danger: true, disabled: isBusy, hidden: !canDelete },
+                  ]}
+                />
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-      <AnimatePresence>
-        {searchOpen && (
-          <DatapackSearchModal
-            serverId={serverId}
-            serverVersion={serverVersion}
-            onClose={() => setSearchOpen(false)}
-            onInstalled={(running) => handleInstalled(running)}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {livePrompt && (
-          <DatapackLiveApplyModal
-            prompt={livePrompt}
-            loading={applyingLive}
-            onApplyNow={() => void handleApplyLive(livePrompt)}
-            onDefer={() => setLivePrompt(null)}
-          />
-        )}
-      </AnimatePresence>
+      {searchOpen && (
+        <DatapackSearchModal
+          serverId={serverId}
+          serverVersion={serverVersion}
+          onClose={() => setSearchOpen(false)}
+          onInstalled={(running) => handleInstalled(running)}
+        />
+      )}
+      <DatapackLiveApplyModal
+        prompt={livePrompt}
+        loading={applyingLive}
+        onApplyNow={() => { if (livePrompt) void handleApplyLive(livePrompt) }}
+        onDefer={() => setLivePrompt(null)}
+      />
 
       <ConfirmActionModal
         open={Boolean(pendingDelete)}

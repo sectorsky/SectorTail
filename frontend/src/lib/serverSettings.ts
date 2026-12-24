@@ -20,12 +20,6 @@ export type ServerSettingsTabId =
 
 export type SaveableTabId = 'general' | 'runtime' | 'integrations' | 'maintenance'
 
-export const SETTINGS_INPUT_CLS =
-  'w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-blue bg-white'
-
-export const SETTINGS_PINK_INPUT_CLS =
-  'w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-pink/40 dark:border-dream-border dark:bg-dream-surface dark:text-white focus:outline-none focus:border-pastel-pink bg-white font-mono'
-
 export interface ServerSettingsTabMeta {
   id: ServerSettingsTabId
   labelKey: string

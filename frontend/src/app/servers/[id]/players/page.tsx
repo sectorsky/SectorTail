@@ -3,210 +3,154 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Server player management page (/servers/[id]/players) with search, auto-refresh, OP levels, and IP bans.
- * JA: 検索・自動更新、Java OP レベル管理、オフライン直接操作、および IP BAN 管理を備えたプレイヤー管理画面。
+ * EN: Players page (/servers/[id]/players): who is playing now, everyone who has joined, and who may join or manage.
+ * JA: プレイヤー画面 (/servers/[id]/players)。参加中の人、参加したことがある人、参加や管理を許可した人を扱う。
  */
-
 import { useState } from 'react'
 import { useParams } from 'next/navigation'
-import { Crown, Eye, RefreshCw, Search, ShieldBan, Star, Users, UserX, X } from 'lucide-react'
-
-import ConfirmActionModal, { type ConfirmModalInputConfig } from '@/components/ConfirmActionModal'
+import { Backpack, Crown, DoorOpen, History, RefreshCw, Search, ShieldBan, ShieldOff, Star, Trash2, Users } from 'lucide-react'
+import ConfirmActionModal from '@/components/ConfirmActionModal'
 import AppLayout from '@/components/layout/AppLayout'
+import LoadingSpinner from '@/components/LoadingSpinner'
+import PlayerAddForm from '@/components/player/PlayerAddForm'
 import PlayerInventoryModal from '@/components/player/PlayerInventoryModal'
 import PlayerIpBanSection from '@/components/player/PlayerIpBanSection'
-import PlayerOfflineTab from '@/components/player/PlayerOfflineTab'
 import PlayerOpsTab from '@/components/player/PlayerOpsTab'
-import { PlayerBannedTab, PlayerWhitelistTab } from '@/components/player/PlayerWhitelistBanTabs'
-import PlayerWhitelistToggleBar from '@/components/player/PlayerWhitelistToggleBar'
+import PlayerRow, { PlayerBadge } from '@/components/player/PlayerRow'
+import ActionMenu, { type ActionMenuItem } from '@/components/ui/ActionMenu'
+import { INPUT_CLASS } from '@/components/ui/Field'
+import SectionNav from '@/components/ui/SectionNav'
+import Switch from '@/components/ui/Switch'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { usePlayerManagement } from '@/hooks/usePlayerManagement'
 import { useServerPageTitle } from '@/hooks/useServerPageTitle'
 import { playerApi } from '@/lib/api'
 import { PERM } from '@/lib/permissions'
+import { cn } from '@/lib/utils'
+
+const CONFIRM = {
+  kick: { tone: 'warning', label: 'players.kick', reason: true },
+  ban: { tone: 'danger', label: 'players.ban_btn', reason: true },
+  op: { tone: 'warning', label: 'players.op', reason: false },
+  deop: { tone: 'danger', label: 'players.deop', reason: false },
+  wl_remove: { tone: 'warning', label: 'players.remove', reason: false },
+  unban: { tone: 'info', label: 'players.unban', reason: false },
+} as const
+
+type PlayersTab = 'online' | 'known' | 'whitelist' | 'ops' | 'banned'
 
 export default function PlayersPage() {
   const { t } = useI18n()
-  const params = useParams()
-  const serverId = params.id as string
-  const { title: pageTitle } = useServerPageTitle(serverId, 'players.title')
+  const { formatDateTZ } = useAppSettings()
+  const serverId = useParams().id as string
+  const { title } = useServerPageTitle(serverId, 'players.title')
   const { hasServerPermission } = useAuth()
-
   const canKick = hasServerPermission(PERM.PLAYER_KICK, serverId)
   const canBan = hasServerPermission(PERM.PLAYER_BAN, serverId)
   const canOp = hasServerPermission(PERM.PLAYER_OP, serverId)
   const canWhitelist = hasServerPermission(PERM.PLAYER_WHITELIST, serverId)
 
   const mgr = usePlayerManagement(serverId, t)
-  const [tab, setTab] = useState<'online' | 'offline' | 'whitelist' | 'ops' | 'banned'>('online')
+  const [tab, setTab] = useState<PlayersTab>('online')
+  const pending = mgr.pendingAction
+  const confirm = pending && CONFIRM[pending.kind]
+  const knownNames = [...new Set([...mgr.online, ...mgr.historyList.map((player) => player.name)].filter(Boolean))]
 
-  const modalProps = (() => {
-    if (!mgr.pendingAction) return null
-    const { kind, player } = mgr.pendingAction
-    const reasonCfg: ConfirmModalInputConfig | undefined =
-      kind === 'kick' || kind === 'ban'
-        ? { label: t('players.reason_label'), placeholder: t('players.reason_placeholder'), maxLength: 100 }
-        : undefined
-    const tone: 'danger' | 'warning' | 'info' = kind === 'ban' || kind === 'deop' ? 'danger' : kind === 'unban' ? 'info' : 'warning'
-    const labelMap = {
-      kick: t('players.kick'),
-      ban: t('players.ban_btn'),
-      op: t('players.op'),
-      deop: t('players.deop'),
-      wl_remove: t('common.delete'),
-      unban: t('players.unban'),
-    }
-    return {
-      tone,
-      inputConfig: reasonCfg,
-      title: t(`players.confirm_${kind}_title`, { name: player }),
-      description: t(`players.confirm_${kind}_desc`, { name: player }),
-      confirmLabel: labelMap[kind],
-    }
-  })()
-
-  const TABS = [
-    { key: 'online', label: t('players.online'), icon: Users, count: mgr.filteredOnline.length },
-    { key: 'offline', label: t('players.offline_tab'), icon: UserX, count: mgr.offlineList.length },
-    { key: 'whitelist', label: t('players.whitelist'), icon: Star, count: mgr.whitelistCount },
-    { key: 'ops', label: t('players.ops'), icon: Crown, count: mgr.opsCount },
-    { key: 'banned', label: t('players.ban_list'), icon: ShieldBan, count: mgr.bannedCount },
-  ] as const
+  const menuFor = (name: string, online: boolean): ActionMenuItem[] => {
+    const isOp = mgr.opNameSet.has(name.toLowerCase())
+    return [
+      { key: 'whitelist', label: t('players.menu_whitelist'), icon: Star, onSelect: () => void mgr.act(() => playerApi.whitelistAdd(serverId, name), t('players.added')), hidden: !canWhitelist || mgr.whitelistNameSet.has(name.toLowerCase()) },
+      { key: 'op', label: t('players.menu_op'), icon: Crown, onSelect: () => mgr.setPendingAction({ kind: 'op', player: name }), hidden: !canOp || isOp },
+      { key: 'deop', label: t('players.deop'), icon: ShieldOff, onSelect: () => mgr.setPendingAction({ kind: 'deop', player: name }), hidden: !canOp || !isOp },
+      { key: 'kick', label: t('players.menu_kick'), icon: DoorOpen, danger: true, onSelect: () => mgr.setPendingAction({ kind: 'kick', player: name }), hidden: !canKick || !online },
+      { key: 'ban', label: t('players.menu_ban'), icon: ShieldBan, danger: true, onSelect: () => mgr.setPendingAction({ kind: 'ban', player: name }), hidden: !canBan },
+    ]
+  }
+  const inspectButton = (id: string) => (
+    <button type="button" onClick={() => mgr.setSelectedPlayer(id)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
+      <Backpack size={17} aria-hidden="true" /> {t('player_detail.inspect_btn')}
+    </button>
+  )
+  const opBadge = (name: string) => mgr.opNameSet.has(name.toLowerCase()) && <PlayerBadge>{t('players.op_badge')}</PlayerBadge>
+  const empty = (key: string) => (mgr.loaded ? (
+    <p className="py-10 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t(mgr.searchQuery.trim() ? 'players.no_match' : key)}</p>
+  ) : <LoadingSpinner className="py-8" />)
 
   return (
-    <AppLayout requiredPermission="server.player.read" title={pageTitle} maxWidth="form">
+    <AppLayout requiredPermission="server.player.read" title={title} maxWidth="form">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                value={mgr.searchQuery}
-                onChange={(e) => mgr.setSearchQuery(e.target.value)}
-                placeholder={t('players.search_placeholder')}
-                className="w-full rounded-xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-7 text-xs font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
-              />
-              {mgr.searchQuery && (
-                <button type="button" onClick={() => mgr.setSearchQuery('')} aria-label={t('common.clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => mgr.setAutoRefresh((v) => !v)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                mgr.autoRefresh
-                  ? 'border-pastel-green bg-pastel-green/40 text-green-800 dark:border-dream-neon-green/60 dark:bg-green-900/30 dark:text-green-200'
-                  : 'border-pastel-blue/35 bg-white text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
-              }`}
-            >
-              {mgr.autoRefresh ? t('players.auto_refresh_on') : t('players.auto_refresh_off')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void mgr.refreshLists(true)}
-              disabled={mgr.refreshing}
-              className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-45"
-            >
-              <RefreshCw size={13} className={mgr.refreshing ? 'animate-spin' : ''} />
-              <span>{t('common.refresh')}</span>
-            </button>
-          </div>
-        </div>
-
-        <PlayerWhitelistToggleBar
-          supported={mgr.wlConfig.supported}
-          enabled={mgr.wlConfig.enabled}
-          busy={mgr.wlBusy}
-          canEdit={canWhitelist}
-          onToggle={(next) => void mgr.handleWhitelistToggle(next)}
+        <SectionNav
+          fit="medium"
+          label={t('players.title')}
+          active={tab}
+          onSelect={(key) => setTab(key as PlayersTab)}
+          items={[
+            { key: 'online', label: t('players.online'), icon: Users, count: mgr.loaded ? mgr.online.length : undefined },
+            { key: 'known', label: t('players.offline_tab'), icon: History },
+            { key: 'whitelist', label: t('players.whitelist'), icon: Star, count: mgr.loaded ? mgr.whitelistCount : undefined },
+            { key: 'ops', label: t('players.ops'), icon: Crown, count: mgr.loaded ? mgr.opsCount : undefined },
+            { key: 'banned', label: t('players.ban_list'), icon: ShieldBan, count: mgr.loaded ? mgr.bannedCount : undefined },
+          ]}
         />
+        <div className="card-puffy space-y-4 p-4 sm:p-5">
+          <div className="flex items-center gap-2.5">
+            <label className="relative min-w-0 flex-1">
+              <span className="sr-only">{t('players.search_placeholder')}</span>
+              <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-300" />
+              <input type="search" value={mgr.searchQuery} onChange={(event) => mgr.setSearchQuery(event.target.value)} placeholder={t('players.search_placeholder')} className={cn(INPUT_CLASS, 'pl-10')} />
+            </label>
+            <ActionMenu
+              items={[
+                { key: 'refresh', label: t('common.refresh'), icon: RefreshCw, onSelect: () => void mgr.refreshLists(true), disabled: mgr.refreshing },
+                { key: 'auto', label: t('players.auto_refresh'), icon: History, checked: mgr.autoRefresh, onSelect: () => mgr.setAutoRefresh((value) => !value) },
+              ]}
+            />
+          </div>
 
-        <div className="flex flex-wrap gap-2">
-          {TABS.map((tabItem) => (
-            <button
-              key={tabItem.key}
-              type="button"
-              onClick={() => setTab(tabItem.key)}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-bold transition-colors ${
-                tab === tabItem.key
-                  ? 'bg-pastel-blue text-gray-700 shadow-btn dark:text-dream-bg'
-                  : 'bg-white text-gray-500 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300 dark:hover:bg-pastel-blue/20'
-              }`}
-            >
-              <tabItem.icon size={14} className="shrink-0" />
-              <span>{tabItem.label}</span>
-              <span className={`rounded-full px-1.5 py-0.5 font-mono text-xs ${tab === tabItem.key ? 'bg-black/10 font-bold text-gray-800 dark:bg-black/15 dark:text-dream-bg' : 'bg-black/5 text-gray-500 dark:bg-white/10 dark:text-gray-300'}`}>
-                {tabItem.count}
-              </span>
-            </button>
+          {tab === 'online' && (mgr.filteredOnline.length === 0 ? empty('players.no_online') : (
+            <ul className="space-y-2.5">
+              {mgr.filteredOnline.map((name) => (
+                <PlayerRow key={name} name={name} online badges={opBadge(name)} action={inspectButton(mgr.historyList.find((player) => player.name === name)?.uuid || name)} menu={menuFor(name, true)} />
+              ))}
+            </ul>
           ))}
-        </div>
 
-        <div className="card-puffy p-4">
-          {tab === 'online' && (
-            <div>
-              <p className="mb-3 text-sm font-semibold text-gray-500 dark:text-gray-400">
-                {t('players.online_count', { count: mgr.filteredOnline.length })}
-              </p>
-              {mgr.filteredOnline.length === 0 ? (
-                <div className="space-y-3 py-10 text-center text-gray-400 dark:text-gray-500">
-                  <Users size={40} className="mx-auto opacity-30" />
-                  <p>{t('players.no_online')}</p>
-                  {mgr.offlineList.length > 0 && (
-                    <button type="button" onClick={() => setTab('offline')} className="btn-puffy inline-flex items-center gap-2 whitespace-nowrap rounded-xl! px-4! py-2! text-xs font-bold text-gray-700!">
-                      <UserX size={14} className="shrink-0" />
-                      <span>{t('players.offline_tab')} ({mgr.offlineList.length})</span>
-                    </button>
+          {tab === 'known' && (mgr.offlineList.length === 0 ? empty('players.no_offline_players') : (
+            <ul className="space-y-2.5">
+              {mgr.offlineList.map((player) => (
+                <PlayerRow
+                  key={player.uuid || player.name}
+                  name={player.name || t('players.unknown_name')}
+                  badges={opBadge(player.name || '')}
+                  detail={(
+                    <>
+                      {[player.last_seen && `${t('player_detail.last_seen')}: ${formatDateTZ(player.last_seen)}`, player.dimension].filter(Boolean).join(t('ui.list_separator'))}
+                      <span className="block break-all font-mono text-xs">{player.uuid || t('players.unknown_uuid')}</span>
+                    </>
                   )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {mgr.filteredOnline.map((p) => {
-                    const matchedHist = mgr.historyList.find((h) => h.name === p)
-                    const inspectId = matchedHist?.uuid || p
-                    const isOp = mgr.opNameSet.has(p.toLowerCase())
-                    return (
-                      <div key={p} className="flex flex-col gap-2.5 rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 px-4 py-3 shadow-sm transition hover:bg-pastel-blue/15 dark:border-dream-border/50 dark:bg-dream-surface dark:hover:bg-dream-bg/60 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-green-300 to-green-500 text-sm font-bold text-white">{p[0]?.toUpperCase() || 'P'}</div>
-                          <span className="min-w-0 break-words font-bold text-gray-700 dark:text-white">{p}</span>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                          <button type="button" onClick={() => mgr.setSelectedPlayer(inspectId)} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-pastel-blue/30 bg-pastel-blue/20 px-2.5 py-1.5 text-xs font-bold text-gray-700 shadow-sm transition hover:bg-pastel-blue/30 dark:border-dream-border/60 dark:bg-dream-bg/50 dark:text-white dark:hover:bg-dream-bg/80">
-                            <Eye size={12} className="shrink-0" /><span>{t('player_detail.inspect_btn')}</span>
-                          </button>
-                          {canKick && <button type="button" onClick={() => mgr.setPendingAction({ kind: 'kick', player: p })} className="shrink-0 whitespace-nowrap rounded-xl bg-yellow-100 px-3 py-1.5 text-xs font-bold text-yellow-700 shadow-sm transition hover:bg-yellow-200 dark:bg-yellow-900/40 dark:text-yellow-300">{t('players.kick')}</button>}
-                          {canBan && <button type="button" onClick={() => mgr.setPendingAction({ kind: 'ban', player: p })} className="shrink-0 whitespace-nowrap rounded-xl bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700 shadow-sm transition hover:bg-red-200 dark:bg-red-900/40 dark:text-red-300">{t('players.ban_btn')}</button>}
-                          {canOp && (
-                            <button type="button" onClick={() => mgr.setPendingAction({ kind: isOp ? 'deop' : 'op', player: p })} className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold shadow-sm transition ${isOp ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/40 dark:text-red-300' : 'bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/40 dark:text-blue-300'}`}>
-                              {isOp ? t('players.deop') : t('players.op')}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
+                  action={inspectButton(player.uuid || player.name)}
+                  menu={player.name ? menuFor(player.name, false) : []}
+                />
+              ))}
+            </ul>
+          ))}
+
+          {tab === 'whitelist' && (
+            <div className="space-y-4">
+              {mgr.wlConfig.supported && (
+                <Switch checked={mgr.wlConfig.enabled} disabled={!canWhitelist || mgr.wlBusy} onChange={(next) => void mgr.handleWhitelistToggle(next)} label={t('players.whitelist_enforce_title')} description={t('players.whitelist_enforce_desc')} />
+              )}
+              {canWhitelist && <PlayerAddForm label={t('players.add')} suggestions={knownNames.filter((name) => !mgr.whitelistNameSet.has(name.toLowerCase()))} onAdd={(name) => mgr.act(() => playerApi.whitelistAdd(serverId, name), t('players.added'))} />}
+              {mgr.filteredWhitelist.length === 0 ? empty('players.whitelist_empty') : (
+                <ul className="space-y-2.5">
+                  {mgr.filteredWhitelist.map((player) => (
+                    <PlayerRow key={player.uuid || player.name} name={player.name} menu={[{ key: 'remove', label: t('players.remove'), icon: Trash2, danger: true, onSelect: () => mgr.setPendingAction({ kind: 'wl_remove', player: player.name }), hidden: !canWhitelist }]} />
+                  ))}
+                </ul>
               )}
             </div>
-          )}
-
-          {tab === 'offline' && (
-            <PlayerOfflineTab
-              players={mgr.offlineList}
-              onInspect={(identifier) => mgr.setSelectedPlayer(identifier)}
-              canBan={canBan}
-              canOp={canOp}
-              canWhitelist={canWhitelist}
-              opNameSet={mgr.opNameSet}
-              onBan={(name) => mgr.setPendingAction({ kind: 'ban', player: name })}
-              onOp={(name) => mgr.setPendingAction({ kind: 'op', player: name })}
-              onDeop={(name) => mgr.setPendingAction({ kind: 'deop', player: name })}
-              onWhitelistAdd={(name) => void mgr.act(() => playerApi.whitelistAdd(serverId, name), t('players.added'))}
-            />
           )}
 
           {tab === 'ops' && (
@@ -214,56 +158,41 @@ export default function PlayersPage() {
               ops={mgr.filteredOps}
               canOp={canOp}
               isBedrock={mgr.isBedrock}
-              onGrantOp={async (name, level) => { mgr.setPendingAction({ kind: 'op', player: name, opLevel: level }) }}
+              suggestions={knownNames.filter((name) => !mgr.opNameSet.has(name.toLowerCase()))}
+              onGrant={(name, level) => mgr.setPendingAction({ kind: 'op', player: name, opLevel: level })}
               onUpdateLevel={mgr.updateOpLevel}
-              onRevokeOp={async (name) => { mgr.setPendingAction({ kind: 'deop', player: name }) }}
-            />
-          )}
-
-          {tab === 'whitelist' && (
-            <PlayerWhitelistTab
-              whitelist={mgr.filteredWhitelist}
-              canWhitelist={canWhitelist}
-              onAdd={(name) => mgr.act(() => playerApi.whitelistAdd(serverId, name), t('players.added'))}
-              onRemove={async (name) => { mgr.setPendingAction({ kind: 'wl_remove', player: name }) }}
+              onRevoke={(name) => mgr.setPendingAction({ kind: 'deop', player: name })}
             />
           )}
 
           {tab === 'banned' && (
-            <div>
-              <PlayerBannedTab
-                banned={mgr.filteredBanned}
-                canBan={canBan}
-                onUnban={async (name) => { mgr.setPendingAction({ kind: 'unban', player: name }) }}
-              />
-              <PlayerIpBanSection
-                supported={mgr.ipBanSupported}
-                bannedIps={mgr.filteredBannedIps}
-                canBan={canBan}
-                onBanIp={mgr.banIp}
-                onUnbanIp={mgr.unbanIp}
-              />
+            <div className="space-y-4">
+              {mgr.filteredBanned.length === 0 ? empty('players.ban_empty') : (
+                <ul className="space-y-2.5">
+                  {mgr.filteredBanned.map((player) => (
+                    <PlayerRow
+                      key={player.uuid || player.name}
+                      name={player.name}
+                      detail={player.reason && t('players.ban_reason', { reason: player.reason })}
+                      action={canBan && <button type="button" onClick={() => mgr.setPendingAction({ kind: 'unban', player: player.name })} className="btn-plain min-h-11 px-4 text-sm">{t('players.unban')}</button>}
+                    />
+                  ))}
+                </ul>
+              )}
+              <PlayerIpBanSection supported={mgr.ipBanSupported} bannedIps={mgr.filteredBannedIps} canBan={canBan} onBanIp={mgr.banIp} onUnbanIp={mgr.unbanIp} />
             </div>
           )}
         </div>
       </div>
 
-      {mgr.selectedPlayer && (
-        <PlayerInventoryModal
-          isOpen={Boolean(mgr.selectedPlayer)}
-          onClose={() => mgr.setSelectedPlayer(null)}
-          serverId={serverId}
-          playerIdentifier={mgr.selectedPlayer}
-        />
-      )}
-
+      {mgr.selectedPlayer && <PlayerInventoryModal onClose={() => mgr.setSelectedPlayer(null)} serverId={serverId} playerIdentifier={mgr.selectedPlayer} />}
       <ConfirmActionModal
-        open={Boolean(modalProps)}
-        tone={modalProps?.tone ?? 'warning'}
-        title={modalProps?.title ?? ''}
-        description={modalProps?.description ?? ''}
-        confirmLabel={modalProps?.confirmLabel ?? t('common.confirm')}
-        inputConfig={modalProps?.inputConfig}
+        open={Boolean(confirm)}
+        tone={confirm?.tone ?? 'warning'}
+        title={pending ? t(`players.confirm_${pending.kind}_title`, { name: pending.player }) : ''}
+        description={pending ? t(`players.confirm_${pending.kind}_desc`, { name: pending.player }) : ''}
+        confirmLabel={t(confirm?.label ?? 'common.confirm')}
+        inputConfig={confirm?.reason ? { label: t('players.reason_label'), placeholder: t('players.reason_placeholder'), maxLength: 100 } : undefined}
         loading={mgr.actionBusy}
         onCancel={() => mgr.setPendingAction(null)}
         onConfirm={mgr.executePendingAction}

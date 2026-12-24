@@ -37,8 +37,8 @@ export default function EventFilterInput({ eventDef, value, automations, inputCl
     onChange(nextValue === '' ? (nextOperator === operators[0] ? null : { operator: nextOperator, value: '' }) : { operator: nextOperator, value: nextValue })
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs font-bold text-gray-500 dark:text-gray-300">
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-sm font-bold text-gray-700 dark:text-gray-100">
         {t(`automation.event_filter.${kind}`)}
         {eventDef.filter_required ? ' *' : ` (${t('automation.event_filter.optional')})`}
       </span>
@@ -51,7 +51,7 @@ export default function EventFilterInput({ eventDef, value, automations, inputCl
           {text && !automations.some((item) => item.id === text) && <option value={text}>{text}</option>}
         </select>
       ) : (
-        <div className="flex min-w-0 flex-wrap gap-1.5">
+        <div className="grid min-w-0 gap-2.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
           <select value={operator} onChange={(e) => update(e.target.value, text)} aria-label={t('automation.tooltip_aria_operator')} className={inputCls}>
             {operators.map((id) => (
               <option key={id} value={id}>{t(`automation.op.${id}`)}</option>
@@ -62,7 +62,7 @@ export default function EventFilterInput({ eventDef, value, automations, inputCl
             onChange={(e) => update(operator, e.target.value)}
             aria-label={t(`automation.event_filter.${kind}`)}
             placeholder={t(`automation.event_filter.${kind}_placeholder`)}
-            className={`${inputCls} min-w-0 flex-1 basis-36`}
+            className={inputCls}
           />
         </div>
       )}

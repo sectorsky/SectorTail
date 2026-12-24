@@ -18,7 +18,7 @@ import SectionCard from '@/components/ui/SectionCard'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { backupApi } from '@/lib/api'
-import { AUTO_BACKUP_GENERATIONS } from '@/lib/autoBackup'
+import { createBasicBackupProfile } from '@/lib/autoBackup'
 import { PERM } from '@/lib/permissions'
 import { extractErrorMessage, formatBytes } from '@/lib/utils'
 import type { Backup, BackupProfile } from '@/types'
@@ -56,8 +56,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
       } else if (profiles.length === 1) {
         await run(profiles[0].id, t('server_detail.backup_started'))
       } else {
-        const { data } = await backupApi.createProfile(serverId, { name: t('care.backup_profile_name'), max_keep_count: AUTO_BACKUP_GENERATIONS })
-        await run(data.id, t('backup.quick_first'))
+        await run((await createBasicBackupProfile(serverId, t)).id, t('backup.quick_first'))
       }
     } catch (err) {
       toast.error(extractErrorMessage(err, t('backup.create_error'), t))
@@ -92,7 +91,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
               <div className="min-w-0 flex-1">
                 <p className="text-base font-extrabold text-gray-800 dark:text-white">{formatDateTZ(backup.created_at)}</p>
                 <p className="flex flex-wrap items-center gap-x-2 break-all text-sm text-gray-600 dark:text-gray-300">
-                  {backup.name}{t('ui.list_separator')}{formatBytes(backup.size_bytes)}
+                  {backup.name}{t('ui.list_separator')}<span className="whitespace-nowrap">{formatBytes(backup.size_bytes)}</span>
                   {backup.is_encrypted && <span className="inline-flex items-center gap-1 font-bold text-purple-700 dark:text-dream-neon-purple"><Lock size={13} aria-hidden="true" /> {t('backup.encrypted_badge')}</span>}
                 </p>
               </div>

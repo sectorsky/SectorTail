@@ -40,6 +40,7 @@ export function useAutomations(serverId?: string) {
       setAutomations(listRes.data)
       setServers(serverList)
       setConfirmations(Array.isArray(confRes.data) ? confRes.data : [])
+      setLoading(false)
       const targets: string[] = serverId ? [serverId] : serverList.map((server: any) => server.id)
       const backups = await Promise.allSettled(targets.map((id) => backupApi.listProfiles(id)))
       setBackupProfiles(backups.flatMap((r) => (r.status === 'fulfilled' ? r.value.data : [])))

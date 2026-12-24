@@ -7,12 +7,12 @@
  * JA: リアルタイムログ表示、クイックコマンド、Tab 補完付き入力、および起動/停止操作を備えたサーバーコンソール画面。
  */
 
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { Download, FileText, Terminal, Trash2 } from 'lucide-react'
+import { Download, Eraser, Trash2 } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import ConsoleInput from '@/components/console/ConsoleInput'
+import ConsoleTabs from '@/components/console/ConsoleTabs'
 import ConsoleViewer from '@/components/console/ConsoleViewer'
 import QuickCommandBar from '@/components/console/QuickCommandBar'
 import AppLayout from '@/components/layout/AppLayout'
@@ -35,79 +35,36 @@ export default function ConsolePage() {
   const conn = useConsoleConnection(serverId, t)
   const { onlinePlayers } = useConsoleMeta(serverId, conn.serverStatus === 'running')
 
+  const connection = conn.serverStopped
+    ? { label: t('console.server_offline'), dot: 'bg-gray-400' }
+    : conn.isTransitioning
+      ? { label: t(`server.status.${conn.serverStatus ?? 'starting'}`), dot: 'bg-amber-500 animate-pulse' }
+      : conn.connected
+        ? { label: t('console.connected'), dot: 'bg-emerald-500' }
+        : { label: t(conn.wsFallback ? 'console.delayed' : 'console.reconnecting'), dot: 'bg-amber-500 animate-pulse' }
+
   return (
     <AppLayout requiredPermission="server.console.read" title={pageTitle} maxWidth="wide">
       <div className="space-y-3 lg:flex lg:h-[calc(100vh-var(--shell-offset))] lg:flex-col lg:space-y-3">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <Terminal size={20} className="text-gray-500" />
-            <h2 className="font-black text-gray-800 dark:text-white">{t('console.title')}</h2>
-
-            {conn.serverStopped ? (
-              <span className="flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-500 dark:bg-dream-surface dark:text-gray-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
-                {t('console.server_offline')}
-              </span>
-            ) : conn.isTransitioning ? (
-              <span className="flex items-center gap-1.5 rounded-full bg-yellow-100 px-3 py-1 text-xs font-bold text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-yellow-400" />
-                {t(`server.status.${conn.serverStatus ?? 'starting'}`)}
-              </span>
-            ) : (
-              <span
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                  conn.connected
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                    : 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400'
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 animate-pulse rounded-full ${
-                    conn.connected ? 'bg-green-500' : 'bg-yellow-400'
-                  }`}
-                />
-                {conn.connected ? t('console.connected') : conn.wsFallback ? t('console.ws_fallback') : t('console.reconnecting')}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={`/servers/${serverId}/logs`}
-              className="flex items-center gap-1.5 rounded-xl border border-pastel-blue/50 bg-pastel-blue/15 px-3 py-1.5 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/25 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-            >
-              <FileText size={13} />
-              {t('console.open_log_archives')}
-            </Link>
-
-            <button
-              type="button"
-              onClick={conn.downloadLogs}
-              disabled={conn.logs.length === 0}
-              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-400 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-dream-surface"
-            >
-              <Download size={13} /> {t('console.save_logs')}
-            </button>
-            <button
-              type="button"
-              onClick={conn.clearLocalView}
-              className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-500 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dream-surface"
-            >
-              <Trash2 size={13} /> {t('console.clear_view')}
-            </button>
-            {canConsoleWrite && (
-              <button
-                type="button"
-                onClick={() => conn.setConfirmClearShared(true)}
-                className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-600 transition-colors hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-900/20"
-              >
-                <Trash2 size={13} /> {t('console.clear_shared')}
-              </button>
-            )}
-          </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <ConsoleTabs serverId={serverId} active="live" />
+          <span role="status" className="inline-flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-200">
+            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${connection.dot}`} />
+            {connection.label}
+          </span>
         </div>
 
-        <ConsoleViewer logs={conn.logs} serverStopped={conn.serverStopped} connected={conn.connected || conn.wsFallback} serverType={conn.serverType} />
+        <ConsoleViewer
+          logs={conn.logs}
+          serverStopped={conn.serverStopped}
+          connected={conn.connected || conn.wsFallback}
+          serverType={conn.serverType}
+          extraActions={[
+            { key: 'save', label: t('console.save_logs'), icon: Download, onSelect: conn.downloadLogs, disabled: conn.logs.length === 0 },
+            { key: 'clear', label: t('console.clear_view'), icon: Eraser, onSelect: conn.clearLocalView },
+            { key: 'clear_shared', label: t('console.clear_shared'), icon: Trash2, danger: true, onSelect: () => conn.setConfirmClearShared(true), hidden: !canConsoleWrite },
+          ]}
+        />
 
         {canConsoleWrite && (
           <>

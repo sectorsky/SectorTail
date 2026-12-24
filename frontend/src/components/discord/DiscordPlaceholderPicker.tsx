@@ -137,8 +137,8 @@ export default function DiscordPlaceholderPicker({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1.5 text-xs font-black text-gray-700 dark:text-gray-200">
-          <Sparkles size={13} className="text-pastel-pink dark:text-dream-neon-pink" />
+        <div className="flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('discord_ui.ph_picker_title')}</span>
           <Tooltip text={t('discord_ui.ph_picker_tip')} />
         </div>
@@ -153,7 +153,7 @@ export default function DiscordPlaceholderPicker({
                 : 'border-pastel-blue/35 bg-white/80 text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
             }`}
           >
-            <Link2 size={10} />
+            <Link2 size={16} />
             <span>
               {urlOnly ? t('discord_ui.ph_show_all_vars') : t('discord_ui.ph_url_only_active')}
             </span>
@@ -163,7 +163,7 @@ export default function DiscordPlaceholderPicker({
 
       <div className="relative">
         <Search
-          size={13}
+          size={16}
           className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
         />
         <input
@@ -173,7 +173,7 @@ export default function DiscordPlaceholderPicker({
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('discord_ui.ph_search_ph')}
           aria-label={t('discord_ui.ph_search_ph')}
-          className="w-full min-w-0 rounded-xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-2.5 text-xs text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          className="w-full min-w-0 rounded-xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-2.5 text-sm text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
         />
       </div>
 
@@ -187,7 +187,7 @@ export default function DiscordPlaceholderPicker({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setCategory(cat)}
-                className={`rounded-xl border px-2 py-0.5 text-xs font-bold transition ${
+                className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   active
                     ? 'border-pastel-blue bg-pastel-blue/40 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
                     : 'border-pastel-blue/25 bg-white/70 text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
@@ -206,7 +206,7 @@ export default function DiscordPlaceholderPicker({
         }`}
       >
         {filtered.length === 0 ? (
-          <p className="rounded-xl bg-white/60 px-3 py-4 text-center text-xs text-gray-400 dark:bg-dream-surface/40">
+          <p className="rounded-xl bg-white/60 px-3 py-4 text-center text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-surface/40">
             {t('discord_ui.ph_no_matches')}
           </p>
         ) : (
@@ -232,7 +232,7 @@ export default function DiscordPlaceholderPicker({
                   <code className="rounded-lg bg-pastel-blue/20 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:bg-dream-neon-blue/15 dark:text-dream-neon-blue">
                     {item.token}
                   </code>
-                  <span className="text-xs font-black text-gray-800 dark:text-gray-100">
+                  <span className="text-sm font-black text-gray-800 dark:text-gray-100">
                     {label}
                   </span>
                   {item.is_url && (
@@ -240,17 +240,17 @@ export default function DiscordPlaceholderPicker({
                       URL
                     </span>
                   )}
-                  <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-gray-500 dark:text-gray-400">
+                  <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-sm font-bold text-gray-700 dark:text-gray-100">
                     {available ? (
                       <>
-                        <CheckCircle2 size={10} className="text-emerald-500 dark:text-dream-neon-green" />
+                        <CheckCircle2 size={16} className="text-emerald-500 dark:text-dream-neon-green" />
                         <span className="sr-only sm:not-sr-only">
                           {t(status === 'sometimes' ? 'discord_ui.ph_sometimes_badge' : 'discord_ui.ph_available_badge')}
                         </span>
                       </>
                     ) : (
                       <>
-                        <MinusCircle size={10} className="text-gray-400" />
+                        <MinusCircle size={16} className="text-gray-400" />
                         <span className="sr-only sm:not-sr-only">
                           {t(status === 'blocked' ? 'discord_ui.ph_blocked_badge' : 'discord_ui.ph_empty_in_context')}
                         </span>
@@ -258,11 +258,11 @@ export default function DiscordPlaceholderPicker({
                     )}
                   </span>
                 </div>
-                <p className="min-w-0 break-words text-xs leading-snug text-gray-600 dark:text-gray-300">
+                <p className="min-w-0 break-words text-sm leading-snug text-gray-600 dark:text-gray-300">
                   {desc}
                 </p>
                 {item.sample_value && (
-                  <p className="min-w-0 break-all font-mono text-xs text-gray-400 dark:text-gray-400">
+                  <p className="min-w-0 break-all font-mono text-sm text-gray-600 dark:text-gray-300">
                     {t('discord_ui.ph_sample_prefix')}: {item.sample_value}
                   </p>
                 )}
@@ -278,16 +278,16 @@ export default function DiscordPlaceholderPicker({
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setShowUrlGuide((v) => !v)}
-            className="flex w-full items-center justify-between px-2.5 py-1.5 text-xs font-bold text-gray-600 hover:bg-pastel-pink/10 dark:text-gray-300"
+            className="flex w-full items-center justify-between min-h-9 px-3 py-1 text-sm font-bold text-gray-600 hover:bg-pastel-pink/10 dark:text-gray-300"
           >
             <span className="flex items-center gap-1.5">
-              <HelpCircle size={12} className="text-pastel-pink dark:text-dream-neon-pink" />
+              <HelpCircle size={16} className="text-pink-600 dark:text-dream-neon-pink" />
               <span>{t('discord_ui.url_guide_toggle')}</span>
             </span>
-            {showUrlGuide ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            {showUrlGuide ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </button>
           {showUrlGuide && (
-            <div className="space-y-1 border-t border-pastel-pink/20 px-2.5 py-2 text-xs leading-relaxed text-gray-600 dark:border-dream-border dark:text-gray-300">
+            <div className="space-y-1 border-t border-pastel-pink/20 px-2.5 py-2 text-sm leading-relaxed text-gray-600 dark:border-dream-border dark:text-gray-300">
               <p>{t('discord_ui.url_guide_server_icon')}</p>
               <p>{t('discord_ui.url_guide_avatar_2d_3d')}</p>
             </div>

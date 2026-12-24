@@ -126,31 +126,31 @@ export default function AutomationTaskList({
   return (
     <div className="space-y-2.5">
       {!hasDefs && (
-        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
           {t('automation.task_defs_loading')}
         </p>
       )}
 
       {tasks.length >= 2 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-blue/25 bg-pastel-blue/5 px-3 py-1.5 dark:border-dream-border dark:bg-dream-bg/40">
-          <span className="text-xs font-black text-gray-600 dark:text-gray-300">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-bold text-gray-700 dark:text-gray-100">
             {t('automation.card.tasks_count', { count: tasks.length })}
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setAllCollapsed(false)}
-              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="inline-flex items-center gap-1 btn-plain min-h-10 px-3.5 text-sm"
             >
-              <ChevronsUpDown size={11} />
+              <ChevronsUpDown size={16} />
               <span>{t('automation.tasks_expand_all')}</span>
             </button>
             <button
               type="button"
               onClick={() => setAllCollapsed(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="inline-flex items-center gap-1 btn-plain min-h-10 px-3.5 text-sm"
             >
-              <ChevronsDownUp size={11} />
+              <ChevronsDownUp size={16} />
               <span>{t('automation.tasks_collapse_all')}</span>
             </button>
           </div>
@@ -184,7 +184,7 @@ export default function AutomationTaskList({
       })}
 
       {showEmptyHint && (
-        <div className="flex items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-pastel-blue/30 px-4 py-6 text-center text-xs text-gray-400 dark:border-dream-border">
+        <div className="flex items-center justify-center gap-1 rounded-3xl bg-pastel-blue/15 px-4 py-8 text-center text-sm font-semibold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-200">
           <span>{t('automation.no_tasks')}</span>
           <Tooltip text={t('automation.no_tasks_tip')} />
         </div>
@@ -194,9 +194,9 @@ export default function AutomationTaskList({
         type="button"
         onClick={add}
         disabled={!hasDefs}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-pastel-blue/50 bg-pastel-blue/35 px-4 py-2 text-xs font-black text-gray-800 shadow-btn transition hover:-translate-y-0.5 hover:bg-pastel-blue/50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white dark:hover:bg-dream-border/60"
+        className="btn-plain inline-flex min-h-12 w-full items-center justify-center gap-2 px-5 text-base disabled:opacity-50"
       >
-        <Plus size={14} /> {t('automation.add_task')}
+        <Plus size={16} /> {t('automation.add_task')}
       </button>
     </div>
   )

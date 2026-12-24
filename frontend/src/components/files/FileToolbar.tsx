@@ -3,19 +3,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Toolbar for file operations including file/folder creation, uploads, search, and view mode switching.
- * JA: 新規作成、アップロード、検索、表示切替を提供するファイルマネージャーツールバー。
+ * EN: One row above the file list: search, sending files, and the rest in a menu.
+ * JA: ファイル一覧の上に置く 1 行の操作バー。検索と、ファイルを送る操作。ほかはメニューに置く。
  */
-
-import { motion } from 'framer-motion'
-import { ClipboardPaste, FilePlus, FolderPlus, LayoutGrid, List, RefreshCw, Search, Table, Upload, X } from 'lucide-react'
-
-import type { ViewMode } from '@/hooks/useFileManager'
+import { useRef } from 'react'
+import { ArrowDownAZ, CalendarClock, ClipboardPaste, FilePlus, FolderPlus, FolderUp, LayoutGrid, List, RefreshCw, Scale, Search, Shapes, Table, Upload } from 'lucide-react'
+import ActionMenu from '@/components/ui/ActionMenu'
+import { INPUT_CLASS } from '@/components/ui/Field'
+import type { SortKey, ViewMode } from '@/hooks/useFileManager'
 import type { ClipboardState, UploadProgressState } from '@/hooks/useFileOperations'
+import { cn } from '@/lib/utils'
 
 interface Props {
   viewMode: ViewMode
   onViewModeChange: (mode: ViewMode) => void
+  sortKey: SortKey
+  onSort: (key: SortKey) => void
   onNewFile: () => void
   onNewFolder: () => void
   onUpload: (files: FileList) => void
@@ -31,138 +34,82 @@ interface Props {
   t: (key: string, params?: Record<string, string | number>) => string
 }
 
+const VIEWS = [['table', Table], ['list', List], ['grid', LayoutGrid]] as const
+const SORTS = [['name', ArrowDownAZ], ['type', Shapes], ['size', Scale], ['modified', CalendarClock]] as const
+
 export default function FileToolbar({
-  viewMode, onViewModeChange, onNewFile, onNewFolder, onUpload, onRefresh, loading,
+  viewMode, onViewModeChange, sortKey, onSort, onNewFile, onNewFolder, onUpload, onRefresh, loading,
   clipboard, onPaste, searchQuery, onSearchQueryChange, onSearchSubmit, uploadProgress, canWrite, t,
 }: Props) {
+  const filesRef = useRef<HTMLInputElement>(null)
+  const folderRef = useRef<HTMLInputElement>(null)
+  const picked = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files?.length) onUpload(event.target.files)
+    event.target.value = ''
+  }
+
   return (
-    <div className="space-y-2 rounded-3xl border border-pastel-blue/20 bg-white/50 p-2 dark:border-dream-border dark:bg-dream-surface/50">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 bg-white p-1 shadow-sm dark:border-dream-border dark:bg-dream-bg">
-            {(['table', 'grid', 'list'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onViewModeChange(mode)}
-                className={`rounded-xl p-2 transition-all ${
-                  viewMode === mode
-                    ? 'bg-pastel-blue text-blue-700 shadow-sm'
-                    : 'text-gray-400 hover:bg-gray-100 dark:hover:bg-dream-surface'
-                }`}
-                title={t(`files.view_${mode}`)}
-              >
-                {mode === 'table' && <Table size={16} />}
-                {mode === 'grid' && <LayoutGrid size={16} />}
-                {mode === 'list' && <List size={16} />}
-              </button>
-            ))}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              onSearchSubmit(searchQuery)
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <form role="search" onSubmit={(event) => { event.preventDefault(); onSearchSubmit(searchQuery) }} className="relative min-w-0 flex-1 basis-56">
+          <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-300" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => {
+              onSearchQueryChange(event.target.value)
+              if (!event.target.value) onSearchSubmit('')
             }}
-            className="relative flex items-center"
-          >
-            <Search size={14} className="pointer-events-none absolute left-3 text-gray-400" />
-            <input
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder={t('files.search_placeholder')}
-              className="w-44 rounded-2xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-7 text-xs font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-bg dark:text-white sm:w-56 lg:w-64"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSearchQueryChange('')
-                  onSearchSubmit('')
-                }}
-                aria-label={t('common.clear')}
-                className="absolute right-2 text-gray-400 hover:text-gray-600"
-              >
-                <X size={12} />
-              </button>
-            )}
-          </form>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {clipboard && canWrite && (
-            <motion.button
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onPaste}
-              className="flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-pastel-green to-green-300 px-4 py-2 font-bold text-gray-800 shadow-btn"
-            >
-              <ClipboardPaste size={16} />
-              {t('files.paste_ready').replace('{count}', String(clipboard.paths.length))}
-            </motion.button>
-          )}
-
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="rounded-2xl border-2 border-pastel-blue/30 bg-white p-2.5 text-gray-500 transition-colors hover:bg-pastel-blue/10 disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface"
-            title={t('common.refresh')}
-          >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-          </button>
-
+            aria-label={t('files.search_placeholder')}
+            placeholder={t('files.search_placeholder')}
+            className={cn(INPUT_CLASS, 'pl-10')}
+          />
+        </form>
+        <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
           {canWrite && (
-            <>
-              <button
-                type="button"
-                onClick={onNewFile}
-                className="rounded-2xl border-2 border-pastel-blue/30 bg-white p-2.5 text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300"
-                title={t('files.new_file')}
-              >
-                <FilePlus size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={onNewFolder}
-                className="rounded-2xl border-2 border-pastel-blue/30 bg-white p-2.5 text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300"
-                title={t('files.new_folder')}
-              >
-                <FolderPlus size={16} />
-              </button>
-              <label className="btn-puffy flex cursor-pointer items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700">
-                <Upload size={16} />
-                <span className="hidden sm:inline">{t('files.upload')}</span>
-                <input type="file" multiple className="hidden" onChange={(e) => e.target.files && onUpload(e.target.files)} />
-              </label>
-              <label className="btn-puffy btn-puffy-violet flex cursor-pointer items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700">
-                <FolderPlus size={16} />
-                <span className="hidden sm:inline">{t('files.upload_folder')}</span>
-                <input
-                  type="file"
-                  // @ts-ignore - webkitdirectory is browser standard extension for folder selection
-                  webkitdirectory="true"
-                  directory=""
-                  multiple
-                  className="hidden"
-                  onChange={(e) => e.target.files && onUpload(e.target.files)}
-                />
-              </label>
-            </>
+            <button type="button" onClick={() => filesRef.current?.click()} className="btn-puffy inline-flex min-h-11 items-center gap-2 whitespace-nowrap px-4 text-sm">
+              <Upload size={17} aria-hidden="true" className="hidden min-[400px]:block" /> {t('files.upload')}
+            </button>
           )}
+          {canWrite && (
+            <ActionMenu
+              label={t('files.new_menu')}
+              showLabel
+              items={[
+                { key: 'file', label: t('files.new_file'), icon: FilePlus, onSelect: onNewFile },
+                { key: 'folder', label: t('files.new_folder'), icon: FolderPlus, onSelect: onNewFolder },
+                { key: 'upload_folder', label: t('files.upload_folder'), icon: FolderUp, onSelect: () => folderRef.current?.click() },
+              ]}
+            />
+          )}
+          <ActionMenu
+            label={t('files.view_menu')}
+            items={[
+              ...VIEWS.map(([mode, icon]) => ({ key: `view_${mode}`, label: t(`files.view_${mode}`), icon, checked: viewMode === mode, onSelect: () => onViewModeChange(mode) })),
+              ...SORTS.map(([key, icon]) => ({ key: `sort_${key}`, label: t(`files.sort_by_${key}`), icon, checked: sortKey === key, onSelect: () => onSort(key) })),
+              { key: 'refresh', label: t('common.refresh'), icon: RefreshCw, onSelect: onRefresh, disabled: loading },
+            ]}
+          />
+          <input ref={filesRef} type="file" multiple className="hidden" aria-hidden="true" tabIndex={-1} onChange={picked} />
+          {/* @ts-expect-error EN: Browser extension missing from the React types. JA: React の型にない、ブラウザ独自の属性。 */}
+          <input ref={folderRef} type="file" webkitdirectory="true" directory="" multiple className="hidden" aria-hidden="true" tabIndex={-1} onChange={picked} />
         </div>
       </div>
 
+      {clipboard && canWrite && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-pastel-yellow/45 px-4 py-2.5 dark:bg-dream-neon-yellow/10">
+          <p className="min-w-0 flex-1 text-sm font-bold text-gray-800 dark:text-white">{t('files.paste_ready', { count: clipboard.paths.length })}</p>
+          <button type="button" onClick={onPaste} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm"><ClipboardPaste size={17} aria-hidden="true" /> {t('files.paste_here')}</button>
+        </div>
+      )}
       {uploadProgress && (
-        <div className="space-y-1 rounded-2xl bg-pastel-blue/10 px-3 py-1.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
-          <div className="flex justify-between">
-            <span className="truncate">{uploadProgress.fileName} ({uploadProgress.current}/{uploadProgress.total})</span>
-            <span>{uploadProgress.percent}%</span>
+        <div role="status" className="space-y-1.5 rounded-2xl bg-pastel-blue/15 px-4 py-3 text-sm font-bold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-100">
+          <div className="flex justify-between gap-3">
+            <span className="min-w-0 break-all">{uploadProgress.fileName} ({uploadProgress.current}/{uploadProgress.total})</span>
+            <span className="tabular-nums">{uploadProgress.percent}%</span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dream-surface">
-            <div className="h-full bg-pastel-blue transition-all" style={{ width: `${uploadProgress.percent}%` }} />
+          <div className="h-2.5 overflow-hidden rounded-full bg-pastel-blue/30 dark:bg-dream-border">
+            <div className="progress-bar h-full transition-all" style={{ width: `${uploadProgress.percent}%` }} />
           </div>
         </div>
       )}

@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
  * JA: タブの列が収まるようになる、置き場所の幅。
  */
 const FIT_CLASSES = {
+  small: { row: 'hidden @min-[38rem]:block', picker: '@min-[38rem]:hidden', icon: 'hidden' },
   medium: { row: 'hidden @min-[46rem]:block', picker: '@min-[46rem]:hidden', icon: 'hidden @min-[46rem]:block' },
   wide: { row: 'hidden @min-[54rem]:block', picker: '@min-[54rem]:hidden', icon: 'hidden @min-[66rem]:block' },
 } as const
@@ -87,7 +88,10 @@ export default function SectionNav({ items, active, label, fit, onSelect, classN
           className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl border-2 border-pastel-blue/60 bg-white px-3 text-left text-base font-extrabold text-gray-800 dark:border-dream-border dark:bg-dream-bg/60 dark:text-white"
         >
           {CurrentIcon && <CurrentIcon size={18} className="shrink-0" />}
-          <span className="min-w-0 flex-1 truncate">{current.label}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {current.label}
+            {current.count !== undefined && <span className="ml-2 text-sm font-bold tabular-nums text-gray-600 dark:text-gray-300">{current.count}</span>}
+          </span>
           {current.mark && <TabMark text={current.mark} />}
           {!current.mark && otherMark && <TabMark text={otherMark} />}
           <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-blue-600 dark:text-dream-neon-blue">
@@ -110,6 +114,7 @@ export default function SectionNav({ items, active, label, fit, onSelect, classN
                   <>
                     {Icon && <Icon size={18} className="shrink-0" />}
                     <span className="min-w-0 flex-1 break-words">{item.label}</span>
+                    {item.count !== undefined && <span className="shrink-0 text-xs font-bold tabular-nums opacity-80">{item.count}</span>}
                     {item.mark && <TabMark text={item.mark} />}
                   </>
                 )

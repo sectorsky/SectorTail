@@ -8,20 +8,19 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, Clock, History, RefreshCw, X, XCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, RefreshCw, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 import LoadingSpinner from '@/components/LoadingSpinner'
+import Dialog from '@/components/ui/Dialog'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { automationApi } from '@/lib/api'
 import { formatAutomationTaskMessage } from '@/lib/automation'
-import { extractErrorMessage, formatDate, langToBcp47 } from '@/lib/utils'
+import { extractErrorMessage, formatDate, langToBcp47, translateKeySafe } from '@/lib/utils'
 import type { AutomationExecutionLog } from '@/types'
 
 interface AutomationExecutionHistoryDrawerProps {
-  open: boolean
   profileId?: string | null
   profileName?: string
   serverId?: string
@@ -51,7 +50,6 @@ function parseTaskResults(raw?: string): ParsedTaskResult[] {
  * JA: ステータスバッジ、所要時間、および展開可能なタスク単位エラー詳細を備えた永続実行履歴モーダルを描画する。
  */
 export default function AutomationExecutionHistoryDrawer({
-  open,
   profileId,
   profileName,
   serverId,
@@ -69,7 +67,6 @@ export default function AutomationExecutionHistoryDrawer({
   }, [t])
 
   const load = useCallback(async () => {
-    if (!open) return
     setLoading(true)
     try {
       const res = profileId
@@ -81,18 +78,17 @@ export default function AutomationExecutionHistoryDrawer({
     } finally {
       setLoading(false)
     }
-  }, [open, profileId, serverId])
+  }, [profileId, serverId])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  if (!open) return null
-
   const toggleExpand = (id: number) => {
     setExpandedIds((cur) => ({ ...cur, [id]: !cur[id] }))
   }
 
+  const statusLabel = (status: string) => translateKeySafe(t, `automation.history.status_${status}`, status)
   const statusTone = (status: string) => {
     if (status === 'success') {
       return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
@@ -104,59 +100,22 @@ export default function AutomationExecutionHistoryDrawer({
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+    <Dialog
+      open
+      onClose={onClose}
+      size="lg"
+      title={profileName ? t('automation.history.title_profile', { name: profileName }) : t('automation.history.title')}
+      footer={(
+        <button type="button" onClick={() => void load()} disabled={loading} className="btn-plain inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50">
+          <RefreshCw size={18} aria-hidden="true" className={loading ? 'animate-spin' : undefined} /> {t('common.refresh')}
+        </button>
+      )}
     >
-      <motion.div
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        transition={{ type: 'spring', damping: 26, stiffness: 310 }}
-        className="card-puffy relative flex max-h-[88vh] w-full max-w-3xl flex-col p-6"
-      >
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-lg font-black text-gray-800 dark:text-white">
-              <History size={18} className="text-pastel-blue dark:text-dream-neon-blue" />
-              <span className="truncate">
-                {profileName
-                  ? t('automation.history.title_profile', { name: profileName })
-                  : t('automation.history.title')}
-              </span>
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              className="inline-flex items-center gap-1 rounded-2xl border border-pastel-blue/40 bg-white/80 px-3 py-1.5 text-xs font-bold text-gray-700 transition hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
-            >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              <span>{t('common.refresh')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t('common.close')}
-              className="rounded-2xl p-2 text-gray-400 transition hover:bg-white/70 dark:hover:bg-dream-surface"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
+        <div className="space-y-2.5">
           {loading ? (
             <LoadingSpinner className="py-12" />
           ) : logs.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-pastel-blue/30 py-12 text-center text-sm font-bold text-gray-400 dark:border-dream-border">
-              {t('automation.history.empty')}
-            </div>
+            <p className="py-12 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('automation.history.empty')}</p>
           ) : (
             logs.map((entry) => {
               const ok = entry.status === 'success'
@@ -168,39 +127,36 @@ export default function AutomationExecutionHistoryDrawer({
               return (
                 <div
                   key={entry.id}
-                  className="rounded-2xl border border-pastel-blue/25 bg-white/80 p-3.5 shadow-xs dark:border-dream-border dark:bg-dream-bg/60"
+                  className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${statusTone(entry.status)}`}
                       >
                         {ok ? (
-                          <CheckCircle2 size={12} />
+                          <CheckCircle2 size={16} />
                         ) : skipped ? (
-                          <AlertCircle size={12} />
+                          <AlertCircle size={16} />
                         ) : (
-                          <XCircle size={12} />
+                          <XCircle size={16} />
                         )}
-                        {skipped ? t('automation.history.status_skipped') : entry.status}
+                        {statusLabel(entry.status)}
                       </span>
-                      <span className="truncate text-xs font-black text-gray-800 dark:text-white">
+                      <span className="min-w-0 break-words text-base font-extrabold text-gray-800 dark:text-white">
                         {entry.profile_name}
                       </span>
-                      <span className="rounded-xl bg-pastel-blue/15 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
-                        {entry.run_mode} / {entry.trigger_type}
+                      <span className="text-sm text-gray-600 dark:text-gray-300">
+                        {translateKeySafe(t, `automation.history.mode_${entry.run_mode}`, entry.run_mode)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock size={12} />
-                        {entry.duration_ms} ms
-                      </span>
+                    <div className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100">
+                      <span className="font-normal tabular-nums">{t('automation.history.duration', { seconds: (entry.duration_ms / 1000).toFixed(1) })}</span>
                       <span>{formatDate(entry.started_at, timezone, locale)}</span>
                     </div>
                   </div>
                   {entry.summary && (
-                    <p className="mt-1.5 text-xs text-gray-600 dark:text-gray-300">
+                    <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-300">
                       {formatAutomationTaskMessage(t, entry.summary) || entry.summary}
                     </p>
                   )}
@@ -209,9 +165,9 @@ export default function AutomationExecutionHistoryDrawer({
                       <button
                         type="button"
                         onClick={() => toggleExpand(entry.id)}
-                        className="inline-flex items-center gap-1 rounded-xl px-2 py-0.5 text-xs font-bold text-gray-500 transition hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-surface"
+                        className="inline-flex items-center gap-1 rounded-xl min-h-9 px-2 text-sm font-bold text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-100 dark:hover:bg-dream-surface"
                       >
-                        {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                         <span>{t('automation.history.task_results_toggle', { count: taskResults.length })}</span>
                       </button>
                       {isExpanded && (
@@ -221,15 +177,15 @@ export default function AutomationExecutionHistoryDrawer({
                             return (
                               <li
                                 key={idx}
-                                className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                                className="flex flex-wrap items-center justify-between gap-2 text-sm"
                               >
                                 <div className="flex min-w-0 items-center gap-1.5">
                                   {item.ok ? (
-                                    <CheckCircle2 size={12} className="shrink-0 text-emerald-500" />
+                                    <CheckCircle2 size={16} className="shrink-0 text-emerald-500" />
                                   ) : item.skipped ? (
-                                    <AlertCircle size={12} className="shrink-0 text-amber-500" />
+                                    <AlertCircle size={16} className="shrink-0 text-amber-500" />
                                   ) : (
-                                    <XCircle size={12} className="shrink-0 text-rose-500" />
+                                    <XCircle size={16} className="shrink-0 text-rose-500" />
                                   )}
                                   {item.task_type && (
                                     <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-200">
@@ -241,7 +197,7 @@ export default function AutomationExecutionHistoryDrawer({
                                   </span>
                                 </div>
                                 {typeof item.detail?.status_code === 'number' && (
-                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
                                     {t('automation.history.http_status', { status: item.detail.status_code })}
                                   </span>
                                 )}
@@ -257,7 +213,6 @@ export default function AutomationExecutionHistoryDrawer({
             })
           )}
         </div>
-      </motion.div>
-    </motion.div>
+    </Dialog>
   )
 }

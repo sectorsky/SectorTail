@@ -4,7 +4,7 @@
 
 /**
  * EN: Custom hook loading selectable Discord Bot credential sets (global + optional server scope).
- * JA: 選択可能な Discord Bot 資格情報セット（グローバル＋任意のサーバー専用）を取得するカスタムフック。
+ * JA: 選択可能な Discord Bot 接続情報（グローバル＋任意のサーバー専用）を取得するカスタムフック。
  */
 
 import { useCallback, useEffect, useState } from 'react'

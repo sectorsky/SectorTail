@@ -138,9 +138,9 @@ export default function DiscordPlaceholderInsertButton({
         aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
         onClick={handleToggle}
-        className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-pastel-pink/50 bg-pastel-pink/15 px-2 py-0.5 text-xs font-bold text-gray-700 transition hover:bg-pastel-pink/30 disabled:cursor-not-allowed disabled:opacity-45 dark:border-dream-neon-pink/40 dark:bg-dream-neon-pink/15 dark:text-dream-neon-pink dark:hover:bg-dream-neon-pink/25"
+        className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-pastel-pink/50 bg-pastel-pink/15 min-h-9 px-3 py-1 text-sm font-bold text-gray-700 transition hover:bg-pastel-pink/30 disabled:cursor-not-allowed disabled:opacity-45 dark:border-dream-neon-pink/40 dark:bg-dream-neon-pink/15 dark:text-dream-neon-pink dark:hover:bg-dream-neon-pink/25"
       >
-        <Sparkles size={10} />
+        <Sparkles size={16} />
         <span>{t('discord_ui.insert_var_btn')}</span>
       </button>
 
@@ -201,7 +201,7 @@ export default function DiscordPlaceholderInsertButton({
               className="card-puffy z-[80] space-y-2 border border-pastel-blue/40 p-3 shadow-2xl dark:border-dream-border"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs font-black text-gray-700 dark:text-gray-100">
+                <span className="truncate text-sm font-black text-gray-700 dark:text-gray-100">
                   {titleText}
                 </span>
                 <button
@@ -210,7 +210,7 @@ export default function DiscordPlaceholderInsertButton({
                   aria-label={t('common.close')}
                   className="rounded-lg p-1 text-gray-400 hover:bg-pastel-blue/15 dark:text-gray-300"
                 >
-                  <X size={14} />
+                  <X size={16} />
                 </button>
               </div>
               <DiscordPlaceholderPicker

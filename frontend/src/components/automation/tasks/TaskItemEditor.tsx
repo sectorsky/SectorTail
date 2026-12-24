@@ -8,16 +8,17 @@
  */
 
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronRight, SlidersHorizontal, Trash2,
+  ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import Tooltip from '@/components/Tooltip'
+import { INPUT_CLASS as SELECT_CLS } from '@/components/ui/Field'
+import AdvancedSection from '@/components/ui/AdvancedSection'
 import { useI18n } from '@/contexts/I18nContext'
 import {
   applyTaskTypeChange,
   categoryOfTask,
-  findCategoryDef,
   findTaskDefinition,
   tasksByCategory,
   visibleFields,
@@ -56,10 +57,8 @@ interface Props {
   onReplaceTaskType: (next: AutomationTaskItem) => void
 }
 
-const SELECT_CLS =
-  'w-full min-w-0 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-pastel-blue disabled:opacity-40 dark:border-dream-border dark:bg-dream-surface dark:text-white'
 const ICON_BTN =
-  'flex h-7 w-7 items-center justify-center rounded-xl text-gray-500 transition hover:bg-pastel-blue/20 disabled:opacity-30 dark:text-gray-300 dark:hover:bg-dream-bg'
+  'flex h-10 w-10 items-center justify-center rounded-xl text-gray-600 hover:bg-pastel-blue/20 disabled:opacity-30 dark:text-gray-300 dark:hover:bg-dream-bg'
 
 export default function TaskItemEditor({
   task,
@@ -85,9 +84,9 @@ export default function TaskItemEditor({
   // EN: Track manually chosen category independently when task_type is empty.
   // JA: task_type 未選択時でもプルダウン上の選択カテゴリを安定保持する。
   const [selectedCategory, setSelectedCategory] = useState<string>(derivedCategory)
-  const [showMeta, setShowMeta] = useState<boolean>(() => Boolean(
+  const hasCustomMeta = Boolean(
     (task.retry_count ?? 0) > 0 || (task.timeout_seconds ?? 0) > 0 || task.continue_on_failure || task.label || !task.enabled,
-  ))
+  )
 
   useEffect(() => {
     if (derivedCategory && selectedCategory !== derivedCategory) {
@@ -98,7 +97,6 @@ export default function TaskItemEditor({
 
   const currentCategory = derivedCategory || selectedCategory
   const def = findTaskDefinition(taskDefs, task.task_type)
-  const categoryDef = findCategoryDef(categories, currentCategory)
   const tasksForCat = useMemo(
     () => (currentCategory ? tasksByCategory(taskDefs, currentCategory, context) : []),
     [currentCategory, taskDefs, context],
@@ -127,13 +125,13 @@ export default function TaskItemEditor({
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border border-pastel-blue/35 bg-gradient-to-br from-pastel-blue/15 via-white to-pastel-pink/15 shadow-sm dark:border-dream-border dark:from-dream-bg dark:via-dream-surface dark:to-dream-bg ${
+      className={`overflow-hidden rounded-3xl bg-pastel-blue/15 dark:bg-dream-bg/60 ${
         task.enabled ? '' : 'opacity-65'
       }`}
     >
       {/* EN: Compact top header frees horizontal width previously consumed by side move/delete rails.
           JA: 左右に常設していた移動・削除列を上部ヘッダーへ統合し、フォーム本体がカード全幅を使えるようにする。 */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:px-3">
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -143,10 +141,10 @@ export default function TaskItemEditor({
           <span className="shrink-0 text-gray-500 dark:text-gray-300">
             {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           </span>
-          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 font-mono text-xs font-black text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
+          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-sm font-black tabular-nums text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
             #{index + 1}
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs font-black text-gray-800 dark:text-white">
+          <span className="min-w-0 flex-1 break-words text-base font-extrabold text-gray-800 dark:text-white">
             {summary.typeLabel}
             {summary.detail && (
               <span className="ml-1.5 font-normal text-gray-500 dark:text-gray-300">
@@ -168,13 +166,13 @@ export default function TaskItemEditor({
 
         <div className="flex shrink-0 items-center gap-0.5">
           <button type="button" onClick={() => onMove(-1)} disabled={index === 0} className={ICON_BTN} aria-label={t('automation.task_move_up')}>
-            <ArrowUp size={13} />
+            <ArrowUp size={16} />
           </button>
           <button type="button" onClick={() => onMove(1)} disabled={index === total - 1} className={ICON_BTN} aria-label={t('automation.task_move_down')}>
-            <ArrowDown size={13} />
+            <ArrowDown size={16} />
           </button>
-          <button type="button" onClick={onRemove} className="flex h-7 w-7 items-center justify-center rounded-xl text-red-400 transition hover:bg-red-50 dark:hover:bg-red-500/10" aria-label={t('common.delete')}>
-            <Trash2 size={14} />
+          <button type="button" onClick={onRemove} className="flex h-10 w-10 items-center justify-center rounded-xl text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10" aria-label={t('common.delete')}>
+            <Trash2 size={16} />
           </button>
         </div>
       </div>
@@ -183,7 +181,7 @@ export default function TaskItemEditor({
         <div className="space-y-3 border-t border-pastel-blue/25 px-2.5 py-3 sm:px-3.5 dark:border-dream-border">
           <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="min-w-0">
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+              <label className="mb-1 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
                 {t('automation.task_category')}
                 <Tooltip text={t('automation.task_category_tip')} />
               </label>
@@ -209,7 +207,7 @@ export default function TaskItemEditor({
             </div>
 
             <div className="min-w-0">
-              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
+              <label className="mb-1 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
                 {t('automation.task_type_field')}
                 <Tooltip text={t('automation.task_type_field_tip')} />
               </label>
@@ -227,7 +225,7 @@ export default function TaskItemEditor({
                 ))}
               </select>
               {currentCategory && tasksForCat.length === 0 && (
-                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
                   {t('automation.task_no_tasks_in_category_hint')}
                 </p>
               )}
@@ -235,10 +233,9 @@ export default function TaskItemEditor({
           </div>
 
           {def && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               {dangerBadge && <span className={`rounded-full px-2 py-0.5 font-bold sm:hidden ${dangerBadge.cls}`}>{dangerBadge.label}</span>}
-              <span className="text-gray-500 dark:text-gray-400">{t(def.description_key)}</span>
-              {categoryDef && <span className="text-gray-400 dark:text-gray-500">/ {t(categoryDef.label_key)}</span>}
+              <span className="text-gray-600 dark:text-gray-300">{t(def.description_key)}</span>
             </div>
           )}
 
@@ -259,29 +256,14 @@ export default function TaskItemEditor({
               }
             />
           ) : (
-            <p className="rounded-2xl border-2 border-dashed border-pastel-blue/30 px-3 py-3 text-xs text-gray-400 dark:border-dream-border dark:text-gray-500">
+            <p className="rounded-2xl border-2 border-dashed border-pastel-blue/30 px-3 py-3 text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border">
               {currentCategory ? t('automation.task_form_placeholder_select_task') : t('automation.task_form_placeholder_select_category')}
             </p>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-pastel-blue/25 bg-white/50 dark:border-dream-border dark:bg-dream-bg/40">
-            <button
-              type="button"
-              onClick={() => setShowMeta((v) => !v)}
-              className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-gray-600 transition-colors hover:bg-pastel-blue/10 dark:text-gray-300"
-            >
-              <span className="flex items-center gap-1.5">
-                <SlidersHorizontal size={12} />
-                <span>{t('automation.advanced_task_meta_toggle')}</span>
-              </span>
-              {showMeta ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-            {showMeta && (
-              <div className="border-t border-pastel-blue/20 p-2.5 dark:border-dream-border">
-                <TaskCommonMetaEditor task={task} onChange={onChange} />
-              </div>
-            )}
-          </div>
+          <AdvancedSection contents={[t('automation.advanced_task_meta_toggle')]} forceOpen={hasCustomMeta}>
+            <TaskCommonMetaEditor task={task} onChange={onChange} />
+          </AdvancedSection>
         </div>
       )}
     </div>

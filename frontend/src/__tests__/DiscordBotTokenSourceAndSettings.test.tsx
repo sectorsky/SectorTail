@@ -60,6 +60,10 @@ vi.mock('@/contexts/I18nContext', () => ({
   useI18n: () => ({ lang: 'en', t: mockTranslate }),
 }))
 
+vi.mock('@/hooks/useUiPreferences', () => ({
+  useUiPreferences: () => ({ preferences: { advanced_open: true, dismissed_guides: [], home_seen_at: null } }),
+}))
+
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { id: 'u-1', username: 'admin', role: 'admin' },

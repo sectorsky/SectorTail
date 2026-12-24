@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
-import { MoreHorizontal } from 'lucide-react'
+import { Check, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
 import { cn } from '@/lib/utils'
 
@@ -23,18 +23,21 @@ export interface ActionMenuItem {
   danger?: boolean
   disabled?: boolean
   hidden?: boolean
+  /** EN: Turns the entry into an on/off choice. JA: 指定すると、オン・オフを切り替える項目になる。 */
+  checked?: boolean
 }
 
 interface ActionMenuProps {
   items: ActionMenuItem[]
   label?: string
-  /** EN: Shows the label beside the icon. JA: アイコンの横に文字も表示する。 */
+  /** EN: Shows the label instead of the dots. JA: 「…」の代わりに文字を表示する。 */
   showLabel?: boolean
   className?: string
 }
 
 const MENU_WIDTH = 248
 const GAP = 8
+const ENABLED_ENTRY = '[role^="menuitem"]:not([aria-disabled="true"])'
 
 export default function ActionMenu({ items, label, showLabel = false, className }: ActionMenuProps) {
   const { t } = useI18n()
@@ -59,7 +62,7 @@ export default function ActionMenu({ items, label, showLabel = false, className 
     const top = below + height > window.innerHeight - GAP ? Math.max(GAP, anchor.top - GAP - height) : below
     const left = Math.min(Math.max(GAP, anchor.right - MENU_WIDTH), window.innerWidth - MENU_WIDTH - GAP)
     setPosition({ top, left })
-    menuRef.current.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus()
+    menuRef.current.querySelector<HTMLElement>(ENABLED_ENTRY)?.focus()
   }, [open])
 
   useEffect(() => {
@@ -69,13 +72,16 @@ export default function ActionMenu({ items, label, showLabel = false, className 
       if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close(false)
     }
     const onMove = () => close(false)
+    const onScroll = (event: Event) => {
+      if (!menuRef.current?.contains(event.target as Node)) close(false)
+    }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('resize', onMove)
-    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('resize', onMove)
-      window.removeEventListener('scroll', onMove, true)
+      window.removeEventListener('scroll', onScroll, true)
     }
   }, [open, close])
 
@@ -91,7 +97,7 @@ export default function ActionMenu({ items, label, showLabel = false, className 
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (!step) return
     event.preventDefault()
-    const entries = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [])
+    const entries = Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ENABLED_ENTRY) ?? [])
     const index = entries.indexOf(document.activeElement as HTMLElement)
     entries[(index + step + entries.length) % entries.length]?.focus()
   }
@@ -118,8 +124,14 @@ export default function ActionMenu({ items, label, showLabel = false, className 
         onClick={() => setOpen((value) => !value)}
         className={cn('btn-plain inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-3 text-sm', className)}
       >
-        <MoreHorizontal size={20} aria-hidden="true" />
-        {showLabel && <span>{text}</span>}
+        {showLabel ? (
+          <>
+            <span className="whitespace-nowrap">{text}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </>
+        ) : (
+          <MoreHorizontal size={20} aria-hidden="true" />
+        )}
       </button>
       {open &&
         createPortal(
@@ -138,6 +150,7 @@ export default function ActionMenu({ items, label, showLabel = false, className 
                 <>
                   {Icon && <Icon size={17} className="shrink-0" />}
                   <span className="min-w-0 flex-1">{item.label}</span>
+                  {item.checked && <Check size={17} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />}
                 </>
               )
               if (item.href && !item.disabled) {
@@ -155,7 +168,8 @@ export default function ActionMenu({ items, label, showLabel = false, className 
                 <button
                   key={item.key}
                   type="button"
-                  role="menuitem"
+                  role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                  aria-checked={item.checked}
                   aria-disabled={item.disabled}
                   onClick={() => {
                     if (item.disabled) return

@@ -150,8 +150,8 @@ export default function DiscordTemplateBar({
   return (
     <div className="space-y-2 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-black text-gray-700 dark:text-gray-200">
-          <LayoutTemplate size={13} className="text-pastel-pink dark:text-dream-neon-pink" />
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
+          <LayoutTemplate size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('discord_ui.tpl_bar_label')}</span>
         </span>
         <select
@@ -159,7 +159,7 @@ export default function DiscordTemplateBar({
           disabled={disabled}
           onChange={(e) => setSelectedId(e.target.value)}
           aria-label={t('discord_ui.tpl_bar_label')}
-          className="min-w-[180px] flex-1 rounded-xl border-2 border-pastel-blue/35 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          className="min-w-[180px] flex-1 rounded-xl border-2 border-pastel-blue/35 bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
         >
           <option value="">{t('discord_ui.tpl_select_ph')}</option>
           {builtins.length > 0 && (
@@ -186,7 +186,7 @@ export default function DiscordTemplateBar({
           type="button"
           disabled={disabled || !selectedItem}
           onClick={handleApplyClick}
-          className="btn-puffy rounded-xl px-3 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-45 dark:text-dream-bg"
+          className="btn-puffy rounded-xl min-h-9 px-3 py-1 text-sm font-bold text-gray-800 disabled:opacity-45 dark:text-dream-bg"
         >
           {t('discord_ui.tpl_apply_btn')}
         </button>
@@ -196,9 +196,9 @@ export default function DiscordTemplateBar({
             type="button"
             disabled={disabled}
             onClick={() => setSaveOpen(true)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+            className="inline-flex items-center gap-1 btn-plain min-h-10 px-3.5 text-sm disabled:opacity-50"
           >
-            <Save size={12} />
+            <Save size={16} />
             <span>{t('discord_ui.tpl_save_btn')}</span>
           </button>
         )}
@@ -211,7 +211,7 @@ export default function DiscordTemplateBar({
             aria-label={t('discord_ui.tpl_delete_btn')}
             className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-white p-1.5 text-red-500 hover:bg-red-50 disabled:opacity-45 dark:border-red-700/40 dark:bg-dream-surface dark:text-red-300"
           >
-            <Trash2 size={13} />
+            <Trash2 size={16} />
           </button>
         )}
       </div>

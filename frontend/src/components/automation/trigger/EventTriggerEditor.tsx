@@ -38,14 +38,13 @@ export default function EventTriggerEditor({ trigger, defs, servers, serverId, a
 
   return (
     <div className="space-y-2">
-      <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-300">{t('automation.trigger.events_help')}</p>
+      <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">{t('automation.trigger.events_help')}</p>
       {events.map((spec, index) => (
         <Fragment key={spec.id}>
           {index > 0 && (
-            <p className="text-center text-xs font-black text-pink-500 dark:text-dream-neon-pink">{t('automation.trigger.or')}</p>
+            <p className="text-center text-sm font-black text-pink-500 dark:text-dream-neon-pink">{t('automation.trigger.or')}</p>
           )}
           <EventSpecCard
-            index={index}
             spec={spec}
             defs={defs}
             servers={servers}
@@ -61,9 +60,9 @@ export default function EventTriggerEditor({ trigger, defs, servers, serverId, a
         type="button"
         disabled={events.length >= MAX_EVENTS}
         onClick={() => setEvents([...events, newEventSpec('player.leave', events[0]?.target_server_id)])}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-pastel-pink/50 bg-pastel-pink/10 px-4 py-2 text-xs font-black text-gray-700 transition hover:bg-pastel-pink/25 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg"
+        className="btn-plain inline-flex min-h-12 w-full items-center justify-center gap-2 px-5 text-base disabled:opacity-50"
       >
-        <Plus size={14} /> {t('automation.trigger.add_event')}
+        <Plus size={16} /> {t('automation.trigger.add_event')}
       </button>
     </div>
   )
