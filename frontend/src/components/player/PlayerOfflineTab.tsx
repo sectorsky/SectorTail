@@ -101,16 +101,16 @@ export default function PlayerOfflineTab({
                   <span className="font-bold text-gray-700 dark:text-white break-words min-w-0">
                     {p.name}
                   </span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-dream-bg text-gray-600 dark:text-gray-300 whitespace-nowrap shrink-0">
+                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-gray-200 dark:bg-dream-bg text-gray-600 dark:text-gray-300 whitespace-nowrap shrink-0">
                     {t('player_detail.offline')}
                   </span>
                   {p.dimension && (
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-pastel-purple/25 text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple whitespace-nowrap shrink-0">
+                    <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded-full bg-pastel-purple/25 text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple whitespace-nowrap shrink-0">
                       {p.dimension}
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] sm:text-[10px] font-mono text-gray-400 dark:text-gray-400 leading-relaxed break-words">
+                <p className="text-xs sm:text-xs font-mono text-gray-400 dark:text-gray-400 leading-relaxed break-words">
                   {renderBreakableIdentifier(p.uuid || t('players.unknown_uuid'))}
                 </p>
               </div>
@@ -118,7 +118,7 @@ export default function PlayerOfflineTab({
 
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-pastel-blue/20 pt-2 dark:border-dream-border/40 lg:justify-end lg:border-t-0 lg:pt-0">
               {p.last_seen && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">
                   <Clock size={12} className="text-pastel-blue dark:text-dream-neon-blue shrink-0" />
                   <span>
                     {t('player_detail.last_seen')}:{' '}
@@ -136,7 +136,7 @@ export default function PlayerOfflineTab({
               <button
                 type="button"
                 onClick={() => onInspect(p.uuid || p.name)}
-                className="btn-puffy px-3! py-1.5! rounded-xl! text-xs font-bold text-gray-700! dark:text-white! inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                className="btn-puffy px-3! py-1.5! rounded-xl! text-xs font-bold text-gray-700! inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 <Eye size={12} className="shrink-0" />
                 <span>{t('player_detail.inspect_btn')}</span>

@@ -95,7 +95,7 @@ export default function PermissionPicker({
           {icon === 'server' ? <Server size={13} /> : <SlidersHorizontal size={13} />}
           {t(titleKey)}
         </p>
-        <p className="text-[11px] text-gray-400 leading-tight mt-0.5">{t(hintKey)}</p>
+        <p className="text-xs text-gray-400 leading-tight mt-0.5">{t(hintKey)}</p>
       </div>
 
       {groups.length === 0 ? (
@@ -110,14 +110,14 @@ export default function PermissionPicker({
           return (
             <div key={resource} className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-black text-gray-400 uppercase tracking-wider">
+                <p className="text-xs font-black text-gray-400 uppercase tracking-wider">
                   {displayGroup}
                 </p>
                 {mode === 'multi' && !isDisabled && onBulkChange && perms.length > 1 && (
                   <button
                     type="button"
                     onClick={() => onBulkChange(keysInGroup, !allSelected)}
-                    className="text-[10px] font-black text-blue-500 dark:text-dream-neon-blue hover:underline"
+                    className="text-xs font-black text-blue-500 dark:text-dream-neon-blue hover:underline"
                   >
                     {allSelected ? t('rbac.clear_group') : t('rbac.select_all_group')}
                   </button>
@@ -161,7 +161,7 @@ export default function PermissionPicker({
                           {shown}
                         </p>
                         {showRawKeys && (
-                          <p className="text-[10px] font-mono text-gray-400 dark:text-gray-400 truncate mt-0.5">
+                          <p className="text-xs font-mono text-gray-400 dark:text-gray-400 truncate mt-0.5">
                             {p.key}
                           </p>
                         )}
@@ -194,7 +194,7 @@ export default function PermissionPicker({
           type="button"
           onClick={() => setShowRawKeys(prev => !prev)}
           aria-pressed={showRawKeys}
-          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
             showRawKeys
               ? 'border-pastel-pink/60 bg-pastel-pink/20 text-gray-800 dark:text-white'
               : 'border-pastel-blue/30 dark:border-dream-border bg-white/80 dark:bg-dream-surface text-gray-500 dark:text-gray-300'

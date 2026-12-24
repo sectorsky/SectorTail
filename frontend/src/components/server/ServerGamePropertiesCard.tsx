@@ -78,7 +78,7 @@ export default function ServerGamePropertiesCard({
           <p>{t('server_properties.proxy_notice')}</p>
           <Link
             href={`/servers/${serverId}/files`}
-            className="inline-flex items-center gap-1.5 btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white"
+            className="inline-flex items-center gap-1.5 btn-puffy px-4 py-2 text-xs font-bold text-gray-700"
           >
             <ExternalLink size={14} />
             {t('server_properties.proxy_open_files')}
@@ -235,9 +235,9 @@ export default function ServerGamePropertiesCard({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-xs font-black text-gray-800 dark:text-white" title={labelText}>{labelText}</span>
-                    <span className="shrink-0 text-[10px] font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
+                    <span className="shrink-0 text-xs font-mono text-gray-400 dark:text-gray-500">{prop.key}</span>
                   </div>
-                  {descText && <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>}
+                  {descText && <p className="text-xs text-gray-500 dark:text-gray-400 leading-snug">{descText}</p>}
 
                   <div className="pt-1">
                     {isBool ? (
@@ -273,7 +273,7 @@ export default function ServerGamePropertiesCard({
                           disabled={disabled}
                           className={`${INPUT_CLS} disabled:opacity-60 ${fieldError ? 'border-red-400 dark:border-red-500' : ''}`}
                         />
-                        {fieldError && <p className="text-[11px] font-bold text-red-600 dark:text-red-400 mt-1">{fieldError}</p>}
+                        {fieldError && <p className="text-xs font-bold text-red-600 dark:text-red-400 mt-1">{fieldError}</p>}
                       </>
                     )}
                   </div>

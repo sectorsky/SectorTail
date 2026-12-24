@@ -130,7 +130,7 @@ export default function TagSelector({
           placeholder={placeholder || ''}
         />
         {emptyHint && (
-          <p className="text-[11px] text-gray-400 break-words">{emptyHint}</p>
+          <p className="text-xs text-gray-400 break-words">{emptyHint}</p>
         )}
       </div>
     )
@@ -140,7 +140,7 @@ export default function TagSelector({
     <div className="space-y-2 max-w-full">
       {rows.map((row) => (
         <div key={row.key} className="min-w-0">
-          <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+          <div className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
             {row.label}
           </div>
           <div className="flex max-w-full flex-wrap gap-1.5">

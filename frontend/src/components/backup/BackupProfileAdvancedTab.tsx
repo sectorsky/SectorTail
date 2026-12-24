@@ -91,7 +91,7 @@ export default function BackupProfileAdvancedTab({
               placeholder={t('backup.encryption_placeholder')}
             />
             {profile?.has_encryption_password && !isEditingNewPassword && (
-              <span className="mt-1 block text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+              <span className="mt-1 block text-xs font-semibold text-gray-500 dark:text-gray-300">
                 {t('backup.encryption_saved_hint')}
               </span>
             )}
@@ -109,14 +109,14 @@ export default function BackupProfileAdvancedTab({
                 placeholder={t('backup.encryption_pass_confirm_placeholder')}
               />
               {passwordMismatch && (
-                <span className="mt-1 block text-[11px] font-bold text-red-600 dark:text-red-400">
+                <span className="mt-1 block text-xs font-bold text-red-600 dark:text-red-400">
                   {t('backup.encryption_pass_mismatch')}
                 </span>
               )}
             </label>
           )}
           {(encryptionPassword.trim() !== '' || profile?.has_encryption_password) && (
-            <p className="rounded-xl border border-red-300/60 bg-red-50 px-3 py-2 text-[11px] font-semibold leading-snug text-red-700 dark:border-red-700/40 dark:bg-red-900/20 dark:text-red-300">
+            <p className="rounded-xl border border-red-300/60 bg-red-50 px-3 py-2 text-xs font-semibold leading-snug text-red-700 dark:border-red-700/40 dark:bg-red-900/20 dark:text-red-300">
               {t('backup.encryption_irreversible_warning')}
             </p>
           )}
@@ -132,7 +132,7 @@ export default function BackupProfileAdvancedTab({
         />
         <span>
           <span className="block">{t('backup.remote_retention_label')}</span>
-          <span className="mt-0.5 block text-[11px] font-normal text-gray-400 dark:text-gray-400">
+          <span className="mt-0.5 block text-xs font-normal text-gray-400 dark:text-gray-400">
             {t('backup.remote_retention_hint')}
           </span>
         </span>

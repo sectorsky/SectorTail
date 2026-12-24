@@ -106,7 +106,7 @@ export default function SsoLinksCard() {
                 <div className="flex items-center gap-2">
                   <span className="font-black text-sm text-gray-800 dark:text-white">{p.display_name}</span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                       p.linked
                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-dream-neon-green'
                         : 'bg-pastel-blue/15 text-gray-500 dark:bg-dream-surface dark:text-gray-400'
@@ -116,7 +116,7 @@ export default function SsoLinksCard() {
                   </span>
                 </div>
                 {p.link && (
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
                     {p.link.provider_username || p.link.provider_email || p.link.subject}
                   </p>
                 )}
@@ -127,7 +127,7 @@ export default function SsoLinksCard() {
                   type="button"
                   onClick={() => setPendingUnlink(p.link)}
                   disabled={Boolean(busySlug)}
-                  className="btn-puffy btn-puffy-danger px-3 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1.5 disabled:opacity-50"
+                  className="btn-puffy btn-puffy-danger px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Unlink size={13} />
                   <span>{t('security.sso.unlink_btn')}</span>

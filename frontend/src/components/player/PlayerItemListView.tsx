@@ -109,7 +109,7 @@ export default function PlayerItemListView({
                   {displayName}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue">
+                  <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue">
                     {t('player_detail.slot_number', { slot: item.slot })}
                   </span>
                   <span className="text-xs font-mono font-black text-pastel-pink dark:text-pastel-pink">
@@ -120,18 +120,18 @@ export default function PlayerItemListView({
 
               {/* Custom Anvil Name */}
               {item.custom_name && item.custom_name !== displayName && (
-                <p className="text-[11px] italic text-pastel-pink dark:text-pastel-pink break-words">
+                <p className="text-xs italic text-pastel-pink dark:text-pastel-pink break-words">
                   &quot;{item.custom_name}&quot;
                 </p>
               )}
 
-              <p className="text-[10px] font-mono text-gray-400 dark:text-gray-500 break-all leading-tight">
+              <p className="text-xs font-mono text-gray-400 dark:text-gray-500 break-all leading-tight">
                 {fullId}
               </p>
 
               {/* Durability label */}
               {durability && remainingDurability != null && item.max_damage != null && (
-                <div className="flex items-center gap-2 pt-0.5 text-[10px] text-gray-500 dark:text-gray-400 font-mono">
+                <div className="flex items-center gap-2 pt-0.5 text-xs text-gray-500 dark:text-gray-400 font-mono">
                   <span>
                     {t('player_detail.durability')}: {remainingDurability}/{item.max_damage} ({durability.percent}%)
                   </span>
@@ -144,7 +144,7 @@ export default function PlayerItemListView({
                   {item.enchantments.map((ench, eIdx) => (
                     <span
                       key={eIdx}
-                      className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue border border-pastel-blue/20 flex items-center gap-0.5"
+                      className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-pastel-blue/15 text-pastel-blue border border-pastel-blue/20 flex items-center gap-0.5"
                     >
                       <Sparkles size={8} />
                       {ench.display_name || `${ench.id} ${ench.level}`}

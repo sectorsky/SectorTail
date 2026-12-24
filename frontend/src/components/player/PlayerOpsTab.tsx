@@ -94,7 +94,7 @@ export default function PlayerOpsTab({
             type="button"
             disabled={!opInput.trim()}
             onClick={handleSubmit}
-            className={`btn-puffy shrink-0 whitespace-nowrap rounded-xl! px-4! py-2.5! text-sm font-bold text-gray-700! transition dark:text-white! ${
+            className={`btn-puffy shrink-0 whitespace-nowrap rounded-xl! px-4! py-2.5! text-sm font-bold text-gray-700! transition ${
               !opInput.trim() ? 'cursor-not-allowed opacity-50' : ''
             }`}
           >
@@ -124,13 +124,13 @@ export default function PlayerOpsTab({
                       {targetName}
                     </span>
                     {typeof entry.level === 'number' && (
-                      <span className="rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                      <span className="rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-xs font-bold text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
                         Lv.{entry.level}
                       </span>
                     )}
                   </div>
                   {(entry.uuid || entry.xuid) && (
-                    <p className="break-all font-mono text-[11px] text-gray-400 dark:text-gray-400">
+                    <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-400">
                       {entry.xuid ? `XUID: ${entry.xuid}` : entry.uuid}
                     </p>
                   )}

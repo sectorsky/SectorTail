@@ -149,7 +149,7 @@ export default function AdminWebAuthnSettingsCard() {
           </label>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
               {t('admin.webauthn.effective_hint', {
                 rpId: effectiveRpId || '-',
                 origins: effectiveOrigins.join(', ') || '-',

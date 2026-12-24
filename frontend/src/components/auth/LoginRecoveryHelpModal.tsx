@@ -115,7 +115,7 @@ export default function LoginRecoveryHelpModal({ open, onClose }: Props) {
                     <div className="mb-1 font-bold text-gray-600 dark:text-gray-300">
                       {t('login.recovery_modal.env_linux')}
                     </div>
-                    <code className="block break-all font-mono text-[11px] text-gray-800 dark:text-dream-neon-blue">
+                    <code className="block break-all font-mono text-xs text-gray-800 dark:text-dream-neon-blue">
                       sudo ./recover-admin.sh
                     </code>
                   </div>
@@ -123,7 +123,7 @@ export default function LoginRecoveryHelpModal({ open, onClose }: Props) {
                     <div className="mb-1 font-bold text-gray-600 dark:text-gray-300">
                       {t('login.recovery_modal.env_docker')}
                     </div>
-                    <code className="block break-all font-mono text-[11px] text-gray-800 dark:text-dream-neon-blue">
+                    <code className="block break-all font-mono text-xs text-gray-800 dark:text-dream-neon-blue">
                       docker compose exec sectortail ./recover-admin.sh
                     </code>
                   </div>
@@ -131,7 +131,7 @@ export default function LoginRecoveryHelpModal({ open, onClose }: Props) {
                     <div className="mb-1 font-bold text-gray-600 dark:text-gray-300">
                       {t('login.recovery_modal.env_windows')}
                     </div>
-                    <code className="block break-all font-mono text-[11px] text-gray-800 dark:text-dream-neon-blue">
+                    <code className="block break-all font-mono text-xs text-gray-800 dark:text-dream-neon-blue">
                       recover-admin.bat
                     </code>
                   </div>
@@ -139,7 +139,7 @@ export default function LoginRecoveryHelpModal({ open, onClose }: Props) {
                     <div className="mb-1 font-bold text-gray-600 dark:text-gray-300">
                       {t('login.recovery_modal.env_trigger')}
                     </div>
-                    <code className="block break-all font-mono text-[11px] text-gray-800 dark:text-dream-neon-pink">
+                    <code className="block break-all font-mono text-xs text-gray-800 dark:text-dream-neon-pink">
                       data/RESET_ADMIN_REQUEST -&gt; data/admin_recovery_password.txt
                     </code>
                   </div>

@@ -150,7 +150,7 @@ export default function AdminMfaPolicyCard() {
                     </span>
                     <span className="text-xs text-gray-400 truncate">@{u.username}</span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black ${
                         enabled
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
                           : needsSetup

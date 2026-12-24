@@ -60,7 +60,7 @@ export default function OnlineUpdateCard({
               {t('update.online.title')}
             </h2>
             {isContainer && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/70 dark:border-dream-neon-blue/50 bg-pastel-blue/30 dark:bg-dream-neon-blue/20 px-2.5 py-0.5 text-[11px] font-black text-blue-700 dark:text-dream-neon-blue">
+              <span className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/70 dark:border-dream-neon-blue/50 bg-pastel-blue/30 dark:bg-dream-neon-blue/20 px-2.5 py-0.5 text-xs font-black text-blue-700 dark:text-dream-neon-blue">
                 <Container size={12} />
                 {t('update.container.badge')}
               </span>
@@ -105,7 +105,7 @@ export default function OnlineUpdateCard({
               {t('update.online.latest_version')}
             </p>
             {hasUpdate && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-yellow dark:bg-dream-neon-yellow/25 px-2.5 py-0.5 text-[11px] font-black text-amber-800 dark:text-dream-neon-yellow shadow-sm">
+              <span className="inline-flex items-center gap-1 rounded-full bg-pastel-yellow dark:bg-dream-neon-yellow/25 px-2.5 py-0.5 text-xs font-black text-amber-800 dark:text-dream-neon-yellow shadow-sm">
                 <Sparkles size={11} />
                 {t('update.badge_available')}
               </span>
@@ -152,7 +152,7 @@ export default function OnlineUpdateCard({
             </div>
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] font-black text-gray-500 dark:text-gray-400">
+            <p className="text-xs font-black text-gray-500 dark:text-gray-400">
               {t('update.container.command_label')}
             </p>
             <div className="rounded-xl bg-gray-900 dark:bg-dream-bg px-3 py-2">

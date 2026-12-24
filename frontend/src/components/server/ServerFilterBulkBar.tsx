@@ -112,7 +112,7 @@ export default function ServerFilterBulkBar({
 
       {allTags.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-400">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-400">
             <Tag size={12} /> {t('servers.filter_tags')}:
           </span>
           {allTags.map((tg) => {
@@ -122,7 +122,7 @@ export default function ServerFilterBulkBar({
                 key={tg}
                 type="button"
                 onClick={() => onTagFilterChange(active ? '' : tg)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition ${
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-bold transition ${
                   active
                     ? 'border-pastel-purple bg-pastel-purple/25 text-purple-800 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
                     : 'border-pastel-blue/30 bg-white/80 text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'

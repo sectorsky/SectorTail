@@ -116,7 +116,7 @@ export default function ModListItem({
 
           <div className="text-xs text-gray-500 font-bold flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
             {mod.name && (
-              <span className="max-w-xs truncate font-mono text-[11px] text-gray-400 md:max-w-md lg:max-w-lg" title={mod.filename}>
+              <span className="max-w-xs truncate font-mono text-xs text-gray-400 md:max-w-md lg:max-w-lg" title={mod.filename}>
                 {mod.filename}
               </span>
             )}
@@ -136,7 +136,7 @@ export default function ModListItem({
           </div>
 
           {mod.description && (
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 truncate mt-0.5" title={mod.description}>
+            <p className="text-xs text-gray-400 dark:text-gray-500 truncate mt-0.5" title={mod.description}>
               {mod.description}
             </p>
           )}

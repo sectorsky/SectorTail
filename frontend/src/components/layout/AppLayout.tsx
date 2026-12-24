@@ -165,7 +165,7 @@ export default function AppLayout({
               <button
                 type="button"
                 onClick={() => { void logout() }}
-                className="btn-puffy text-xs font-bold text-gray-600 dark:text-gray-200"
+                className="btn-puffy text-xs font-bold text-gray-600"
               >
                 {t('nav.logout')}
               </button>

@@ -241,7 +241,7 @@ export default function Sidebar() {
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     exit={{ scale: 0 }}
-                    className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-[9px] font-black text-white flex items-center justify-center shadow-btn"
+                    className="absolute -top-1 -right-1 w-4 h-4 bg-gradient-to-br from-pastel-blue to-pastel-pink rounded-full text-xs font-black text-white flex items-center justify-center shadow-btn"
                   >
                     {runningTaskCount > 9 ? '9+' : runningTaskCount}
                   </motion.span>

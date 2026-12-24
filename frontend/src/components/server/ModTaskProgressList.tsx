@@ -131,7 +131,7 @@ export default function ModTaskProgressList({
                   />
                 </div>
                 {detailText && (
-                  <div className={`text-[11px] font-bold truncate ${detailTone}`}>{detailText}</div>
+                  <div className={`text-xs font-bold truncate ${detailTone}`}>{detailText}</div>
                 )}
               </div>
             </motion.div>

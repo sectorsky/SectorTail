@@ -92,7 +92,7 @@ export default function EditorTabs({
           <button
             type="button"
             onClick={onCloseOthers}
-            className="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
+            className="rounded-lg px-2 py-1 text-xs font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
           >
             {t('editor.close_others')}
           </button>
@@ -101,7 +101,7 @@ export default function EditorTabs({
           <button
             type="button"
             onClick={onCloseAll}
-            className="rounded-lg px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
+            className="rounded-lg px-2 py-1 text-xs font-bold text-gray-500 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-dream-surface"
           >
             {t('editor.close_all')}
           </button>

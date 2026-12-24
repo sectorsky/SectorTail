@@ -92,7 +92,7 @@ export function DecryptDownloadModal({
             disabled={downloading}
             className={INPUT_CLASS}
           />
-          <span className="block text-[11px] text-gray-400 dark:text-gray-400">
+          <span className="block text-xs text-gray-400 dark:text-gray-400">
             {t('backup.encryption_saved_hint')}
           </span>
         </label>
@@ -210,7 +210,7 @@ export function BackupDeleteModal({
             />
             <span>
               <span className="block">{t('backup.delete_remote_label')}</span>
-              <span className="mt-0.5 block text-[11px] font-normal text-gray-500 dark:text-gray-400">
+              <span className="mt-0.5 block text-xs font-normal text-gray-500 dark:text-gray-400">
                 {t('backup.delete_remote_hint')}
               </span>
             </span>

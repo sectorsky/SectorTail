@@ -113,7 +113,7 @@ export default function AdvancedChart({
             type="button"
             onClick={() => setShowBands((b) => !b)}
             aria-pressed={showBands}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+            className={`rounded-lg px-2 py-1 text-xs font-bold transition-all ${
               showBands ? 'bg-pastel-blue text-gray-800 shadow-btn dark:bg-dream-neon-blue dark:text-gray-900' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'
             }`}
           >
@@ -123,7 +123,7 @@ export default function AdvancedChart({
             type="button"
             onClick={() => setShowAnomalies((a) => !a)}
             aria-pressed={showAnomalies}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-all ${
+            className={`rounded-lg px-2 py-1 text-xs font-bold transition-all ${
               showAnomalies ? 'bg-pastel-pink text-gray-800 shadow-btn dark:bg-dream-neon-pink dark:text-gray-900' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'
             }`}
           >
@@ -134,19 +134,19 @@ export default function AdvancedChart({
               value={sensitivity}
               onChange={(e) => setSensitivity(e.target.value as AnomalySensitivity)}
               aria-label={t('analytics.anomaly_sensitivity')}
-              className="rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+              className="rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-white"
             >
               <option value="low">{t('analytics.sensitivity_low')}</option>
               <option value="medium">{t('analytics.sensitivity_medium')}</option>
               <option value="high">{t('analytics.sensitivity_high')}</option>
             </select>
           )}
-          <label className="text-[11px] font-semibold text-gray-400">
+          <label className="text-xs font-semibold text-gray-400">
             {t('analytics.height_label')}
             <select
               value={height}
               onChange={(e) => setHeight(Number(e.target.value))}
-              className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] dark:border-dream-border dark:bg-dream-surface dark:text-white"
+              className="ml-1 rounded-lg border border-pastel-blue/40 bg-white px-2 py-1 text-xs dark:border-dream-border dark:bg-dream-surface dark:text-white"
             >
               <option value={240}>{t('analytics.height_s')}</option>
               <option value={320}>{t('analytics.height_m')}</option>
@@ -157,7 +157,7 @@ export default function AdvancedChart({
             type="button"
             onClick={() => setShowBrush((b) => !b)}
             aria-pressed={showBrush}
-            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${showBrush ? 'bg-pastel-blue text-gray-700' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'}`}
+            className={`rounded-lg px-2 py-1 text-xs font-bold ${showBrush ? 'bg-pastel-blue text-gray-700' : 'bg-white text-gray-500 dark:bg-dream-surface dark:text-gray-300'}`}
           >
             {t('analytics.brush_toggle')}
           </button>
@@ -165,7 +165,7 @@ export default function AdvancedChart({
             type="button"
             onClick={() => setZoom(null)}
             disabled={!zoom}
-            className="rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-gray-500 disabled:opacity-40 dark:bg-dream-surface dark:text-gray-300"
+            className="rounded-lg bg-white px-2 py-1 text-xs font-bold text-gray-500 disabled:opacity-40 dark:bg-dream-surface dark:text-gray-300"
           >
             {t('analytics.zoom_reset')}
           </button>
@@ -181,7 +181,7 @@ export default function AdvancedChart({
               type="button"
               aria-pressed={on}
               onClick={() => onToggle(s.key as string)}
-              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${
                 on ? 'border-transparent text-gray-700 dark:text-white' : 'border-gray-300 text-gray-400 opacity-60 dark:border-dream-border'
               }`}
               style={on ? { backgroundColor: `${s.color}55` } : undefined}
@@ -260,14 +260,14 @@ export default function AdvancedChart({
       {allEvents.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('analytics.event_markers')}>
           {Array.from(new Set(allEvents.map((e) => e.type))).map((type) => (
-            <span key={type} className="flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:border-dream-border dark:text-gray-300">
+            <span key={type} className="flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-xs font-bold text-gray-500 dark:border-dream-border dark:text-gray-300">
               <span aria-hidden className="inline-block h-2 w-4 rounded-full" style={{ backgroundColor: EVENT_COLORS[type] || CHART_TEXT_COLOR }} />
               {eventLabel ? eventLabel(type) : type}
             </span>
           ))}
         </div>
       )}
-      <p className="mt-2 text-[11px] font-semibold text-gray-400">{t('analytics.zoom_hint')}</p>
+      <p className="mt-2 text-xs font-semibold text-gray-400">{t('analytics.zoom_hint')}</p>
     </div>
   )
 }

@@ -200,7 +200,7 @@ export default function ConfirmActionModal({
                 <button
                   type="submit"
                   disabled={loading || isInputMissing}
-                  className={`${style.buttonClass} px-5 py-2.5 rounded-2xl font-bold text-white text-sm shadow-btn transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
+                  className={`${style.buttonClass} px-5 py-2.5 rounded-2xl font-bold text-ink text-sm shadow-btn transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
                 >
                   {loading && <LoadingSpinner size="sm" hideText />}
                   <span>{confirmLabel}</span>

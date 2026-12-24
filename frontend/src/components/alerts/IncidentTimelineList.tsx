@@ -65,14 +65,14 @@ export default function IncidentTimelineList({ entries, formatTimestamp }: Props
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-pastel-blue/20 px-2.5 py-0.5 text-[11px] font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-gray-100">
+                <span className="rounded-full bg-pastel-blue/20 px-2.5 py-0.5 text-xs font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-gray-100">
                   {t(`alerts.entry_${e.entry_type}`)}
                 </span>
                 {e.actor && (
                   <span className="text-xs font-bold text-gray-500 dark:text-gray-300">{e.actor}</span>
                 )}
               </div>
-              <span className="text-[11px] text-gray-400 dark:text-gray-400">{formatTimestamp(e.created_at)}</span>
+              <span className="text-xs text-gray-400 dark:text-gray-400">{formatTimestamp(e.created_at)}</span>
             </div>
 
             {e.body && (
@@ -94,14 +94,14 @@ export default function IncidentTimelineList({ entries, formatTimestamp }: Props
                 <button
                   type="button"
                   onClick={() => setExpandedIds((prev) => ({ ...prev, [e.id]: !prev[e.id] }))}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-dream-neon-blue"
                 >
                   <Code2 size={12} />
                   <span>{t('alerts.timeline_raw_json')}</span>
                   {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 </button>
                 {isOpen && (
-                  <pre className="mt-1.5 max-h-40 overflow-auto rounded-xl bg-gray-900/90 p-2 text-[11px] text-gray-100">
+                  <pre className="mt-1.5 max-h-40 overflow-auto rounded-xl bg-gray-900/90 p-2 text-xs text-gray-100">
                     {JSON.stringify(d, null, 2)}
                   </pre>
                 )}

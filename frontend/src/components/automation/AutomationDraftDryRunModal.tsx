@@ -97,7 +97,7 @@ export default function AutomationDraftDryRunModal({
               type="button"
               onClick={() => void runSimulation()}
               disabled={running}
-              className="btn-puffy-violet inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-black text-white shadow-btn disabled:opacity-50"
+              className="btn-puffy-violet inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-black shadow-btn disabled:opacity-50"
             >
               <Play size={13} />
               <span>{t('automation.draft_dry_run_rerun')}</span>

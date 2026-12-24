@@ -105,7 +105,7 @@ export default function TunnelBinaryManagerCard({ onBinariesChanged }: TunnelBin
                     {item.provider}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                       item.installed
                         ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
                         : 'bg-pastel-pink/40 text-rose-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
@@ -115,12 +115,12 @@ export default function TunnelBinaryManagerCard({ onBinariesChanged }: TunnelBin
                   </span>
                 </div>
                 {item.path && (
-                  <p className="truncate font-mono text-[11px] font-semibold text-gray-500 dark:text-gray-400" title={item.path}>
+                  <p className="truncate font-mono text-xs font-semibold text-gray-500 dark:text-gray-400" title={item.path}>
                     {item.path}
                   </p>
                 )}
                 {item.platform_note && (
-                  <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
                     {t(item.platform_note)}
                   </p>
                 )}

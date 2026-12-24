@@ -58,7 +58,7 @@ export default function PublicOrAppLayout({
           <div className="flex items-center gap-3">
             <Link
               href={user ? '/security' : '/'}
-              className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black text-gray-700 dark:text-white"
+              className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black text-gray-700"
             >
               <ArrowLeft size={14} />
               <span>{t('community.back_to_login')}</span>

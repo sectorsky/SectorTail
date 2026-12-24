@@ -21,7 +21,7 @@ export default function ServerSettingsSectionDivider({ title, subtitle, badgeLab
       <div className="flex flex-wrap items-center gap-2">
         <Zap size={16} className="text-pastel-blue shrink-0" />
         <h3 className="text-base font-black text-gray-800 dark:text-white">{title}</h3>
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-pastel-green/40 text-gray-700 dark:bg-dream-neon-green/15 dark:text-dream-neon-green border border-pastel-green/60 dark:border-dream-neon-green/30">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-pastel-green/40 text-gray-700 dark:bg-dream-neon-green/15 dark:text-dream-neon-green border border-pastel-green/60 dark:border-dream-neon-green/30">
           {badgeLabel}
         </span>
       </div>

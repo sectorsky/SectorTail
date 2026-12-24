@@ -88,7 +88,7 @@ export default function ServerTagManager({ serverId, autoTags = [] }: Props) {
             {autoTags.map((tg) => (
               <span key={`auto-${tg}`} className={`${CHIP_BASE} ${CHIP_AUTO}`}>
                 <span className="break-all">{tg}</span>
-                <span className="ml-1 rounded-full bg-white/70 px-1.5 py-0.5 text-[10px] font-bold text-gray-400 dark:bg-dream-bg/80 dark:text-gray-300">
+                <span className="ml-1 rounded-full bg-white/70 px-1.5 py-0.5 text-xs font-bold text-gray-400 dark:bg-dream-bg/80 dark:text-gray-300">
                   {t('server_tags.badge_auto')}
                 </span>
               </span>
@@ -191,7 +191,7 @@ export default function ServerTagManager({ serverId, autoTags = [] }: Props) {
           <Plus size={14} /> {t('server_tags.add_btn')}
         </button>
       </div>
-      <p className="mt-2 text-[11px] text-gray-400 break-words">
+      <p className="mt-2 text-xs text-gray-400 break-words">
         {t('server_tags.hint_automation_link')}
       </p>
     </div>

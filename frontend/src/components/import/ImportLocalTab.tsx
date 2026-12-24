@@ -113,7 +113,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
             ))}
           </div>
           {effectiveMode === 'directory' && (
-            <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-300/60 dark:border-amber-700/40 rounded-xl px-3 py-2">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-300/60 dark:border-amber-700/40 rounded-xl px-3 py-2">
               {t('import.local_directory_admin_hint')}
             </p>
           )}
@@ -259,7 +259,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
         whileTap={{ scale: 0.98 }}
         disabled={!effectivePath || versionsLoading || submitting}
         onClick={() => { void handleLocalSubmit() }}
-        className="w-full btn-puffy py-3 font-black text-gray-700 dark:text-white disabled:opacity-50 flex items-center justify-center gap-2"
+        className="w-full btn-puffy py-3 font-black text-gray-700 disabled:opacity-50 flex items-center justify-center gap-2"
       >
         {submitting ? <LoadingSpinner size="sm" /> : <HardDriveDownload size={17} />}
         {t('import.commit_button')}

@@ -106,7 +106,7 @@ export default function PasswordChangeCard({ onSuccess }: PasswordChangeCardProp
           {renderField(next, setNext, showNext, () => setShowNext((v) => !v), t('users.new_password'), 'new-password')}
           {renderField(confirm, setConfirm, showConfirm, () => setShowConfirm((v) => !v), t('users.new_password_confirm'), 'new-password')}
 
-          <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
             {t('users.password_rules_hint')}
           </p>
 

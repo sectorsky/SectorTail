@@ -20,7 +20,7 @@ function TaskBadge({ count }: { count: number }) {
       animate={{ scale: 1, opacity: 1 }}
       exit={{ scale: 0.5, opacity: 0 }}
       transition={{ type: 'spring', damping: 15, stiffness: 400 }}
-      className="flex-shrink-0 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black leading-none flex items-center justify-center bg-gradient-to-br from-pastel-blue to-pastel-pink text-white shadow-btn animate-pulse"
+      className="flex-shrink-0 min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black leading-none flex items-center justify-center bg-gradient-to-br from-pastel-blue to-pastel-pink text-white shadow-btn animate-pulse"
     >
       {count > 9 ? '9+' : count}
     </motion.span>
@@ -81,7 +81,7 @@ export function SidebarNavLink({
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.6, opacity: 0 }}
             transition={{ type: 'spring', damping: 18, stiffness: 360 }}
-            className="flex-shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300/80 dark:border-dream-neon-yellow/50 bg-pastel-yellow/90 dark:bg-dream-neon-yellow/20 px-2 py-0.5 text-[10px] font-black text-amber-800 dark:text-dream-neon-yellow shadow-sm"
+            className="flex-shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300/80 dark:border-dream-neon-yellow/50 bg-pastel-yellow/90 dark:bg-dream-neon-yellow/20 px-2 py-0.5 text-xs font-black text-amber-800 dark:text-dream-neon-yellow shadow-sm"
           >
             <Sparkles size={10} className="flex-shrink-0" />
             <span>{updateBadgeLabel}</span>

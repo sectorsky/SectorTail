@@ -37,13 +37,13 @@ export default function TunnelProviderGuidance({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-start gap-2 rounded-xl border border-pastel-blue/35 bg-pastel-blue/10 p-2.5 text-[11px] font-semibold leading-relaxed text-gray-700 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-200">
+      <div className="flex items-start gap-2 rounded-xl border border-pastel-blue/35 bg-pastel-blue/10 p-2.5 text-xs font-semibold leading-relaxed text-gray-700 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-200">
         <Info size={14} className="mt-0.5 shrink-0 text-pastel-blue dark:text-dream-neon-blue" />
         <span>{t(`network.tunnels.guide_${provider}`)}</span>
       </div>
 
       <div className="rounded-xl border border-pastel-pink/30 bg-pastel-pink/5 p-2 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1 flex items-center gap-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
+        <p className="mb-1 flex items-center gap-1 text-xs font-black text-gray-600 dark:text-gray-300">
           <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
           <span>{t('network.tunnels.presets_title')}</span>
         </p>
@@ -53,7 +53,7 @@ export default function TunnelProviderGuidance({
               key={preset.id}
               type="button"
               onClick={() => onApplyPreset(preset)}
-              className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
             >
               {t(preset.labelKey)}
             </button>

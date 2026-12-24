@@ -185,7 +185,7 @@ export default function RollbackRecoveryCard({
                       type="button"
                       onClick={() => void handleCopy('linux', 'bash rollback.sh')}
                       title={t('update.cli.copy_btn')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-bold text-white transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-xs font-bold text-white transition-colors"
                     >
                       {copiedId === 'linux' ? <Check size={13} /> : <Copy size={13} />}
                       <span>{copiedId === 'linux' ? t('update.cli.copied_short') : t('update.cli.copy_btn')}</span>
@@ -202,7 +202,7 @@ export default function RollbackRecoveryCard({
                       type="button"
                       onClick={() => void handleCopy('windows', 'rollback.bat')}
                       title={t('update.cli.copy_btn')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] font-bold text-white transition-colors"
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/15 hover:bg-white/25 px-2.5 py-1 text-xs font-bold text-white transition-colors"
                     >
                       {copiedId === 'windows' ? <Check size={13} /> : <Copy size={13} />}
                       <span>{copiedId === 'windows' ? t('update.cli.copied_short') : t('update.cli.copy_btn')}</span>

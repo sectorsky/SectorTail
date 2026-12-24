@@ -142,7 +142,7 @@ export default function ConditionValueInput({
                         : [...selectedIds, p.id]
                       onChange({ value: next.join(', ') })
                     }}
-                    className={`rounded-xl border px-2 py-0.5 text-[11px] font-bold transition ${
+                    className={`rounded-xl border px-2 py-0.5 text-xs font-bold transition ${
                       active
                         ? 'border-pastel-purple bg-pastel-purple/25 text-purple-800 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
                         : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'

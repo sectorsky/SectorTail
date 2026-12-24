@@ -61,12 +61,12 @@ export default function EventSpecCard({ index, spec, defs, servers, serverId, au
   return (
     <section className="space-y-3 rounded-2xl border border-pastel-blue/30 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-bg/60">
       <div className="flex items-start gap-2">
-        <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pastel-pink/40 text-[11px] font-black text-gray-700 dark:bg-dream-neon-pink/25 dark:text-white">
+        <span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pastel-pink/40 text-xs font-black text-gray-700 dark:bg-dream-neon-pink/25 dark:text-white">
           {index + 1}
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <EventKindSelect value={spec.kind} defs={defs} inputCls={INPUT_CLS} onChange={changeKind} />
-          <p className="text-[11px] leading-relaxed text-gray-400 dark:text-gray-400">{t(`automation.event_desc.${spec.kind}`)}</p>
+          <p className="text-xs leading-relaxed text-gray-400 dark:text-gray-400">{t(`automation.event_desc.${spec.kind}`)}</p>
         </div>
         {canRemove && (
           <button

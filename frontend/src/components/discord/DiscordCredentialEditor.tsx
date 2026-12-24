@@ -169,7 +169,7 @@ export default function DiscordCredentialEditor({
               <option value="bot">{t('discord_cred.kind_bot')}</option>
             </select>
             {isEdit && (
-              <p className="mt-1 text-[10.5px] text-gray-400">
+              <p className="mt-1 text-xs text-gray-400">
                 {t('discord_cred.kind_locked_on_edit')}
               </p>
             )}

@@ -188,19 +188,19 @@ export default function AdminSessionsCard() {
                     {s.display_name || s.username} (@{s.username})
                   </span>
                   {s.current && (
-                    <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
                       {t('sessions.current_badge')}
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 overflow-x-auto whitespace-nowrap text-[11px] text-gray-400">
+                <div className="mt-0.5 overflow-x-auto whitespace-nowrap text-xs text-gray-400">
                   {[s.device_info, s.os_info, s.browser_info].filter(Boolean).join(' / ') || s.user_agent || t('common.unknown')}
                 </div>
-                <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-gray-400">
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-400">
                   <span>{s.ip_address || '-'}</span>
                   <span>{regionLabel(s.geo_region)}</span>
                 </div>
-                <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-gray-400">
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-gray-400">
                   {s.created_at && <span>{t('sessions.login_time_label')}: {formatDateTZ(s.created_at)}</span>}
                   {s.last_seen_at && <span>{t('sessions.last_seen_label')}: {formatDateTZ(s.last_seen_at)}</span>}
                 </div>

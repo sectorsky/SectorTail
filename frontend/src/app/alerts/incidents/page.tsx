@@ -154,7 +154,7 @@ export default function AlertIncidentsPage() {
             {items.map((inc) => (
               <Link key={inc.id} href={`/alerts/incidents/${inc.id}`} className="card-puffy grid grid-cols-1 gap-2 p-4 transition-shadow hover:shadow-lg lg:grid-cols-12 lg:items-center lg:gap-3">
                 <div className="flex items-center justify-between lg:col-span-2">
-                  <span className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevColor[inc.severity] || sevColor.warning}`}>
+                  <span className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-xs font-black ${sevColor[inc.severity] || sevColor.warning}`}>
                     {t(`alerts.severity_${inc.severity}`)}
                   </span>
                   <span className={`text-xs font-black lg:hidden ${statusColor[inc.status] || ''}`}>

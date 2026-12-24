@@ -91,7 +91,7 @@ export default function CreateServerResourceFields({
               <button
                 type="button"
                 onClick={onResetJavaAuto}
-                className="text-[11px] font-bold text-pastel-blue hover:underline inline-flex items-center gap-1"
+                className="text-xs font-bold text-pastel-blue hover:underline inline-flex items-center gap-1"
               >
                 <RotateCcw size={11} />
                 <span>{t('servers.java_auto_follow', { major: effectiveRecommendedJava })}</span>
@@ -113,7 +113,7 @@ export default function CreateServerResourceFields({
               return <option key={ver} value={String(ver)}>{baseLabel}{recSuffix}</option>
             })}
           </select>
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
             {t('servers.java_recommended_hint', { major: effectiveRecommendedJava })}
           </p>
         </div>
@@ -158,7 +158,7 @@ export default function CreateServerResourceFields({
             className={inputClassName}
           />
           {form.server_type === 'mc_xbox_broadcast' && (
-            <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
               {t('servers.port_mc_xbox_broadcast_hint')}
             </p>
           )}
@@ -248,7 +248,7 @@ export default function CreateServerResourceFields({
             >
               {t('server_settings.auto_start_on_boot')}
             </label>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+            <p className="text-xs text-gray-400 dark:text-gray-500">
               {t('server_settings.auto_start_on_boot_desc')}
             </p>
           </div>
@@ -269,7 +269,7 @@ export default function CreateServerResourceFields({
             >
               {t('server_settings.auto_restart_on_crash')}
             </label>
-            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+            <p className="text-xs text-gray-400 dark:text-gray-500">
               {t('server_settings.auto_restart_on_crash_desc')}
             </p>
           </div>

@@ -78,11 +78,11 @@ export default function BackupPathPresetBar({
   }
 
   const chipCls =
-    'rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-45 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200'
+    'rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-45 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200'
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2 dark:border-dream-border dark:bg-dream-bg/40">
-      <span className="inline-flex items-center gap-1 px-1 text-[10.5px] font-black text-gray-600 dark:text-gray-300">
+      <span className="inline-flex items-center gap-1 px-1 text-xs font-black text-gray-600 dark:text-gray-300">
         <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
         <span>{t('backup.target_presets_label')}</span>
       </span>

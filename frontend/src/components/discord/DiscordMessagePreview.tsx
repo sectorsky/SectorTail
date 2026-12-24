@@ -147,14 +147,14 @@ export default function DiscordMessagePreview({
 
   return (
     <div className="min-w-0 space-y-2 overflow-hidden rounded-2xl border border-pastel-blue/35 bg-gray-900 p-2.5 text-gray-100 shadow-puffy-dark sm:p-3.5 dark:border-dream-border">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-gray-800 pb-2 text-[10.5px] font-bold">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-gray-800 pb-2 text-xs font-bold">
         <span className="inline-flex min-w-0 items-center gap-1.5 text-gray-300">
           <Eye size={12} className="shrink-0" />
           <span className="truncate">{t('discord_ui.preview_title')}</span>
         </span>
         <div className="flex items-center gap-1.5">
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${
               mentionsAllowed ? 'bg-amber-900/50 text-amber-300' : 'bg-emerald-900/50 text-emerald-300'
             }`}
           >
@@ -191,10 +191,10 @@ export default function DiscordMessagePreview({
             <span className="min-w-0 break-words text-sm font-bold text-white [overflow-wrap:anywhere]">
               {senderName}
             </span>
-            <span className="shrink-0 rounded bg-[#5865F2] px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white">
+            <span className="shrink-0 rounded bg-[#5865F2] px-1.5 py-0.5 text-xs font-extrabold tracking-wide text-white">
               APP
             </span>
-            <span className="text-[10.5px] text-gray-400">{samples.time}</span>
+            <span className="text-xs text-gray-400">{samples.time}</span>
           </div>
 
           {contentText && (
@@ -211,7 +211,7 @@ export default function DiscordMessagePreview({
               <div className="flex min-w-0 flex-col-reverse gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   {embedAuthorName && (
-                    <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-gray-200">
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-gray-200">
                       {embedAuthorIcon && <img src={embedAuthorIcon} alt="" onError={() => markBroken(embedAuthorIcon)} className="h-5 w-5 shrink-0 rounded-full object-cover" />}
                       <span className="min-w-0 break-words [overflow-wrap:anywhere]">{embedAuthorName}</span>
                     </div>
@@ -222,10 +222,10 @@ export default function DiscordMessagePreview({
                     <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                       {template.embed_fields.map((field, idx) => (
                         <div key={idx} className={field.inline ? 'min-w-0 col-span-1' : 'min-w-0 sm:col-span-2'}>
-                          <p className="min-w-0 break-words text-[10.5px] font-black text-gray-200 [overflow-wrap:anywhere]">
+                          <p className="min-w-0 break-words text-xs font-black text-gray-200 [overflow-wrap:anywhere]">
                             {expandPreviewText(field.name, samples) || '\u200b'}
                           </p>
-                          <p className="min-w-0 whitespace-pre-wrap break-words text-[11px] text-gray-300 [overflow-wrap:anywhere]">
+                          <p className="min-w-0 whitespace-pre-wrap break-words text-xs text-gray-300 [overflow-wrap:anywhere]">
                             {expandPreviewText(field.value, samples) || '\u200b'}
                           </p>
                         </div>
@@ -239,7 +239,7 @@ export default function DiscordMessagePreview({
               {embedImage && <img src={embedImage} alt="" onError={() => markBroken(embedImage)} className="mt-2 max-h-40 w-full rounded-xl bg-gray-900 object-cover" />}
 
               {(embedFooter || template.embed_timestamp) && (
-                <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[10px] text-gray-400">
+                <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-gray-400">
                   {embedFooterIcon && <img src={embedFooterIcon} alt="" onError={() => markBroken(embedFooterIcon)} className="h-4 w-4 shrink-0 rounded-full object-cover" />}
                   <span className="min-w-0 break-words [overflow-wrap:anywhere]">
                     {embedFooter}{embedFooter && template.embed_timestamp ? ' • ' : ''}{template.embed_timestamp ? samples.timestamp : ''}
@@ -254,7 +254,7 @@ export default function DiscordMessagePreview({
           )}
 
           {usesIconAttachment && hasEmbedContent && (
-            <p className="inline-flex min-w-0 items-start gap-1 break-words text-[10px] text-gray-400 [overflow-wrap:anywhere]">
+            <p className="inline-flex min-w-0 items-start gap-1 break-words text-xs text-gray-400 [overflow-wrap:anywhere]">
               <Paperclip size={10} className="mt-0.5 shrink-0" />
               <span>{t('discord_ui.preview_attachment_note')}</span>
             </p>

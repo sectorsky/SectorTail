@@ -170,7 +170,7 @@ export default function ServerDetailHeader({
                   type="button"
                   onClick={() => void handleCopyAddress()}
                   title={t('server_detail.copy_address_hint')}
-                  className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-[11px] font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
+                  className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
                 >
                   <span>{connectAddress}</span>
                   {copiedAddr ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} className="text-gray-400" />}
@@ -250,7 +250,7 @@ export default function ServerDetailHeader({
         <div className="mt-3 max-w-2xl sm:mt-4">
           <div className="mb-1.5 flex items-center gap-1.5">
             <MessageSquare size={12} className="text-gray-400 dark:text-gray-500" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {isBedrock ? t('server_detail.motd_title_bedrock') : t('server_detail.motd_title_java')}
             </span>
           </div>

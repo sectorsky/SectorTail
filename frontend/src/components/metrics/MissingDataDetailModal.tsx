@@ -194,7 +194,7 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
                         <td className="px-3 py-2 text-gray-700 dark:text-gray-200">
                           {t(labelKey)}
                           {field === 'tps' && tpsNotMeasured > 0 && (
-                            <span className="ml-2 text-[10px] text-gray-400">
+                            <span className="ml-2 text-xs text-gray-400">
                               ({t('analytics.missing_not_measured')}: {tpsNotMeasured})
                             </span>
                           )}
@@ -226,7 +226,7 @@ export default function MissingDataDetailModal({ open, onClose, metrics, t, fmtT
                     <tbody className="divide-y divide-pastel-blue/20 dark:divide-dream-border font-semibold">
                       {errorRows.map(([code, { count, sample }]) => (
                         <tr key={code}>
-                          <td className="px-3 py-2 font-mono text-[11px] text-red-500">{code}</td>
+                          <td className="px-3 py-2 font-mono text-xs text-red-500">{code}</td>
                           <td className="px-3 py-2 text-right font-bold text-gray-900 dark:text-white">{count}</td>
                           <td className="px-3 py-2 text-gray-500 dark:text-gray-400 max-w-[16rem] truncate">{sample || '—'}</td>
                         </tr>

@@ -113,7 +113,7 @@ export default function AutomationRunNowModal({
                 />
                 <span className="space-y-1">
                   <span className="block font-bold">{t('automation.run_now_bypass_label')}</span>
-                  <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                  <span className="block text-xs text-gray-500 dark:text-gray-400">
                     {t('automation.run_now_bypass_hint')}
                   </span>
                 </span>
@@ -133,7 +133,7 @@ export default function AutomationRunNowModal({
                 type="button"
                 onClick={() => void onConfirm({ bypassConditions: hasConditions ? bypassConditions : false })}
                 disabled={loading}
-                className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold text-white shadow-btn transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-bold shadow-btn transition-all disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? <LoadingSpinner size="sm" hideText /> : <Zap size={14} />}
                 <span>{t('automation.run_now')}</span>

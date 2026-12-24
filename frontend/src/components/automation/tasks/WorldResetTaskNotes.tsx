@@ -36,7 +36,7 @@ export default function WorldResetTaskNotes({ params, isBedrock }: Props) {
           <p
             key={key}
             role="note"
-            className={`flex items-start gap-2 rounded-2xl border px-3 py-2 text-[11px] leading-relaxed ${
+            className={`flex items-start gap-2 rounded-2xl border px-3 py-2 text-xs leading-relaxed ${
               warning
                 ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
                 : 'border-pastel-blue/30 bg-pastel-blue/10 text-gray-600 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'

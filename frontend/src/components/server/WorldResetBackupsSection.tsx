@@ -66,7 +66,7 @@ export default function WorldResetBackupsSection({
                 <p className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white">
                   {b.filename}
                 </p>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
                   {label(b.dimension)} · {b.size_mb} MB · {formatDate(b.created_at, timezone, locale)}
                 </p>
               </div>
@@ -74,7 +74,7 @@ export default function WorldResetBackupsSection({
                 type="button"
                 disabled={!canWrite || isRunning || restoring}
                 onClick={() => onRequestRestore(b)}
-                className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
+                className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40"
               >
                 <RotateCcw size={13} />
                 <span>{t('world_manager.restore_backup_btn')}</span>

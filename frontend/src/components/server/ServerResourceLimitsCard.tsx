@@ -76,7 +76,7 @@ export default function ServerResourceLimitsCard({
         <div className="space-y-1">
           <p className="leading-relaxed">{t('resource_limits.rss_hint')}</p>
           {(hostMemoryTotalMb !== null || recommendedRssMb !== null) && (
-            <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+            <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
               {hostMemoryTotalMb !== null &&
                 `${t('servers.host_ram_label', { gb: (hostMemoryTotalMb / 1024).toFixed(1) })} `}
               {recommendedRssMb !== null &&
@@ -117,7 +117,7 @@ export default function ServerResourceLimitsCard({
             placeholder="e.g. 200 (%)"
             className={SETTINGS_INPUT_CLS + ' text-sm font-semibold disabled:opacity-60'}
           />
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
             {t('resource_limits.cpu_quota_hint')}
           </p>
         </div>

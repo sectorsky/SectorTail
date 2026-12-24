@@ -377,7 +377,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
 
   const renderDetailRow = (label: string, value: ReactNode) => (
     <div className="flex flex-col gap-0.5">
-      <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="text-xs font-black uppercase tracking-wider text-gray-400">{label}</p>
       <div className="text-sm font-semibold text-gray-700 dark:text-gray-200 break-all">{value}</div>
     </div>
   )
@@ -395,7 +395,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
 
   const renderLicenseText = (text: unknown) => (
     <div className="flex flex-col gap-1">
-      <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+      <p className="text-xs font-black uppercase tracking-wider text-gray-400">
         {t('about.license_text_heading')}
       </p>
       {typeof text === 'string' && text ? (
@@ -415,7 +415,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
     if (!Array.isArray(bundled) || bundled.length === 0) return null
     return (
       <div className="flex flex-col gap-1">
-        <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+        <p className="text-xs font-black uppercase tracking-wider text-gray-400">
           {t('about.detail_label_bundled')}
         </p>
         <div className="space-y-2">
@@ -426,7 +426,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
                 {item?.licenses ? ` (${String(item.licenses)})` : ''}
               </p>
               {typeof item?.licenseText === 'string' && item.licenseText && (
-                <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                <pre className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs text-gray-500 dark:text-gray-400">
                   {item.licenseText}
                 </pre>
               )}
@@ -454,7 +454,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
         {renderLicenseText(data.licenseText)}
         {typeof data.noticeText === 'string' && data.noticeText && (
           <div className="flex flex-col gap-1">
-            <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+            <p className="text-xs font-black uppercase tracking-wider text-gray-400">
               {t('about.detail_label_notice')}
             </p>
             <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-all rounded-xl bg-gray-50 p-3 font-mono text-xs text-gray-600 dark:bg-dream-bg dark:text-gray-300">
@@ -476,7 +476,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
       {renderLicenseText(data.LicenseText)}
       {typeof data.NoticeText === 'string' && data.NoticeText && (
         <div className="flex flex-col gap-1">
-          <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+          <p className="text-xs font-black uppercase tracking-wider text-gray-400">
             {t('about.detail_label_notice')}
           </p>
           <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-all rounded-xl bg-gray-50 p-3 font-mono text-xs text-gray-600 dark:bg-dream-bg dark:text-gray-300">
@@ -518,13 +518,13 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           {item.licenseTextMissing && (
             <span
               title={t('licenses.missing_text')}
-              className="flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+              className="flex-shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
             >
               !
             </span>
           )}
           {license && (
-            <span className="flex-shrink-0 rounded-full bg-pastel-blue/20 px-2 py-0.5 text-[10px] font-black text-blue-700 dark:text-blue-300">
+            <span className="flex-shrink-0 rounded-full bg-pastel-blue/20 px-2 py-0.5 text-xs font-black text-blue-700 dark:text-blue-300">
               {String(license)}
             </span>
           )}
@@ -753,7 +753,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           <Link
             href="/support"
             onClick={() => onClose()}
-            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-pastel-pink/70 to-pastel-purple/70 px-3.5 py-2 text-xs font-black text-gray-800 dark:from-dream-neon-pink/30 dark:to-dream-neon-purple/30 dark:text-white"
+            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl bg-gradient-to-r from-pastel-pink/70 to-pastel-purple/70 px-3.5 py-2 text-xs font-black text-gray-800 dark:from-dream-neon-pink/30 dark:to-dream-neon-purple/30"
           >
             <Heart size={13} />
             <span>{t('about.support_link')}</span>
@@ -761,7 +761,7 @@ export default function AboutAppModal({ open, onClose }: { open: boolean; onClos
           <Link
             href="/contributors"
             onClick={() => onClose()}
-            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-black text-gray-800 dark:text-white"
+            className="btn-puffy inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-black text-gray-800"
           >
             <Award size={13} />
             <span>{t('about.contributors_link')}</span>

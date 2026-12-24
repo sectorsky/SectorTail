@@ -92,7 +92,7 @@ export default function AlertDiscordChannelSection({
             type="button"
             disabled={disabled}
             onClick={() => writeTemplate(null)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 px-2.5 py-1 text-[11px] font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-300"
+            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 px-2.5 py-1 text-xs font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-300"
           >
             <RotateCcw size={11} />
             <span>{t('alerts.discord_template_reset')}</span>
@@ -101,7 +101,7 @@ export default function AlertDiscordChannelSection({
       </div>
 
       {!isCustom ? (
-        <p className="rounded-xl bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-600 dark:bg-dream-bg/50 dark:text-gray-300">
+        <p className="rounded-xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-600 dark:bg-dream-bg/50 dark:text-gray-300">
           {t('alerts.discord_template_default_hint')}
         </p>
       ) : (

@@ -96,7 +96,7 @@ export default function NotificationCardActions({
       {notif.type === 'automation_confirmation' && typeof rest.confirmation_id === 'string' && rest.confirmation_id && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {confirmationState ? (
-            <span className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+            <span className="rounded-lg bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
               {confirmationState === 'approved'
                 ? t('automation.confirmation_approved')
                 : confirmationState === 'rejected'
@@ -129,7 +129,7 @@ export default function NotificationCardActions({
       {notif.type === 'alert' && incidentId && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {proposalAction && (proposalState ? (
-            <span className="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+            <span className="rounded-lg bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
               {proposalState === 'approved' ? t('alerts.proposal_approved') : t('alerts.proposal_rejected')}
             </span>
           ) : (
@@ -155,7 +155,7 @@ export default function NotificationCardActions({
           <Link
             href={`/alerts/incidents/${incidentId}`}
             onClick={(ev) => { ev.stopPropagation(); if (!notif.is_read) onMarkRead?.(); onClose() }}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-500 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-bold text-blue-500 hover:underline"
           >
             <ExternalLink size={11} /> {t('alerts.open_incident')}
           </Link>
@@ -205,7 +205,7 @@ export default function NotificationCardActions({
                 ev.stopPropagation()
                 onToggleDetail()
               }}
-              className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-pastel-blue hover:bg-pastel-blue/10 hover:underline dark:text-dream-neon-blue dark:hover:bg-dream-surface/60"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-pastel-blue hover:bg-pastel-blue/10 hover:underline dark:text-dream-neon-blue dark:hover:bg-dream-surface/60"
             >
               <Code2 size={11} />
               {t(detailExpanded ? 'notifications.hide_raw_detail' : 'notifications.show_raw_detail')}

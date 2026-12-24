@@ -130,7 +130,7 @@ export default function ServerCategoryAppSelector({
             ))}
           </select>
           {categoryDesc && (
-            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 truncate" title={categoryDesc}>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 truncate" title={categoryDesc}>
               {categoryDesc}
             </p>
           )}
@@ -168,12 +168,12 @@ export default function ServerCategoryAppSelector({
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
                 {categoryLabel}
               </span>
               <span
                 className={cn(
-                  'text-[11px] font-bold px-2 py-0.5 rounded-full',
+                  'text-xs font-bold px-2 py-0.5 rounded-full',
                   SERVER_TYPE_COLORS[normalizedValue] || 'bg-pastel-blue/20 text-gray-700 dark:text-gray-200',
                 )}
               >

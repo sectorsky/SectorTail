@@ -201,7 +201,7 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
               <select className={inputCls} value={form.metric} onChange={e => { const m = e.target.value; setForm(f => ({ ...f, metric: m, unit: resolveUnit(m, f.operator) })) }}>
                 {METRICS.map(m => <option key={m} value={m}>{t(`alerts.metric_${m}`)}</option>)}
               </select>
-              <p className="mt-1 text-[10.5px] leading-snug text-gray-500 dark:text-gray-400">
+              <p className="mt-1 text-xs leading-snug text-gray-500 dark:text-gray-400">
                 {t(`alerts.metric_tip_${form.metric}`)}
               </p>
             </div>

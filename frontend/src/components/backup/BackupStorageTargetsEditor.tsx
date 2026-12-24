@@ -606,7 +606,7 @@ export default function BackupStorageTargetsEditor({
               <div className="flex flex-wrap items-center gap-2 text-sm font-black text-gray-700 dark:text-white">
                 <Cloud size={16} className="text-pink-400" />
                 <span>{target.name || t('backup.storage_target')}</span>
-                <span className="rounded-full bg-pastel-blue/30 px-2 py-0.5 text-[10px] font-black text-gray-500 dark:bg-dream-bg dark:text-gray-200">
+                <span className="rounded-full bg-pastel-blue/30 px-2 py-0.5 text-xs font-black text-gray-500 dark:bg-dream-bg dark:text-gray-200">
                   {storageTypeLabel(target.storage_type)}
                 </span>
                 <AuthStateBadge state={target.auth_state} />
@@ -728,7 +728,7 @@ export default function BackupStorageTargetsEditor({
 
             {/* EN: Saved credential metadata banner. JA: 保存済みクレデンシャルのメタデータバナー。 */}
             {(target.has_access_token || target.has_refresh_token || target.has_client_secret) && (
-              <div className="rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-600 dark:border-dream-border dark:bg-dream-bg/40 dark:text-gray-300">
+              <div className="rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 px-3 py-2 text-xs text-gray-600 dark:border-dream-border dark:bg-dream-bg/40 dark:text-gray-300">
                 {t('backup.destination.credentialsKept')}
                 {' · '}
                 {target.has_client_secret ? t('backup.destination.savedClientSecret') : null}
@@ -825,7 +825,7 @@ export default function BackupStorageTargetsEditor({
                 )}
 
                 {target.last_test_message && (
-                  <span className="ml-auto max-w-xs truncate text-[11px] text-gray-400">
+                  <span className="ml-auto max-w-xs truncate text-xs text-gray-400">
                     {translateI18nText(target.last_test_message, t)}
                   </span>
                 )}

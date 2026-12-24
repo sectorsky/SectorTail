@@ -23,7 +23,7 @@
 | **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
 | **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
 | **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合検査 |
-| **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入、および 300 行を超えるコンポーネントを検出 |
+| **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入、`text-xs`（13px）より小さい文字、および 300 行を超えるコンポーネントを検出 |
 | **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性、およびコードから導出できる記載値の検証（`scripts/doc_facts.py`） |
 
 ---
@@ -55,6 +55,10 @@ cd frontend
 npm run licenses           # generate-licenses.js + validate-licenses.js を連続実行
 npm run validate-licenses  # または node scripts/validate-licenses.js
 ```
+
+次の 2 つの同梱アセットには個別の条件があり、[NOTICE](../../NOTICE) にも記載しています。
+- **Rounded M+ 1c**（[frontend/src/app/fonts/](../../frontend/src/app/fonts/OFL.txt)）: SIL Open Font License 1.1。サブセットは [scripts/build_ui_fonts.py](../../scripts/build_ui_fonts.py) で再生成できます。
+- **キャラクター画像**（[frontend/public/images/cast/](../../frontend/public/images/cast/LICENSE.md)）: GPL の対象外です。改変版を配布する場合は削除または差し替えが必要です。画像がない場合、アプリはロゴを表示します。
 
 ---
 

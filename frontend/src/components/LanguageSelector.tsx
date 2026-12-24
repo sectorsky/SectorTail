@@ -85,7 +85,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false, d
         <CountryFlagIcon code={currentCode} size="md" />
         <span className="flex-1 text-left min-w-0">
           <span className="block font-black text-sm text-gray-800 dark:text-white truncate leading-tight">{currentLabel}</span>
-          <span className="block text-[10px] font-mono text-gray-400 leading-tight">{currentCode}</span>
+          <span className="block text-xs font-mono text-gray-400 leading-tight">{currentCode}</span>
         </span>
         <ChevronDown size={15} className="text-gray-400 group-hover:text-pastel-pink transition-colors flex-shrink-0" />
       </button>

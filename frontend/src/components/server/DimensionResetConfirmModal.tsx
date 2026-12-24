@@ -75,7 +75,7 @@ export default function DimensionResetConfirmModal({
               type="button"
               onClick={onConfirm}
               disabled={loading}
-              className="btn-puffy px-4 py-2 text-xs font-bold bg-pastel-pink text-white hover:brightness-105 disabled:opacity-50"
+              className="btn-puffy px-4 py-2 text-xs font-bold bg-pastel-pink hover:brightness-105 disabled:opacity-50"
             >
               {loading ? t('world_manager.reset_executing') : t('world_manager.execute_reset')}
             </button>

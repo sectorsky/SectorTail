@@ -36,7 +36,7 @@ export default function CreateServerModBedrockFields({
               <p className="text-xs font-black text-red-600 dark:text-red-400">
                 {t('servers.bedrock_fetch_failed')}
               </p>
-              <p className="text-[10px] text-red-400 dark:text-red-500 mt-0.5">
+              <p className="text-xs text-red-400 dark:text-red-500 mt-0.5">
                 {t('servers.bedrock_fetch_retry')}
               </p>
             </div>
@@ -55,7 +55,7 @@ export default function CreateServerModBedrockFields({
           placeholder={t('servers.bedrock_manual_placeholder')}
           className="w-full px-4 py-2.5 rounded-2xl border-2 font-mono text-xs font-semibold border-pastel-pink/50 dark:border-dream-neon-pink/30 bg-white dark:bg-dream-bg text-gray-700 dark:text-gray-100 focus:outline-none focus:border-pastel-pink"
         />
-        <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">
+        <p className="text-xs text-gray-400 dark:text-gray-500 font-mono">
           {t('servers.bedrock_manual_example')}
         </p>
         <a
@@ -87,7 +87,7 @@ export default function CreateServerModBedrockFields({
               onChange={(e) => verState.setShowNeoforgeUnstable(e.target.checked)}
               className="w-3 h-3 rounded accent-pastel-pink"
             />
-            <span className="text-[10px] text-gray-400">{t('servers.show_unstable')}</span>
+            <span className="text-xs text-gray-400">{t('servers.show_unstable')}</span>
           </label>
         </div>
         {visible.length > 0 ? (
@@ -165,7 +165,7 @@ export default function CreateServerModBedrockFields({
                 onChange={(e) => verState.setShowFabricUnstable(e.target.checked)}
                 className="w-3 h-3 rounded accent-pastel-pink"
               />
-              <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_unstable')}</span>
+              <span className="text-xs text-gray-400 font-normal">{t('servers.show_unstable')}</span>
             </label>
           </label>
           {verState.fabricLoaders.length > 0 ? (

@@ -163,10 +163,10 @@ export default function AdminLogsPage() {
                           <div className="truncate font-mono text-xs font-bold text-gray-800 dark:text-white" title={item.filename}>
                             {item.filename}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
                             <span
                               className={cn(
-                                'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
+                                'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold',
                                 isZip
                                   ? 'bg-pastel-pink/25 text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
                                   : 'bg-pastel-blue/20 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
@@ -187,7 +187,7 @@ export default function AdminLogsPage() {
                             type="button"
                             onClick={() => selectPreview(item)}
                             title={t('admin_logs.preview_btn')}
-                            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+                            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
                           >
                             <Eye size={13} />
                           </button>
@@ -196,7 +196,7 @@ export default function AdminLogsPage() {
                             disabled={downloadingFile === item.filename}
                             onClick={() => void downloadFile(item.filename)}
                             title={t('admin_logs.download_btn')}
-                            className="rounded-xl border border-pastel-pink/40 bg-white px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-pink/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+                            className="rounded-xl border border-pastel-pink/40 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-pink/20 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
                           >
                             <Download size={13} />
                           </button>

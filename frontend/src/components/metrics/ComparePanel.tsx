@@ -128,7 +128,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
         <span>{t('analytics.compare_title')}</span>
       </h2>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <label className="text-[11px] font-semibold text-gray-400">
+        <label className="text-xs font-semibold text-gray-400">
           {t('analytics.compare_metric')}
           <select
             value={metric}
@@ -140,7 +140,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
             ))}
           </select>
         </label>
-        <label className="text-[11px] font-semibold text-gray-400">
+        <label className="text-xs font-semibold text-gray-400">
           {t('analytics.compare_normalize')}
           <select
             value={normalize}
@@ -153,7 +153,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
           </select>
         </label>
         {data && data.excluded_servers > 0 && (
-          <span className="text-[11px] font-semibold text-amber-500">
+          <span className="text-xs font-semibold text-amber-500">
             {t('analytics.compare_excluded', { count: data.excluded_servers })}
           </span>
         )}
@@ -167,7 +167,7 @@ export default function ComparePanel({ servers, rangeParams, t, formatTime }: Pr
               type="button"
               aria-pressed={on}
               onClick={() => toggle(s.id)}
-              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${
                 on ? 'border-transparent text-gray-700 dark:text-white' : 'border-gray-300 text-gray-400 opacity-60 dark:border-dream-border'
               }`}
               style={on ? { backgroundColor: `${COLORS[i % COLORS.length]}55` } : undefined}

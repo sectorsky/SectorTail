@@ -106,7 +106,7 @@ export default function TriageWidget({
                 <Clock size={16} className="text-amber-600 dark:text-dream-neon-yellow shrink-0" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-dream-neon-yellow">
+                    <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-dream-neon-yellow">
                       {t('dashboard.triage_confirm_label')}
                     </span>
                     <span className="text-sm font-bold text-gray-800 dark:text-white truncate">
@@ -160,14 +160,14 @@ export default function TriageWidget({
               <AlertTriangle size={16} className="text-red-500 dark:text-red-400 shrink-0" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300">
+                  <span className="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300">
                     {t('dashboard.triage_alert_label')} · {inc.severity}
                   </span>
                   <span className="text-sm font-bold text-gray-800 dark:text-white truncate">
                     {inc.rule_name || inc.metric}
                   </span>
                   {inc.has_proposal && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-pastel-purple/40 dark:bg-purple-900/40 text-purple-800 dark:text-dream-neon-purple">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-pastel-purple/40 dark:bg-purple-900/40 text-purple-800 dark:text-dream-neon-purple">
                       {t('dashboard.triage_proposal_badge')}
                     </span>
                   )}
@@ -196,7 +196,7 @@ export default function TriageWidget({
               <span className="text-sm font-bold text-gray-800 dark:text-white truncate">
                 {srv.display_name || srv.name}
               </span>
-              <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300">
+              <span className="text-xs font-black px-2 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300">
                 {srv.ghost
                   ? t('dashboard.triage_server_lost')
                   : srv.crash_guard_open
@@ -221,7 +221,7 @@ export default function TriageWidget({
               className="flex items-center justify-between gap-3 flex-wrap p-3 rounded-2xl bg-pastel-pink/20 dark:bg-dream-bg/60 border border-pastel-pink/40 dark:border-dream-border"
             >
               <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 mr-2">
+                <span className="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 mr-2">
                   {t('dashboard.triage_failed_notif')}
                 </span>
                 <span className="text-sm font-bold text-gray-800 dark:text-white">

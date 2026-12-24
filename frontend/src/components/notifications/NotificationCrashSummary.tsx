@@ -38,7 +38,7 @@ export default function NotificationCrashSummary({ notif, rest, t, onClose }: No
         <Link
           href={`/servers/${notif.server_id}`}
           onClick={(ev) => { ev.stopPropagation(); onClose() }}
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-500 hover:underline dark:text-blue-300"
+          className="inline-flex items-center gap-1 text-xs font-bold text-blue-500 hover:underline dark:text-blue-300"
         >
           <ExternalLink size={11} /> {t('notifications.crash_open_server')}
         </Link>

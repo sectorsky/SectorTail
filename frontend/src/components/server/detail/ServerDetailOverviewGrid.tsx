@@ -66,7 +66,7 @@ function InfoCard({
         <Icon size={compact ? 16 : 18} />
       </div>
       <div className="min-w-0 flex-1 text-left">
-        <p className={cn('truncate font-bold text-gray-500 dark:text-gray-400', compact ? 'text-[11px]' : 'text-xs')}>
+        <p className={cn('truncate font-bold text-gray-500 dark:text-gray-400', compact ? 'text-xs' : 'text-xs')}>
           {label}
         </p>
         <p className={cn('break-words font-black leading-tight text-gray-700 dark:text-white', compact ? 'text-sm' : 'text-base')}>
@@ -78,7 +78,7 @@ function InfoCard({
               sameSizeSub
                 ? 'break-words font-black leading-tight text-gray-700 dark:text-white'
                 : 'mt-0.5 break-words font-semibold leading-tight text-gray-500 dark:text-gray-400',
-              compact ? (sameSizeSub ? 'text-sm' : 'text-[11px]') : sameSizeSub ? 'text-base' : 'text-xs',
+              compact ? (sameSizeSub ? 'text-sm' : 'text-xs') : sameSizeSub ? 'text-base' : 'text-xs',
             )}
           >
             {subValue}

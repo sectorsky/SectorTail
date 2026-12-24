@@ -63,7 +63,7 @@ export default function GroupMembersRolesTab({
     <>
       <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'members' ? '' : 'hidden'}`}>
         <div className="space-y-4">
-          <p className="text-[11px] text-gray-400">
+          <p className="text-xs text-gray-400">
             {isCreateMode ? t('groups.members_hint_create') : t('groups.members_hint')}
           </p>
           <div className="border border-pastel-blue/20 dark:border-dream-border rounded-xl p-3 max-h-[260px] overflow-y-auto space-y-1">
@@ -88,20 +88,20 @@ export default function GroupMembersRolesTab({
                   <span className="text-xs font-bold text-gray-700 dark:text-gray-200 flex-1">
                     {u.display_name || u.username}
                   </span>
-                  <span className="text-[10px] text-gray-400">{u.username}</span>
+                  <span className="text-xs text-gray-400">{u.username}</span>
                   {u.role === 'admin' && <Lock size={11} className="text-amber-500" />}
                 </label>
               )
             })}
             {users.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_members')}</p>}
           </div>
-          <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
+          <p className="text-xs text-gray-400">{t('groups.tab_save_hint')}</p>
         </div>
       </div>
 
       <div className={`overflow-y-auto flex-1 pr-1 pb-1 ${activeTab === 'roles' ? '' : 'hidden'}`}>
         <div className="space-y-4">
-          <p className="text-[11px] text-gray-400">
+          <p className="text-xs text-gray-400">
             {isCreateMode ? t('groups.roles_hint_create') : t('groups.roles_hint')}
           </p>
           <div className="border border-pastel-blue/20 dark:border-dream-border rounded-xl p-3 max-h-[260px] overflow-y-auto space-y-1">
@@ -127,7 +127,7 @@ export default function GroupMembersRolesTab({
                     {r.name}
                   </span>
                   {r.is_system_role && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-dream-neon-yellow">
+                    <span className="inline-flex items-center gap-1 text-xs font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-dream-neon-yellow">
                       <Lock size={9} /> {t('roles.system_role_short')}
                     </span>
                   )}
@@ -136,7 +136,7 @@ export default function GroupMembersRolesTab({
             })}
             {roles.length === 0 && <p className="text-xs text-gray-400">{t('groups.no_roles_assigned')}</p>}
           </div>
-          <p className="text-[11px] text-gray-400">{t('groups.tab_save_hint')}</p>
+          <p className="text-xs text-gray-400">{t('groups.tab_save_hint')}</p>
 
           {rolePermKeys.length > 0 && (
             <div>

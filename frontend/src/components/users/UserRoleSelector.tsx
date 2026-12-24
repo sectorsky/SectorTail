@@ -47,7 +47,7 @@ export default function UserRoleSelector({ allRoles, selectedRoleIds, onToggleRo
           />
           <span className="text-sm font-bold text-gray-700 dark:text-gray-200 flex-1">{r.name}</span>
           {r.is_system_role && (
-            <span title={t('roles.system_role')} className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700">
+            <span title={t('roles.system_role')} className="inline-flex items-center gap-1 text-xs font-black px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700">
               <Lock size={10} /> {t('roles.system_role_short')}
             </span>
           )}

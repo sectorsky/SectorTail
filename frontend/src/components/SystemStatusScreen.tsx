@@ -175,14 +175,14 @@ export default function SystemStatusScreen({
               <button
                 type="button"
                 onClick={() => void handleCopyDiag()}
-                className="inline-flex select-none items-center gap-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-[11px] font-bold text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-bg/60"
+                className="inline-flex select-none items-center gap-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-xs font-bold text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:text-gray-300 dark:hover:bg-dream-bg/60"
               >
                 {copiedDiag ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                 <span>{copiedDiag ? t('common.copied') : t('system_status.copy_diagnostics')}</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
               {diagnostic && (
                 <span>
                   {t('system_status.diagnostic_label')}: <code className="font-mono select-all">{diagnostic}</code>

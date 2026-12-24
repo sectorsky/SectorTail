@@ -163,7 +163,7 @@ export default function TaskDynamicForm({
 
       {advanced.length > 0 && (
         <div className="rounded-2xl border border-pastel-blue/25 bg-white/40 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-          <div className="flex w-full items-center gap-1 px-1 py-0.5 text-[11px] font-black text-gray-500 dark:text-gray-300">
+          <div className="flex w-full items-center gap-1 px-1 py-0.5 text-xs font-black text-gray-500 dark:text-gray-300">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
@@ -209,7 +209,7 @@ export default function TaskDynamicForm({
       )}
 
       {!definition.implemented && (
-        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
           {t('automation.task_pending_impl')}
         </p>
       )}

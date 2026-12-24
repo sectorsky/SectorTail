@@ -42,6 +42,10 @@ HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 # JA: Tailwind 任意値での色指定正規表現 (bg-[#...] text-[#...] border-[#...] 等)。
 ARB_COLOR_RE = re.compile(r"(?:bg|text|border|from|to|via|ring|shadow)-\[#")
 
+# EN: Text sizes below text-xs (13px), which are too small to read comfortably on phones.
+# JA: スマホで読みにくい、text-xs（13px）より小さい文字サイズ指定。
+SMALL_TEXT_RE = re.compile(r"text-\[(?:\d|1[0-2])(?:\.\d+)?px\]")
+
 # EN: Hints allowed within line comments for external fixed colors.
 # JA: 外部固定色として行内に許可されるヒント文字列。
 ALLOW_HINTS = ("design-allow", "minecraft", "motd", "discord")
@@ -162,6 +166,8 @@ def main() -> int:
                     f"{rel}:{lineno}: Tailwind arbitrary color class '{m.group(0)}...' is prohibited. "
                     f"Use @theme design tokens instead (DESIGN.md §9)"
                 )
+            for m in SMALL_TEXT_RE.finditer(line):
+                violations.append(f"{rel}:{lineno}: '{m.group(0)}' is too small. Use text-xs or larger (DESIGN.md §3)")
             for m in HEX_RE.finditer(line):
                 violations.append(
                     f"{rel}:{lineno}: Raw HEX color '{m.group(0)}' is prohibited. "

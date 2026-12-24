@@ -129,7 +129,7 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
           <button
             type="button"
             onClick={() => applyCommandPreset(PRE_FLUSH_COMMANDS)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
           >
             <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
             <span>{t('backup.task_preset_pre_flush')}</span>
@@ -139,7 +139,7 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
           <button
             type="button"
             onClick={() => applyCommandPreset(POST_RESUME_COMMANDS)}
-            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+            className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
           >
             <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
             <span>{t('backup.task_preset_post_resume')}</span>
@@ -177,7 +177,7 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
             className="h-28 w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-4 py-3 font-mono text-sm text-gray-700 outline-none focus:border-pastel-pink/60 dark:border-dream-border dark:bg-dream-bg dark:text-white"
             placeholder={t('backup.task_command_placeholder')}
           />
-          <p className="mt-1 text-[11px] text-gray-400">{t('backup.task_command_lines_hint')}</p>
+          <p className="mt-1 text-xs text-gray-400">{t('backup.task_command_lines_hint')}</p>
         </label>
       )}
     </div>

@@ -112,7 +112,7 @@ export default function RecoveryCodesSection() {
         </button>
       ) : (
         <form onSubmit={submitRegenerate} className="space-y-3 pt-1">
-          <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">
+          <p className="text-xs font-bold text-amber-600 dark:text-amber-300">
             {t('mfa.recovery_regenerate_warn')}
           </p>
           <input

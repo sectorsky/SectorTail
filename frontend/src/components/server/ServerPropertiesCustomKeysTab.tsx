@@ -50,7 +50,7 @@ export default function ServerPropertiesCustomKeysTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+        <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
           {t('server_properties.common_keys_label')}
         </span>
         {COMMON_CUSTOM_KEYS.map((item) => (
@@ -62,7 +62,7 @@ export default function ServerPropertiesCustomKeysTab({
               setNewKey(item.key)
               if (!newVal.trim() && item.defaultVal) setNewVal(item.defaultVal)
             }}
-            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-0.5 font-mono text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:bg-dream-surface dark:text-dream-neon-blue"
+            className="rounded-xl border border-pastel-blue/40 bg-white px-2 py-0.5 font-mono text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:bg-dream-surface dark:text-dream-neon-blue"
           >
             {item.key}
           </button>
@@ -89,7 +89,7 @@ export default function ServerPropertiesCustomKeysTab({
           type="button"
           onClick={handleAdd}
           disabled={disabled}
-          className="btn-puffy px-3 py-2 text-xs font-bold text-gray-700 dark:text-white flex items-center justify-center gap-1 disabled:opacity-40"
+          className="btn-puffy px-3 py-2 text-xs font-bold text-gray-700 flex items-center justify-center gap-1 disabled:opacity-40"
         >
           <Plus size={14} />
           {t('server_properties.add_custom_key')}

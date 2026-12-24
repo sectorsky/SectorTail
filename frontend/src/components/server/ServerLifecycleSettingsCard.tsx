@@ -117,7 +117,7 @@ export default function ServerLifecycleSettingsCard({
                 disabled={disabled}
                 className={inputCls}
               />
-              <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                 {t('server_settings.max_crash_restarts_hint')}
               </p>
             </div>
@@ -142,7 +142,7 @@ export default function ServerLifecycleSettingsCard({
                 disabled={disabled}
                 className={inputCls}
               />
-              <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
                 {t('server_settings.crash_restart_delay_sec_hint')}
               </p>
             </div>

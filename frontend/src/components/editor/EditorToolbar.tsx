@@ -105,7 +105,7 @@ export default function EditorToolbar({
           disabled={locked}
           onClick={onToggleEol}
           title={t('editor.convert_eol')}
-          className="rounded-lg border border-pastel-blue/30 px-2 py-1 text-[11px] font-black text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-300"
+          className="rounded-lg border border-pastel-blue/30 px-2 py-1 text-xs font-black text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-300"
         >
           {eol}
         </button>
@@ -113,12 +113,12 @@ export default function EditorToolbar({
 
       <div className="ml-auto flex flex-shrink-0 flex-wrap items-center gap-2.5">
         {syntaxError ? (
-          <span title={syntaxError} className="inline-flex max-w-[220px] items-center gap-1 truncate rounded-xl bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:bg-red-900/35 dark:text-red-300 lg:max-w-sm xl:max-w-md">
+          <span title={syntaxError} className="inline-flex max-w-[220px] items-center gap-1 truncate rounded-xl bg-red-100 px-2.5 py-1 text-xs font-bold text-red-700 dark:bg-red-900/35 dark:text-red-300 lg:max-w-sm xl:max-w-md">
             <AlertTriangle size={12} className="shrink-0" />
             <span className="truncate">{syntaxError}</span>
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-xl bg-pastel-green/30 px-2.5 py-1 text-[11px] font-bold text-green-700 dark:bg-green-900/25 dark:text-green-300">
+          <span className="inline-flex items-center gap-1 rounded-xl bg-pastel-green/30 px-2.5 py-1 text-xs font-bold text-green-700 dark:bg-green-900/25 dark:text-green-300">
             <CheckCircle2 size={12} />
             <span>{t('editor.syntax_ok')}</span>
           </span>

@@ -154,7 +154,7 @@ export default function UserPermissionPanel({
 
   const renderSourceBadge = (src: EffectivePermission['source']) => {
     const m = SOURCE_BADGE_MAP[src] || SOURCE_BADGE_MAP.none
-    return <span className={`text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap ${m.cls}`}>{t(m.key)}</span>
+    return <span className={`text-xs font-black px-1.5 py-0.5 rounded whitespace-nowrap ${m.cls}`}>{t(m.key)}</span>
   }
 
   if (!loaded) return <p className="text-xs text-gray-400">{t('common.loading')}</p>
@@ -163,7 +163,7 @@ export default function UserPermissionPanel({
     const keys = Array.from(createSelectedKeys || [])
     return (
       <div className="space-y-4">
-        <p className="text-[11px] text-gray-500 dark:text-gray-400 inline-flex items-start gap-1.5">
+        <p className="text-xs text-gray-500 dark:text-gray-400 inline-flex items-start gap-1.5">
           <Info size={12} className="mt-0.5 flex-shrink-0" />
           {t('users.grants_create_mode_hint')}
         </p>
@@ -192,7 +192,7 @@ export default function UserPermissionPanel({
   return (
     <div className="space-y-4">
       {isAdminUser && (
-        <p className="text-[11px] text-amber-600 dark:text-dream-neon-yellow font-bold inline-flex items-center gap-1">
+        <p className="text-xs text-amber-600 dark:text-dream-neon-yellow font-bold inline-flex items-center gap-1">
           <Lock size={11} /> {t('users.admin_grants_locked_hint')}
         </p>
       )}
@@ -206,7 +206,7 @@ export default function UserPermissionPanel({
           <div className="border border-pastel-blue/20 dark:border-dream-border rounded-xl p-2 max-h-[180px] overflow-y-auto space-y-1">
             {visibleGrants.map(g => (
               <div key={g.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs ${g.is_active ? '' : 'opacity-50'}`}>
-                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${g.effect === 'deny' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'}`}>
+                <span className={`text-xs font-black px-1.5 py-0.5 rounded ${g.effect === 'deny' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'}`}>
                   {g.effect === 'deny' ? t('users.grant_effect_deny') : t('users.grant_effect_allow')}
                 </span>
                 <span className="font-bold text-gray-700 dark:text-gray-200 flex-1 break-words" title={g.permission_key}>
@@ -223,7 +223,7 @@ export default function UserPermissionPanel({
             ))}
             {pendingAdds.map(p => (
               <div key={p.tempId} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs bg-amber-50/60 dark:bg-amber-900/20">
-                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${p.effect === 'deny' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'}`}>
+                <span className={`text-xs font-black px-1.5 py-0.5 rounded ${p.effect === 'deny' ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300' : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'}`}>
                   {p.effect === 'deny' ? t('users.grant_effect_deny') : t('users.grant_effect_allow')}
                 </span>
                 <span className="font-bold text-gray-700 dark:text-gray-200 flex-1 break-words" title={p.permission_key}>
@@ -231,7 +231,7 @@ export default function UserPermissionPanel({
                 </span>
                 <span className="text-gray-400 truncate max-w-[90px]">{p.server_id ? (serverNameMap[p.server_id] || p.server_id) : t('users.grant_scope_all')}</span>
                 <span className="text-gray-400 whitespace-nowrap">{p.expires_at ? formatDateTZ(p.expires_at) : t('users.grant_no_expiry')}</span>
-                <span className="text-[10px] font-black px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-dream-neon-yellow">{t('common.unsaved')}</span>
+                <span className="text-xs font-black px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-dream-neon-yellow">{t('common.unsaved')}</span>
                 {canManage && (
                   <button type="button" onClick={() => unstageAdd(p.tempId)} className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/30 text-red-400" aria-label={t('common.delete')}>
                     <Trash2 size={13} />
@@ -245,7 +245,7 @@ export default function UserPermissionPanel({
 
       <div>
         <label className="block text-xs font-bold text-gray-500 dark:text-gray-300 mb-1">{t('users.effective_section_label')}</label>
-        <p className="text-[11px] text-gray-400 mb-1">{t('users.effective_section_hint')}</p>
+        <p className="text-xs text-gray-400 mb-1">{t('users.effective_section_hint')}</p>
         <div className="border border-pastel-blue/20 dark:border-dream-border rounded-xl p-2 max-h-[220px] overflow-y-auto space-y-1">
           {mergedEffective.map(ep => (
             <div key={ep.key} className="flex items-center gap-2 px-2 py-1 rounded-lg text-xs">

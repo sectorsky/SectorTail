@@ -43,7 +43,7 @@ export default function AdvancedTelemetryAccordion({
             <p className="text-sm font-black text-gray-800 dark:text-white truncate">
               {t('server_detail.advanced_telemetry_title')}
             </p>
-            <p className="text-[11px] font-semibold text-gray-400 truncate">
+            <p className="text-xs font-semibold text-gray-400 truncate">
               {t('server_detail.advanced_telemetry_desc')}
             </p>
           </div>

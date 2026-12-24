@@ -254,11 +254,11 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
                       <entry.icon size={17} className="flex-shrink-0 text-blue-500 dark:text-dream-neon-blue" />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-extrabold truncate">{entry.label}</p>
-                        <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-400 truncate">
+                        <p className="text-xs font-semibold text-gray-400 dark:text-gray-400 truncate">
                           {entry.subtitle}
                         </p>
                       </div>
-                      <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black bg-pastel-blue/20 dark:bg-dream-surface text-gray-600 dark:text-gray-300">
+                      <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-xs font-black bg-pastel-blue/20 dark:bg-dream-surface text-gray-600 dark:text-gray-300">
                         {categoryLabel(entry.category)}
                       </span>
                       {isSelected && <CornerDownLeft size={14} className="flex-shrink-0 text-gray-500 dark:text-gray-300" />}
@@ -268,7 +268,7 @@ export default function CommandPaletteModal({ open, onClose }: CommandPaletteMod
               )}
             </div>
 
-            <div className="px-4 py-2 border-t border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-surface/50 flex items-center justify-between text-[11px] font-bold text-gray-400 dark:text-gray-400">
+            <div className="px-4 py-2 border-t border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-surface/50 flex items-center justify-between text-xs font-bold text-gray-400 dark:text-gray-400">
               <span>{t('command_palette.hint_arrows')}</span>
               <span>ESC</span>
             </div>

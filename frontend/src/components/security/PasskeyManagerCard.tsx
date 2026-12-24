@@ -208,12 +208,12 @@ export default function PasskeyManagerCard() {
                   <div className="flex flex-wrap items-center gap-2">
                     <KeyRound size={14} className="text-blue-500 dark:text-dream-neon-blue shrink-0" />
                     <span className="font-black text-sm text-gray-800 dark:text-white truncate">{item.label}</span>
-                    <span className="rounded-full bg-pastel-blue/20 dark:bg-dream-surface px-2 py-0.5 text-[11px] font-bold text-blue-700 dark:text-dream-neon-blue">
+                    <span className="rounded-full bg-pastel-blue/20 dark:bg-dream-surface px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-dream-neon-blue">
                       {algLabel(item.cose_alg)}
                     </span>
                   </div>
                 )}
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
                   {t('security.passkeys.meta_dates', {
                     created: new Date(item.created_at).toLocaleDateString(),
                     lastUsed: item.last_used_at ? new Date(item.last_used_at).toLocaleString() : t('security.passkeys.never_used'),
@@ -238,7 +238,7 @@ export default function PasskeyManagerCard() {
                     type="button"
                     onClick={() => setPendingDelete(item)}
                     disabled={busy}
-                    className="btn-puffy btn-puffy-danger px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                    className="btn-puffy btn-puffy-danger px-2.5 py-1.5 text-xs font-bold disabled:opacity-50"
                     aria-label={t('common.delete')}
                   >
                     <Trash2 size={14} />

@@ -151,7 +151,7 @@ export default function ServerCard({
             <button
               type="button"
               onClick={() => setConfirmEula(true)}
-              className="inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-0.5 text-[11px] font-black text-amber-700 shadow-xs hover:bg-amber-100 dark:bg-dream-surface dark:text-amber-200"
+              className="inline-flex items-center gap-1 rounded-xl bg-white px-2.5 py-0.5 text-xs font-black text-amber-700 shadow-xs hover:bg-amber-100 dark:bg-dream-surface dark:text-amber-200"
             >
               <FileCheck2 size={12} /> {t('servers.accept_eula_quick')}
             </button>
@@ -166,12 +166,12 @@ export default function ServerCard({
               key={tg}
               type="button"
               onClick={() => onTagClick?.(tg)}
-              className="rounded-full border border-pastel-blue/30 bg-pastel-blue/15 px-2 py-0.5 text-[10px] font-bold text-gray-700 hover:bg-pastel-blue/30 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200"
+              className="rounded-full border border-pastel-blue/30 bg-pastel-blue/15 px-2 py-0.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/30 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200"
             >
               #{tg}
             </button>
           ))}
-          {tags.length > 3 && <span className="text-[10px] font-bold text-gray-400">+{tags.length - 3}</span>}
+          {tags.length > 3 && <span className="text-xs font-bold text-gray-400">+{tags.length - 3}</span>}
         </div>
       )}
 
@@ -192,7 +192,7 @@ export default function ServerCard({
               <button
                 type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void executeRetryDownload() }}
                 disabled={!!actionLoading}
-                className="btn-puffy relative z-10 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold text-blue-700 dark:text-dream-neon-blue disabled:opacity-50"
+                className="btn-puffy relative z-10 flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold disabled:opacity-50"
               >
                 {actionLoading === 'retry_download' ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
                 {actionLoading === 'retry_download' ? t('server_detail.processing') : t('servers.retry_download')}
@@ -233,7 +233,7 @@ export default function ServerCard({
                 type="button"
                 onClick={(e) => { e.preventDefault(); e.stopPropagation(); executeCancelDownload() }}
                 disabled={actionLoading === 'cancel_download' || runningTask?.status === 'cancelling'}
-                className="btn-puffy relative z-10 flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-300 disabled:opacity-50"
+                className="btn-puffy relative z-10 flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold disabled:opacity-50"
               >
                 {actionLoading === 'cancel_download' || runningTask?.status === 'cancelling'
                   ? <RefreshCw size={12} className="animate-spin" />

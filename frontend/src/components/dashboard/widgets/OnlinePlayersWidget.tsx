@@ -57,7 +57,7 @@ export default function OnlinePlayersWidget({ data }: OnlinePlayersWidgetProps) 
                     <span className="font-bold text-sm text-gray-800 dark:text-white truncate">
                       {srv.display_name || srv.name}
                     </span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-purple/30 dark:border-dream-border">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-purple/30 dark:border-dream-border">
                       {srv.source === 'live' ? t('dashboard.player_source_live') : t('dashboard.player_source_log')}
                     </span>
                   </div>

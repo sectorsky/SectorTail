@@ -103,7 +103,7 @@ export default function PlayerInventoryModal({
                   {detail?.name || playerIdentifier}
                 </h3>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                     detail?.is_online
                       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
                       : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
@@ -112,7 +112,7 @@ export default function PlayerInventoryModal({
                   {detail?.is_online ? t('player_detail.online') : t('player_detail.offline')}
                 </span>
               </div>
-              <p className="text-[11px] font-mono text-gray-400 dark:text-gray-500">
+              <p className="text-xs font-mono text-gray-400 dark:text-gray-500">
                 {detail?.uuid || t('player_detail.offline_unknown_uuid')}
               </p>
             </div>

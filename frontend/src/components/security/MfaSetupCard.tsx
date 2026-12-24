@@ -130,7 +130,7 @@ export default function MfaSetupCard() {
           <h3 className="font-black text-gray-800 dark:text-white">{t('mfa.title')}</h3>
         </div>
         <span
-          className={`rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+          className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
             enabled
               ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-300'
               : required
@@ -143,7 +143,7 @@ export default function MfaSetupCard() {
       </div>
       <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">{t('mfa.desc')}</p>
       {/* EN: Display active MFA enforcement policy. JA: MFA 運用区分 (必須 / 任意 / 不要) を表示する。 */}
-      <p className="mb-4 text-[11px] font-bold text-gray-400">
+      <p className="mb-4 text-xs font-bold text-gray-400">
         {t('mfa.policy')}: {t(`mfa.policy_${policy}`)}
       </p>
 
@@ -160,7 +160,7 @@ export default function MfaSetupCard() {
           />
           {t('mfa.setup_dismissed_label')}
         </label>
-        <p className="pl-6 text-[11px] text-gray-400 dark:text-gray-400">{t('mfa.setup_dismissed_hint')}</p>
+        <p className="pl-6 text-xs text-gray-400 dark:text-gray-400">{t('mfa.setup_dismissed_hint')}</p>
       </div>
 
       {/* EN: When policy is required and unenrolled, enrollment uses the mandatory login flow.
@@ -263,7 +263,7 @@ export default function MfaSetupCard() {
                 placeholder={t('mfa.disable_code_placeholder')}
                 className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white/90 px-4 py-2.5 font-mono font-semibold text-gray-800 focus:border-pastel-blue focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
               />
-              <p className="mt-1 text-[11px] text-gray-400">{t('mfa.disable_code_hint')}</p>
+              <p className="mt-1 text-xs text-gray-400">{t('mfa.disable_code_hint')}</p>
             </div>
           </div>
           <div className="flex gap-2">

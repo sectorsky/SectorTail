@@ -85,7 +85,7 @@ export function GoogleDriveForm(props: FormProps) {
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-2 text-[11px] font-semibold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-2 text-xs font-semibold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
         {t('googleDrive.help.scopeNote')}
       </p>
       <RootPathField {...props} storageType="google_drive" placeholder={t('googleDrive.form.folderIdPlaceholder')} browseDisabled={browseDisabled} browseDisabledReason={browseDisabled ? t('googleDrive.help.credentialsRequired') : undefined} />

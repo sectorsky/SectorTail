@@ -224,7 +224,7 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
             <Copy size={15} />
           </button>
         </div>
-        <p className="text-[11px] text-gray-400 mt-1">{t('motd_editor.output_hint')}</p>
+        <p className="text-xs text-gray-400 mt-1">{t('motd_editor.output_hint')}</p>
 
         {/* アクション */}
         <div className="flex gap-3 mt-6">

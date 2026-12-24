@@ -190,7 +190,7 @@ export default function DatapacksTabView({
                           {item.base_name}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                             item.enabled
                               ? 'bg-pastel-green/35 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
                               : 'bg-pastel-pink/35 text-rose-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
@@ -199,7 +199,7 @@ export default function DatapacksTabView({
                           {item.enabled ? t('api.mods.status_enabled') : t('api.mods.status_disabled')}
                         </span>
                         {item.pack_format !== null && (
-                          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-[11px] font-bold text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
+                          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-xs font-bold text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
                             pack_format: {item.pack_format}
                           </span>
                         )}

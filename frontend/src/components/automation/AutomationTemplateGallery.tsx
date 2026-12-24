@@ -69,7 +69,7 @@ export default function AutomationTemplateGallery({ type, onSelect }: Props) {
                   </span>
                 </div>
                 {tpl.hasConditionBadge && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pastel-purple/25 text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-pastel-purple/25 text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
                     {t('automation.templates.condition_attached_badge')}
                   </span>
                 )}

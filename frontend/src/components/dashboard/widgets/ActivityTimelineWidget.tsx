@@ -109,14 +109,14 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
                         {resolveNotificationText(notif.title, t)}
                       </p>
                       {notif.message && (
-                        <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 truncate">
+                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
                           {resolveNotificationText(notif.message, t)}
                         </p>
                       )}
                     </div>
                   </div>
                   {timeStr && (
-                    <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-400 shrink-0">
+                    <span className="text-xs font-semibold text-gray-400 dark:text-gray-400 shrink-0">
                       {timeStr}
                     </span>
                   )}
@@ -150,13 +150,13 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
                     <p className="text-xs font-bold text-gray-800 dark:text-white truncate">
                       {actionLabel} {log.target ? `· ${log.target}` : ''}
                     </p>
-                    <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 truncate">
+                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">
                       {log.actor_name}
                     </p>
                   </div>
                 </div>
                 {timeStr && (
-                  <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-400 shrink-0">
+                  <span className="text-xs font-semibold text-gray-400 dark:text-gray-400 shrink-0">
                     {timeStr}
                   </span>
                 )}

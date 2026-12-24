@@ -54,7 +54,7 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
         {canWrite && (
           <Link
             href={`/servers/${serverId}/automation?create=world_reset`}
-            className="btn-puffy inline-flex shrink-0 items-center gap-1.5 self-start px-3 py-1.5 text-xs font-bold text-gray-700 dark:text-white"
+            className="btn-puffy inline-flex shrink-0 items-center gap-1.5 self-start px-3 py-1.5 text-xs font-bold text-gray-700"
           >
             <CalendarPlus size={14} /> {t('world_manager.auto_reset_setup')}
           </Link>
@@ -113,10 +113,10 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
 
           {history.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="text-[11px] font-bold text-gray-500 dark:text-gray-400">{t('world_manager.auto_reset_history')}</h4>
+              <h4 className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('world_manager.auto_reset_history')}</h4>
               <ul className="space-y-1.5">
                 {history.map((job) => (
-                  <li key={job.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  <li key={job.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
                     <span className={`rounded-full px-2 py-0.5 font-bold ${STATUS_TONE[job.status] ?? STATUS_TONE.cancelled}`}>
                       {t(`world_manager.auto_reset_status_${job.status}`)}
                     </span>

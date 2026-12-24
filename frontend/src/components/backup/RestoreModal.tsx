@@ -306,7 +306,7 @@ function TreeRow({
         ) : <FileText size={14} className="text-gray-400" />}
         <span className="truncate flex-1">{node.name}</span>
         {!node.is_dir && (
-          <span className="ml-2 text-[10px] text-gray-400 shrink-0">{formatBytes(node.size)}</span>
+          <span className="ml-2 text-xs text-gray-400 shrink-0">{formatBytes(node.size)}</span>
         )}
       </div>
       {isExpanded && node.is_dir && (
@@ -836,7 +836,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           <p className="text-sm text-gray-500 mb-1 truncate">{backup.name}</p>
           <p className="text-xs text-gray-400 mb-3">{t('backup.source_select_hint')}</p>
 
-          <div className="mb-3 flex items-center justify-between text-[11px] text-gray-400">
+          <div className="mb-3 flex items-center justify-between text-xs text-gray-400">
             {checkingSources ? (
               <span>{t('backup.source_checking_summary')}</span>
             ) : (
@@ -879,19 +879,19 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                   <Folder size={18} className="text-yellow-400 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-sm text-gray-700 dark:text-white truncate">{label}</div>
-                    <div className="text-[11px] text-gray-400 truncate">
+                    <div className="text-xs text-gray-400 truncate">
                       {s.destination_name && s.destination_name !== label ? `${s.destination_name} · ` : ''}
                       {s.remote_path || s.remote_root || s.remote_filename || ''}
                     </div>
                   </div>
-                  <span className={`text-[10px] font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
+                  <span className={`text-xs font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
                 </button>
               )
             })}
 
             {blocked.length > 0 && (
               <div className="pt-3 mt-3 border-t border-pastel-blue/20 space-y-2">
-                <p className="text-[11px] font-black text-gray-400">
+                <p className="text-xs font-black text-gray-400">
                   {t('backup.source_blocked_section')}
                 </p>
                 {blocked.map(({ source: s, ui }, i) => {
@@ -906,12 +906,12 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                       <Folder size={18} className="text-gray-300 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-sm text-gray-500 dark:text-gray-300 line-through truncate">{label}</div>
-                        <div className="text-[11px] text-gray-400 truncate">
+                        <div className="text-xs text-gray-400 truncate">
                           {s.destination_name && s.destination_name !== label ? `${s.destination_name} · ` : ''}
                           {s.remote_path || s.remote_root || s.remote_filename || ''}
                         </div>
                       </div>
-                      <span className={`text-[10px] font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
+                      <span className={`text-xs font-black ${ui.toneClass}`}>{t(ui.reasonKey)}</span>
                     </div>
                   )
                 })}
@@ -945,7 +945,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           <Download size={20} className="text-blue-500" /> {t('backup.restore_title')}
         </h2>
         <p className="text-sm text-gray-500 mb-1 truncate">{backup.name}</p>
-        <div className="text-[11px] text-gray-400 mb-4 flex items-center gap-2 flex-wrap">
+        <div className="text-xs text-gray-400 mb-4 flex items-center gap-2 flex-wrap">
           <span>
             {t(STORAGE_LABEL_KEYS[selectedSource.storage_type] || 'backup.source_label_local')}
           </span>
@@ -985,10 +985,10 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                   className="w-full pl-7 pr-2 py-1 text-xs rounded-xl border border-pastel-blue/30 bg-white/80 dark:bg-dream-bg dark:text-white outline-none focus:border-pastel-pink/60"
                 />
               </div>
-              <button type="button" onClick={expandAll} className="text-[11px] font-black text-blue-500 hover:underline">
+              <button type="button" onClick={expandAll} className="text-xs font-black text-blue-500 hover:underline">
                 {t('backup.preview_expand_all')}
               </button>
-              <button type="button" onClick={collapseAll} className="text-[11px] font-black text-gray-500 hover:underline">
+              <button type="button" onClick={collapseAll} className="text-xs font-black text-gray-500 hover:underline">
                 {t('backup.preview_collapse_all')}
               </button>
             </div>
@@ -1002,7 +1002,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                     previewErrorKey === 'backup.notif.decryption_failed' ||
                     backup.is_encrypted) && (
                     <div className="space-y-2 rounded-2xl border border-pastel-blue/40 bg-white/80 p-3 dark:border-dream-border dark:bg-dream-surface">
-                      <label className="block text-[11px] font-bold text-gray-600 dark:text-gray-300">
+                      <label className="block text-xs font-bold text-gray-600 dark:text-gray-300">
                         <Lock size={12} className="mr-1 inline" />
                         {t('backup.decryption_password_label')}
                       </label>
@@ -1045,7 +1045,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                         setSubmittedPassword(undefined)
                         setPreviewErrorKey(null)
                       }}
-                      className="text-[11px] font-black text-blue-500 hover:underline"
+                      className="text-xs font-black text-blue-500 hover:underline"
                     >
                       {t('backup.source_filter_label')}
                     </button>
@@ -1068,7 +1068,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
             <p className="text-xs text-gray-400 mt-2">
               {t('backup.preview_hint')}
             </p>
-            <p className="text-[11px] text-gray-500 dark:text-gray-300 mt-1">
+            <p className="text-xs text-gray-500 dark:text-gray-300 mt-1">
               {t('backup.preview_selection_summary', {
                 selected: selectionSummary.selected,
                 total: selectionSummary.total,
@@ -1095,7 +1095,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           <button
             onClick={() => setShowFinalConfirm(true)}
             disabled={submitting || !!previewError}
-            className="flex-1 btn-puffy btn-puffy-danger py-3 text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+            className="flex-1 btn-puffy btn-puffy-danger py-3 font-bold flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <Download size={16} /> {submitting ? t('common.loading') : t('backup.execute_restore')}
           </button>

@@ -150,7 +150,7 @@ export default function ExportPanel({
             </select>
           </>
         ) : format === 'xlsx' ? (
-          <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
+          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium">
             ({t('export.sheet_summary')} / {t('export.sheet_raw')} / {t('export.sheet_incidents')} / {t('export.sheet_events')})
           </span>
         ) : (
@@ -199,7 +199,7 @@ export default function ExportPanel({
           </button>
           {showFields && (
             <div className="mt-2.5 space-y-2">
-              <div className="flex flex-wrap gap-2 text-[11px]">
+              <div className="flex flex-wrap gap-2 text-xs">
                 <button type="button" onClick={() => setSelectedFields([...ALL_EXPORT_FIELDS])} className="px-2 py-0.5 rounded-lg bg-pastel-blue/30 font-bold text-gray-700 dark:text-white">
                   {t('common.select_all')}
                 </button>
@@ -207,7 +207,7 @@ export default function ExportPanel({
                   {t('analytics.export_fields_essential')}
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
                 {ALL_EXPORT_FIELDS.map((field) => {
                   const labelKey = `analytics.hm_field_${field}`
                   const lbl = t(labelKey)

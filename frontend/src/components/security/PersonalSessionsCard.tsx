@@ -149,12 +149,12 @@ export default function PersonalSessionsCard() {
                     {renderClientSummary(s)}
                   </span>
                   {s.current && (
-                    <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-black text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
                       {t('sessions.current_badge')}
                     </span>
                   )}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
                   <span className="font-mono">{s.ip_address || '-'}</span>
                   {s.geo_region && (
                     <span className="inline-flex items-center gap-1">

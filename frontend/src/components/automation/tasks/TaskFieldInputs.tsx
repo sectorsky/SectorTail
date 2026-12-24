@@ -227,7 +227,7 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {pairs.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
           {t('automation.task_headers_empty')}
         </p>
       )}

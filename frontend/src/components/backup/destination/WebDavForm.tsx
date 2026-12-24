@@ -32,13 +32,13 @@ export default function WebDavForm(props: FormProps) {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div className="md:col-span-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">{t('webdav.preset_label')}</span>
+        <span className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('webdav.preset_label')}</span>
         {WEBDAV_PRESETS.map((preset) => (
           <button
             key={preset.id}
             type="button"
             onClick={() => onCredentialsChange({ url: preset.url })}
-            className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+            className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
           >
             {preset.label}
           </button>

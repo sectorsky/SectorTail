@@ -161,7 +161,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
                   パスワード変更モーダル・ユーザー編集モーダルとの表記の統一。
                   文言は i18n キー users.password_rules_hint を使用 (ja/en 対応)。 */}
               {key === 'password' && (
-                <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('users.password_rules_hint')}</p>
+                <p className="text-xs text-gray-400 mt-1 leading-tight">{t('users.password_rules_hint')}</p>
               )}
             </div>
           ))}
@@ -181,7 +181,7 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
                 value={form.permission_level}
                 onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })}
                 className={inputCls} />
-              <p className="text-[11px] text-gray-400 mt-1 leading-tight">
+              <p className="text-xs text-gray-400 mt-1 leading-tight">
                 {form.role === 'admin' ? t('users.permission_admin') : t('users.permission_hint')}
               </p>
             </div>
@@ -196,12 +196,12 @@ export default function CreateUserModal({ onClose, onCreated }: Props) {
               onToggleRole={toggleRole}
               loaded={rolesLoaded}
             />
-            <p className="text-[11px] text-gray-400 mt-1 leading-tight">{t('users.roles_section_hint')}</p>
+            <p className="text-xs text-gray-400 mt-1 leading-tight">{t('users.roles_section_hint')}</p>
           </div>
 
             {/* EN: Hint explaining that accessible server scopes are managed at the role level.
                 JA: サーバーへのアクセス範囲はロール単位で管理される旨の案内を表示する。 */}
-          <p className="text-[11px] text-gray-400 leading-tight">{t('users.scope_managed_by_role_hint')}</p>
+          <p className="text-xs text-gray-400 leading-tight">{t('users.scope_managed_by_role_hint')}</p>
         </div>
         )}
         </div>

@@ -145,7 +145,7 @@ export default function ServerCloneModal({ sourceServer, onClose }: Props) {
                   <span className="text-xs font-bold text-gray-800 dark:text-white block">
                     {t('server_settings.clone_port_mode_auto')}
                   </span>
-                  <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
                     {t('server_settings.clone_port_mode_auto_desc')}
                   </span>
                 </div>
@@ -165,7 +165,7 @@ export default function ServerCloneModal({ sourceServer, onClose }: Props) {
                   <span className="text-xs font-bold text-gray-800 dark:text-white block">
                     {t('server_settings.clone_port_mode_inherit', { port: sourceServer.port })}
                   </span>
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                  <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold">
                     {t('server_settings.clone_port_mode_inherit_warn')}
                   </span>
                 </div>
@@ -185,7 +185,7 @@ export default function ServerCloneModal({ sourceServer, onClose }: Props) {
                   <span className="text-xs font-bold text-gray-800 dark:text-white block">
                     {t('server_settings.clone_port_mode_manual')}
                   </span>
-                  <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
                     {t('server_settings.clone_port_mode_manual_desc')}
                   </span>
                 </div>

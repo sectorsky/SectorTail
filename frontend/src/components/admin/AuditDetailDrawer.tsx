@@ -105,7 +105,7 @@ export default function AuditDetailDrawer({ log, actionLabel, onClose }: AuditDe
               <dt className="font-bold text-gray-400">{t('audit.header_actor')}</dt>
               <dd className="mt-0.5 font-semibold text-gray-800 dark:text-white">
                 {log.actor_name || t('common.unknown')}
-                {log.user_id && <span className="ml-1.5 font-mono text-[11px] text-gray-400">({log.user_id})</span>}
+                {log.user_id && <span className="ml-1.5 font-mono text-xs text-gray-400">({log.user_id})</span>}
               </dd>
             </div>
             <div>
@@ -137,7 +137,7 @@ export default function AuditDetailDrawer({ log, actionLabel, onClose }: AuditDe
                 <button
                   type="button"
                   onClick={() => void copyRawDetail()}
-                  className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+                  className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
                 >
                   <Copy size={12} />
                   <span>{t('common.copy')}</span>
@@ -161,7 +161,7 @@ export default function AuditDetailDrawer({ log, actionLabel, onClose }: AuditDe
                     </div>
                   ))}
                 </div>
-                <pre className="max-h-56 overflow-auto rounded-2xl bg-gray-900 p-3 font-mono text-[11px] leading-relaxed text-pastel-mint dark:bg-dream-bg">
+                <pre className="max-h-56 overflow-auto rounded-2xl bg-gray-900 p-3 font-mono text-xs leading-relaxed text-pastel-mint dark:bg-dream-bg">
                   {JSON.stringify(parsedDetail, null, 2)}
                 </pre>
               </div>

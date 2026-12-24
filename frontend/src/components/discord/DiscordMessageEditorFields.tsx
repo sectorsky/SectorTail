@@ -101,7 +101,7 @@ export default function DiscordMessageEditorFields({
     const label = t(labelKey)
     return (
       <div className="mb-1 flex items-center justify-between gap-2">
-        <label className="min-w-0 truncate text-[11px] font-bold text-gray-600 dark:text-gray-300">
+        <label className="min-w-0 truncate text-xs font-bold text-gray-600 dark:text-gray-300">
           {label}
         </label>
         <DiscordPlaceholderInsertButton
@@ -170,7 +170,7 @@ export default function DiscordMessageEditorFields({
               <input type="text" {...bindText('embed_title')} className={inputCls} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-bold text-gray-600 dark:text-gray-300">
+              <label className="mb-1 block text-xs font-bold text-gray-600 dark:text-gray-300">
                 {t('discord_ui.field_embed_color')}
               </label>
               <div className="flex items-center gap-1.5">
@@ -219,14 +219,14 @@ export default function DiscordMessageEditorFields({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-600 dark:text-gray-300">
+              <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
                 {t('discord_ui.field_embed_fields')}
               </span>
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => setField('embed_fields', [...value.embed_fields, { name: '', value: '', inline: true }])}
-                className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 px-2 py-0.5 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-200"
+                className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 px-2 py-0.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-200"
               >
                 <Plus size={11} /> {t('automation.embed_fields_add')}
               </button>
@@ -239,21 +239,21 @@ export default function DiscordMessageEditorFields({
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="min-w-0">
                       <div className="mb-1 flex items-center justify-between gap-1">
-                        <span className="truncate text-[10px] font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_name_ph')}</span>
+                        <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_name_ph')}</span>
                         <DiscordPlaceholderInsertButton context={placeholderContext} fieldLabel={t('automation.embed_fields_name_ph')} disabled={disabled} onInsert={(tok) => insertAt(nameKey, field.name, tok, (n) => updateEmbedField(idx, { name: n }))} />
                       </div>
                       <input ref={refFor(nameKey)} type="text" disabled={disabled} value={field.name} placeholder={t('automation.embed_fields_name_ph')} onChange={(e) => updateEmbedField(idx, { name: e.target.value })} className={inputCls} />
                     </div>
                     <div className="min-w-0">
                       <div className="mb-1 flex items-center justify-between gap-1">
-                        <span className="truncate text-[10px] font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_value_ph')}</span>
+                        <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_value_ph')}</span>
                         <DiscordPlaceholderInsertButton context={placeholderContext} fieldLabel={t('automation.embed_fields_value_ph')} disabled={disabled} onInsert={(tok) => insertAt(valKey, field.value, tok, (v) => updateEmbedField(idx, { value: v }))} />
                       </div>
                       <input ref={refFor(valKey)} type="text" disabled={disabled} value={field.value} placeholder={t('automation.embed_fields_value_ph')} onChange={(e) => updateEmbedField(idx, { value: e.target.value })} className={inputCls} />
                     </div>
                   </div>
                   <div className="flex items-center justify-between">
-                    <label className="flex items-center gap-1 px-0.5 text-[10.5px] font-bold text-gray-500 dark:text-gray-300">
+                    <label className="flex items-center gap-1 px-0.5 text-xs font-bold text-gray-500 dark:text-gray-300">
                       <input type="checkbox" disabled={disabled} checked={field.inline} onChange={(e) => updateEmbedField(idx, { inline: e.target.checked })} />
                       {t('automation.embed_fields_inline')}
                     </label>

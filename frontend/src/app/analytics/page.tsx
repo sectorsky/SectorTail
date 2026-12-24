@@ -442,7 +442,7 @@ export default function AnalyticsPage() {
 
             {/* 右側: 補助情報 (空白スペースの有効活用、中画面以上で表示) */}
             <div className="ml-auto hidden md:flex items-center gap-2.5 text-xs text-gray-400 font-semibold flex-shrink-0">
-              <span className="rounded-lg bg-pastel-blue/15 px-2 py-0.5 text-[11px] font-black text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+              <span className="rounded-lg bg-pastel-blue/15 px-2 py-0.5 text-xs font-black text-gray-600 dark:bg-dream-surface dark:text-gray-300">
                 {t(`analytics.granularity_${effectiveGranularity}`)}
               </span>
               <span className="inline-flex items-center gap-1"><YumekawaIcon name="pin" tone="pink" size={13} /><span>{timezone}</span></span>
@@ -458,7 +458,7 @@ export default function AnalyticsPage() {
                   className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
                 >
                   {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-xs font-black">
                     {t('analytics.missing_detail_btn')}
                   </span>
                 </button>
@@ -484,7 +484,7 @@ export default function AnalyticsPage() {
                     className="text-xs font-semibold text-amber-500 hover:text-amber-600 hover:underline underline-offset-2 cursor-pointer transition-colors inline-flex items-center gap-1"
                   >
                     {t('analytics.error_partial_detail', { missing: missingCount, total: metrics.length })}
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-[10px] font-black">
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-100/80 dark:bg-dream-surface text-xs font-black">
                       {t('analytics.missing_detail_btn')}
                     </span>
                   </button>
@@ -507,7 +507,7 @@ export default function AnalyticsPage() {
                 >
                   {t('analytics.custom_active')}
                   {customRange && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-dream-bg text-[10px] font-black text-pastel-blue">
+                    <span className="px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-dream-bg text-xs font-black text-pastel-blue">
                       {t('analytics.custom_applied_badge')}
                     </span>
                   )}

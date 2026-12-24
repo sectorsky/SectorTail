@@ -76,7 +76,7 @@ export default function WorldImportConfirmModal({
                 type="button"
                 onClick={onConfirm}
                 disabled={loading}
-                className="btn-puffy px-4 py-2 text-xs font-bold bg-pastel-pink text-white hover:brightness-105 disabled:opacity-50 flex items-center gap-1.5"
+                className="btn-puffy px-4 py-2 text-xs font-bold bg-pastel-pink hover:brightness-105 disabled:opacity-50 flex items-center gap-1.5"
               >
                 <Upload size={13} />
                 {loading ? t('world_manager.importing') : t('world_manager.import_confirm_submit')}

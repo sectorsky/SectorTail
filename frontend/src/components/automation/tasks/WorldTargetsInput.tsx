@@ -64,17 +64,17 @@ export default function WorldTargetsInput({ value, info, onChange, disabled }: P
       </div>
       {info?.status === 'loading' && <LoadingSpinner className="py-2" />}
       {info?.status === 'no_server' && (
-        <p className="text-[11px] text-gray-500 dark:text-gray-400">{t('automation.world_reset.select_server')}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{t('automation.world_reset.select_server')}</p>
       )}
       {info?.status === 'error' && (
-        <p className="text-[11px] text-red-500 dark:text-red-300">{t('automation.world_reset.load_error')}</p>
+        <p className="text-xs text-red-500 dark:text-red-300">{t('automation.world_reset.load_error')}</p>
       )}
       {info?.problem && (
-        <p className="text-[11px] text-red-500 dark:text-red-300">{translateI18nText(info.problem, t)}</p>
+        <p className="text-xs text-red-500 dark:text-red-300">{translateI18nText(info.problem, t)}</p>
       )}
       {extras.length + missing.length > 0 && (
         <fieldset className="space-y-1.5">
-          <legend className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <legend className="text-xs font-bold text-gray-500 dark:text-gray-300">
             {t('automation.world_reset.extra_worlds')}
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

@@ -149,7 +149,7 @@ export default function ChangeEventForm({
         >
           {t('analytics.event_submit')}
         </button>
-        <span className="text-[11px] text-gray-400 dark:text-gray-400">{t('analytics.event_occurred_at_hint')}</span>
+        <span className="text-xs text-gray-400 dark:text-gray-400">{t('analytics.event_occurred_at_hint')}</span>
       </div>
       {state === 'done' && <p role="status" className="text-xs text-green-600 dark:text-dream-neon-green font-semibold">{t('analytics.event_added')}</p>}
       {state === 'error' && <p role="status" className="text-xs text-red-500 dark:text-dream-neon-pink font-semibold">{t('analytics.event_add_failed')}</p>}
@@ -161,7 +161,7 @@ export default function ChangeEventForm({
             <div key={ev.id} className="flex items-center justify-between gap-2 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface/60 px-3 py-1.5 text-xs">
               <div className="min-w-0 flex-1">
                 <span className="font-bold text-gray-700 dark:text-white mr-2">{ev.label || t(`analytics.ev_${ev.event_type.replace(/\./g, '_')}`)}</span>
-                <span className="text-[11px] text-gray-400">{formatDateTZ(ev.occurred_at)}</span>
+                <span className="text-xs text-gray-400">{formatDateTZ(ev.occurred_at)}</span>
               </div>
               <button
                 type="button"

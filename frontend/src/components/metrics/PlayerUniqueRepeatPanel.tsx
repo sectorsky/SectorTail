@@ -94,13 +94,13 @@ export default function PlayerUniqueRepeatPanel({
   const kpiBox = (label: string, value: string | number, icon: React.ReactNode, sub?: string) => (
     <div className="card-puffy p-4 flex flex-col justify-between min-w-0">
       <div className="flex items-center justify-between gap-2 text-gray-400 mb-1">
-        <span className="text-[11px] font-bold truncate">{label}</span>
+        <span className="text-xs font-bold truncate">{label}</span>
         <span className="shrink-0">{icon}</span>
       </div>
       <div className="text-xl sm:text-2xl font-black text-gray-800 dark:text-white truncate">
         {value}
       </div>
-      {sub && <div className="text-[10px] text-gray-400 mt-1 truncate font-semibold">{sub}</div>}
+      {sub && <div className="text-xs text-gray-400 mt-1 truncate font-semibold">{sub}</div>}
     </div>
   )
 
@@ -245,25 +245,25 @@ export default function PlayerUniqueRepeatPanel({
           </h4>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-semibold">
             <div>
-              <div className="text-gray-400 text-[11px]">{t('analytics.pa_avg')}</div>
+              <div className="text-gray-400 text-xs">{t('analytics.pa_avg')}</div>
               <div className="text-base font-black text-gray-800 dark:text-white mt-0.5">
                 {data?.avg_concurrent ?? nm}
               </div>
             </div>
             <div>
-              <div className="text-gray-400 text-[11px]">{t('analytics.pa_peak')}</div>
+              <div className="text-gray-400 text-xs">{t('analytics.pa_peak')}</div>
               <div className="text-base font-black text-gray-800 dark:text-white mt-0.5">
                 {data?.peak_concurrent ?? nm}
               </div>
             </div>
             <div>
-              <div className="text-gray-400 text-[11px]">{t('analytics.pa_peak_hour')}</div>
+              <div className="text-gray-400 text-xs">{t('analytics.pa_peak_hour')}</div>
               <div className="text-base font-black text-gray-800 dark:text-white mt-0.5">
                 {fmtHour(data?.peak_hour ?? null)}
               </div>
             </div>
             <div>
-              <div className="text-gray-400 text-[11px]">{t('analytics.pa_sessions')}</div>
+              <div className="text-gray-400 text-xs">{t('analytics.pa_sessions')}</div>
               <div className="text-base font-black text-gray-800 dark:text-white mt-0.5">
                 {data?.session_count ?? 0}
               </div>

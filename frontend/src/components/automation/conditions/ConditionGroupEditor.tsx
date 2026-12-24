@@ -140,7 +140,7 @@ export default function ConditionGroupEditor({
         )}
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-gray-500 dark:text-gray-400">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-400">
           <Sparkles size={11} className="text-pastel-pink dark:text-dream-neon-pink" />
           {t('automation.condition_presets.label')}
         </span>
@@ -149,7 +149,7 @@ export default function ConditionGroupEditor({
             key={id}
             type="button"
             onClick={() => addPreset(id)}
-            className="rounded-xl border border-pastel-blue/35 bg-white px-2 py-0.5 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+            className="rounded-xl border border-pastel-blue/35 bg-white px-2 py-0.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
           >
             {t(key)}
           </button>

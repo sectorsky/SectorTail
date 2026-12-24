@@ -210,7 +210,7 @@ export default function ManualZipUpdateCard({
 
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-pastel-blue/15 dark:bg-dream-surface px-4 py-3">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+              <p className="text-xs font-black uppercase tracking-wider text-gray-400">
                 {t('update.zip.current_version')}
               </p>
               <p className="text-base font-black text-gray-700 dark:text-gray-200">
@@ -219,7 +219,7 @@ export default function ManualZipUpdateCard({
             </div>
             <ArrowRight size={18} className="text-gray-400 flex-shrink-0" />
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+              <p className="text-xs font-black uppercase tracking-wider text-gray-400">
                 {t('update.zip.target_version')}
               </p>
               <p className="text-base font-black text-blue-600 dark:text-dream-neon-blue">

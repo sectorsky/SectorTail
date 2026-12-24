@@ -70,7 +70,7 @@ export function CreateServerPresetBar({
               <div className="text-xs font-extrabold text-gray-800 dark:text-white leading-tight">
                 {t(preset.labelKey)}
               </div>
-              <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
+              <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
                 {t(preset.descKey)}
               </div>
             </button>
@@ -111,7 +111,7 @@ export default function CreateServerBasicFields({
               <span>{t('servers.memory_section_title')}</span>
             </span>
             {hostMemoryTotalMb !== null && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/40 dark:border-dream-border">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/80 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/40 dark:border-dream-border">
                 {t('servers.host_ram_label', {
                   gb: (hostMemoryTotalMb / 1024).toFixed(1),
                 })}

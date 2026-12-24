@@ -1,0 +1,136 @@
+// Copyright (C) 2026 SectorSky
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * EN: Tests for the shared layout parts: advanced sections, action menus, tabs, and mascot fallback.
+ * JA: 共通レイアウト部品（くわしい設定、操作メニュー、タブ、キャラクターの代替表示）のテスト。
+ */
+import React, { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ActionMenu from '@/components/ui/ActionMenu'
+import AdvancedSection from '@/components/ui/AdvancedSection'
+import CastImage from '@/components/ui/CastImage'
+import TabNav from '@/components/ui/TabNav'
+import { AuthContext, type AuthUser } from '@/contexts/AuthContext'
+import { useUiPreferences } from '@/hooks/useUiPreferences'
+import { appInfo } from '@/lib/appInfo'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const { savePreferences } = vi.hoisted(() => ({ savePreferences: vi.fn(() => Promise.resolve({ data: {} })) }))
+vi.mock('@/lib/api', () => ({ userApi: { updateMyUiPreferences: savePreferences }, authApi: {}, clearAuthCookie: () => {} }))
+vi.mock('@/contexts/I18nContext', () => ({ useI18n: () => ({ t: (key: string) => (key === 'ui.list_separator' ? ' / ' : key) }) }))
+
+let host: HTMLDivElement
+let root: Root
+const render = (node: React.ReactNode) => act(async () => root.render(node))
+const click = (element: Element | null | undefined) => act(async () => (element as HTMLElement).click())
+const button = (text: string) => Array.from(document.querySelectorAll('button')).find((el) => el.textContent?.includes(text))
+
+function Account({ advancedOpen, children }: { advancedOpen: boolean; children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>({
+    ui_preferences: { advanced_open: advancedOpen, dismissed_guides: [], home_seen_at: null },
+  } as unknown as AuthUser)
+  return <AuthContext.Provider value={{ user, setUser } as never}>{children}</AuthContext.Provider>
+}
+
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.clearAllMocks()
+})
+
+describe('AdvancedSection', () => {
+  it('names its contents while closed and keeps typed text after closing', async () => {
+    await render(
+      <Account advancedOpen={false}>
+        <AdvancedSection contents={['Java', 'JVM']}>
+          <input defaultValue="" />
+        </AdvancedSection>
+      </Account>,
+    )
+    const toggle = button('ui.advanced_title')
+    expect(toggle?.textContent).toContain('Java / JVM')
+    expect(host.querySelector('input')).toBeNull()
+
+    await click(toggle)
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    host.querySelector('input')!.value = 'typed'
+    await click(toggle)
+    expect(host.querySelector('input')!.value).toBe('typed')
+    expect(host.querySelector('input')!.closest('[hidden]')).not.toBeNull()
+  })
+
+  it('starts open for accounts that prefer it and follows a change of that preference', async () => {
+    function Toggle() {
+      const { update } = useUiPreferences()
+      return <button onClick={() => void update({ advanced_open: false })}>prefer closed</button>
+    }
+    await render(
+      <Account advancedOpen>
+        <Toggle />
+        <AdvancedSection contents={[]}>
+          <p>inside</p>
+        </AdvancedSection>
+      </Account>,
+    )
+    const toggle = button('ui.advanced_title')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+    await click(button('prefer closed'))
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(savePreferences).toHaveBeenCalledWith({ advanced_open: false })
+  })
+})
+
+describe('ActionMenu', () => {
+  it('hides unavailable actions, moves with the arrow keys, and returns focus', async () => {
+    const restart = vi.fn()
+    const remove = vi.fn()
+    await render(
+      <ActionMenu
+        items={[
+          { key: 'restart', label: 'Restart', onSelect: restart },
+          { key: 'kill', label: 'Force stop', onSelect: vi.fn(), hidden: true },
+          { key: 'map', label: 'Map', href: '/map', disabled: true },
+          { key: 'delete', label: 'Delete', onSelect: remove, danger: true },
+        ]}
+      />,
+    )
+    const trigger = host.querySelector('button')!
+    await click(trigger)
+    const menu = document.querySelector('[role="menu"]')!
+    expect(menu.textContent).not.toContain('Force stop')
+    expect(document.activeElement?.textContent).toBe('Restart')
+    await act(async () => menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    expect(document.activeElement?.textContent).toBe('Delete')
+    await click(document.activeElement)
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(restart).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('renders nothing when no action is available', async () => {
+    await render(<ActionMenu items={[{ key: 'a', label: 'A', hidden: true }]} />)
+    expect(host.innerHTML).toBe('')
+  })
+})
+
+it('TabNav marks only the current page', async () => {
+  await render(<TabNav label="tabs" active="b" items={[{ key: 'a', href: '/a', label: 'A' }, { key: 'b', href: '/b', label: 'B', badge: 120 }]} />)
+  expect(Array.from(host.querySelectorAll('[aria-current="page"]')).map((el) => el.getAttribute('href'))).toEqual(['/b'])
+  expect(host.textContent).toContain('99+')
+})
+
+it('CastImage falls back to the logo when the artwork is missing', async () => {
+  await render(<CastImage pose="wave" />)
+  const image = host.querySelector('img')!
+  expect(image.getAttribute('src')).toBe('/images/cast/wave.webp')
+  await act(async () => image.dispatchEvent(new Event('error')))
+  expect(image.getAttribute('src')).toBe(appInfo.logo)
+})

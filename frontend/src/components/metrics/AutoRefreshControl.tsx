@@ -57,7 +57,7 @@ export default function AutoRefreshControl({
   })()
 
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-400">
+    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-400">
       <label className="flex items-center gap-1">
         {t('analytics.refresh_label')}
         <select

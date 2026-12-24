@@ -105,7 +105,7 @@ export default function GatewayDiagnosticsCard() {
           {diag && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3 dark:border-dream-border dark:bg-dream-bg">
-                <div className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                <div className="text-xs font-bold text-gray-500 dark:text-gray-400">
                   {t('network.diag.upnp_status')}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-sm font-black text-gray-800 dark:text-white">
@@ -121,7 +121,7 @@ export default function GatewayDiagnosticsCard() {
               </div>
 
               <div className="rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3 dark:border-dream-border dark:bg-dream-bg">
-                <div className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                <div className="text-xs font-bold text-gray-500 dark:text-gray-400">
                   {t('network.diag.natpmp_status')}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5 text-sm font-black text-gray-800 dark:text-white">
@@ -137,7 +137,7 @@ export default function GatewayDiagnosticsCard() {
               </div>
 
               <div className="rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3 dark:border-dream-border dark:bg-dream-bg">
-                <div className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                <div className="text-xs font-bold text-gray-500 dark:text-gray-400">
                   {t('network.diag.gateway_lan')}
                 </div>
                 <div className="mt-1 truncate font-mono text-xs font-bold text-gray-800 dark:text-white">
@@ -146,7 +146,7 @@ export default function GatewayDiagnosticsCard() {
               </div>
 
               <div className="rounded-xl border border-pastel-blue/25 bg-pastel-blue/10 p-3 dark:border-dream-border dark:bg-dream-bg">
-                <div className="text-[11px] font-bold text-gray-500 dark:text-gray-400">
+                <div className="text-xs font-bold text-gray-500 dark:text-gray-400">
                   {t('network.diag.external_ip')}
                 </div>
                 <div className="mt-1 truncate font-mono text-xs font-bold text-gray-800 dark:text-white">

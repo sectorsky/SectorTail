@@ -236,7 +236,7 @@ export default function TaskFieldRow({
   return (
     <div className="min-w-0">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <label className="flex min-w-0 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+        <label className="flex min-w-0 items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
           <span className="truncate">
             {label}
             {field.required ? ' *' : ''}
@@ -261,7 +261,7 @@ export default function TaskFieldRow({
       {input}
       {showChannelHelper && (
         <p
-          className={`mt-1 rounded-2xl px-3 py-1.5 text-[10.5px] ${
+          className={`mt-1 rounded-2xl px-3 py-1.5 text-xs ${
             channelIdHelper.mode === 'inherited'
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200'
               : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-200'

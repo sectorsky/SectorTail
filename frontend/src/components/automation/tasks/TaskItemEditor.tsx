@@ -143,7 +143,7 @@ export default function TaskItemEditor({
           <span className="shrink-0 text-gray-500 dark:text-gray-300">
             {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           </span>
-          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 font-mono text-[10.5px] font-black text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
+          <span className="shrink-0 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 font-mono text-xs font-black text-gray-800 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
             #{index + 1}
           </span>
           <span className="min-w-0 flex-1 truncate text-xs font-black text-gray-800 dark:text-white">
@@ -155,12 +155,12 @@ export default function TaskItemEditor({
             )}
           </span>
           {dangerBadge && (
-            <span className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold sm:inline-flex ${dangerBadge.cls}`}>
+            <span className={`hidden shrink-0 rounded-full px-2 py-0.5 text-xs font-bold sm:inline-flex ${dangerBadge.cls}`}>
               {dangerBadge.label}
             </span>
           )}
           {!task.enabled && (
-            <span className="shrink-0 rounded-full bg-gray-200/80 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+            <span className="shrink-0 rounded-full bg-gray-200/80 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
               {t('automation.disabled')}
             </span>
           )}
@@ -183,7 +183,7 @@ export default function TaskItemEditor({
         <div className="space-y-3 border-t border-pastel-blue/25 px-2.5 py-3 sm:px-3.5 dark:border-dream-border">
           <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="min-w-0">
-              <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
                 {t('automation.task_category')}
                 <Tooltip text={t('automation.task_category_tip')} />
               </label>
@@ -209,7 +209,7 @@ export default function TaskItemEditor({
             </div>
 
             <div className="min-w-0">
-              <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
                 {t('automation.task_type_field')}
                 <Tooltip text={t('automation.task_type_field_tip')} />
               </label>
@@ -227,7 +227,7 @@ export default function TaskItemEditor({
                 ))}
               </select>
               {currentCategory && tasksForCat.length === 0 && (
-                <p className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
                   {t('automation.task_no_tasks_in_category_hint')}
                 </p>
               )}
@@ -235,7 +235,7 @@ export default function TaskItemEditor({
           </div>
 
           {def && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               {dangerBadge && <span className={`rounded-full px-2 py-0.5 font-bold sm:hidden ${dangerBadge.cls}`}>{dangerBadge.label}</span>}
               <span className="text-gray-500 dark:text-gray-400">{t(def.description_key)}</span>
               {categoryDef && <span className="text-gray-400 dark:text-gray-500">/ {t(categoryDef.label_key)}</span>}
@@ -268,7 +268,7 @@ export default function TaskItemEditor({
             <button
               type="button"
               onClick={() => setShowMeta((v) => !v)}
-              className="flex w-full items-center justify-between px-3 py-2 text-[11px] font-bold text-gray-600 transition-colors hover:bg-pastel-blue/10 dark:text-gray-300"
+              className="flex w-full items-center justify-between px-3 py-2 text-xs font-bold text-gray-600 transition-colors hover:bg-pastel-blue/10 dark:text-gray-300"
             >
               <span className="flex items-center gap-1.5">
                 <SlidersHorizontal size={12} />

@@ -79,7 +79,7 @@ export default function NotificationProgressSection({
     <>
       {!isEventCard && (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 dark:text-gray-300">
+          <div className="flex items-center justify-between text-xs font-bold text-gray-500 dark:text-gray-300">
             <span>
               {t('notifications.overall_progress')}
               {showTaskCount && <> · {t('notifications.task_count', { current: taskIndex, total: taskTotal })}</>}
@@ -91,7 +91,7 @@ export default function NotificationProgressSection({
 
       {showSub && (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold text-pink-500/80 dark:text-pink-300/80">
+          <div className="flex items-center justify-between text-xs font-bold text-pink-500/80 dark:text-pink-300/80">
             <span className="truncate">{subLabel || t('notifications.current_task')}</span>
             <span className="ml-2 flex shrink-0 items-center gap-2">
               {etaText && <span className="text-gray-400">{t('notifications.eta_label')}: {etaText}</span>}

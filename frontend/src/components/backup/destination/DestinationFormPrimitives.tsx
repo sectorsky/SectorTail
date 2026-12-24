@@ -55,7 +55,7 @@ export function Field({
           <span>{label}</span>
           {tooltip && <Tooltip variant={tooltipVariant} text={tooltip} />}
         </span>
-        {hint ? <span className="text-[10px] text-gray-400">{hint}</span> : null}
+        {hint ? <span className="text-xs text-gray-400">{hint}</span> : null}
       </div>
       {children}
     </label>
@@ -123,12 +123,12 @@ export function RootPathField({
         placeholder={isIdBased ? t('backup.destination.rootIdBasedPlaceholder') : placeholder || '/backups'}
       />
       {isIdBased && rootDisplayPath && (
-        <p className="mt-1 text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+        <p className="mt-1 text-xs font-semibold text-gray-500 dark:text-gray-300">
           {t('backup.destination.rootSelectedDisplay', { path: rootDisplayPath })}
         </p>
       )}
       {browseDisabled && browseDisabledReason && (
-        <p className="mt-1 text-[11px] font-semibold text-amber-600">{browseDisabledReason}</p>
+        <p className="mt-1 text-xs font-semibold text-amber-600">{browseDisabledReason}</p>
       )}
     </Field>
   )

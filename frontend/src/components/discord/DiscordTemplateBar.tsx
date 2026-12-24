@@ -150,7 +150,7 @@ export default function DiscordTemplateBar({
   return (
     <div className="space-y-2 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-gray-700 dark:text-gray-200">
+        <span className="inline-flex items-center gap-1.5 text-xs font-black text-gray-700 dark:text-gray-200">
           <LayoutTemplate size={13} className="text-pastel-pink dark:text-dream-neon-pink" />
           <span>{t('discord_ui.tpl_bar_label')}</span>
         </span>

@@ -19,6 +19,16 @@ export interface PermissionGrantBrief {
   server_id?: string | null
 }
 
+/**
+ * EN: Display preferences stored with the account and shared across devices.
+ * JA: アカウントに保存し、端末間で共有する表示設定。
+ */
+export interface UiPreferences {
+  advanced_open: boolean
+  dismissed_guides: string[]
+  home_seen_at: string | null
+}
+
 export interface AuthUser {
   id: string
   username: string
@@ -54,6 +64,8 @@ export interface AuthUser {
   group_permission_grants?: PermissionGrantBrief[]
   /** EN: Server scope evaluation result (null=all servers allowed / string[]=allowed IDs only). JA: サーバースコープ評価結果（null=全サーバー許可 / 配列=許可サーバーIDのみ）。 */
   server_scope_allowed?: string[] | null
+  /** EN: Display preferences of this account. JA: このアカウントの表示設定。 */
+  ui_preferences?: UiPreferences
 }
 
 interface AuthContextType {
@@ -78,7 +90,7 @@ interface AuthContextType {
   hasServerPermission: (key: string, serverId: string) => boolean
 }
 
-const AuthContext = createContext<AuthContextType | null>(null)
+export const AuthContext = createContext<AuthContextType | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user,      setUser]      = useState<AuthUser | null>(null)

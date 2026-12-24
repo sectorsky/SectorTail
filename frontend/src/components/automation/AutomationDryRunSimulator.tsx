@@ -67,7 +67,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
             ))}
           </select>
           {sim.selectedProfile && (
-            <p className="rounded-2xl bg-pastel-blue/20 px-3 py-2 font-mono text-[11px] text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+            <p className="rounded-2xl bg-pastel-blue/20 px-3 py-2 font-mono text-xs text-gray-600 dark:bg-dream-bg dark:text-gray-300">
               {describeTrigger(t, sim.selectedProfile.trigger)}
             </p>
           )}
@@ -89,7 +89,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
               }`}
             >
               <p className="font-bold">{t('automation.test_console.eval_mode_standard')}</p>
-              <p className="mt-0.5 text-[11px] opacity-80">{t('automation.test_console.eval_mode_standard_desc')}</p>
+              <p className="mt-0.5 text-xs opacity-80">{t('automation.test_console.eval_mode_standard_desc')}</p>
             </button>
             <button
               type="button"
@@ -101,7 +101,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
               }`}
             >
               <p className="font-bold">{t('automation.test_console.eval_mode_bypass')}</p>
-              <p className="mt-0.5 text-[11px] opacity-80">{t('automation.test_console.eval_mode_bypass_desc')}</p>
+              <p className="mt-0.5 text-xs opacity-80">{t('automation.test_console.eval_mode_bypass_desc')}</p>
             </button>
           </div>
         </div>
@@ -112,7 +112,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
               <span className="text-xs font-black text-gray-800 dark:text-white">{t('automation.test_console.overrides_title')}</span>
               <Tooltip text={t('automation.test_console.overrides_tip')} ariaLabel={t('automation.test_console.overrides_title')} />
             </div>
-            <button type="button" onClick={sim.resetOverrides} className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300">
+            <button type="button" onClick={sim.resetOverrides} className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300">
               <RotateCcw size={12} /> {t('automation.test_console.reset_btn')}
             </button>
           </div>
@@ -174,7 +174,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
             </div>
             <div className="flex flex-wrap gap-1.5">
               {sim.eventOptions.length === 0 && (
-                <p className="text-[11px] text-gray-400 dark:text-gray-400">{t('automation.test_console.no_mock_events')}</p>
+                <p className="text-xs text-gray-400 dark:text-gray-400">{t('automation.test_console.no_mock_events')}</p>
               )}
               {sim.eventOptions.map((evKey) => {
                 const active = sim.mockEvents.includes(evKey)
@@ -183,7 +183,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
                     key={evKey}
                     type="button"
                     onClick={() => sim.toggleMockEvent(evKey)}
-                    className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                    className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
                       active
                         ? 'border-violet-400 bg-violet-100 text-violet-900 dark:border-violet-400 dark:bg-violet-900/40 dark:text-violet-100'
                         : 'border-pastel-blue/30 bg-white/80 text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'
@@ -207,7 +207,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
         </div>
 
         <div className="rounded-2xl border border-pastel-blue/25 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-bg/40 space-y-2">
-          <p className="text-[11px] font-black text-gray-600 dark:text-gray-300">{t('automation.test_console.scenario_presets_label')}</p>
+          <p className="text-xs font-black text-gray-600 dark:text-gray-300">{t('automation.test_console.scenario_presets_label')}</p>
           <div className="flex flex-wrap gap-1.5">
             {DRY_RUN_SCENARIO_PRESETS.map((p) => (
               <button
@@ -235,7 +235,7 @@ export default function AutomationDryRunSimulator({ sim }: { sim: AutomationDryR
             type="button"
             disabled={!sim.selectedProfileId || sim.running}
             onClick={sim.executeDryRun}
-            className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black text-white shadow-btn disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-puffy-violet flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-black shadow-btn disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sim.running ? <LoadingSpinner className="py-0" /> : <FlaskConical size={16} />}
             <Play size={14} />

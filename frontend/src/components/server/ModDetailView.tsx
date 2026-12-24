@@ -130,12 +130,12 @@ export default function ModDetailView({
                   {modDetails.title}
                 </h2>
                 {modDetails.premium && (
-                  <span className="rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-dream-neon-yellow px-2 py-0.5 text-[10px] font-black uppercase">
+                  <span className="rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-dream-neon-yellow px-2 py-0.5 text-xs font-black uppercase">
                     {t('mods.paid_badge')}
                   </span>
                 )}
                 {modDetails.external_only && (
-                  <span className="rounded-full bg-pastel-pink/25 text-rose-700 dark:bg-rose-500/20 dark:text-dream-neon-pink px-2 py-0.5 text-[10px] font-black uppercase">
+                  <span className="rounded-full bg-pastel-pink/25 text-rose-700 dark:bg-rose-500/20 dark:text-dream-neon-pink px-2 py-0.5 text-xs font-black uppercase">
                     {t('mods.external_badge')}
                   </span>
                 )}
@@ -197,22 +197,22 @@ export default function ModDetailView({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="font-bold text-xs sm:text-sm text-gray-800 dark:text-gray-200 truncate">{v.name}</p>
                         {kind && (
-                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${badgeTone}`}>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-black uppercase ${badgeTone}`}>
                             {kind}
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                         {v.date_published && <span>{formatPublishedDate(v.date_published)}</span>}
                         {sizeStr && <span>• {sizeStr}</span>}
                         {dlCount != null && <span>• {dlCount.toLocaleString()} DL</span>}
                         {v.loaders?.slice(0, 3).map((ldr) => (
-                          <span key={ldr} className="rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                          <span key={ldr} className="rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
                             {ldr}
                           </span>
                         ))}
                         {v.game_versions?.slice(0, 3).map((gv) => (
-                          <span key={gv} className="rounded-lg bg-pastel-pink/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                          <span key={gv} className="rounded-lg bg-pastel-pink/15 px-1.5 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
                             {gv}
                           </span>
                         ))}
@@ -225,13 +225,13 @@ export default function ModDetailView({
                       <button
                         type="button"
                         onClick={() => setExpandedLogIds((cur) => ({ ...cur, [v.id]: !cur[v.id] }))}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
                       >
                         {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         <span>{t('api.mods.version_changelog')}</span>
                       </button>
                       {isExpanded && (
-                        <pre className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl bg-pastel-blue/5 p-2 text-[11px] text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+                        <pre className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap rounded-xl bg-pastel-blue/5 p-2 text-xs text-gray-600 dark:bg-dream-bg dark:text-gray-300">
                           {v.changelog}
                         </pre>
                       )}

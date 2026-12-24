@@ -200,6 +200,8 @@ const nextConfig = {
   },
 }
 
+const MAX_PRECACHED_FONT_BYTES = 512 * 1024
+
 /**
  * EN: Export an async Next.js configuration factory loading the ESM `@serwist/next` plugin dynamically across Node 20+.
  * JA: Node 20 以降で ESM 専用 `@serwist/next` プラグインを動的読込するための非同期 Next.js 設定ファクトリをエクスポートする。
@@ -210,6 +212,16 @@ module.exports = async () => {
     swSrc: 'src/app/sw.ts',
     swDest: 'public/sw.js',
     disable: process.env.NODE_ENV !== 'production',
+    // EN: Leave the rarely used half of the Japanese font out of the install-time download. The browser fetches it
+    //     when a character needs it, and runtime caching keeps it afterwards.
+    // JA: 使用頻度の低い和文フォントは、Service Worker 導入時の一括取得から除く。必要な文字が現れたときに
+    //     ブラウザが取得し、以降は実行時キャッシュから利用する。
+    manifestTransforms: [
+      async (entries) => ({
+        manifest: entries.filter((entry) => !(entry.url.endsWith('.woff2') && entry.size > MAX_PRECACHED_FONT_BYTES)),
+        warnings: [],
+      }),
+    ],
   })
   return withSerwist(nextConfig)
 }

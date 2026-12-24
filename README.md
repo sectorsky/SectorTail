@@ -266,6 +266,7 @@ Report security findings privately via GitHub **Security -> Advisories -> Report
 ## License & Copyright
 
 - **License**: SectorTail is free software licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE), [NOTICE](NOTICE), [`data/license/node-licenses.json`](data/license/node-licenses.json), and [`data/license/python-licenses.json`](data/license/python-licenses.json).
+- **Mascot Artwork**: The images in [`frontend/public/images/cast/`](frontend/public/images/cast/) are not covered by the GPL. They may be used only as part of an unmodified copy of SectorTail; see [the terms](frontend/public/images/cast/LICENSE.md).
 - **Copyright**: Copyright © 2026 SectorSky.
 
 > [!IMPORTANT]

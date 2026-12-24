@@ -105,7 +105,7 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
                     <div className="flex items-center gap-1.5">
                       <p className="truncate text-sm font-bold text-gray-700 dark:text-white">{backup.name}</p>
                       {backup.is_encrypted && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-[10px] font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-pastel-purple/30 px-1.5 py-0.5 text-xs font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
                           <Lock size={10} />
                           {t('backup.encrypted_badge')}
                         </span>

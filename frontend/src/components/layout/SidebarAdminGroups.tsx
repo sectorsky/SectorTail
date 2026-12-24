@@ -113,7 +113,7 @@ export default function SidebarAdminGroups({
               type="button"
               onClick={() => toggleGroup(group.key)}
               aria-expanded={isOpen}
-              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-[11px] font-black tracking-wide transition-colors ${
+              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-black tracking-wide transition-colors ${
                 containsActive
                   ? 'text-blue-600 dark:text-dream-neon-blue bg-pastel-blue/15 dark:bg-dream-surface/70'
                   : 'text-gray-400 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-pastel-blue/10 dark:hover:bg-dream-surface/50'

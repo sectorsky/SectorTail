@@ -338,7 +338,7 @@ export default function TransferModal({
                     className={`w-full rounded-2xl border-2 p-3 text-left transition-all ${strategy === meta.key ? 'border-pastel-blue bg-pastel-blue/15 dark:bg-dream-bg' : 'border-gray-100 dark:border-dream-border'}`}
                   >
                     <p className="text-sm font-black text-gray-700 dark:text-white">{t(meta.labelKey)}</p>
-                    <p className="mt-0.5 text-[11px] font-semibold text-gray-400">{t(meta.descKey)}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-gray-400">{t(meta.descKey)}</p>
                   </button>
                 ))}
               </div>

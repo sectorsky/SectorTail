@@ -237,7 +237,7 @@ export default function McVersionSelector({
             onChange={(e) => updateSnapshots(e.target.checked)}
             className="w-3.5 h-3.5 accent-blue-400"
           />
-          <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+          <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
             {t('servers.show_snapshot')}
           </span>
         </label>

@@ -83,6 +83,9 @@ class User(Base):
     # EN: Per-user serialized dashboard widget layout preferences (order, visibility, width).
     # JA: ユーザーごとのダッシュボードウィジェット配置設定（順序・表示有無・幅）を保持する JSON。
     dashboard_layout_json: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # EN: Per-user display preferences (always-open details, dismissed guides, last visit to the home screen).
+    # JA: ユーザーごとの表示設定（くわしい設定を常に開く、閉じた案内、ホームを最後に見た時刻）を保持する JSON。
+    ui_preferences_json: Mapped[str] = mapped_column(Text, default="", server_default="")
     # EN: Forces password replacement across REST, WebSocket, and SFTP until cleared.
     # JA: パスワード変更が完了するまで REST / WebSocket / SFTP の利用を制限する強制変更フラグ。
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")

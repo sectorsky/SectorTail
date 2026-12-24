@@ -137,7 +137,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
         <div className="space-y-2">
           <FieldLabel text={t('automation.interval_seconds')} tip={t('automation.interval_seconds_help')} />
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+            <span className="text-xs font-bold text-gray-500 dark:text-gray-300">
               {t('automation.interval_presets_label')}:
             </span>
             {INTERVAL_PRESETS.map((preset) => {

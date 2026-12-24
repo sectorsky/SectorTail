@@ -47,7 +47,7 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
           if (!agg) return null
           const stat = (labelKey: string, value: number | null) => (
             <div key={labelKey} className="min-w-0">
-              <div className="text-[11px] font-semibold text-gray-400">{t(`analytics.${labelKey}`)}</div>
+              <div className="text-xs font-semibold text-gray-400">{t(`analytics.${labelKey}`)}</div>
               <div className="truncate text-sm font-black text-gray-800 dark:text-white">
                 {value == null ? notMeasured : format(value)}
               </div>
@@ -66,7 +66,7 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
                 {stat('kpi_p95', agg.p95)}
                 {stat('kpi_latest', agg.latest)}
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-gray-400">{t('analytics.dq_missing')}</div>
+                  <div className="text-xs font-semibold text-gray-400">{t('analytics.dq_missing')}</div>
                   {/* EN: Missing sample count with descriptive tooltip. JA: 欠測サンプル件数および説明ツールチップ。 */}
                   <div className="truncate text-sm font-black text-gray-800 dark:text-white" title={t('analytics.dq_measured_help')}>
                     {agg.missing_count} {t('analytics.dq_samples_unit')}
@@ -74,10 +74,10 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
                 </div>
               </div>
               {/* EN: Measured and missing sample breakdown note. JA: 実測・欠測サンプル件数の内訳注記。 */}
-              <div className="mt-1 text-[11px] font-semibold text-gray-400" title={t('analytics.dq_measured_help')}>
+              <div className="mt-1 text-xs font-semibold text-gray-400" title={t('analytics.dq_measured_help')}>
                 {t('analytics.dq_measured', { measured: agg.measured_count, missing: agg.missing_count })}
               </div>
-              <div className="mt-0.5 text-[10px] font-semibold text-gray-400/80">
+              <div className="mt-0.5 text-xs font-semibold text-gray-400/80">
                 {t('analytics.dq_measured_help')}
               </div>
             </div>
@@ -107,7 +107,7 @@ export default function KpiCards({ summary, t, fmtTime, fields }: Props) {
             </div>
           </div>
           {dq.truncated && (
-            <div className="mt-1 text-[11px] font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
+            <div className="mt-1 text-xs font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
           )}
         </div>
 

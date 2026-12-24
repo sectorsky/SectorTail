@@ -51,14 +51,20 @@ tokens:
       yk-danger: "--yk-danger-from -> --yk-danger-to (#ffc2cd->#ff6b8a light / #ff99ac->#ff4d6d dark)"
       yk-neutral: "--yk-neutral-from -> --yk-neutral-to (#e2e8f0->#94a3b8 light / #94a3b8->#64748b dark)"
       yk-gloss: "--yk-gloss (rgba(255,255,255,0.72) light / 0.45 dark)"
+    text:
+      ink: "#2B2D42 (パステルボタンの文字、両モード共通)"
+      gray-400: "#6E7687 light / #B8BDD6 dark (補助テキスト)"
+      gray-500: "Tailwind 標準 light / #A5ABC6 dark"
+      focus: "#6A8DFF light / #85C1FF dark (キーボード操作時のフォーカス枠)"
   typography:
-    font-family: "Nunito (next/font/google, latin subset)"
+    font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, 同梱, 和文)"
     weights: [400, 500, 600, 700, 800, 900]
     base-scale:
-      caption: "text-[10px] / text-[11px] / text-xs (バッジ・補助表示)"
-      body-sm: "text-sm (標準本文・フォームラベル)"
-      body: "text-base"
-      title: "text-lg / text-xl (カード・セクション見出し)"
+      caption: "text-xs (13px、使用できる最小サイズ)"
+      body-sm: "text-sm (15px、標準本文・フォームラベル)"
+      body: "text-base (17px)"
+      title: "text-lg (19px) / text-xl (22px) (カード・セクション見出し)"
+      display: "text-2xl (26px) 以上 (ページ見出し・KPI 数値)"
     emphasis: "font-bold を基本とし、ページタイトル・KPI 数値に font-black を使用"
   spacing:
     unit: "4px (Tailwind 標準スペーシング単位)"
@@ -162,15 +168,15 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 ## 3. タイポグラフィ
 
-- **フォントファミリ**: **Nunito**（`next/font/google`、`--font-nunito` 変数経由、`sans-serif` フォールバック）。他書体の無断追加は禁止です。
+- **フォントファミリ**: 欧文は **Nunito**（`next/font/google`、`--font-nunito`）、和文は **Rounded M+ 1c**（`next/font/local`、`--font-rounded`）です。和文書体は [frontend/src/app/fonts/](frontend/src/app/fonts/) に同梱し、[scripts/build_ui_fonts.py](scripts/build_ui_fonts.py) で生成します。使用頻度の低い文字は別ファイルに分け、必要なときだけブラウザが取得します。他書体の無断追加は禁止です。
 - **フォントウェイト**: `400`〜`900`。操作 UI は `font-semibold`/`font-bold`、見出しや KPI 数値には `font-black` を用います。
 - **等幅フォント**: コンソールウィンドウ、コード表示、ファイルエディタのみ `font-mono` を適用します。
 
 | レベル | 指定クラス | 用途 |
 |---|---|---|
-| Caption | `text-[10px]` / `text-[11px]` / `text-xs` | バッジ、日時、補助ラベル |
-| Body Small | `text-sm` | 標準本文・フォーム入力・ラベル |
-| Body | `text-base` | 強調したい本文 |
+| Caption | `text-xs`（13px） | バッジ、日時、補助ラベル。これより小さくしない（`check_design.py` で検査） |
+| Body Small | `text-sm`（15px） | 標準本文・フォーム入力・ラベル |
+| Body | `text-base`（17px） | 強調したい本文 |
 | Title | `text-lg` / `text-xl` + `font-bold` | カード・セクション見出し |
 | Display | `text-2xl` 以上 + `font-black` | ページ見出し・KPI 指標数値 |
 
@@ -180,6 +186,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 ## 4. レイアウトとスペーシング
 
+- **画面の組み立て**: どの画面も「結論 → 主な操作 → くわしい設定」の順に重ねます。主ボタン（`.btn-puffy`）は 1 つの領域に 1 つとし、並べる操作は `.btn-plain`、残りは `ActionMenu`、多くの人が触らない設定は `AdvancedSection` に入れます。閉じた見出しには必ず中の項目名を示し、機能を隠しません。
 - **スペーシンググリッド**: Tailwind の 4px グリッド（`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`）を使用し、端数 px 指定を避けます。
 - **画面シェル**: `AppLayout`（ヘッダー＋モバイルドロワー対応サイドバー）を基盤に `sm:` / `md:` / `lg:` ブレークポイントで `.card-puffy` グリッドを配置します。
 - **z-index 階層**: 本文 < サイドバー／ドロワー (`z-40`) < 標準モーダル (`z-50`) < ネスト確認モーダル (`z-[60]`〜`z-[70]`) < 画面遷移・スプラッシュ・高優先モーダル (`z-[9999]`〜`z-[10000]`) < 全画面更新オーバーレイ (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`)。対象コンポーネントの詳細は [frontend/AGENTS.ja.md](frontend/AGENTS.ja.md) 第 1 節を参照してください。
@@ -220,8 +227,9 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 ## 7. コンポーネント設計パターン
 
 - **カード (`.card-puffy`)**: `rounded-3xl`、1px リング、縦方向微グラデーションを備える共通コンテナ。
-- **ボタン (`.btn-puffy*`)**: `globals.css` に定義された 135° パステル 2 色グラデーションファミリー:
+- **ボタン (`.btn-puffy*`・`.btn-plain`)**: `globals.css` に定義されたパステルグラデーションです。文字は常に濃い色（`text-ink`）とし、パステル面に白文字を置きません。`components` レイヤーで定義しているため、要素に書いた余白や文字のユーティリティが優先されます:
   - `.btn-puffy`（`#BDE0FE -> #A0D4FC`）: 標準主操作
+  - `.btn-plain`（白 `-> #EAF2FF`）: 主ボタンに並べる副操作
   - `.btn-puffy-pink`（`#FFC8DD -> #FFAECF`）: 停止・副操作
   - `.btn-puffy-danger`（`#FF8FA3 -> #FF6B8A`）: 削除等の危険操作
   - `.btn-puffy-green`（`#B9F0C0 -> #95E8A0`）: 保存・確定
@@ -232,7 +240,8 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **状態ドット・進捗**: `.status-dot.<state>` と `.progress-bar`（`from-pastel-blue to-pastel-pink`）。
 - **コンソール窓 (`.console-window`)**: ログ可読性のため例外的に暗色端末スタイル（`bg-gray-950 text-green-400 font-mono`）を採用する領域です。
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
-- **トースト通知**: `react-hot-toast`（角丸 `16px` + Nunito フォント設定）。
+- **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
+- **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageHeader`・`TabNav`・`ActionMenu`・`AdvancedSection`・`StatusPill`・`CastImage` を使います。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 
 ---
@@ -245,10 +254,12 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **UI・操作アイコン (SVG 8 種)**: `icon-grass.svg`, `icon-console.svg`, `icon-start.svg`, `icon-stop.svg`, `icon-crashed.svg`, `icon-backup.svg`, `icon-settings.svg`, `icon-discord.svg`。
 - **対応 16 サーバーエディションバッジ (SVG 16 種)**: `icon-vanilla.svg`, `icon-bedrock.svg`, `icon-forge.svg`, `icon-neoforge.svg`, `icon-fabric.svg`, `icon-paper.svg`, `icon-purpur.svg`, `icon-folia.svg`, `icon-velocity.svg`, `icon-bungeecord.svg`, `icon-waterdogpe.svg`, `icon-viaproxy.svg`, `icon-geyser.svg`, `icon-bedrockconnect.svg`, `icon-mcxboxbroadcast.svg`, `icon-youer.svg`。
 
+- **キャラクター画像 (`images/cast/` の WebP 6 点)**: `carry`、`finale`、`point`、`puzzled`、`walker`、`wave`。`CastImage` を通して、初回案内・空の画面・完了画面だけで使います。GPL の対象外です。[利用条件](frontend/public/images/cast/LICENSE.md) を参照してください。
+
 ---
 
 ## 9. 遵守事項と変更管理
 
 - **遵守 (Do)**: `@theme` トークン・共通クラスを使い、ライト／ダーク両対応（`dark:`）と日英 `data/lang/` i18n キー化を徹底し、300 行を超える UI（`check_design.py` で検査）は `frontend/src/hooks/` へフック分割します。
-- **禁止 (Don't)**: 外部ブランド固定色以外の HEX 直書き・Tailwind 任意色クラス（`python3 scripts/check_design.py` で検出）、フラット表現、灰色塗りつぶし Disabled、shorthand `animation` とインライン `animationDelay` の併用を禁止します。
+- **禁止 (Don't)**: 外部ブランド固定色以外の HEX 直書き・Tailwind 任意色クラス（`python3 scripts/check_design.py` で検出）、フラット表現、灰色塗りつぶし Disabled、`text-xs` より小さい文字、shorthand `animation` とインライン `animationDelay` の併用を禁止します。
 - **同期ルール**: デザイントークンを変更する場合は [frontend/src/app/globals.css](frontend/src/app/globals.css)、[DESIGN.md](DESIGN.md)、`DESIGN.ja.md`、[docs/design-tokens.json](docs/design-tokens.json) を同一変更セットで更新してください。

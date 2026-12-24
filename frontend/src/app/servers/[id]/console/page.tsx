@@ -100,7 +100,7 @@ export default function ConsolePage() {
                     {t('server.action.start')}
                   </button>
                   {conn.metaLoaded && startDisabledReason && (
-                    <span className="rounded-xl border border-amber-300/60 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:border-amber-600/40 dark:bg-amber-900/20 dark:text-amber-300">
+                    <span className="rounded-xl border border-amber-300/60 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700 dark:border-amber-600/40 dark:bg-amber-900/20 dark:text-amber-300">
                       {startDisabledReason}
                     </span>
                   )}

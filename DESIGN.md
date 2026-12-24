@@ -51,14 +51,20 @@ tokens:
       yk-danger: "--yk-danger-from -> --yk-danger-to (#ffc2cd->#ff6b8a light / #ff99ac->#ff4d6d dark)"
       yk-neutral: "--yk-neutral-from -> --yk-neutral-to (#e2e8f0->#94a3b8 light / #94a3b8->#64748b dark)"
       yk-gloss: "--yk-gloss (rgba(255,255,255,0.72) light / 0.45 dark)"
+    text:
+      ink: "#2B2D42 (text on pastel buttons, both modes)"
+      gray-400: "#6E7687 light / #B8BDD6 dark (supporting text)"
+      gray-500: "Tailwind default light / #A5ABC6 dark"
+      focus: "#6A8DFF light / #85C1FF dark (keyboard focus ring)"
   typography:
-    font-family: "Nunito (next/font/google, latin subset)"
+    font-family: "Nunito (next/font/google, latin subset) + Rounded M+ 1c (next/font/local, bundled, Japanese)"
     weights: [400, 500, 600, 700, 800, 900]
     base-scale:
-      caption: "text-[10px] / text-[11px] / text-xs (badges, helper labels)"
-      body-sm: "text-sm (standard body & form copy)"
-      body: "text-base"
-      title: "text-lg / text-xl (card & section titles)"
+      caption: "text-xs (13px, smallest size allowed)"
+      body-sm: "text-sm (15px, standard body & form copy)"
+      body: "text-base (17px)"
+      title: "text-lg (19px) / text-xl (22px) (card & section titles)"
+      display: "text-2xl (26px) and above (page headings, KPI numerals)"
     emphasis: "font-bold default; headings and KPI metrics may use font-black"
   spacing:
     unit: "4px (standard Tailwind spacing grid)"
@@ -162,15 +168,15 @@ Avoid flat gray disabled fills. Preserve pastel hue using `disabled:opacity-50` 
 
 ## 3. Typography
 
-- **Typeface**: **Nunito** via `next/font/google` (`--font-nunito`, `sans-serif` fallback). No unapproved custom UI fonts.
+- **Typeface**: **Nunito** (`next/font/google`, `--font-nunito`) for Latin text and **Rounded M+ 1c** for Japanese (`next/font/local`, `--font-rounded`). The Japanese font is bundled in [frontend/src/app/fonts/](frontend/src/app/fonts/) and built by [scripts/build_ui_fonts.py](scripts/build_ui_fonts.py); rarely used characters live in a second file that browsers fetch only when needed. No unapproved custom UI fonts.
 - **Weights**: `400`–`900`; use `font-semibold`/`font-bold` for controls and `font-black` for main headings and KPI numerals.
 - **Monospace**: Use `font-mono` exclusively for terminal console windows, code blocks, and raw file editors.
 
 | Level | Utility Classes | Usage |
 |---|---|---|
-| Caption | `text-[10px]` / `text-[11px]` / `text-xs` | Badges, timestamps, helper labels |
-| Body Small | `text-sm` | Standard prose and form labels |
-| Body | `text-base` | Emphasized body copy |
+| Caption | `text-xs` (13px) | Badges, timestamps, helper labels. Never go smaller (`check_design.py`) |
+| Body Small | `text-sm` (15px) | Standard prose and form labels |
+| Body | `text-base` (17px) | Emphasized body copy |
 | Title | `text-lg` / `text-xl` + `font-bold` | Card and section headers |
 | Display | `text-2xl`+ + `font-black` | Page headings and primary KPIs |
 
@@ -180,6 +186,7 @@ Use `text-gray-700`/`text-gray-800` in Light mode and `dark:text-white`/`dark:te
 
 ## 4. Layout & Spacing
 
+- **Screen Composition**: Stack every screen as *result → main action → advanced settings*. Show one primary button (`.btn-puffy`) per area, use `.btn-plain` beside it, put the rest into `ActionMenu`, and move settings that most people never touch into `AdvancedSection`. Its closed heading always lists what is inside, so no feature is hidden.
 - **Spacing Grid**: Use Tailwind's 4px grid (`p-2`, `p-4`, `p-6`, `gap-4`, `gap-6`); avoid arbitrary pixel spacing values.
 - **Application Shell**: `AppLayout` (header + collapsible mobile drawer sidebar) frames `.card-puffy` grids cleanly across `sm:`, `md:`, and `lg:` breakpoints.
 - **z-index Hierarchy**: Page content < Sidebar/drawer (`z-40`) < Standard modals (`z-50`) < Nested confirmation modals (`z-[60]`–`z-[70]`) < Navigation/splash/priority modals (`z-[9999]`–`z-[10000]`) < Fullscreen update overlay (`z-[10001]`) < `ReauthModal` (`z-[10020]`) < `Toaster` (`zIndex: 10050`). Component-level details live in [frontend/AGENTS.md](frontend/AGENTS.md) Section 1.
@@ -220,8 +227,9 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 ## 7. Components & Patterns
 
 - **Cards (`.card-puffy`)**: Shared container with `rounded-3xl`, 1px ring shadow, and vertical surface gradient.
-- **Buttons (`.btn-puffy*`)**: 135-degree dual-tone pastel gradients in `globals.css`:
+- **Buttons (`.btn-puffy*`, `.btn-plain`)**: Pastel gradients in `globals.css`, always with ink text (`text-ink`). Never put white text on a pastel button. The classes live in the `components` layer, so padding and text utilities on the element take effect:
   - `.btn-puffy` (`#BDE0FE -> #A0D4FC`): primary actions
+  - `.btn-plain` (white `-> #EAF2FF`): secondary actions beside a primary button
   - `.btn-puffy-pink` (`#FFC8DD -> #FFAECF`): stop / secondary actions
   - `.btn-puffy-danger` (`#FF8FA3 -> #FF6B8A`): destructive actions
   - `.btn-puffy-green` (`#B9F0C0 -> #95E8A0`): save / confirm
@@ -232,7 +240,8 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 - **Status & Progress**: `.status-dot.<state>` dots and `.progress-bar` (`from-pastel-blue to-pastel-pink`).
 - **Console (`.console-window`)**: Exceptionally dark terminal window (`bg-gray-950 text-green-400 font-mono`) for readable server logs.
 - **Loading States**: Use `LoadingSpinner` for view loaders and `.loading-dot` + `.loading-dot--1/2/3` classes for splash indicators (never combine shorthand animations with inline `animationDelay`). Respect `prefers-reduced-motion: reduce`.
-- **Toasts**: `react-hot-toast` with `16px` border radius and Nunito font styling configured in layout.
+- **Toasts**: `react-hot-toast` with `16px` border radius and the shared UI font configured in layout.
+- **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageHeader`, `TabNav`, `ActionMenu`, `AdvancedSection`, `StatusPill`, and `CastImage` before writing a new variant.
 - **Vector Icons (`YumekawaIcon` & `CountryFlagIcon`)**: Avoid OS emoji inconsistency in Web UI by rendering gradient-filled `YumekawaIcon` tokens (`--yk-*`), `lucide-react` strokes, and `country-flag-icons` flags (falling back to `globe`). External Discord message templates remain exempt for Discord Unicode emoji compatibility.
 
 ---
@@ -245,10 +254,12 @@ SectorTail ships **26 first-party vector SVGs** and **15 PNG PWA / Apple Touch i
 - **UI & Operations Icons (8 SVGs)**: `icon-grass.svg`, `icon-console.svg`, `icon-start.svg`, `icon-stop.svg`, `icon-crashed.svg`, `icon-backup.svg`, `icon-settings.svg`, `icon-discord.svg`.
 - **Server Edition Badges (16 SVGs covering all 16 server types)**: `icon-vanilla.svg`, `icon-bedrock.svg`, `icon-forge.svg`, `icon-neoforge.svg`, `icon-fabric.svg`, `icon-paper.svg`, `icon-purpur.svg`, `icon-folia.svg`, `icon-velocity.svg`, `icon-bungeecord.svg`, `icon-waterdogpe.svg`, `icon-viaproxy.svg`, `icon-geyser.svg`, `icon-bedrockconnect.svg`, `icon-mcxboxbroadcast.svg`, `icon-youer.svg`.
 
+- **Mascot Artwork (6 WebP files in `images/cast/`)**: `carry`, `finale`, `point`, `puzzled`, `walker`, `wave`. Use them through `CastImage`, only on first-run, empty, and completion screens. They are **not** covered by the GPL; see [their terms](frontend/public/images/cast/LICENSE.md).
+
 ---
 
 ## 9. Do's, Don'ts & Governance
 
 - **Do**: Reference `@theme` tokens and shared utility classes; provide both light and `dark:` classes; store every visible string in both `data/lang/en_US.json` and `data/lang/ja_JP.json`; split components exceeding 300 lines (enforced by `check_design.py`) into reusable subcomponents and custom hooks under `frontend/src/hooks/`.
-- **Don't**: Hardcode HEX or Tailwind arbitrary colors outside annotated Minecraft/Discord brand constants (`python3 scripts/check_design.py`); introduce sharp/flat elements or gray disabled states; mix inline `animationDelay` with shorthand `animation`.
+- **Don't**: Hardcode HEX or Tailwind arbitrary colors outside annotated Minecraft/Discord brand constants (`python3 scripts/check_design.py`); introduce sharp/flat elements or gray disabled states; set text smaller than `text-xs`; mix inline `animationDelay` with shorthand `animation`.
 - **Synchronization Rule**: Any token update must modify [frontend/src/app/globals.css](frontend/src/app/globals.css), `DESIGN.md`, [DESIGN.ja.md](DESIGN.ja.md), and [docs/design-tokens.json](docs/design-tokens.json) in the same change set.

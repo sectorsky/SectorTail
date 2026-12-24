@@ -160,7 +160,7 @@ export default function RolesPage() {
                           {r.is_system_role && (
                             <span
                               title={t('roles.system_role')}
-                              className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-dream-neon-yellow"
+                              className="inline-flex items-center gap-1 text-xs font-black px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-dream-neon-yellow"
                             >
                               <Lock size={10} /> {t('roles.system_role_short')}
                             </span>

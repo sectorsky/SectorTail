@@ -231,7 +231,7 @@ export default function ServerDiscordChatRelayCard({
                     onClick={() =>
                       updateDiscordToMc({ color: c.value as ServerDiscordToMcColor })
                     }
-                    className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[10.5px] font-bold transition disabled:opacity-45 ${
+                    className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold transition disabled:opacity-45 ${
                       discordToMc.color === c.value
                         ? 'border-pastel-blue bg-pastel-blue/30 text-gray-800 dark:border-dream-neon-blue dark:text-white'
                         : 'border-pastel-blue/25 bg-white/70 text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
@@ -267,7 +267,7 @@ export default function ServerDiscordChatRelayCard({
           </div>
 
           <div className="console-window break-words rounded-2xl px-3.5 py-2.5 text-xs [overflow-wrap:anywhere]">
-            <span className="mr-2 text-[10px] font-bold uppercase text-gray-400">
+            <span className="mr-2 text-xs font-bold uppercase text-gray-400">
               {t('discord_ui.d2m_preview_label')}
             </span>
             <span style={{ color: activeColorHex }}>{toMcPreview}</span>

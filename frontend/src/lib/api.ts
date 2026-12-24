@@ -25,6 +25,7 @@ import type {
   AutomationPreview,
 } from '@/lib/automation/types'
 import type { AutomationTaskItem } from '@/lib/automation/taskTypes'
+import type { UiPreferences } from '@/contexts/AuthContext'
 import type {
   DashboardLayoutItem,
   DashboardLayoutResponse,
@@ -1045,6 +1046,7 @@ export const userApi = {
   //  ユーザー削除は高危険操作のため再認証 (withReauth) を必須化。
   delete: (id: string) => withReauth(() => api.delete(`/users/${id}`)),
   updateMyLanguage: (language_preference: string) => api.patch('/users/me/language', { language_preference }),
+  updateMyUiPreferences: (data: Partial<UiPreferences>) => api.patch<UiPreferences>('/users/me/ui-preferences', data),
   changeMyPassword: (data: { current_password: string; new_password: string }) =>
     api.post('/users/me/password', data),
   resetPassword: (id: string, new_password: string) =>

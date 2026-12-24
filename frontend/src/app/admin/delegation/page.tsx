@@ -192,7 +192,7 @@ export default function DelegationPage() {
                         <td className="px-3 py-2 text-xs">
                           <div className="flex flex-col gap-1">
                             <span
-                              className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-[11px] font-black ${
+                              className={`inline-flex w-fit rounded-full px-2.5 py-0.5 text-xs font-black ${
                                 expired
                                   ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
                                   : !active
@@ -207,7 +207,7 @@ export default function DelegationPage() {
                                   : t('delegation.status_active')}
                             </span>
                             {r.expires_at && (
-                              <span className="text-[10px] text-gray-400">
+                              <span className="text-xs text-gray-400">
                                 {t('delegation.expires_on', { date: formatDate(r.expires_at, timezone, locale) })}
                               </span>
                             )}

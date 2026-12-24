@@ -141,14 +141,14 @@ export default function DelegationEditModal({
                 <option key={u.id} value={u.id}>{u.display_name || u.username} ({u.username})</option>
               ))}
             </select>
-            <p className="mt-1 text-[11px] text-gray-400">{rule ? t('delegation.delegatee_hint_edit') : t('delegation.delegatee_hint')}</p>
+            <p className="mt-1 text-xs text-gray-400">{rule ? t('delegation.delegatee_hint_edit') : t('delegation.delegatee_hint')}</p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('delegation.max_level_label')}</label>
               <input type="number" min={1} max={100} value={maxLevel} onChange={(e) => setMaxLevel(Number(e.target.value))} className={INPUT_CLS} />
-              <p className="mt-1 text-[11px] text-gray-400">{t('delegation.max_level_hint')}</p>
+              <p className="mt-1 text-xs text-gray-400">{t('delegation.max_level_hint')}</p>
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-gray-500 dark:text-gray-300">{t('delegation.expires_at_label')}</label>
@@ -165,7 +165,7 @@ export default function DelegationEditModal({
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-gray-400">{t('delegation.expires_at_hint')}</p>
+              <p className="mt-1 text-xs text-gray-400">{t('delegation.expires_at_hint')}</p>
             </div>
           </div>
 
@@ -184,7 +184,7 @@ export default function DelegationEditModal({
                 </label>
               ))}
             </div>
-            <p className="mt-1 text-[11px] text-gray-400">{t('delegation.allowed_roles_hint')}</p>
+            <p className="mt-1 text-xs text-gray-400">{t('delegation.allowed_roles_hint')}</p>
           </div>
 
           <div>
@@ -206,7 +206,7 @@ export default function DelegationEditModal({
               }}
               maxHeightClass="max-h-[220px]"
             />
-            <p className="mt-1 text-[11px] text-gray-400">{t('delegation.allowed_permissions_hint')}</p>
+            <p className="mt-1 text-xs text-gray-400">{t('delegation.allowed_permissions_hint')}</p>
           </div>
 
           <div>
@@ -229,7 +229,7 @@ export default function DelegationEditModal({
                 ))}
               </div>
             )}
-            <p className="mt-1 text-[11px] text-gray-400">{t('delegation.allowed_servers_hint')}</p>
+            <p className="mt-1 text-xs text-gray-400">{t('delegation.allowed_servers_hint')}</p>
           </div>
 
           <div className="flex gap-2">

@@ -91,7 +91,7 @@ export default function AlertRuleAdvancedFields({
               )
             })}
           </div>
-          <p className="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+          <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
             {form.operator === 'anomaly_spike' ? t('alerts.spike_hint') : t('alerts.sensitivity_hint')}
           </p>
         </div>

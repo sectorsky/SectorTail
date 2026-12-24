@@ -106,13 +106,13 @@ export default function AdminLogPreviewPanel({
                   <AdminLogSourceBadge category={selectedFile.category} filename={selectedFile.filename} t={t} />
                 )}
                 {isZip && (
-                  <span className="rounded-full bg-pastel-pink/35 px-2 py-0.5 text-[10px] font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
+                  <span className="rounded-full bg-pastel-pink/35 px-2 py-0.5 text-xs font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
                     {t('admin_logs.archive_badge')}
                   </span>
                 )}
               </div>
               {tailData && (
-                <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-300">
+                <p className="text-xs font-semibold text-gray-500 dark:text-gray-300">
                   {selectedArchiveEntry ? `${selectedArchiveEntry} · ` : ''}
                   {t('admin_logs.line_count', { count: tailData.line_count })} · {formatBytes(tailData.size_bytes)}
                   {filteredLines.length !== tailData.lines.length && ` · ${t('admin_logs.filtered_count', { count: filteredLines.length })}`}
@@ -243,7 +243,7 @@ export default function AdminLogPreviewPanel({
                 type="button"
                 onClick={() => onLevelFilterChange(lvl)}
                 className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors',
+                  'rounded-full border px-2.5 py-0.5 text-xs font-bold transition-colors',
                   levelFilter === lvl
                     ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
                     : 'border-pastel-blue/25 bg-white/80 text-gray-500 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300',
@@ -282,7 +282,7 @@ export default function AdminLogPreviewPanel({
                 key={`${lineNumber}-${line.slice(0, 24)}`}
                 className="flex gap-3 rounded-lg px-2 py-0.5 hover:bg-pastel-blue/10 dark:hover:bg-white/5"
               >
-                <span className="w-10 shrink-0 select-none text-right text-[11px] text-gray-400 dark:text-gray-500">
+                <span className="w-10 shrink-0 select-none text-right text-xs text-gray-400 dark:text-gray-500">
                   {lineNumber}
                 </span>
                 <span className={cn('whitespace-pre-wrap break-all', getLogLineColorClass(line))}>

@@ -155,12 +155,12 @@ export default function ServerNetworkExposureCard({
                         {m.protocol} {m.internal_port} → {m.external_ip ? `${m.external_ip}:` : ''}
                         {m.external_port}
                       </span>
-                      <span className="text-[11px] uppercase text-gray-400">
+                      <span className="text-xs uppercase text-gray-400">
                         ({m.mechanism})
                       </span>
                     </div>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                         m.status === 'active'
                           ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
                           : m.status === 'failed'

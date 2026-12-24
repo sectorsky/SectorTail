@@ -100,7 +100,7 @@ export default function Header({ title, onOpenSettings, onOpenCommandPalette }: 
                 <Search size={15} className="text-gray-500 dark:text-gray-300" />
                 <span className="hidden md:inline">{t('command_palette.trigger')}</span>
               </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[10px] font-black bg-white/80 dark:bg-dream-bg text-gray-500 dark:text-gray-300 border border-pastel-blue/20 dark:border-dream-border">
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md text-xs font-black bg-white/80 dark:bg-dream-bg text-gray-500 dark:text-gray-300 border border-pastel-blue/20 dark:border-dream-border">
                 Ctrl K
               </kbd>
             </button>
@@ -133,7 +133,7 @@ export default function Header({ title, onOpenSettings, onOpenCommandPalette }: 
                       animate={{ scale: 1, opacity: 1 }}
                       exit={{ scale: 0.5, opacity: 0 }}
                       transition={{ type: 'spring', damping: 15, stiffness: 400 }}
-                      className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black bg-gradient-to-br from-pastel-blue to-pastel-pink text-gray-700 flex items-center justify-center shadow-btn"
+                      className="min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black bg-gradient-to-br from-pastel-blue to-pastel-pink text-gray-700 flex items-center justify-center shadow-btn"
                     >
                       {attentionCount > 9 ? '9+' : attentionCount}
                     </motion.span>

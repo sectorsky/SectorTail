@@ -57,7 +57,7 @@ export default function MotdStarterTemplatesBar({
 
   return (
     <div className="mb-3 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-      <p className="mb-1.5 flex items-center gap-1 text-[11px] font-black text-gray-600 dark:text-gray-300">
+      <p className="mb-1.5 flex items-center gap-1 text-xs font-black text-gray-600 dark:text-gray-300">
         <Sparkles size={12} className="text-pastel-pink dark:text-dream-neon-pink" />
         <span>{t('motd_editor.starter_title')}</span>
       </p>
@@ -67,7 +67,7 @@ export default function MotdStarterTemplatesBar({
             key={tpl.id}
             type="button"
             onClick={() => handleClick(tpl)}
-            className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+            className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
           >
             {t(tpl.labelKey)}
           </button>

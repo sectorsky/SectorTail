@@ -97,13 +97,13 @@ export default function UserMfaPanel({ user }: { user: User }) {
     <div className="space-y-4">
       <div className="space-y-2 rounded-xl border border-pastel-blue/20 p-3 dark:border-dream-border">
         <label className="block text-xs font-bold text-gray-500">{t('mfa.manage_title')}</label>
-        <p className="text-[11px] text-gray-400">{t('mfa.manage_desc')}</p>
+        <p className="text-xs text-gray-400">{t('mfa.manage_desc')}</p>
 
         {/* 登録状態 */}
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-gray-500">{t('mfa.state_label')}</span>
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${
               state.mfa_enabled
                 ? 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-300'
                 : 'bg-gray-100 text-gray-500 dark:bg-dream-bg dark:text-gray-400'
@@ -151,7 +151,7 @@ export default function UserMfaPanel({ user }: { user: User }) {
             >
               <ShieldOff size={14} /> {t('mfa.force_reset_btn')}
             </button>
-            <p className="mt-1 text-[11px] text-gray-400">{t('mfa.force_reset_hint')}</p>
+            <p className="mt-1 text-xs text-gray-400">{t('mfa.force_reset_hint')}</p>
           </div>
         )}
       </div>

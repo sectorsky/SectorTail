@@ -78,7 +78,7 @@ export default function BackupHistoryList({
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate font-black text-gray-700 dark:text-white">{backup.name}</p>
               {backup.is_encrypted && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-purple/30 px-2 py-0.5 text-[10px] font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-purple/30 px-2 py-0.5 text-xs font-black text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
                   <Lock size={10} />
                   {t('backup.encrypted_badge')}
                 </span>
@@ -92,13 +92,13 @@ export default function BackupHistoryList({
               {formatBytes(backup.size_bytes)}
               {backup.status && backup.status !== 'done' && (
                 <>{' · '}
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-200">
                     {t(`backup.status.${backup.status}`) || backup.status}
                   </span>
                 </>
               )}
             </p>
-            <div className="mt-2 space-y-1 text-[11px] text-gray-400">
+            <div className="mt-2 space-y-1 text-xs text-gray-400">
               <p className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
                 <span className="font-black shrink-0">{t('backup.checksum_md5')}:</span>
                 <span className="font-mono break-all">{backup.checksum_md5 || '-'}</span>

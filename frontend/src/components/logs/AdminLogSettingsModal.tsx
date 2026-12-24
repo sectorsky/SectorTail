@@ -140,7 +140,7 @@ export default function AdminLogSettingsModal({
                   key={preset}
                   type="button"
                   onClick={() => setRetentionDays(String(preset))}
-                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition-colors ${
                     active
                       ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
                       : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'
@@ -173,7 +173,7 @@ export default function AdminLogSettingsModal({
                   key={preset}
                   type="button"
                   onClick={() => setMaxMb(String(preset))}
-                  className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition-colors ${
                     active
                       ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
                       : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'
@@ -193,7 +193,7 @@ export default function AdminLogSettingsModal({
             onChange={(e) => setMaxMb(e.target.value)}
             className="w-full rounded-xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none dark:border-dream-border dark:bg-dream-surface dark:text-white"
           />
-          <p className="text-[11px] text-gray-400 dark:text-gray-400">
+          <p className="text-xs text-gray-400 dark:text-gray-400">
             {t('admin_logs.max_bytes_hint')} ({parsedMaxBytes >= 0 ? formatBytes(parsedMaxBytes) : '-'})
           </p>
         </div>

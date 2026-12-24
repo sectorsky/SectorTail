@@ -156,7 +156,7 @@ export default function ServerDeleteModal({
             whileTap={{ scale: canSubmit ? 0.98 : 1 }}
             onClick={() => void handleDelete()}
             disabled={!canSubmit}
-            className="flex-1 py-2.5 btn-puffy btn-puffy-danger text-white font-bold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 btn-puffy btn-puffy-danger font-bold disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
           >
             {loading && <LoadingSpinner size="sm" hideText />}
             <span>{loading ? t('common.deleting') : t('servers.delete_btn')}</span>

@@ -166,12 +166,12 @@ export default function RoleEditModal({ mode, role, initialClone, onClose, onSav
         </h2>
 
         {isSystem && !isSystemAdmin && (
-          <p className="text-[11px] text-amber-600 dark:text-dream-neon-yellow mb-3 font-bold flex items-center gap-1">
+          <p className="text-xs text-amber-600 dark:text-dream-neon-yellow mb-3 font-bold flex items-center gap-1">
             <Lock size={12} /> {t('roles.system_role_hint')}
           </p>
         )}
         {isSystemAdmin && (
-          <p className="text-[11px] text-amber-600 dark:text-dream-neon-yellow mb-3 font-bold flex items-center gap-1">
+          <p className="text-xs text-amber-600 dark:text-dream-neon-yellow mb-3 font-bold flex items-center gap-1">
             <Lock size={12} /> {t('roles.admin_role_locked_hint')}
           </p>
         )}
@@ -193,7 +193,7 @@ export default function RoleEditModal({ mode, role, initialClone, onClose, onSav
                     className="px-2.5 py-2 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-white/90 dark:bg-dream-bg/80 hover:bg-pastel-blue/25 dark:hover:bg-dream-surface text-left transition-colors"
                   >
                     <p className="text-xs font-black text-gray-800 dark:text-white truncate">{t(preset.labelKey)}</p>
-                    <p className="text-[10px] font-semibold text-gray-400 truncate mt-0.5">{t(preset.descriptionKey)}</p>
+                    <p className="text-xs font-semibold text-gray-400 truncate mt-0.5">{t(preset.descriptionKey)}</p>
                   </button>
                 ))}
               </div>
@@ -242,7 +242,7 @@ export default function RoleEditModal({ mode, role, initialClone, onClose, onSav
                 maxHeightClass="max-h-[320px]"
               />
             )}
-            <p className="text-[11px] text-gray-400 mt-1">
+            <p className="text-xs text-gray-400 mt-1">
               {isSystemAdmin ? t('roles.admin_role_locked_hint') : t('roles.permissions_hint')}
             </p>
           </div>
@@ -258,7 +258,7 @@ export default function RoleEditModal({ mode, role, initialClone, onClose, onSav
               initialScope={mode === 'create' ? initialClone?.server_scope : undefined}
             />
             {!isSystemAdmin && (
-              <p className="text-[11px] text-gray-400 mt-1">{t('server_scope.role_hint')}</p>
+              <p className="text-xs text-gray-400 mt-1">{t('server_scope.role_hint')}</p>
             )}
           </div>
 

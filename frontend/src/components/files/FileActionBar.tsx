@@ -168,7 +168,7 @@ function ActionButton({ icon: Icon, label, onClick, color }: {
       <Icon size={18} />
       {/* EN: Responsive label text rendered stacked on mobile and inline on desktop.
           JA: モバイルでは縦並び・デスクトップでは横並び表示するレスポンシブラベル。 */}
-      <span className="text-center text-[10px] font-bold leading-tight md:whitespace-nowrap md:text-xs">{label}</span>
+      <span className="text-center text-xs font-bold leading-tight md:whitespace-nowrap md:text-xs">{label}</span>
     </motion.button>
   )
 }

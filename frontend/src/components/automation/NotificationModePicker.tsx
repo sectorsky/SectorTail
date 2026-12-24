@@ -50,15 +50,15 @@ export default function NotificationModePicker({ value, hasBackupTask, onChange 
               <Icon size={15} className="mt-0.5 shrink-0" />
               <span className="min-w-0">
                 <span className="block font-black">{t(`automation.notify_mode.${mode}`)}</span>
-                <span className="block text-[11px] leading-snug opacity-80">{t(`automation.notify_mode.${mode}_desc`)}</span>
+                <span className="block text-xs leading-snug opacity-80">{t(`automation.notify_mode.${mode}_desc`)}</span>
               </span>
             </label>
           )
         })}
       </div>
-      <p className="text-[11px] leading-relaxed text-gray-400 dark:text-gray-400">{t('automation.notify_mode.scope_note')}</p>
+      <p className="text-xs leading-relaxed text-gray-400 dark:text-gray-400">{t('automation.notify_mode.scope_note')}</p>
       {hasBackupTask && value !== 'always' && (
-        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-200">
           {t('automation.notify_mode.backup_cancel_note')}
         </p>
       )}

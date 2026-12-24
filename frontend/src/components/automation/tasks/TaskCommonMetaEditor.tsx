@@ -59,7 +59,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
             <span className="truncate">{t('automation.task_label_field')}</span>
             <Tooltip text={t('automation.task_label_field_tip')} />
           </label>
@@ -74,7 +74,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
 
         {allowsRetry && (<>
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
             <span className="truncate">{t('automation.task_retry_count')}</span>
             <Tooltip text={t('automation.task_retry_count_tip')} />
           </label>
@@ -89,7 +89,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
             <span className="truncate">{t('automation.task_retry_interval_seconds')}</span>
             <Tooltip text={t('automation.task_retry_interval_seconds_tip')} />
           </label>
@@ -104,7 +104,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
         </div>
 
         <div className="min-w-0">
-          <label className="mb-1 flex min-h-4 items-center gap-1 text-[11px] font-bold text-gray-500 dark:text-gray-300">
+          <label className="mb-1 flex min-h-4 items-center gap-1 text-xs font-bold text-gray-500 dark:text-gray-300">
             <span className="truncate">{t('automation.task_timeout_seconds')}</span>
             <Tooltip text={t('automation.task_timeout_seconds_tip')} />
           </label>

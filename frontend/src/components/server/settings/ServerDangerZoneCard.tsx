@@ -62,7 +62,7 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
         <button
           type="button"
           onClick={() => setShowDelete(true)}
-          className="btn-puffy btn-puffy-danger px-6 py-3 text-white font-bold rounded-2xl"
+          className="btn-puffy btn-puffy-danger px-6 py-3 font-bold rounded-2xl"
         >
           {t('server_settings.danger_delete_btn')}
         </button>
@@ -97,7 +97,7 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
               type="button"
               onClick={handleDelete}
               disabled={deleteConfirm !== server.name || deleting}
-              className="btn-puffy btn-puffy-danger px-6 py-3 text-white font-bold rounded-2xl disabled:opacity-50"
+              className="btn-puffy btn-puffy-danger px-6 py-3 font-bold rounded-2xl disabled:opacity-50"
             >
               {t('server_settings.danger_execute')}
             </button>

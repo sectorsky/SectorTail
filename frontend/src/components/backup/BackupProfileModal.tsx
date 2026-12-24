@@ -148,7 +148,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
                       {t(`backup.target_mode_${m}`)}
                     </label>
                   ))}
-                  <span className="w-full text-[11px] text-gray-400 sm:ml-auto sm:w-auto">
+                  <span className="w-full text-xs text-gray-400 sm:ml-auto sm:w-auto">
                     {t('backup.target_mode_hint')}
                   </span>
                 </div>

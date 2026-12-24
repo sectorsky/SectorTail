@@ -164,7 +164,7 @@ export default function UserGrantForm({
       </div>
 
       {!isScopedKey && permKey && (
-        <p className="text-[11px] text-gray-400">{t('users.grant_scope_global_only_hint')}</p>
+        <p className="text-xs text-gray-400">{t('users.grant_scope_global_only_hint')}</p>
       )}
 
       <div>
@@ -189,7 +189,7 @@ export default function UserGrantForm({
           >
             <Plus size={14} /> {t('users.grant_add_btn')}
           </button>
-          <p className="text-[11px] text-gray-400">{t('users.grants_pending_hint')}</p>
+          <p className="text-xs text-gray-400">{t('users.grants_pending_hint')}</p>
         </div>
       )}
     </div>

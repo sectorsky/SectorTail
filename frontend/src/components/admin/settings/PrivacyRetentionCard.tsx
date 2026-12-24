@@ -93,7 +93,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
         </ul>
       )}
       {privacy && (
-        <p className="break-words font-mono text-[11px] text-gray-400 dark:text-gray-400">
+        <p className="break-words font-mono text-xs text-gray-400 dark:text-gray-400">
           {`player_name_storage=${privacy.player_name_storage} / hash=${privacy?.hash?.algorithm} salt=${privacy?.hash?.salt_bytes}B rotate=${privacy?.hash?.salt_rotation_days}d keep=${privacy?.hash?.retention_days}d`}
         </p>
       )}

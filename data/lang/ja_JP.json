@@ -7970,5 +7970,12 @@
       "message": "Discord 側で送信されたメッセージ本文。",
       "attachments": "画像やファイル添付がある場合の要約ラベル（例: [Attachment: image.png]）。"
     }
+  },
+  "ui": {
+    "advanced_title": "くわしい設定",
+    "list_separator": "・",
+    "more_actions": "そのほかの操作",
+    "advanced_open_label": "くわしい設定をいつも開く",
+    "advanced_open_desc": "折りたたまれている項目を、どの画面でも最初から表示します。この設定は、同じアカウントのすべての端末に反映されます。"
   }
 }

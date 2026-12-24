@@ -51,7 +51,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
             {t('discord_cred.panel_title')}
           </h3>
           <Tooltip text={t('discord_cred.panel_tip')} />
-          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-[10.5px] font-bold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-xs font-bold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
             {scope === 'global'
               ? t('automation.discord_cred.scope_global')
               : t('automation.discord_cred.scope_server')}
@@ -112,7 +112,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onLoadedCount
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-gray-800 dark:text-white">{cred.name}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-gray-500 dark:text-gray-300">
+                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
                   <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 dark:bg-dream-bg">
                     {cred.kind === 'webhook' ? t('discord_cred.kind_webhook') : t('discord_cred.kind_bot')}
                   </span>

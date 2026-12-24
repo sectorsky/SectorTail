@@ -122,7 +122,7 @@ export default function ServerMaintenanceSettingsTab({
                       type="button"
                       disabled={!canUpdateServer}
                       onClick={() => onChangeForm({ metrics_retention_days: days })}
-                      className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-50 ${
+                      className={`rounded-xl border px-2.5 py-1 text-xs font-bold transition disabled:opacity-50 ${
                         active
                           ? 'border-pastel-blue bg-pastel-blue/35 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
                           : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300'

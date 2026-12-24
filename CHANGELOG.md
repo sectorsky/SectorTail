@@ -11,6 +11,14 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+### Added
+- **Always-open advanced settings (`ui_preferences_service.py`, `useUiPreferences.ts`)**: Each account can choose to show collapsed settings from the start. The choice follows the account to every device.
+- **Rounded Japanese typeface (`frontend/src/app/fonts/`)**: Japanese text uses Rounded M+ 1c, the same typeface as the official website. It is bundled, so it also works offline.
+
+### Changed
+- **Readable text and buttons (`globals.css`)**: Text is larger throughout, with a minimum of 13px. Buttons use dark text; they previously showed white text on pastel blue, whichever color a screen asked for.
+- **Keyboard focus (`globals.css`)**: Every control shows a clear outline when reached with the keyboard.
+
 ---
 
 ## [0.0.11] - 2026-12-24

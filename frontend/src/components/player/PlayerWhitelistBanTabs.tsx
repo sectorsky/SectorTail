@@ -51,7 +51,7 @@ export function PlayerWhitelistTab({
             type="button"
             disabled={!playerInput.trim()}
             onClick={handleAdd}
-            className={`btn-puffy px-4! py-2.5! rounded-xl! text-gray-700! dark:text-white! font-bold text-sm whitespace-nowrap shrink-0 transition ${
+            className={`btn-puffy px-4! py-2.5! rounded-xl! text-gray-700! font-bold text-sm whitespace-nowrap shrink-0 transition ${
               !playerInput.trim() ? 'opacity-50 cursor-not-allowed' : ''
             }`}
           >

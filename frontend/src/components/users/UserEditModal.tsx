@@ -240,22 +240,22 @@ export default function UserEditModal({ user, onClose, onSaved }: Props) {
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.permission_level')}</label>
             <input type="number" min={1} max={100} disabled={isAdminUser} value={form.permission_level} onChange={e => setForm({ ...form, permission_level: Number(e.target.value) })} className={inputCls} />
-            <p className="text-[11px] text-gray-400 mt-1">{isAdminUser ? t('users.permission_admin') : t('users.permission_hint')}</p>
+            <p className="text-xs text-gray-400 mt-1">{isAdminUser ? t('users.permission_admin') : t('users.permission_hint')}</p>
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.roles_section_label')}</label>
             <UserRoleSelector allRoles={allRoles} selectedRoleIds={selectedRoleIds} onToggleRole={toggleRole} loaded={rolesLoaded} disabled={isAdminUser} />
-            <p className="text-[11px] text-gray-400 mt-1">
+            <p className="text-xs text-gray-400 mt-1">
               {isAdminUser ? (
                 <span className="inline-flex items-center gap-1 text-amber-600 dark:text-dream-neon-yellow font-bold"><Lock size={11} /> {t('users.admin_roles_locked_hint')}</span>
               ) : t('users.roles_section_hint')}
             </p>
           </div>
-          <p className="text-[11px] text-gray-400">{t('users.scope_managed_by_role_hint')}</p>
+          <p className="text-xs text-gray-400">{t('users.scope_managed_by_role_hint')}</p>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">{t('users.new_password_optional')}</label>
             <input type="password" autoComplete="new-password" value={form.new_password} onChange={e => setForm({ ...form, new_password: e.target.value })} className={inputCls} />
-            <p className="text-[11px] text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
+            <p className="text-xs text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
           </div>
           </div>
           </div>

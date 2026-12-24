@@ -7970,5 +7970,12 @@
       "message": "Plain message text sent from Discord.",
       "attachments": "Summary tags for attached files or images (e.g., [Attachment: image.png])."
     }
+  },
+  "ui": {
+    "advanced_title": "Advanced settings",
+    "list_separator": ", ",
+    "more_actions": "More actions",
+    "advanced_open_label": "Always open advanced settings",
+    "advanced_open_desc": "Shows collapsed settings from the start on every screen. This applies to all devices signed in to your account."
   }
 }

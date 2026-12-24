@@ -140,7 +140,7 @@ export default function PlayersPage() {
             >
               <tabItem.icon size={14} className="shrink-0" />
               <span>{tabItem.label}</span>
-              <span className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] ${tab === tabItem.key ? 'bg-black/10 font-bold text-gray-800 dark:bg-black/15 dark:text-dream-bg' : 'bg-black/5 text-gray-500 dark:bg-white/10 dark:text-gray-300'}`}>
+              <span className={`rounded-full px-1.5 py-0.5 font-mono text-xs ${tab === tabItem.key ? 'bg-black/10 font-bold text-gray-800 dark:bg-black/15 dark:text-dream-bg' : 'bg-black/5 text-gray-500 dark:bg-white/10 dark:text-gray-300'}`}>
                 {tabItem.count}
               </span>
             </button>
@@ -158,7 +158,7 @@ export default function PlayersPage() {
                   <Users size={40} className="mx-auto opacity-30" />
                   <p>{t('players.no_online')}</p>
                   {mgr.offlineList.length > 0 && (
-                    <button type="button" onClick={() => setTab('offline')} className="btn-puffy inline-flex items-center gap-2 whitespace-nowrap rounded-xl! px-4! py-2! text-xs font-bold text-gray-700! dark:text-white!">
+                    <button type="button" onClick={() => setTab('offline')} className="btn-puffy inline-flex items-center gap-2 whitespace-nowrap rounded-xl! px-4! py-2! text-xs font-bold text-gray-700!">
                       <UserX size={14} className="shrink-0" />
                       <span>{t('players.offline_tab')} ({mgr.offlineList.length})</span>
                     </button>

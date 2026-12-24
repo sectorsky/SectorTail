@@ -53,7 +53,7 @@ export default function EditorStatusBar({
   const eol = detectLineEnding(content)
 
   return (
-    <div className="flex items-center justify-between px-4 py-1.5 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-t border-pastel-blue/20 dark:border-dream-border text-[11px] font-bold text-gray-500 dark:text-gray-400 select-none">
+    <div className="flex items-center justify-between px-4 py-1.5 bg-white/80 dark:bg-dream-surface/80 backdrop-blur-md border-t border-pastel-blue/20 dark:border-dream-border text-xs font-bold text-gray-500 dark:text-gray-400 select-none">
       <div className="flex items-center gap-4">
         <span>{lines} {t('editor.lines')}</span>
         <span>{words} {t('editor.words')}</span>
@@ -82,7 +82,7 @@ export default function EditorStatusBar({
             title={t('editor.encoding')}
             value={encoding}
             onChange={(e) => onEncodingChange(e.target.value)}
-            className="rounded-lg bg-pastel-blue/10 dark:bg-dream-bg border border-pastel-blue/30 dark:border-dream-border px-2 py-0.5 text-[11px] font-bold text-gray-700 dark:text-gray-200 focus:outline-none cursor-pointer"
+            className="rounded-lg bg-pastel-blue/10 dark:bg-dream-bg border border-pastel-blue/30 dark:border-dream-border px-2 py-0.5 text-xs font-bold text-gray-700 dark:text-gray-200 focus:outline-none cursor-pointer"
           >
             {SUPPORTED_ENCODINGS.map((opt) => (
               <option key={opt.value} value={opt.value}>

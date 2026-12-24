@@ -126,10 +126,10 @@ export default function NotificationCardItem({
       className={`space-y-2 rounded-2xl border ${isPageLayout ? 'p-3.5 sm:p-4 shadow-xs' : 'p-3'} ${statusTone}`}
     >
       <div
-        className={`flex cursor-pointer justify-between gap-2 ${isPageLayout ? 'flex-wrap items-center' : 'items-center'}`}
+        className={`flex cursor-pointer justify-between gap-2 ${isPageLayout ? 'flex-col sm:flex-row sm:items-center' : 'items-center'}`}
         onClick={handleCardInteract}
       >
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {!notif.is_read && (
             <span className="h-2 w-2 shrink-0 rounded-full bg-pastel-pink" aria-label={t('notifications.unread')} title={t('notifications.unread')} />
           )}
@@ -139,7 +139,7 @@ export default function NotificationCardItem({
           {notif.status === 'success' && <CheckCircle2 size={13} className="shrink-0 text-green-500" />}
           {notif.status === 'failed' && <AlertCircle size={13} className="shrink-0 text-red-500" />}
           {notif.status === 'cancelled' && <Ban size={13} className="shrink-0 text-gray-400" />}
-          <span className="truncate max-w-full text-sm font-bold text-gray-700 dark:text-white">{tr(notif.title)}</span>
+          <span className="min-w-0 break-words text-sm font-bold text-gray-700 dark:text-white">{tr(notif.title)}</span>
           {isPageLayout && resolvedServerName && (
             <span className="hidden sm:inline-flex">
               <NotificationServerBadge
@@ -151,15 +151,15 @@ export default function NotificationCardItem({
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-black uppercase text-gray-500 dark:bg-dream-surface dark:text-gray-300">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <span className="rounded-full bg-white/70 px-2 py-0.5 text-xs font-black uppercase text-gray-500 dark:bg-dream-surface dark:text-gray-300">
             {t(`notifications.status_${notif.status}`)}
           </span>
           {!isEventCard && (
             <span className="text-xs font-black text-gray-500 dark:text-gray-300">{notif.progress}%</span>
           )}
           {isPageLayout && timestampLabel && (
-            <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-400 whitespace-nowrap">
+            <span className="text-xs font-semibold text-gray-400 dark:text-gray-400 whitespace-nowrap">
               {timestampLabel}
             </span>
           )}
@@ -202,13 +202,13 @@ export default function NotificationCardItem({
       )}
       {notif.type === 'import' && ((Number(rest.warnings_count) || 0) > 0 || (Number(rest.sanitized_count) || 0) > 0) && (
         <button type="button" onClick={(ev) => { ev.stopPropagation(); onToggleDetail() }}
-          className="text-left text-[11px] font-bold text-amber-600 underline decoration-dotted dark:text-amber-300">
+          className="text-left text-xs font-bold text-amber-600 underline decoration-dotted dark:text-amber-300">
           {t('import.notif_warnings', { warnings: Number(rest.warnings_count) || 0, sanitized: Number(rest.sanitized_count) || 0 })}
         </button>
       )}
       {notif.type === 'import' && notif.status === 'success' && notif.server_id && (
         <Link href={`/servers/${notif.server_id}`} onClick={(ev) => { ev.stopPropagation(); onClose() }}
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-500 hover:underline">
+          className="inline-flex items-center gap-1 text-xs font-bold text-blue-500 hover:underline">
           <ExternalLink size={11} /> {t('import.notif_open_server')}
         </Link>
       )}

@@ -116,7 +116,7 @@ export default function CreateServerVersionFields({
                   onChange={(e) => verState.setShowSnapshot(e.target.checked)}
                   className="w-3 h-3 rounded accent-pastel-pink"
                 />
-                <span className="text-[10px] text-gray-400 font-normal">{t('servers.show_snapshot')}</span>
+                <span className="text-xs text-gray-400 font-normal">{t('servers.show_snapshot')}</span>
               </label>
             )}
           </span>
@@ -135,7 +135,7 @@ export default function CreateServerVersionFields({
                     verState.setShowBedrockManual(false)
                   }}
                   className={[
-                    'px-3 py-1 rounded-xl text-[11px] font-black transition-all border',
+                    'px-3 py-1 rounded-xl text-xs font-black transition-all border',
                     verState.bedrockChannel === ch && !verState.showBedrockManual
                       ? 'bg-gradient-to-r from-pastel-blue/40 to-pastel-pink/30 border-pastel-blue text-gray-800 dark:from-dream-neon-blue/30 dark:to-dream-neon-pink/30 dark:border-dream-neon-blue dark:text-white shadow-sm'
                       : 'bg-white/80 dark:bg-dream-surface border-pastel-blue/25 dark:border-dream-border text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/10',
@@ -164,7 +164,7 @@ export default function CreateServerVersionFields({
                   verState.setBedrockFetchFailed(false)
                 }}
                 className={[
-                  'flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
+                  'flex items-center gap-1 text-xs font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
                   verState.showBedrockManual
                     ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-inner'
                     : verState.bedrockFetchFailed

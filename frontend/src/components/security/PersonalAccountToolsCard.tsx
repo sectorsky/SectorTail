@@ -63,7 +63,7 @@ export default function PersonalAccountToolsCard() {
         <button
           type="button"
           onClick={() => setInspectOpen(true)}
-          className="btn-puffy inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-black text-gray-700 sm:w-auto lg:w-full dark:text-white"
+          className="btn-puffy inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-black text-gray-700 sm:w-auto lg:w-full"
         >
           <ShieldCheck size={15} />
           <span>{t('security.inspect_my_permissions')}</span>

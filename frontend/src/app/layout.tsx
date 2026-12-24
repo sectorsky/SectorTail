@@ -8,6 +8,7 @@
 
 import type { Metadata, Viewport } from 'next'
 import { Nunito } from 'next/font/google'
+import localFont from 'next/font/local'
 import { Suspense } from 'react'
 import { Toaster } from 'react-hot-toast'
 
@@ -27,6 +28,32 @@ const nunito = Nunito({
   subsets: ['latin'],
   variable: '--font-nunito',
   weight: ['400', '500', '600', '700', '800', '900'],
+})
+
+/**
+ * EN: Bundled Rounded M+ 1c for Japanese text, so offline installations render the same typeface.
+ *     Built by scripts/build_ui_fonts.py.
+ * JA: 和文用に同梱する Rounded M+ 1c。オフライン環境でも同じ書体で表示できる。
+ *     scripts/build_ui_fonts.py で生成する。
+ */
+const rounded = localFont({
+  src: [
+    { path: './fonts/rounded-ui-500.woff2', weight: '400 600' },
+    { path: './fonts/rounded-ui-800.woff2', weight: '700 900' },
+  ],
+  variable: '--font-rounded',
+  preload: false,
+  adjustFontFallback: false,
+})
+
+const roundedExt = localFont({
+  src: [
+    { path: './fonts/rounded-ext-500.woff2', weight: '400 600' },
+    { path: './fonts/rounded-ext-800.woff2', weight: '700 900' },
+  ],
+  variable: '--font-rounded-ext',
+  preload: false,
+  adjustFontFallback: false,
 })
 
 export const metadata: Metadata = {
@@ -133,7 +160,13 @@ function PageSkeleton() {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ja" suppressHydrationWarning>
+    // EN: The font variables belong on <html>, because the theme resolves --font-sans at :root.
+    // JA: テーマの --font-sans は :root で解決されるため、書体の変数は <html> に設定する。
+    <html
+      lang="ja"
+      className={`${nunito.variable} ${rounded.variable} ${roundedExt.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/*
           EN: Blocking inline theme initializer preventing flash of unstyled content on startup.
@@ -175,7 +208,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body className={`${nunito.variable} font-sans antialiased`} suppressHydrationWarning>
+      <body className="font-sans antialiased" suppressHydrationWarning>
         <I18nProvider>
           <ClientErrorLogger />
           {/* EN: PWA manifest internationalization controller. / JA: PWAマニフェスト多言語化コントローラー。 */}
@@ -199,7 +232,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 toastOptions={{
                   style: {
                     borderRadius: '16px',
-                    fontFamily: 'var(--font-nunito)',
+                    fontFamily: 'var(--font-sans)',
                     fontWeight: '600',
                   },
                 }}

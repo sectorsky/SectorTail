@@ -48,6 +48,7 @@ from services.login_lockout_service import (
 from services.login_lockout_service import (
     record_login_failure_db as _record_login_failure_db,
 )
+from services.ui_preferences_service import load_ui_preferences
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -512,6 +513,7 @@ async def me(
         "status": "active" if current_user.is_active else "disabled",
         "permission_level": current_user.permission_level,
         "language_preference": current_user.language_preference or "",
+        "ui_preferences": load_ui_preferences(current_user.ui_preferences_json).model_dump(mode="json"),
         "must_change_password": must_change_password,
         "default_password_active": default_password_active,
         # EN: User MFA status, passkey count, and requirement flag / JA: ユーザーのMFA状態・パスキー件数および必須フラグ

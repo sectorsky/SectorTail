@@ -45,7 +45,7 @@ SectorTail/
 │   │   ├── app/       # 39 画面の App Router ページ + @serwist/next Service Worker ソース
 │   │   ├── components/# UI コンポーネント群
 │   │   ├── contexts/  # AuthContext、I18nContext、SettingsContext、RealtimeContext
-│   │   ├── hooks/     # 状態管理・API 連携用の 53 フック／ヘルパーモジュール
+│   │   ├── hooks/     # 状態管理・API 連携用の 54 フック／ヘルパーモジュール
 │   │   └── lib/       # CSRF/再認証対応 Axios クライアント、WebAuthn 補助、logger、デザイン定義
 │   ├── e2e/           # Playwright E2E スモークテスト
 │   └── next.config.js # セキュリティヘッダー/CSP、/api リライト、Serwist PWA、Termux キャッシュ切替

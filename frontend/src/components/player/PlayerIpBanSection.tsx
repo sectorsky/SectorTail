@@ -80,7 +80,7 @@ export default function PlayerIpBanSection({
       <div className="flex items-center gap-2">
         <Globe size={15} className="text-red-500 dark:text-red-400" />
         <h3 className="text-sm font-black text-gray-800 dark:text-white">{t('players.ip_ban_title')}</h3>
-        <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-[11px] font-bold text-red-700 dark:bg-red-900/40 dark:text-red-300">
+        <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-xs font-bold text-red-700 dark:bg-red-900/40 dark:text-red-300">
           {bannedIps.length}
         </span>
       </div>

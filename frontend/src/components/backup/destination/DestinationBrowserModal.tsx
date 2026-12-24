@@ -486,7 +486,7 @@ export default function DestinationBrowserModal({
                 JA: モバイル幅でパス表示と操作ボタンが重ならないよう `sm` 未満は縦積みとし、選択パスは横スクロールと `title` ツールチップで全文確認可能にする。 */}
             <div className="flex flex-col items-stretch gap-3 border-t border-pastel-blue/30 px-4 py-4 dark:border-dream-border sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6">
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-black uppercase tracking-wide text-gray-400">
+                <p className="text-xs font-black uppercase tracking-wide text-gray-400">
                   {t('backup.destination.browserSelected')}
                 </p>
                 {(() => {
@@ -508,7 +508,7 @@ export default function DestinationBrowserModal({
                 })()}
                 {selected && (selectedDisplayPath || data?.current_display_path) && (
                   <p
-                    className="max-w-full overflow-x-auto whitespace-nowrap pb-0.5 text-[10px] font-mono text-gray-400"
+                    className="max-w-full overflow-x-auto whitespace-nowrap pb-0.5 text-xs font-mono text-gray-400"
                     title={selected}
                     aria-label={t('backup.destination.rootIdHint', { id: selected })}
                     tabIndex={0}
@@ -517,7 +517,7 @@ export default function DestinationBrowserModal({
                   </p>
                 )}
                 {/* EN: Mobile hint indicator. JA: モバイル表示向けの補助ヒント。 */}
-                <p className="mt-0.5 text-[10px] text-gray-400 sm:hidden">
+                <p className="mt-0.5 text-xs text-gray-400 sm:hidden">
                   {t('backup.destination.browserSelectedScrollHint')}
                 </p>
               </div>

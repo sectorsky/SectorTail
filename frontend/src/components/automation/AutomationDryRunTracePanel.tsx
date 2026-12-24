@@ -157,10 +157,10 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                 : trace.control_check.reasons.map((r) => translateKeySafe(t, `automation.suppressed_reason_${r}`, r)).join(' / ')}
             </p>
             {trace.control_check.max_runs_per_period > 0 && (
-              <p className="text-[11px] text-gray-400">{t('automation.test_console.runs_counter')}: {trace.control_check.runs_in_period}/{trace.control_check.max_runs_per_period}</p>
+              <p className="text-xs text-gray-400">{t('automation.test_console.runs_counter')}: {trace.control_check.runs_in_period}/{trace.control_check.max_runs_per_period}</p>
             )}
             {trace.control_check.require_confirmation && (
-              <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">{t('automation.test_console.confirm_simulated_note')}</p>
+              <p className="text-xs font-bold text-amber-600 dark:text-amber-300">{t('automation.test_console.confirm_simulated_note')}</p>
             )}
           </CheckCard>
         </div>
@@ -208,7 +208,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                   <div key={leaf.index} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pastel-blue/25 bg-white/70 px-3 py-2 text-xs dark:border-dream-border dark:bg-dream-bg/50">
                     <div className="space-y-0.5">
                       <span className="font-bold text-gray-700 dark:text-gray-200">{formatConditionLeafKind(leaf.category, leaf.kind, t)}</span>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
                         {t('automation.test_console.observed_value')}: {leaf.observed == null ? '-' : String(leaf.observed)}
                         {leaf.reasons.length > 0 ? ` — ${leaf.reasons.map((r) => formatConditionReason(r, t)).join(', ')}` : ''}
                       </p>
@@ -240,11 +240,11 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {step.os_power_simulated && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
                             {t('automation.test_console.os_power_intercepted')}
                           </span>
                         )}
-                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${
                           step.status === 'failed'
                             ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200'
                             : step.skipped
@@ -256,7 +256,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                       </div>
                     </div>
                     <p className="text-xs text-gray-600 dark:text-gray-300">{formatStepMessage(step.message, t)}</p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400 dark:text-gray-400">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 dark:text-gray-400">
                       <span>{formatServerStatus(step.status_before, t)} → {formatServerStatus(step.status_after, t)}</span>
                       <span className="inline-flex items-center gap-1">
                         <Clock size={11} />
@@ -268,14 +268,14 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                         <button
                           type="button"
                           onClick={() => toggleJson(jsonKey)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-pastel-blue hover:underline dark:text-dream-neon-blue"
                         >
                           <Code2 size={12} />
                           <span>{t('automation.test_console.toggle_raw_preview')}</span>
                           {isJsonOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
                         {isJsonOpen && (
-                          <pre className="mt-1.5 max-h-48 overflow-auto rounded-xl bg-gray-900/90 p-2.5 text-[11px] text-gray-100">
+                          <pre className="mt-1.5 max-h-48 overflow-auto rounded-xl bg-gray-900/90 p-2.5 text-xs text-gray-100">
                             {JSON.stringify(step.preview, null, 2)}
                           </pre>
                         )}

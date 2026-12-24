@@ -42,7 +42,7 @@ export default function EventTriggerEditor({ trigger, defs, servers, serverId, a
       {events.map((spec, index) => (
         <Fragment key={spec.id}>
           {index > 0 && (
-            <p className="text-center text-[11px] font-black text-pink-500 dark:text-dream-neon-pink">{t('automation.trigger.or')}</p>
+            <p className="text-center text-xs font-black text-pink-500 dark:text-dream-neon-pink">{t('automation.trigger.or')}</p>
           )}
           <EventSpecCard
             index={index}

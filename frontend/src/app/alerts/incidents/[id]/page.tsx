@@ -169,7 +169,7 @@ export default function AlertIncidentDetailPage() {
                 <h1 className="text-lg font-black text-gray-800 dark:text-white">
                   {incident.server_name || incident.server_id} — {t(`alerts.metric_${incident.metric}`)}
                 </h1>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${sevTone[incident.severity] || sevTone.warning}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${sevTone[incident.severity] || sevTone.warning}`}>
                   {t(`alerts.severity_${incident.severity}`)}
                 </span>
                 <span className="text-sm font-black text-gray-500 dark:text-gray-300">{t(`alerts.status_${incident.status}`)}</span>

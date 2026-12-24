@@ -64,7 +64,7 @@ export default function SupportPageView() {
         <button
           type="button"
           onClick={() => { void loadData() }}
-          className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800 dark:text-white"
+          className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800"
         >
           <RefreshCw size={14} />
           <span>{t('common.retry')}</span>
@@ -140,7 +140,7 @@ export default function SupportPageView() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-lg font-black text-gray-800 dark:text-white">{name}</h3>
                       {badge && (
-                        <span className="rounded-full bg-pastel-pink/40 px-2.5 py-0.5 text-[11px] font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
+                        <span className="rounded-full bg-pastel-pink/40 px-2.5 py-0.5 text-xs font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
                           {badge}
                         </span>
                       )}
@@ -158,8 +158,8 @@ export default function SupportPageView() {
                       rel="noopener noreferrer"
                       className={
                         ch.primary
-                          ? 'btn-puffy inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-4 py-2.5 text-sm font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80 dark:text-white'
-                          : 'btn-puffy inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-black text-gray-800 dark:text-white'
+                          ? 'btn-puffy inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-4 py-2.5 text-sm font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80'
+                          : 'btn-puffy inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-black text-gray-800'
                       }
                     >
                       <Heart size={15} />
@@ -210,7 +210,7 @@ export default function SupportPageView() {
         </div>
         <Link
           href="/contributors"
-          className="btn-puffy inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black text-gray-800 dark:text-white"
+          className="btn-puffy inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-black text-gray-800"
         >
           <Award size={15} />
           <span>{t('community.support_view_contributors')}</span>

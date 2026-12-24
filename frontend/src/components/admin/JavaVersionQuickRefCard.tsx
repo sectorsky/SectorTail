@@ -43,14 +43,14 @@ export default function JavaVersionQuickRefCard({
           >
             <div>
               <p className="text-sm font-black text-gray-800 dark:text-white">Java {row.major}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-gray-600 dark:text-gray-300">
+              <p className="mt-0.5 text-xs leading-snug text-gray-600 dark:text-gray-300">
                 {t(row.labelKey)}
               </p>
             </div>
             <button
               type="button"
               onClick={() => onSelectMajor(row.major)}
-              className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
             >
               {t('java.quick_ref.select_btn', { major: row.major })}
             </button>

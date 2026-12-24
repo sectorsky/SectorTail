@@ -100,7 +100,7 @@ export default function MfaQrSecretBox({
             type="button"
             onClick={() => void handleCopySecret()}
             aria-label={t('mfa.copy_secret')}
-            className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 transition-colors hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-border/40"
+            className="inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 transition-colors hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-border/40"
           >
             {copiedSecret ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
             <span>{copiedSecret ? t('common.copied') : t('mfa.copy_secret')}</span>
@@ -112,22 +112,22 @@ export default function MfaQrSecretBox({
         <button
           type="button"
           onClick={() => setShowOtpUri((prev) => !prev)}
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
         >
           <span>{t('mfa.show_otpauth_uri')}</span>
           <ChevronDown size={12} className={`transition-transform ${showOtpUri ? 'rotate-180' : ''}`} />
         </button>
         {showOtpUri && (
-          <p className="mt-1.5 break-all select-all rounded-lg border border-pastel-blue/20 bg-white/70 p-2 font-mono text-[10px] text-gray-500 dark:border-dream-border dark:bg-dream-surface/70 dark:text-gray-400">
+          <p className="mt-1.5 break-all select-all rounded-lg border border-pastel-blue/20 bg-white/70 p-2 font-mono text-xs text-gray-500 dark:border-dream-border dark:bg-dream-surface/70 dark:text-gray-400">
             {uri}
           </p>
         )}
       </div>
 
       {showScanHint && (
-        <p className="text-[11px] text-gray-500 dark:text-gray-400">{t('mfa.setup_scan_hint')}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{t('mfa.setup_scan_hint')}</p>
       )}
-      <p className="text-[11px] font-bold text-amber-600 dark:text-dream-neon-yellow">{t('mfa.save_hint')}</p>
+      <p className="text-xs font-bold text-amber-600 dark:text-dream-neon-yellow">{t('mfa.save_hint')}</p>
     </div>
   )
 }

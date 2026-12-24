@@ -76,7 +76,7 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
       <h2 className="mb-1 font-black text-gray-800 dark:text-white">{t('alerts.channel_settings_title')}</h2>
       <p className="mb-4 text-xs text-gray-400">{t('alerts.settings_hint')}</p>
       <div className="mb-3 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
-        <p className="mb-1.5 text-[11px] font-black text-gray-600 dark:text-gray-300">
+        <p className="mb-1.5 text-xs font-black text-gray-600 dark:text-gray-300">
           {t('alerts.smtp_presets_title')}
         </p>
         <div className="flex flex-wrap gap-1.5">
@@ -92,7 +92,7 @@ export default function AlertChannelSettingsCard({ settings, onChange, onSave }:
                   alert_smtp_tls: 'true',
                 })
               }
-              className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
             >
               {'label' in preset ? preset.label : t(preset.labelKey)}
             </button>

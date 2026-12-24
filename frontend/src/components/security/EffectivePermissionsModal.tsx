@@ -162,9 +162,9 @@ export default function EffectivePermissionsModal({
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-mono text-xs font-black text-gray-800 dark:text-white">{item.key}</p>
-                    {desc && <p className="text-[11px] text-gray-500 dark:text-gray-400">{desc}</p>}
+                    {desc && <p className="text-xs text-gray-500 dark:text-gray-400">{desc}</p>}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
                     {item.is_server_scoped && scopedCount > 0 && (
                       <span className="rounded-xl bg-pastel-blue/15 px-2 py-0.5 text-gray-600 dark:bg-dream-surface dark:text-gray-300">
                         {t('security.effective_permissions_scoped_count', { count: scopedCount })}

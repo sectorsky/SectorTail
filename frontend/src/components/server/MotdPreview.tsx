@@ -69,7 +69,7 @@ export default function MotdPreview({
   // inline はヘッダー用に薄く・コンパクトにし、モバイル時の縦占有を抑える。
   const wrapperCls =
     variant === 'inline'
-      ? 'rounded-xl px-3 py-1.5 font-mono text-[13px] leading-5 ' +
+      ? 'rounded-xl px-3 py-1.5 font-mono text-xs leading-5 ' +
         'bg-slate-800/85 text-white border border-slate-700/70 ' +
         'dark:bg-slate-700/45 dark:border-slate-500/35 ' +
         'whitespace-pre-wrap break-words select-text'

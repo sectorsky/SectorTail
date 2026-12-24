@@ -147,7 +147,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => void handleMarkAllRead()}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-pastel-blue dark:text-dream-neon-blue"
+                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold"
               >
                 <CheckCircle2 size={16} /> {t('notifications.mark_all_read')}
               </button>
@@ -156,12 +156,12 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(true)}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-red-600 dark:text-red-300"
+                className="btn-plain flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-red-600 dark:text-red-300"
               >
                 <Trash2 size={16} /> {t('notifications.clear_finished')}
               </button>
             )}
-            <button onClick={handleExport} className="btn-puffy flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 dark:text-white">
+            <button onClick={handleExport} className="btn-plain flex items-center gap-2 px-4 py-2 text-sm font-bold">
               <Download size={16} /> {t('common.export')} CSV
             </button>
           </div>

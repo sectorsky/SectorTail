@@ -111,7 +111,7 @@ export default function WizardPasswordStep({ onCompleted, onSkipAll }: WizardPas
             {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         </div>
-        <p className="text-[11px] text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
+        <p className="text-xs text-gray-400 mt-1">{t('users.password_rules_hint')}</p>
       </div>
 
       <div>

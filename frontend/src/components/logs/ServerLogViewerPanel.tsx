@@ -181,15 +181,15 @@ export default function ServerLogViewerPanel({
             <span className="font-black text-gray-800 dark:text-white">{displayName}</span>
             {logData && (
               <>
-                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-[11px] font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300">
+                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300">
                   {formatBytes(logData.size_bytes)}
                 </span>
                 {logData.encoding && (
-                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold uppercase text-gray-600 dark:bg-dream-bg dark:text-gray-400">
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold uppercase text-gray-600 dark:bg-dream-bg dark:text-gray-400">
                     {logData.encoding}
                   </span>
                 )}
-                <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                <span className="text-xs text-gray-500 dark:text-gray-400">
                   {t('server_logs.lines_summary', { shown: displayedLines.length, total: logData.total_lines })}
                 </span>
               </>
@@ -261,12 +261,12 @@ export default function ServerLogViewerPanel({
                     dimmedInContext && 'opacity-45',
                   )}
                 >
-                  <span className="w-12 shrink-0 select-none text-right text-[11px] text-gray-400 dark:text-gray-500">
+                  <span className="w-12 shrink-0 select-none text-right text-xs text-gray-400 dark:text-gray-500">
                     {line.line_number}
                   </span>
                   <span
                     className={cn(
-                      'mt-0.5 w-12 shrink-0 select-none rounded border px-1 text-center text-[10px] font-bold leading-tight',
+                      'mt-0.5 w-12 shrink-0 select-none rounded border px-1 text-center text-xs font-bold leading-tight',
                       LOG_LEVEL_BADGE_CLS[line.level],
                     )}
                   >

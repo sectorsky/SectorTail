@@ -56,14 +56,14 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
                   <span className="break-all font-bold text-gray-800 dark:text-white">
                     {item.name} {item.version}
                   </span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-black', CONFIDENCE_CLS[item.confidence])}>
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-black', CONFIDENCE_CLS[item.confidence])}>
                     {t(`crash.confidence.${item.confidence}`)}
                   </span>
                   {item.file && (
                     <span className="break-all text-xs text-gray-500 dark:text-gray-400">{item.file}</span>
                   )}
                 </div>
-                <code className="mt-1 block break-all text-[11px] text-gray-500 dark:text-gray-400">{item.evidence}</code>
+                <code className="mt-1 block break-all text-xs text-gray-500 dark:text-gray-400">{item.evidence}</code>
               </li>
             ))}
           </ul>
@@ -74,7 +74,7 @@ export default function CrashAnalysisDetails({ analysis }: { analysis: CrashAnal
       {evidence.length > 0 && (
         <div>
           <p className="text-xs font-bold text-gray-500 dark:text-gray-400">{t('crash.evidence')}</p>
-          <div className="mt-1 space-y-0.5 rounded-2xl bg-white/70 px-3 py-2 font-mono text-[11px] text-gray-600 shadow-inner dark:bg-dream-bg/60 dark:text-gray-300">
+          <div className="mt-1 space-y-0.5 rounded-2xl bg-white/70 px-3 py-2 font-mono text-xs text-gray-600 shadow-inner dark:bg-dream-bg/60 dark:text-gray-300">
             {evidence.map((line) => (
               <p key={line} className="break-all">{line}</p>
             ))}

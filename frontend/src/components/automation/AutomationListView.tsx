@@ -141,7 +141,7 @@ export default function AutomationListView({ serverId, canWrite, canExecute }: P
             }`}
           >
             <span className="truncate">{t(type === 'all' ? 'automation.filter.all' : `automation.type.${type}`)}</span>
-            <span className="rounded-full bg-pastel-blue/30 px-1.5 text-[10px] dark:bg-dream-border">{countOf(type)}</span>
+            <span className="rounded-full bg-pastel-blue/30 px-1.5 text-xs dark:bg-dream-border">{countOf(type)}</span>
           </button>
         ))}
       </div>

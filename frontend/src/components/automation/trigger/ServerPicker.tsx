@@ -28,7 +28,7 @@ export default function ServerPicker({ value, servers, required, inputCls, onCha
 
   return (
     <label className="flex min-w-0 flex-col gap-1">
-      <span className="text-[11px] font-bold text-gray-500 dark:text-gray-300">
+      <span className="text-xs font-bold text-gray-500 dark:text-gray-300">
         {t('automation.cond.target_server_label')}
         {required ? ' *' : ''}
       </span>

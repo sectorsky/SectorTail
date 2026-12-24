@@ -100,7 +100,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
             </div>
           </div>
 
-          <p className="mb-3 text-[11px] font-medium text-gray-400 dark:text-gray-400">
+          <p className="mb-3 text-xs font-medium text-gray-400 dark:text-gray-400">
             {t('console.filter_and_hint')}
           </p>
 

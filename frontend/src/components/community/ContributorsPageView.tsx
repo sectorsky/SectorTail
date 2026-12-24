@@ -81,7 +81,7 @@ export default function ContributorsPageView() {
         <button
           type="button"
           onClick={() => { void loadData() }}
-          className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800 dark:text-white"
+          className="btn-puffy inline-flex items-center gap-2 px-4 py-2 text-xs font-black text-gray-800"
         >
           <RefreshCw size={14} />
           <span>{t('common.retry')}</span>
@@ -120,7 +120,7 @@ export default function ContributorsPageView() {
           </div>
           <Link
             href="/support"
-            className="btn-puffy inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-4 py-2.5 text-xs font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80 dark:text-white"
+            className="btn-puffy inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-4 py-2.5 text-xs font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80"
           >
             <Heart size={14} />
             <span>{t('community.contributors_cta_support_page')}</span>
@@ -170,7 +170,7 @@ export default function ContributorsPageView() {
               href={GITHUB_SPONSORS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-puffy inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-5 py-2.5 text-xs font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80 dark:text-white"
+              className="btn-puffy inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-pastel-pink to-pastel-purple px-5 py-2.5 text-xs font-black text-gray-800 dark:from-dream-neon-pink/80 dark:to-dream-neon-purple/80"
             >
               <Heart size={14} />
               <span>{t('community.contributors_cta_sponsor')}</span>
@@ -180,7 +180,7 @@ export default function ContributorsPageView() {
               href={GITHUB_ISSUES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-puffy inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-black text-gray-800 dark:text-white"
+              className="btn-puffy inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-black text-gray-800"
             >
               <MessageSquarePlus size={14} />
               <span>{t('community.contributors_cta_issues')}</span>
@@ -225,13 +225,13 @@ export default function ContributorsPageView() {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {entry.categories.includes('sponsor') && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-pink/45 px-2.5 py-0.5 text-[11px] font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-pink/45 px-2.5 py-0.5 text-xs font-black text-pink-700 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink">
                           <Heart size={10} />
                           <span>{t('community.contributors_badge_sponsor')}</span>
                         </span>
                       )}
                       {entry.categories.includes('issue') && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-blue/45 px-2.5 py-0.5 text-[11px] font-black text-blue-700 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-blue/45 px-2.5 py-0.5 text-xs font-black text-blue-700 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue">
                           <Sparkles size={10} />
                           <span>{t('community.contributors_badge_issue')}</span>
                         </span>

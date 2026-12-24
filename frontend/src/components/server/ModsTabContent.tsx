@@ -151,7 +151,7 @@ export default function ModsTabContent({
               </button>
             )}
             {canDelete && (
-              <button type="button" onClick={() => bulkAction('delete')} className="btn-puffy btn-puffy-danger px-3 py-1.5 text-xs font-bold text-white">
+              <button type="button" onClick={() => bulkAction('delete')} className="btn-puffy btn-puffy-danger px-3 py-1.5 text-xs font-bold">
                 {t('api.mods.delete_btn')}
               </button>
             )}

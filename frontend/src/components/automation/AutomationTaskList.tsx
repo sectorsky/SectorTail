@@ -133,14 +133,14 @@ export default function AutomationTaskList({
 
       {tasks.length >= 2 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-blue/25 bg-pastel-blue/5 px-3 py-1.5 dark:border-dream-border dark:bg-dream-bg/40">
-          <span className="text-[11px] font-black text-gray-600 dark:text-gray-300">
+          <span className="text-xs font-black text-gray-600 dark:text-gray-300">
             {t('automation.card.tasks_count', { count: tasks.length })}
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setAllCollapsed(false)}
-              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
             >
               <ChevronsUpDown size={11} />
               <span>{t('automation.tasks_expand_all')}</span>
@@ -148,7 +148,7 @@ export default function AutomationTaskList({
             <button
               type="button"
               onClick={() => setAllCollapsed(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+              className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/35 bg-white px-2 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
             >
               <ChevronsDownUp size={11} />
               <span>{t('automation.tasks_collapse_all')}</span>

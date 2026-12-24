@@ -243,7 +243,7 @@ export default function ModSearchModal({
                         <div className="flex-1 min-w-0">
                           <h3 className="font-bold text-gray-800 dark:text-gray-200 text-sm truncate">{h.title}</h3>
                           <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">{h.description}</p>
-                          <div className="text-[11px] text-gray-400 dark:text-gray-500 flex gap-2 mt-1">
+                          <div className="text-xs text-gray-400 dark:text-gray-500 flex gap-2 mt-1">
                             {h.author && <span>{t('api.mods.by_author', { author: h.author })}</span>}
                             {h.downloads !== undefined && <span>• {h.downloads.toLocaleString()} DL</span>}
                           </div>

@@ -192,14 +192,14 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
                 type="button"
                 disabled={disabled}
                 onClick={() => !disabled && onChange([])}
-                className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 shadow-sm transition hover:bg-pastel-pink/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+                className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition hover:bg-pastel-pink/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
               >
                 <Trash2 size={12} />
                 {t('backup.clear_all_paths')}
               </button>
             )}
             {unmatchedPaths.length > 0 && (
-              <span className="rounded-full border border-amber-300/60 bg-amber-50/80 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+              <span className="rounded-full border border-amber-300/60 bg-amber-50/80 px-2.5 py-1 text-xs font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
                 {t('backup.unmatched_badge_label', { count: unmatchedPaths.length })}
               </span>
             )}
@@ -224,12 +224,12 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
                 type="button"
                 disabled={disabled}
                 onClick={() => !disabled && onChange(normalizedSelected.filter((p) => !unmatchedPaths.includes(p)))}
-                className="rounded-xl border border-amber-300/70 bg-white/90 px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-500/30 dark:bg-dream-bg dark:text-amber-200"
+                className="rounded-xl border border-amber-300/70 bg-white/90 px-2.5 py-1 text-xs font-bold text-amber-700 shadow-sm hover:bg-amber-100/80 disabled:opacity-50 dark:border-amber-500/30 dark:bg-dream-bg dark:text-amber-200"
               >
                 {t('backup.unmatched_remove_all')}
               </button>
             </div>
-            <p className="text-[11px] font-semibold text-amber-700/90 dark:text-amber-200/80">{t('backup.unmatched_paths_desc')}</p>
+            <p className="text-xs font-semibold text-amber-700/90 dark:text-amber-200/80">{t('backup.unmatched_paths_desc')}</p>
             <div className="flex flex-wrap gap-1.5">
               {unmatchedPaths.map((entryPath) => {
                 const canExpand = hasGlobMagic(entryPath) && matchRootGlob(entryPath, visibleRoots).length > 0
@@ -237,7 +237,7 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
                   <span key={entryPath} className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/60 bg-white/90 px-2.5 py-1 text-xs font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-dream-bg/90 dark:text-amber-200">
                     <span className="font-mono">{entryPath}</span>
                     {canExpand && (
-                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-[10px] font-black text-gray-700 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100">
+                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-xs font-black text-gray-700 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100">
                         <Sparkles size={10} />
                         {t('backup.unmatched_expand_pattern')}
                       </button>
@@ -253,7 +253,7 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
         )}
 
         {normalizedSelected.length === 0 && (
-          <div className="rounded-2xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-[11px] font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <div className="rounded-2xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-xs font-bold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             {emptyHint}
           </div>
         )}

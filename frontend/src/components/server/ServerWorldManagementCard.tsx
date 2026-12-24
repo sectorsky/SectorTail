@@ -84,7 +84,7 @@ export default function ServerWorldManagementCard({
             type="button"
             disabled={loading || exporting || !worldInfo?.has_worlds}
             onClick={() => void handleExportWorld()}
-            className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
+            className="btn-puffy inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-700 disabled:opacity-40"
           >
             <Download size={14} />
             <span>{exporting ? t('world_manager.exporting') : t('world_manager.export_btn')}</span>
@@ -162,9 +162,9 @@ export default function ServerWorldManagementCard({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-gray-800 dark:text-white">{dimLabel}</span>
-                        <span className="font-mono text-[11px] text-gray-400">({dim.size_mb} MB)</span>
+                        <span className="font-mono text-xs text-gray-400">({dim.size_mb} MB)</span>
                       </div>
-                      <p title={dim.path} className="truncate font-mono text-[11px] text-gray-400 dark:text-gray-500">
+                      <p title={dim.path} className="truncate font-mono text-xs text-gray-400 dark:text-gray-500">
                         {dim.path}
                       </p>
                     </div>
@@ -172,7 +172,7 @@ export default function ServerWorldManagementCard({
                       type="button"
                       disabled={!canWrite || isRunning || !dim.resettable || resetting}
                       onClick={() => setTargetDim(dim)}
-                      className="btn-puffy flex shrink-0 items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-40 sm:self-auto"
+                      className="btn-puffy flex shrink-0 items-center gap-1.5 self-start bg-pastel-pink px-3 py-1.5 text-xs font-bold hover:brightness-105 disabled:opacity-40 sm:self-auto"
                     >
                       <RefreshCw size={13} />
                       {t('world_manager.reset_btn')}
@@ -208,7 +208,7 @@ export default function ServerWorldManagementCard({
                 type="button"
                 disabled={!canWrite || isRunning || importing}
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-40 dark:text-white"
+                className="btn-puffy flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-40"
               >
                 <Upload size={14} />
                 {importing ? t('world_manager.importing') : t('world_manager.import_btn')}

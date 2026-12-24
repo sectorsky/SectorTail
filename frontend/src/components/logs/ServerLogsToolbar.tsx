@@ -178,7 +178,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
               )}
             >
               <span>{item.label}</span>
-              <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-[10px] font-extrabold dark:bg-white/10">{item.count}</span>
+              <span className="rounded-full bg-black/10 px-1.5 py-0.2 text-xs font-extrabold dark:bg-white/10">{item.count}</span>
             </button>
           ))}
         </div>
@@ -242,7 +242,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
           >
             <CaseSensitive size={14} className="shrink-0" />
             <span>{t('server_logs.case_sensitive_label')}</span>
-            <span className={cn('rounded-full px-1.5 py-0.2 text-[10px] font-black', caseSensitive ? 'bg-blue-600 text-white dark:bg-dream-neon-blue dark:text-gray-950' : 'bg-gray-200 text-gray-600 dark:bg-dream-surface dark:text-gray-400')}>
+            <span className={cn('rounded-full px-1.5 py-0.2 text-xs font-black', caseSensitive ? 'bg-blue-600 text-white dark:bg-dream-neon-blue dark:text-gray-950' : 'bg-gray-200 text-gray-600 dark:bg-dream-surface dark:text-gray-400')}>
               {caseSensitive ? t('server_logs.option_on') : t('server_logs.option_off')}
             </span>
             <Tooltip text={t('server_logs.case_sensitive_desc')} ariaLabel={t('server_logs.case_sensitive')} />
@@ -263,7 +263,7 @@ export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {
           >
             <Regex size={14} className="shrink-0" />
             <span>{t('server_logs.use_regex_label')}</span>
-            <span className={cn('rounded-full px-1.5 py-0.2 text-[10px] font-black', useRegex ? 'bg-purple-600 text-white dark:bg-dream-neon-purple dark:text-gray-950' : 'bg-gray-200 text-gray-600 dark:bg-dream-surface dark:text-gray-400')}>
+            <span className={cn('rounded-full px-1.5 py-0.2 text-xs font-black', useRegex ? 'bg-purple-600 text-white dark:bg-dream-neon-purple dark:text-gray-950' : 'bg-gray-200 text-gray-600 dark:bg-dream-surface dark:text-gray-400')}>
               {useRegex ? t('server_logs.option_on') : t('server_logs.option_off')}
             </span>
             <Tooltip text={t('server_logs.use_regex_desc')} example="Exception|Error" ariaLabel={t('server_logs.use_regex')} />

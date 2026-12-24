@@ -123,16 +123,16 @@ export default function LiveServersWidget({
                       <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                         {srv.server_type} · :{srv.port}
                       </span>
-                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${statusBadgeClass(srv.status)}`}>
+                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${statusBadgeClass(srv.status)}`}>
                         {statusText}
                       </span>
                       {srv.maintenance_mode && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/35 dark:text-dream-neon-yellow">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/35 dark:text-dream-neon-yellow">
                           <Wrench size={10} /> {t('dashboard.maintenance_badge')}
                         </span>
                       )}
                       {srv.threshold_alerts.length > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/35 dark:text-red-300">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/35 dark:text-red-300">
                           <AlertTriangle size={10} /> {t('dashboard.threshold_warn')} ({srv.threshold_alerts.join('/')})
                         </span>
                       )}
@@ -144,7 +144,7 @@ export default function LiveServersWidget({
                           key={metric.key}
                           className="flex flex-col px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-dream-surface/70 border border-pastel-blue/25 dark:border-dream-border/60 shadow-xs min-w-0"
                         >
-                          <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 leading-tight truncate">
+                          <span className="text-xs font-bold text-gray-500 dark:text-gray-400 leading-tight truncate">
                             {metric.label}
                           </span>
                           <strong className="text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate">

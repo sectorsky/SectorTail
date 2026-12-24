@@ -185,9 +185,9 @@ const ServerScopeEditor = forwardRef<ServerScopeEditorHandle, Props>(
             (admin には意味を持たない案内のため)。
             代わりに親側が admin 固定ヒント (i18n) を表示する。 */}
         {!disabled && !allowAll && selected.size === 0 && (
-          <p className="text-[11px] text-orange-500 font-bold">{t('server_scope.empty_hint')}</p>
+          <p className="text-xs text-orange-500 font-bold">{t('server_scope.empty_hint')}</p>
         )}
-        {!disabled && <p className="text-[11px] text-gray-400">{t('server_scope.hint_or')}</p>}
+        {!disabled && <p className="text-xs text-gray-400">{t('server_scope.hint_or')}</p>}
 
         {/* 内部保存ボタンは showSaveButton=true かつ操作可能かつ編集モードの場合のみ描画。
             親フォームに保存を集約する場合は showSaveButton=false を指定する。 */}

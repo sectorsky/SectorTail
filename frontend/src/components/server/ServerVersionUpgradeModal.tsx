@@ -249,7 +249,7 @@ export default function ServerVersionUpgradeModal({
               />
 
               {previewBlocked && !verState.isAnyVersionLoading && (
-                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
                   {t('server_upgrade.preview_not_ready')}
                 </p>
               )}
@@ -265,7 +265,7 @@ export default function ServerVersionUpgradeModal({
                 <button
                   type="submit"
                   disabled={isRunning || loading || verState.isAnyVersionLoading || previewBlocked || (needsRiskAck && !acknowledgedRisk) || (!isBedrock && !targetVersion.trim() && !verState.neoforgeMcVersion)}
-                  className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 dark:text-white disabled:opacity-50 flex items-center gap-1.5"
+                  className="btn-puffy px-4 py-2 text-xs font-bold text-gray-700 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   <ArrowUpCircle size={14} />
                   {loading

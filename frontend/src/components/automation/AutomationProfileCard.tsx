@@ -35,7 +35,7 @@ const PRIMARY_BTN =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold shadow-xs transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0'
 
 const SECONDARY_BTN =
-  'inline-flex items-center gap-1 rounded-xl border border-pastel-blue/30 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200 dark:hover:bg-dream-surface'
+  'inline-flex items-center gap-1 rounded-xl border border-pastel-blue/30 bg-white/80 px-2.5 py-1 text-xs font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200 dark:hover:bg-dream-surface'
 
 interface AutomationProfileCardProps {
   profile: Automation
@@ -138,7 +138,7 @@ export default function AutomationProfileCard({
       <div className="space-y-2 text-xs text-gray-500 dark:text-gray-400">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-0.5 text-[11px] font-black text-gray-700 ${
+            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-0.5 text-xs font-black text-gray-700 ${
               trigger.type === 'event'
                 ? 'bg-pastel-pink/45 dark:bg-dream-neon-pink/20 dark:text-dream-neon-pink'
                 : 'bg-pastel-blue/40 dark:bg-dream-neon-blue/20 dark:text-dream-neon-blue'
@@ -146,12 +146,12 @@ export default function AutomationProfileCard({
           >
             <TypeIcon size={12} /> {t(`automation.type.${trigger.type}`)}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-xl bg-pastel-yellow/35 px-2.5 py-0.5 text-[11px] font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300" title={modeLabel}>
+          <span className="inline-flex items-center gap-1 rounded-xl bg-pastel-yellow/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300" title={modeLabel}>
             <ModeIcon size={12} /> {t(`automation.notify_mode.${profile.notification_center_mode}`)}
           </span>
         </div>
 
-        <dl className="space-y-1.5 rounded-2xl bg-pastel-blue/15 px-3 py-2 text-[11.5px] text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">
+        <dl className="space-y-1.5 rounded-2xl bg-pastel-blue/15 px-3 py-2 text-xs text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">
           <SummaryRow label={t('automation.tab_trigger')}>
             {describeTrigger(t, trigger, { globalTimezone: timezone, servers })}
           </SummaryRow>
@@ -164,7 +164,7 @@ export default function AutomationProfileCard({
                   return (
                     <span
                       key={idx}
-                      className="max-w-full truncate rounded-lg border border-pastel-blue/30 bg-white/75 px-2 py-0.5 text-[10.5px] font-bold dark:border-dream-border dark:bg-dream-surface/80"
+                      className="max-w-full truncate rounded-lg border border-pastel-blue/30 bg-white/75 px-2 py-0.5 text-xs font-bold dark:border-dream-border dark:bg-dream-surface/80"
                       title={info.detail ? `${info.typeLabel} — ${info.detail}` : info.typeLabel}
                     >
                       {idx + 1}. {info.typeLabel}
@@ -172,14 +172,14 @@ export default function AutomationProfileCard({
                   )
                 })}
                 {remainingTasks > 0 && (
-                  <span className="text-[10.5px] font-bold">{t('automation.card.more_tasks', { count: remainingTasks })}</span>
+                  <span className="text-xs font-bold">{t('automation.card.more_tasks', { count: remainingTasks })}</span>
                 )}
               </span>
             )}
           </SummaryRow>
         </dl>
 
-        <p className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+        <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           <Clock size={12} className="shrink-0" />
           <span className="min-w-0 break-words">
             {buildAutomationLastRunLabel(t, profile.last_run, (v) => formatDate(v, timezone, locale))}
@@ -255,7 +255,7 @@ export default function AutomationProfileCard({
                 type="button"
                 onClick={onDelete}
                 title={t('automation.card.delete_tip')}
-                className="ml-auto inline-flex items-center gap-1 rounded-xl border border-rose-200/70 bg-rose-50/80 px-2.5 py-1 text-[11px] font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                className="ml-auto inline-flex items-center gap-1 rounded-xl border border-rose-200/70 bg-rose-50/80 px-2.5 py-1 text-xs font-bold text-rose-600 transition hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20"
               >
                 <Trash2 size={12} />
                 <span>{t('automation.card.delete_btn')}</span>

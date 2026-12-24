@@ -64,7 +64,7 @@ export default function RestoreModeOptions({
             <span className="block font-black text-gray-800 dark:text-white">
               {t('backup.restore_mode_overwrite')}
             </span>
-            <span className="block text-[11px] text-gray-500 dark:text-gray-300 mt-0.5">
+            <span className="block text-xs text-gray-500 dark:text-gray-300 mt-0.5">
               {t('backup.restore_mode_overwrite_desc')}
             </span>
           </span>
@@ -88,7 +88,7 @@ export default function RestoreModeOptions({
             <span className="block font-black text-red-600 dark:text-red-300">
               {t('backup.restore_mode_clean')}
             </span>
-            <span className="block text-[11px] text-gray-500 dark:text-gray-300 mt-0.5">
+            <span className="block text-xs text-gray-500 dark:text-gray-300 mt-0.5">
               {t('backup.restore_mode_clean_desc')}
             </span>
           </span>
@@ -107,7 +107,7 @@ export default function RestoreModeOptions({
             <ShieldCheck size={14} />
             <span>{t('backup.opt_create_safety_backup')}</span>
           </span>
-          <span className="block text-[11px] text-gray-600 dark:text-gray-300 mt-0.5">
+          <span className="block text-xs text-gray-600 dark:text-gray-300 mt-0.5">
             {t('backup.opt_create_safety_backup_desc')}
           </span>
         </span>

@@ -86,7 +86,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
             : t('import.drop_or_pick')}
         </p>
         {kind === 'archive' ? (
-          <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 dark:text-white ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+          <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
             <Upload size={14} /> {t('import.pick_file')}
             <input
               type="file"
@@ -97,7 +97,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
             />
           </label>
         ) : (
-          <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 dark:text-white ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+          <label className={`btn-puffy inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-700 ${processingFiles ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
             <FolderUp size={14} /> {t('import.pick_folder')}
             <input
               type="file"
@@ -221,7 +221,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
               <div className="h-full rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink transition-all" style={{ width: `${Math.max(0, Math.min(100, session.progress?.overall_percent ?? 0))}%` }} />
             </div>
             {session.progress?.bytes_per_sec != null && (
-              <p className="text-[10px] text-gray-400">
+              <p className="text-xs text-gray-400">
                 {t('import.speed', { speed: formatBytes(session.progress.bytes_per_sec) })}
                 {session.progress.eta_seconds != null && (
                   <> · {t('tasks.eta_label')} {
@@ -272,7 +272,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
           {!TERMINAL_IMPORT_STATES.includes(status) && (
             <div className="flex gap-3">
               <button type="button" onClick={handleBackgroundClose} className="flex-1 py-2.5 rounded-2xl border-2 border-gray-200 dark:border-dream-border font-bold text-gray-500 hover:bg-gray-50 dark:hover:bg-dream-surface transition-colors text-sm">{t('import.close_background')}</button>
-              <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)} onClick={handleCommit} className="flex-1 btn-puffy py-3 font-black text-gray-700 dark:text-white disabled:opacity-70 flex items-center justify-center gap-2 text-sm">
+              <motion.button type="button" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} disabled={busy || versionsLoading || (!isProxy && !eulaKnown && !eulaChecked)} onClick={handleCommit} className="flex-1 btn-puffy py-3 font-black text-gray-700 disabled:opacity-70 flex items-center justify-center gap-2 text-sm">
                 {busy ? <Loader2 size={15} className="animate-spin" /> : <HardDriveDownload size={15} />}
                 {commitLabel}
               </motion.button>

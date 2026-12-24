@@ -29,7 +29,7 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
   const nm = t('analytics.not_measured')
   const item = (label: string, value: string) => (
     <div className="min-w-0">
-      <div className="text-[11px] font-semibold text-gray-400">{label}</div>
+      <div className="text-xs font-semibold text-gray-400">{label}</div>
       <div className="truncate text-lg font-black text-gray-800 dark:text-white" title={value}>{value}</div>
     </div>
   )
@@ -55,7 +55,7 @@ export default function PlayerAnalyticsCard({ data, t, fmtTime, fmtHour }: Props
           {item(t('analytics.pa_avg_session'), data.avg_session_seconds == null ? nm : formatDuration(data.avg_session_seconds, t))}
         </div>
       )}
-      <p className="mt-3 text-[11px] text-gray-400 font-semibold">{t('analytics.player_analysis_note')}</p>
+      <p className="mt-3 text-xs text-gray-400 font-semibold">{t('analytics.player_analysis_note')}</p>
     </div>
   )
 }

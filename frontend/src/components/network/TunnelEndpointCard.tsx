@@ -53,11 +53,11 @@ export default function TunnelEndpointCard({
           <span className="truncate font-black text-gray-800 dark:text-white">
             {endpoint.name}
           </span>
-          <span className="rounded-full bg-pastel-blue/25 px-2 py-0.5 text-[11px] font-black uppercase text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
+          <span className="rounded-full bg-pastel-blue/25 px-2 py-0.5 text-xs font-black uppercase text-blue-700 dark:bg-dream-surface dark:text-dream-neon-blue">
             {endpoint.provider}
           </span>
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+            className={`rounded-full px-2 py-0.5 text-xs font-bold ${
               isRunning
                 ? 'bg-pastel-green/40 text-emerald-700 dark:bg-dream-neon-green/20 dark:text-dream-neon-green'
                 : endpoint.status === 'error'
@@ -68,7 +68,7 @@ export default function TunnelEndpointCard({
             {t(`network.tunnels.status_${endpoint.status || 'stopped'}`)}
           </span>
           {endpoint.has_secret && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-pastel-purple/30 px-2 py-0.5 text-[11px] font-bold text-purple-700 dark:bg-dream-surface dark:text-dream-neon-pink">
+            <span className="inline-flex items-center gap-1 rounded-full bg-pastel-purple/30 px-2 py-0.5 text-xs font-bold text-purple-700 dark:bg-dream-surface dark:text-dream-neon-pink">
               <KeyRound size={11} />
               <span>{t('network.tunnels.secret_configured')}</span>
             </span>

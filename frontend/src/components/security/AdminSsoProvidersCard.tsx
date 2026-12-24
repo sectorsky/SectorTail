@@ -101,7 +101,7 @@ export default function AdminSsoProvidersCard() {
 
       <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/50 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-bold text-gray-600 dark:text-gray-300">
-          {t('admin.sso.callback_url_label')}: <code className="font-mono text-blue-700 dark:text-dream-neon-blue">{callbackUrl}</code>
+          {t('admin.sso.callback_url_label')}: <code className="break-all font-mono text-blue-700 dark:text-dream-neon-blue">{callbackUrl}</code>
         </span>
         <button
           type="button"
@@ -127,11 +127,11 @@ export default function AdminSsoProvidersCard() {
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-black text-sm text-gray-800 dark:text-white">{p.display_name}</span>
-                  <span className="rounded-full bg-pastel-blue/20 dark:bg-dream-surface px-2 py-0.5 text-[11px] font-bold text-blue-700 dark:text-dream-neon-blue">
+                  <span className="rounded-full bg-pastel-blue/20 dark:bg-dream-surface px-2 py-0.5 text-xs font-bold text-blue-700 dark:text-dream-neon-blue">
                     {p.preset.toUpperCase()}
                   </span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                       p.enabled
                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-dream-neon-green'
                         : 'bg-pastel-pink/20 text-rose-700 dark:bg-rose-900/30 dark:text-dream-neon-pink'
@@ -140,12 +140,12 @@ export default function AdminSsoProvidersCard() {
                     {p.enabled ? t('admin.sso.status_enabled') : t('admin.sso.status_disabled')}
                   </span>
                   {p.jit_enabled && (
-                    <span className="rounded-full bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-dream-neon-yellow">
+                    <span className="rounded-full bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-dream-neon-yellow">
                       JIT: {p.jit_default_role}
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate">
+                <p className="text-xs font-mono text-gray-500 dark:text-gray-400 truncate">
                   {p.slug} — {p.issuer_url || p.authorization_endpoint}
                 </p>
               </div>
@@ -164,7 +164,7 @@ export default function AdminSsoProvidersCard() {
                 <button
                   type="button"
                   onClick={() => setPendingDelete(p)}
-                  className="btn-puffy btn-puffy-danger px-2.5 py-1.5 text-xs font-bold text-white"
+                  className="btn-puffy btn-puffy-danger px-2.5 py-1.5 text-xs font-bold"
                   aria-label={t('common.delete')}
                 >
                   <Trash2 size={14} />

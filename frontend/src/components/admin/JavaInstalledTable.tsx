@@ -98,14 +98,14 @@ export default function JavaInstalledTable({
                           <Link
                             key={srv.id}
                             href={`/servers/${srv.id}/settings`}
-                            className="max-w-[110px] truncate rounded-xl border border-pastel-blue/30 bg-white/80 px-2 py-0.5 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg xl:max-w-[150px]"
+                            className="max-w-[110px] truncate rounded-xl border border-pastel-blue/30 bg-white/80 px-2 py-0.5 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-bg xl:max-w-[150px]"
                             title={srv.name}
                           >
                             {srv.name}
                           </Link>
                         ))}
                         {srvList.length > 3 && (
-                          <span className="text-[11px] font-bold text-gray-400">+{srvList.length - 3}</span>
+                          <span className="text-xs font-bold text-gray-400">+{srvList.length - 3}</span>
                         )}
                       </div>
                     </td>
@@ -119,7 +119,7 @@ export default function JavaInstalledTable({
                             ? t('java.delete.in_use', { count: item.server_count ?? 0 })
                             : t('java.action.delete')
                         }
-                        className="btn-puffy inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-red-500 hover:text-red-600 disabled:opacity-40 dark:text-red-400"
+                        className="btn-plain inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-red-600 disabled:opacity-40 dark:text-red-300"
                       >
                         {deletingVersion === item.version ? (
                           <RefreshCw size={12} className="animate-spin" />

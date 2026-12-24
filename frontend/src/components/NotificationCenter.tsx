@@ -142,7 +142,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                   <button
                     type="button"
                     onClick={() => void markAllNotificationsRead()}
-                    className="rounded-xl px-2.5 py-1 text-[11px] font-bold text-pastel-blue hover:bg-pastel-blue/10 dark:hover:bg-dream-bg"
+                    className="rounded-xl px-2.5 py-1 text-xs font-bold text-pastel-blue hover:bg-pastel-blue/10 dark:hover:bg-dream-bg"
                   >
                     {t('notifications.mark_all_read')}
                   </button>
@@ -151,7 +151,7 @@ export function NotificationCenter({ open, onClose, notifications }: Props) {
                   <button
                     type="button"
                     onClick={() => setConfirmClearOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold text-red-500 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold text-red-500 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
                   >
                     <Trash2 size={12} /> {t('notifications.clear_finished')}
                   </button>

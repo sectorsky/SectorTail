@@ -113,11 +113,11 @@ export default function RuntimePresetsSection({
               }`}
             >
               <div className="text-xs font-black text-gray-800 dark:text-white">{t(preset.labelKey)}</div>
-              <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
+              <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-snug">
                 {t(preset.descKey)}
               </div>
               {preset.noteKey && (
-                <div className="mt-1.5 inline-block rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                <div className="mt-1.5 inline-block rounded-lg bg-pastel-blue/15 px-1.5 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-dream-neon-blue">
                   {t(preset.noteKey)}
                 </div>
               )}

@@ -98,12 +98,12 @@ export default function ServerGeneralSettingsTab({
                     {t('server_settings.application_readonly_title')}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-700 dark:text-gray-200 border border-pastel-blue/30 dark:border-dream-border">
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-700 dark:text-gray-200 border border-pastel-blue/30 dark:border-dream-border">
                       {categoryLabel}
                     </span>
                     <span
                       className={cn(
-                        'text-[11px] font-bold px-2.5 py-0.5 rounded-full',
+                        'text-xs font-bold px-2.5 py-0.5 rounded-full',
                         SERVER_TYPE_COLORS[savedServerType] ||
                           'bg-pastel-blue/20 text-gray-700 dark:text-gray-200',
                       )}
@@ -111,7 +111,7 @@ export default function ServerGeneralSettingsTab({
                       {appLabel}
                     </span>
                     {displayVersion && (
-                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-white/70 dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-blue/25 dark:border-dream-border">
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-white/70 dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-blue/25 dark:border-dream-border">
                         v{displayVersion}
                       </span>
                     )}
@@ -132,7 +132,7 @@ export default function ServerGeneralSettingsTab({
               </button>
             </div>
 
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               {t('server_settings.application_readonly_hint')}
             </p>
           </div>

@@ -170,7 +170,7 @@ export default function ServerIconUploaderCard({
             <span className="text-xs font-bold text-gray-700 dark:text-gray-200 block">
               {t('server_settings.icon_current_label')}
             </span>
-            <span className="text-[11px] text-gray-500 dark:text-gray-400">
+            <span className="text-xs text-gray-500 dark:text-gray-400">
               {hasCustomIcon
                 ? t('server_settings.icon_status_custom')
                 : t('server_settings.icon_status_default')}
@@ -194,7 +194,7 @@ export default function ServerIconUploaderCard({
                 <CheckCircle2 size={13} />
                 {t('server_settings.icon_preview_ready')}
               </span>
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 block">
+              <span className="text-xs text-gray-500 dark:text-gray-400 block">
                 64 × 64 PNG (Auto-crop)
               </span>
             </div>
@@ -226,7 +226,7 @@ export default function ServerIconUploaderCard({
           <p className="text-xs font-bold text-gray-700 dark:text-gray-200">
             {t('server_settings.icon_drop_hint')}
           </p>
-          <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
             {t('server_settings.icon_format_note')}
           </p>
         </div>
@@ -269,7 +269,7 @@ export default function ServerIconUploaderCard({
               type="button"
               onClick={handleDelete}
               disabled={isBusy}
-              className="btn-puffy btn-puffy-danger px-4 py-2 text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50"
+              className="btn-puffy btn-puffy-danger px-4 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
             >
               <Trash2 size={14} />
               {isDeleting

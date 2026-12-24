@@ -158,7 +158,7 @@ export default function GroupGrantForm({
         >
           <Plus size={14} /> {t('groups.grant_add_btn')}
         </button>
-        <p className="text-[11px] text-gray-400">{t('groups.grants_pending_hint')}</p>
+        <p className="text-xs text-gray-400">{t('groups.grants_pending_hint')}</p>
       </div>
     </div>
   )

@@ -19,7 +19,8 @@ from schemas import PasswordChangeSelf, RoleBrief, UserOut
 from services import audit_service, mfa_service, session_registry
 from services import permission_service as perms
 from services import user_service as us
-from sqlalchemy import select
+from services.ui_preferences_service import UiPreferences, UiPreferencesUpdate, merge_ui_preferences
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -104,6 +105,30 @@ async def update_my_language(
         "roles": [RoleBrief.model_validate(r).model_dump() for r in roles],
         "permissions": sorted(permissions),
     }
+
+
+@me_router.patch("/me/ui-preferences", response_model=UiPreferences)
+async def update_my_ui_preferences(
+    *,
+    body: UiPreferencesUpdate,
+    db: DbSession,
+    current_user: CurrentUser,
+):
+    """
+    EN: Update the authenticated user's display preferences and return the merged result.
+    JA: ログイン中のユーザー自身の表示設定を更新し、反映後の設定を返す。
+    """
+    me = await _get_self(db, current_user.id)
+    preferences = merge_ui_preferences(me.ui_preferences_json, body)
+    # EN: Display preferences are not profile changes, so keep the timestamp shown in user management.
+    # JA: 表示設定はプロフィールの変更ではないため、ユーザー管理に表示する更新日時は変えない。
+    await db.execute(
+        update(User)
+        .where(User.id == me.id)
+        .values(ui_preferences_json=preferences.model_dump_json(), updated_at=User.updated_at)
+    )
+    await db.commit()
+    return preferences
 
 
 @me_router.get("/me/permission-grants")

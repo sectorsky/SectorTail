@@ -173,7 +173,7 @@ export default function AutomationExecutionHistoryDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black ${statusTone(entry.status)}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-black ${statusTone(entry.status)}`}
                       >
                         {ok ? (
                           <CheckCircle2 size={12} />
@@ -187,11 +187,11 @@ export default function AutomationExecutionHistoryDrawer({
                       <span className="truncate text-xs font-black text-gray-800 dark:text-white">
                         {entry.profile_name}
                       </span>
-                      <span className="rounded-xl bg-pastel-blue/15 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
+                      <span className="rounded-xl bg-pastel-blue/15 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-surface dark:text-gray-300">
                         {entry.run_mode} / {entry.trigger_type}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400">
                       <span className="inline-flex items-center gap-1">
                         <Clock size={12} />
                         {entry.duration_ms} ms
@@ -209,7 +209,7 @@ export default function AutomationExecutionHistoryDrawer({
                       <button
                         type="button"
                         onClick={() => toggleExpand(entry.id)}
-                        className="inline-flex items-center gap-1 rounded-xl px-2 py-0.5 text-[11px] font-bold text-gray-500 transition hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-surface"
+                        className="inline-flex items-center gap-1 rounded-xl px-2 py-0.5 text-xs font-bold text-gray-500 transition hover:bg-pastel-blue/15 dark:text-gray-300 dark:hover:bg-dream-surface"
                       >
                         {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         <span>{t('automation.history.task_results_toggle', { count: taskResults.length })}</span>
@@ -221,7 +221,7 @@ export default function AutomationExecutionHistoryDrawer({
                             return (
                               <li
                                 key={idx}
-                                className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                                className="flex flex-wrap items-center justify-between gap-2 text-xs"
                               >
                                 <div className="flex min-w-0 items-center gap-1.5">
                                   {item.ok ? (
@@ -232,7 +232,7 @@ export default function AutomationExecutionHistoryDrawer({
                                     <XCircle size={12} className="shrink-0 text-rose-500" />
                                   )}
                                   {item.task_type && (
-                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-200">
+                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-200">
                                       {item.task_type}
                                     </span>
                                   )}
@@ -241,7 +241,7 @@ export default function AutomationExecutionHistoryDrawer({
                                   </span>
                                 </div>
                                 {typeof item.detail?.status_code === 'number' && (
-                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-[10px] text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
                                     {t('automation.history.http_status', { status: item.detail.status_code })}
                                   </span>
                                 )}

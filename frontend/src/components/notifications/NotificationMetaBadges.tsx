@@ -54,7 +54,7 @@ export function NotificationServerBadge({
   const darkSurface = surfaceTone === 'nested'
     ? 'dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-border/40'
     : 'dark:bg-dream-surface dark:text-gray-200 dark:hover:bg-dream-border/40'
-  const baseCls = `inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-gray-600 shadow-sm ${darkSurface}`
+  const baseCls = `inline-flex shrink-0 items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-xs font-bold text-gray-600 shadow-sm ${darkSurface}`
 
   if (serverId) {
     return (

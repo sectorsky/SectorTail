@@ -141,7 +141,7 @@ export function EmbedFieldsInput({
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {fields.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-[11px] text-gray-500 dark:bg-dream-bg dark:text-gray-400">
+        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-400">
           {t('automation.embed_fields_empty')}
         </p>
       )}
@@ -154,7 +154,7 @@ export function EmbedFieldsInput({
               <div className="min-w-0">
                 {enableDiscordPlaceholders && (
                   <div className="mb-1 flex items-center justify-between gap-1">
-                    <span className="truncate text-[10px] font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_name_ph')}</span>
+                    <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_name_ph')}</span>
                     <DiscordPlaceholderInsertButton context="automation" fieldLabel={t('automation.embed_fields_name_ph')} disabled={disabled} onInsert={(tok) => insertAt(nameKey, f.name, tok, (n) => setOne(idx, { ...f, name: n }))} />
                   </div>
                 )}
@@ -163,7 +163,7 @@ export function EmbedFieldsInput({
               <div className="min-w-0">
                 {enableDiscordPlaceholders && (
                   <div className="mb-1 flex items-center justify-between gap-1">
-                    <span className="truncate text-[10px] font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_value_ph')}</span>
+                    <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">{t('automation.embed_fields_value_ph')}</span>
                     <DiscordPlaceholderInsertButton context="automation" fieldLabel={t('automation.embed_fields_value_ph')} disabled={disabled} onInsert={(tok) => insertAt(valKey, f.value, tok, (v) => setOne(idx, { ...f, value: v }))} />
                   </div>
                 )}
@@ -171,7 +171,7 @@ export function EmbedFieldsInput({
               </div>
             </div>
             <div className="flex items-center justify-between">
-              <label className="inline-flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-300">
+              <label className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
                 <input type="checkbox" checked={Boolean(f.inline)} onChange={(e) => setOne(idx, { ...f, inline: e.target.checked })} disabled={disabled} className="h-3.5 w-3.5 accent-pink-500" />
                 {t('automation.embed_fields_inline')}
               </label>

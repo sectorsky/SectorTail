@@ -41,7 +41,7 @@ export default function PlayerVitalsBar({
       <div className="p-2.5 rounded-xl bg-pastel-pink/10 border border-pastel-pink/20 flex items-center gap-2 text-pastel-pink">
         <Heart size={16} />
         <div className="leading-tight">
-          <span className="text-[10px] text-gray-400 block">{t('player_detail.health')}</span>
+          <span className="text-xs text-gray-400 block">{t('player_detail.health')}</span>
           <span className="text-xs font-black text-gray-800 dark:text-white">{health} / 20</span>
         </div>
       </div>
@@ -49,7 +49,7 @@ export default function PlayerVitalsBar({
       <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-2 text-amber-500">
         <Utensils size={16} />
         <div className="leading-tight">
-          <span className="text-[10px] text-gray-400 block">{t('player_detail.food')}</span>
+          <span className="text-xs text-gray-400 block">{t('player_detail.food')}</span>
           <span className="text-xs font-black text-gray-800 dark:text-white">{foodLevel} / 20</span>
         </div>
       </div>
@@ -57,7 +57,7 @@ export default function PlayerVitalsBar({
       <div className="p-2.5 rounded-xl bg-pastel-mint/20 border border-pastel-mint/30 flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
         <Sparkles size={16} />
         <div className="leading-tight">
-          <span className="text-[10px] text-gray-400 block">{t('player_detail.xp_level')}</span>
+          <span className="text-xs text-gray-400 block">{t('player_detail.xp_level')}</span>
           <span className="text-xs font-black text-gray-800 dark:text-white">Lv. {xpLevel}</span>
         </div>
       </div>
@@ -65,12 +65,12 @@ export default function PlayerVitalsBar({
       <div className="p-2.5 rounded-xl bg-pastel-blue/10 border border-pastel-blue/20 flex items-center gap-2 text-pastel-blue">
         <MapPin size={16} />
         <div className="leading-tight truncate">
-          <span className="text-[10px] text-gray-400 block">{t('player_detail.pos')}</span>
-          <span className="text-[11px] font-mono font-black text-gray-800 dark:text-white">
+          <span className="text-xs text-gray-400 block">{t('player_detail.pos')}</span>
+          <span className="text-xs font-mono font-black text-gray-800 dark:text-white">
             {pos.map((n) => Math.round(n)).join(', ')}
           </span>
           {dimension && (
-            <span className="mt-0.5 inline-block rounded-full bg-pastel-purple/30 px-1.5 py-0.2 text-[10px] font-bold text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
+            <span className="mt-0.5 inline-block rounded-full bg-pastel-purple/30 px-1.5 py-0.2 text-xs font-bold text-purple-700 dark:bg-dream-neon-purple/20 dark:text-dream-neon-purple">
               {formatDimensionBadge(dimension, t)}
             </span>
           )}

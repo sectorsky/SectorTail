@@ -105,7 +105,7 @@ export default function AccessManagementTabs({ active }: AccessManagementTabsPro
                       <Icon size={13} className="text-blue-500 dark:text-dream-neon-blue" />
                       {t(tab.labelKey)}
                     </p>
-                    <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-300 leading-relaxed">
+                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-300 leading-relaxed">
                       {t(tab.guideKey)}
                     </p>
                   </div>

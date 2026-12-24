@@ -162,7 +162,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                     {bkTime} {item.size_bytes > 0 ? `· ${formatBytes(item.size_bytes)}` : ''}
                   </p>
                 </div>
-                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${badgeTone}`}>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${badgeTone}`}>
                   <HardDriveDownload size={11} />
                   {badgeText}
                 </span>

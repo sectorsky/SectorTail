@@ -101,7 +101,7 @@ export default function UserTable({
                       {shown.map(r => (
                         <span
                           key={r.id}
-                          className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          className={`inline-flex items-center gap-1 text-xs font-bold px-1.5 py-0.5 rounded ${
                             r.is_system_role
                               ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300'
                               : 'bg-pastel-blue/20 text-blue-700 dark:text-blue-200'
@@ -113,7 +113,7 @@ export default function UserTable({
                         </span>
                       ))}
                       {extra > 0 && (
-                        <span className="text-[10px] font-bold text-gray-400">+{extra}</span>
+                        <span className="text-xs font-bold text-gray-400">+{extra}</span>
                       )}
                     </div>
                   )}

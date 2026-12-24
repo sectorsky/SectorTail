@@ -92,7 +92,7 @@ export function BackupNumberField({
         onBlur={handleBlur}
         className={className}
       />
-      {helper && <p className="mt-1 text-[11px] text-gray-400">{helper}</p>}
+      {helper && <p className="mt-1 text-xs text-gray-400">{helper}</p>}
     </label>
   )
 }
@@ -157,19 +157,19 @@ export default function BackupProfileBasicTab({
 
       <div className="space-y-2 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-3 dark:border-dream-border dark:bg-dream-bg/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-black text-gray-600 dark:text-gray-300">
+          <span className="inline-flex items-center gap-1.5 text-xs font-black text-gray-600 dark:text-gray-300">
             <Sparkles size={12} className="text-pastel-pink dark:text-dream-neon-pink" />
             <span>{t('backup.retention_presets_title')}</span>
             <Tooltip text={t('backup.tip_retention_rules')} />
           </span>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => applyRetention(7, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+            <button type="button" onClick={() => applyRetention(7, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
               {t('backup.retention_preset_7')}
             </button>
-            <button type="button" onClick={() => applyRetention(0, 20, 30)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+            <button type="button" onClick={() => applyRetention(0, 20, 30)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
               {t('backup.retention_preset_30d_20gb')}
             </button>
-            <button type="button" onClick={() => applyRetention(0, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[10.5px] font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+            <button type="button" onClick={() => applyRetention(0, 0, 0)} className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
               {t('backup.retention_preset_unlimited')}
             </button>
           </div>

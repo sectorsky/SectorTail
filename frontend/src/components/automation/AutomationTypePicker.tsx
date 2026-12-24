@@ -39,7 +39,7 @@ export default function AutomationTypePicker({ onSelect }: { onSelect: (type: Tr
               <span className="block text-xs leading-relaxed text-gray-500 dark:text-gray-300">
                 {t(`automation.type_picker.${type}_desc`)}
               </span>
-              <span className="block text-[11px] text-gray-400 dark:text-gray-400">{t(`automation.type_picker.${type}_example`)}</span>
+              <span className="block text-xs text-gray-400 dark:text-gray-400">{t(`automation.type_picker.${type}_example`)}</span>
             </span>
             <ChevronRight size={18} className="mt-3 shrink-0 text-gray-400" />
           </button>

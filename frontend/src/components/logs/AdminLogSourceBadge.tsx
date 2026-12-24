@@ -95,7 +95,7 @@ export default function AdminLogSourceBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-bold',
+        'inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold',
         SOURCE_STYLE[kind],
         className,
       )}

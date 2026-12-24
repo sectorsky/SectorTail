@@ -166,7 +166,7 @@ export default function DiscordCredentialInheritModal({
               ))}
             </select>
             {source && (
-              <p className="mt-1 rounded-2xl bg-pastel-blue/10 px-3 py-1.5 text-[10.5px] text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+              <p className="mt-1 rounded-2xl bg-pastel-blue/10 px-3 py-1.5 text-xs text-gray-500 dark:bg-dream-bg dark:text-gray-300">
                 {t('discord_cred.inherit_source_summary', {
                   kind:
                     source.kind === 'webhook'
@@ -213,7 +213,7 @@ export default function DiscordCredentialInheritModal({
               autoComplete="new-password"
               className={INPUT_CLS}
             />
-            <p className="mt-1 text-[10.5px] text-amber-600 dark:text-amber-200">
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-200">
               {t('discord_cred.inherit_secret_warning')}
             </p>
           </div>

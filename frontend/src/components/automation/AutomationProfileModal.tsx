@@ -151,7 +151,7 @@ export default function AutomationProfileModal({ profile, serverId, servers, bac
           <>
             {/* EN: Equal columns keep every tab visible on phones, where a scrolling row would hide the last ones. */}
             {/* JA: 横スクロールでは末尾のタブが隠れるため、スマホ幅では等幅の列にして全タブを表示する。 */}
-            <div role="tablist" className="-mx-1 mb-3 grid grid-cols-5 gap-0.5 border-b border-pastel-blue/20 px-1 pb-3 sm:flex sm:gap-2 sm:overflow-x-auto dark:border-dream-border">
+            <div role="tablist" className="-mx-1 mb-3 flex gap-0.5 border-b border-pastel-blue/20 px-1 pb-3 sm:gap-2 sm:overflow-x-auto dark:border-dream-border">
               {tabs.map(({ id, icon: Icon, count }) => (
                 <button
                   key={id}
@@ -159,12 +159,12 @@ export default function AutomationProfileModal({ profile, serverId, servers, bac
                   role="tab"
                   aria-selected={tab === id}
                   onClick={() => setTab(id)}
-                  className={`relative flex min-w-0 flex-col items-center gap-1 rounded-2xl py-2 text-[10px] font-black tracking-tight transition sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs sm:tracking-normal ${tab === id ? TAB_ACTIVE : TAB_IDLE}`}
+                  className={`relative flex flex-auto flex-col items-center gap-1 rounded-2xl px-1 py-2 text-xs font-black tracking-tight transition sm:flex-none sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs sm:tracking-normal ${tab === id ? TAB_ACTIVE : TAB_IDLE}`}
                 >
                   <Icon size={13} className="shrink-0" />
                   <span className="max-w-full truncate">{t(`automation.tab_${id}`)}</span>
                   {count !== undefined && (
-                    <span className="absolute right-1 top-1 rounded-full bg-white/70 px-1.5 text-[10px] sm:static sm:py-0.5 font-black text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">{count}</span>
+                    <span className="absolute right-1 top-1 rounded-full bg-white/70 px-1.5 text-xs sm:static sm:py-0.5 font-black text-gray-700 dark:bg-dream-bg/80 dark:text-gray-200">{count}</span>
                   )}
                 </button>
               ))}

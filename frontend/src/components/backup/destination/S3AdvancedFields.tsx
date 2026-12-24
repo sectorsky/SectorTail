@@ -67,14 +67,14 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
       {open && (
         <div className="space-y-3 border-t border-pastel-blue/20 p-3.5 dark:border-dream-border">
           <div>
-            <p className="mb-1.5 text-[11px] font-bold text-gray-500 dark:text-gray-400">{t('s3.provider_presets')}</p>
+            <p className="mb-1.5 text-xs font-bold text-gray-500 dark:text-gray-400">{t('s3.provider_presets')}</p>
             <div className="flex flex-wrap gap-1.5">
               {S3_PROVIDERS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => applyPreset(p)}
-                  className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-[11px] font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
+                  className="rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200"
                 >
                   {t(p.labelKey)}
                 </button>

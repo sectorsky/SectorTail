@@ -61,7 +61,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
           <MetricFieldIcon i18nKey="analytics.heatmap_title" size={16} />
           <span>{t('analytics.heatmap_title')} — {t(`analytics.hm_field_${field}`)}</span>
         </h3>
-        <span className="text-[11px] font-semibold text-gray-400">
+        <span className="text-xs font-semibold text-gray-400">
           {t('analytics.heatmap_tz', { tz: timezone, basis: data.timezone_basis })}
         </span>
       </div>
@@ -70,14 +70,14 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
           <div className="flex">
             <div className="w-10 shrink-0" />
             {hours.map(h => (
-              <div key={h} className="flex-1 text-center text-[9px] font-semibold text-gray-400">
+              <div key={h} className="flex-1 text-center text-xs font-semibold text-gray-400">
                 {h % 3 === 0 ? h : ''}
               </div>
             ))}
           </div>
           {grid.map((row, wd) => (
             <div key={wd} className="flex items-center gap-0.5 py-0.5">
-              <div className="w-10 shrink-0 text-[10px] font-bold text-gray-500 dark:text-gray-300">
+              <div className="w-10 shrink-0 text-xs font-bold text-gray-500 dark:text-gray-300">
                 {t(`analytics.wd_${WD_KEYS[wd]}`)}
               </div>
               {row.map((avg, h) => (
@@ -95,7 +95,7 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
           ))}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold text-gray-400">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-400">
         <span>{t('analytics.heatmap_low')}</span>
         <div className="h-2 w-24 rounded" style={{ background: `linear-gradient(to right, ${DESIGN_HEX.pastelBlue}, rgb(30,90,200))` }} />
         <span>{t('analytics.heatmap_high')}</span>
@@ -104,11 +104,11 @@ export default function MetricsHeatmap({ data, field, timezone, t, truncated = f
         </span>
       </div>
       {/* EN: Heatmap data quality note and sample count breakdown. JA: ヒートマップデータ品質注記およびサンプル内訳。 */}
-      <div className="mt-1 text-[10px] font-semibold text-gray-400">
+      <div className="mt-1 text-xs font-semibold text-gray-400">
         {t('analytics.heatmap_dq_note')}
       </div>
       {truncated && (
-        <div className="mt-1 text-[11px] font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
+        <div className="mt-1 text-xs font-semibold text-amber-500">{t('analytics.dq_truncated')}</div>
       )}
     </div>
   )

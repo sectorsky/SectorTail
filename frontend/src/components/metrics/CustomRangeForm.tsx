@@ -62,7 +62,7 @@ export default function CustomRangeForm({ timezone, applied, onApply, onClear, t
 
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <label className="text-[11px] font-semibold text-gray-400">
+      <label className="text-xs font-semibold text-gray-400">
         {t('analytics.custom_start')}
         <input
           type="datetime-local"
@@ -71,7 +71,7 @@ export default function CustomRangeForm({ timezone, applied, onApply, onClear, t
           className="ml-1 rounded-lg border border-pastel-blue/40 px-2 py-1 text-xs dark:bg-dream-surface dark:text-white"
         />
       </label>
-      <label className="text-[11px] font-semibold text-gray-400">
+      <label className="text-xs font-semibold text-gray-400">
         {t('analytics.custom_end')}
         <input
           type="datetime-local"
@@ -97,9 +97,9 @@ export default function CustomRangeForm({ timezone, applied, onApply, onClear, t
         </button>
       )}
       {applied && (
-        <span className="text-[11px] font-semibold text-pastel-blue">{t('analytics.custom_active')}</span>
+        <span className="text-xs font-semibold text-pastel-blue">{t('analytics.custom_active')}</span>
       )}
-      {error && <span className="text-[11px] font-bold text-red-500">{error}</span>}
+      {error && <span className="text-xs font-bold text-red-500">{error}</span>}
     </div>
   )
 }

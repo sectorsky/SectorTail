@@ -54,7 +54,7 @@ export default function PlayerStatsGrid({ stats }: Props) {
           key={idx}
           className="p-3 rounded-2xl border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/60"
         >
-          <span className="text-[11px] text-gray-400 dark:text-gray-500 block">
+          <span className="text-xs text-gray-400 dark:text-gray-500 block">
             {stat.label}
           </span>
           <span className="text-sm font-bold text-gray-800 dark:text-white">

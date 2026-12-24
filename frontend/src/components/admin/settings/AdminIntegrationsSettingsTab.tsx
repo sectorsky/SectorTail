@@ -92,7 +92,7 @@ export default function AdminIntegrationsSettingsTab({
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-3.5 py-2.5 dark:border-dream-border dark:bg-dream-bg/50">
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-black text-gray-600 dark:text-gray-300">{t('settings.oauth_section.redirect_uri_label')}</p>
+            <p className="text-xs font-black text-gray-600 dark:text-gray-300">{t('settings.oauth_section.redirect_uri_label')}</p>
             <p className="truncate font-mono text-xs text-gray-700 dark:text-gray-200">{redirectUri}</p>
           </div>
           <button
@@ -158,7 +158,7 @@ export default function AdminIntegrationsSettingsTab({
                   {registered && (
                     <button
                       type="button" onClick={() => onRequestDeleteOauthClient(provider)} disabled={oauthBusy === provider || !canWriteSettings}
-                      className="btn-puffy-danger rounded-2xl px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                      className="btn-puffy-danger rounded-2xl px-4 py-2 text-sm font-bold disabled:opacity-50"
                     >
                       {t('settings.oauth_section.delete')}
                     </button>

@@ -74,7 +74,7 @@ export default function AlertRuleCard({
 
   return (
     <div className={`card-puffy flex flex-wrap items-center gap-3 p-4 ${rule.is_enabled ? '' : 'opacity-60'}`}>
-      <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${SEV_COLOR[rule.severity] || SEV_COLOR.warning}`}>
+      <span className={`rounded-full px-2 py-0.5 text-xs font-black ${SEV_COLOR[rule.severity] || SEV_COLOR.warning}`}>
         {t(`alerts.severity_${rule.severity}`)}
       </span>
       <div className="min-w-0 flex-1">
@@ -83,7 +83,7 @@ export default function AlertRuleCard({
             {rule.name || t(`alerts.metric_${rule.metric}`)}
           </p>
           {isSilenced && rule.silenced_until && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
               <BellOff size={11} />
               {t('alerts.silenced_until_badge', { time: formatDate(rule.silenced_until, timezone, locale) })}
             </span>
@@ -98,7 +98,7 @@ export default function AlertRuleCard({
       </div>
       <div className="flex flex-wrap gap-1">
         {(rule.channels || []).map((ch) => (
-          <span key={ch} className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-500 dark:bg-dream-border dark:text-gray-300">
+          <span key={ch} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-500 dark:bg-dream-border dark:text-gray-300">
             {t(`alerts.channel_${ch}`)}
           </span>
         ))}
@@ -120,7 +120,7 @@ export default function AlertRuleCard({
                 type="button"
                 onClick={() => onSilence(null)}
                 title={t('alerts.unsilence_btn')}
-                className="inline-flex items-center gap-1 rounded-xl bg-amber-100/80 px-2 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200"
+                className="inline-flex items-center gap-1 rounded-xl bg-amber-100/80 px-2 py-1 text-xs font-bold text-amber-700 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200"
               >
                 <BellRing size={12} /> {t('alerts.unsilence_btn')}
               </button>
@@ -132,7 +132,7 @@ export default function AlertRuleCard({
                     type="button"
                     onClick={() => onSilence(mins)}
                     title={t('alerts.silence_hours_title', { hours: mins / 60 })}
-                    className="rounded-xl px-1.5 py-1 text-[10px] font-bold text-gray-500 hover:bg-amber-50 hover:text-amber-600 dark:text-gray-300 dark:hover:bg-amber-500/10"
+                    className="rounded-xl px-1.5 py-1 text-xs font-bold text-gray-500 hover:bg-amber-50 hover:text-amber-600 dark:text-gray-300 dark:hover:bg-amber-500/10"
                   >
                     {mins / 60}h
                   </button>
