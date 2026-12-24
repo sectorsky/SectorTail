@@ -42,7 +42,7 @@ export default function GrantEditor({ permissions, servers, saved, pending, remo
     const where = grant.server_id ? grant.server_name || server?.display_name || server?.name || grant.server_id : t('grants.all_servers')
     const label = getPermissionLabel(grant.permission_key, permissions.find((item) => item.key === grant.permission_key)?.description, t)
     return (
-      <li key={id} className="flex items-center gap-2 rounded-2xl bg-pastel-blue/15 py-2 pl-4 pr-1.5 dark:bg-dream-bg/60">
+      <li key={id} className="flex items-center gap-2 rounded-2xl surface-inset py-2 pl-4 pr-1.5">
         <div className={cn('min-w-0 flex-1', (state === 'removed' || state === 'inactive') && 'opacity-60')}>
           <p className={cn('break-words text-sm font-bold text-gray-800 dark:text-white', state === 'removed' && 'line-through')} title={grant.permission_key}>
             <span className={grant.effect === 'deny' ? 'text-red-700 dark:text-red-300' : 'text-emerald-700 dark:text-dream-neon-green'}>{t(`grants.${grant.effect}`)}</span>

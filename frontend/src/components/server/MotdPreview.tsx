@@ -22,7 +22,7 @@ interface MotdPreviewProps {
 }
 
 const SURFACES = {
-  plain: 'border-pastel-blue/60 bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-bg/70',
+  plain: 'border-line bg-panel',
   game: 'border-dream-border bg-gradient-to-b from-dream-surface to-dream-bg text-white',
 } as const
 

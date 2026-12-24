@@ -43,7 +43,7 @@ export default function JavaFinderCard({ java }: { java: ReturnType<typeof useJa
         <button type="submit" disabled={java.requiredLoading || !mcVersion.trim()} className="btn-plain min-h-11 px-6 text-sm disabled:opacity-50">{t('java.required.check_button')}</button>
       </form>
       {requiredMajor !== null && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-4">
           <p className="text-base font-extrabold text-gray-800 dark:text-white">
             {t(java.isRequiredInstalled ? 'java.required.already_installed' : 'java.required.result', { major: requiredMajor })}
           </p>

@@ -40,7 +40,7 @@ export default function FolderPicker({ serverId, serverName, path, onChange, t }
   useEffect(() => { void open('') }, [open])
 
   return (
-    <div className="rounded-3xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60">
+    <div className="rounded-3xl surface-inset p-3">
       <FileBreadcrumbs serverName={serverName} currentPath={path} label={t('transfer.dest_dir_label')} onNavigate={(target) => void open(target)} />
       <div className="custom-scrollbar mt-1 max-h-56 overflow-y-auto">
         {folders === null ? <LoadingSpinner className="py-8" /> : folders.length === 0 ? (

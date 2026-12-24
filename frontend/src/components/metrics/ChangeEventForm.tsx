@@ -136,7 +136,7 @@ export default function ChangeEventForm({
         </div>
       </form>
       {events.length > 0 && (
-        <ul className="custom-scrollbar max-h-60 divide-y divide-pastel-blue/25 overflow-y-auto rounded-2xl border border-pastel-blue/40 dark:divide-dream-border dark:border-dream-border">
+        <ul className="custom-scrollbar max-h-60 divide-y divide-pastel-blue/25 overflow-y-auto rounded-2xl border border-line dark:divide-dream-border">
           {events.map((event) => (
             <li key={event.id} className="flex items-center gap-3 py-1 pl-4 pr-1.5">
               <span className="min-w-0 flex-1 py-1">

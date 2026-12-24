@@ -51,7 +51,7 @@ export default function S3AdvancedFields({ credentials, onCredentialsChange }: S
   }
 
   return (
-    <div className="md:col-span-2 overflow-hidden rounded-2xl border border-pastel-blue/30 bg-white/60 dark:border-dream-border dark:bg-dream-surface/40">
+    <div className="md:col-span-2 overflow-hidden rounded-2xl border border-line bg-white/60 dark:bg-dream-surface">
       <button
         type="button"
         aria-expanded={open}

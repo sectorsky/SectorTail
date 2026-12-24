@@ -31,6 +31,13 @@
       "yk-neutral": { "light": ["#E2E8F0", "#94A3B8"], "dark": ["#94A3B8", "#64748B"] },
       "yk-gloss":   { "light": "rgba(255, 255, 255, 0.72)", "dark": "rgba(255, 255, 255, 0.45)" }
     },
+    "surfaces": {
+      "panel":        { "light": "#EEF5FE", "dark": "#2A2C41", "description": "Panel inside a card" },
+      "well":         { "light": "#DDE9F8", "dark": "#1F2033", "description": "Groove for tabs and progress bars, and dark inputs" },
+      "selected":     { "light": "#FFFFFF", "dark": "#4A4D6F", "description": "Selected item inside a groove" },
+      "selected-ink": { "light": "#1D4ED8", "dark": "#A8D4FF", "description": "Text of the selected item" },
+      "line":         { "light": "#98BFE8", "dark": "#676A8C", "description": "Edge that separates surfaces" }
+    },
     "text": {
       "ink":      { "value": "#2B2D42", "description": "Text on pastel buttons in both modes" },
       "gray-400": { "light": "#6E7687", "dark": "#B8BDD6", "description": "Supporting text" },

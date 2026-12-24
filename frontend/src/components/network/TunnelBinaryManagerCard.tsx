@@ -30,7 +30,7 @@ export default function TunnelBinaryManagerCard({ programs, installing, onInstal
       </div>
       <ul className="space-y-2.5">
         {programs.map((item) => (
-          <li key={item.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 dark:bg-dream-surface/60">
+          <li key={item.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 dark:bg-dream-surface">
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-base font-extrabold text-gray-800 dark:text-white">{item.provider}</p>
               <p className="text-sm text-gray-600 dark:text-gray-300">{t(`network.tunnels.source_${item.source}`)}</p>

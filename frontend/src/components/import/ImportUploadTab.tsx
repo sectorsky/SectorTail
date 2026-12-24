@@ -145,7 +145,7 @@ export default function ImportUploadTab({ state }: { state: ReturnType<typeof us
               <span>{t(`import.status_${status || 'created'}`) || status}</span>
               <span>{Math.max(0, Math.min(100, session.progress?.overall_percent ?? 0))}%</span>
             </div>
-            <div className="relative h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-dream-bg">
+            <div className="relative h-2 w-full overflow-hidden rounded-full bg-panel">
               <div className="h-full rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink transition-all" style={{ width: `${Math.max(0, Math.min(100, session.progress?.overall_percent ?? 0))}%` }} />
             </div>
             {session.progress?.bytes_per_sec != null && (

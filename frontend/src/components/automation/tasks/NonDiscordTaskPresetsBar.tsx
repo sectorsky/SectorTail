@@ -40,7 +40,7 @@ export default function NonDiscordTaskPresetsBar({
       { id: 'wl', labelKey: 'automation.non_discord_presets.cmd_whitelist', value: 'whitelist reload' },
     ]
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+      <div className="rounded-2xl surface-inset p-2.5">
         <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
           <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
@@ -58,7 +58,7 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'notify') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+      <div className="rounded-2xl surface-inset p-2.5">
         <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
           <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
@@ -99,7 +99,7 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'webhook') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+      <div className="rounded-2xl surface-inset p-2.5">
         <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
           <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.title')}</span>
@@ -124,7 +124,7 @@ export default function NonDiscordTaskPresetsBar({
 
   if (task.task_type === 'clone_server') {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 bg-pastel-blue/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+      <div className="rounded-2xl surface-inset p-2.5">
         <p className="mb-1.5 flex items-center gap-1 text-sm font-bold text-gray-700 dark:text-gray-100">
           <Sparkles size={16} className="text-pink-600 dark:text-dream-neon-pink" />
           <span>{t('automation.non_discord_presets.clone_tokens_label')}</span>

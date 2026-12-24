@@ -87,7 +87,7 @@ export default function DashboardHeader({
           <select
             value={refreshIntervalSec}
             onChange={(event) => onChangeRefreshInterval(Number(event.target.value) as DashboardRefreshInterval)}
-            className="min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-h-11 rounded-2xl border-2 border-line bg-white px-3 text-sm font-bold text-gray-800 dark:bg-dream-surface dark:text-white"
           >
             {DASHBOARD_REFRESH_INTERVALS.map((seconds) => (
               <option key={seconds} value={seconds}>{seconds === 0 ? t('dashboard.refresh_off') : t('dashboard.refresh_seconds', { sec: seconds })}</option>

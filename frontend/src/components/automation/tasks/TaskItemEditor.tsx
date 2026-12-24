@@ -125,7 +125,7 @@ export default function TaskItemEditor({
 
   return (
     <div
-      className={`overflow-hidden rounded-3xl bg-pastel-blue/15 dark:bg-dream-bg/60 ${
+      className={`overflow-hidden rounded-3xl surface-inset ${
         task.enabled ? '' : 'opacity-65'
       }`}
     >
@@ -158,7 +158,7 @@ export default function TaskItemEditor({
             </span>
           )}
           {!task.enabled && (
-            <span className="shrink-0 rounded-full bg-gray-200/80 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+            <span className="shrink-0 rounded-full bg-gray-200/80 px-2 py-0.5 text-xs font-bold text-gray-600 dark:bg-well dark:text-gray-300">
               {t('automation.disabled')}
             </span>
           )}
@@ -256,7 +256,7 @@ export default function TaskItemEditor({
               }
             />
           ) : (
-            <p className="rounded-2xl border-2 border-dashed border-pastel-blue/30 px-3 py-3 text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border">
+            <p className="rounded-2xl border-2 border-dashed border-line px-3 py-3 text-sm text-gray-600 dark:text-gray-300">
               {currentCategory ? t('automation.task_form_placeholder_select_task') : t('automation.task_form_placeholder_select_category')}
             </p>
           )}

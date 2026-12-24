@@ -55,7 +55,7 @@ export default function ServerGeneralSettingsTab({
       {/* EN: The sticky save bar belongs to this block only. JA: 追従する保存ボタンの範囲を、このまとまりだけに限定する。 */}
       <div className="space-y-6">
         <SectionCard title={t('server_settings.basic_title')} icon={Settings}>
-          <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+          <div className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
             <img src={getDefaultServerIcon(savedServerType)} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-xl object-contain" />
             <div className="min-w-0 flex-1 basis-48">
               <p className="text-base font-extrabold text-gray-800 dark:text-white">{appLabel} {version}</p>

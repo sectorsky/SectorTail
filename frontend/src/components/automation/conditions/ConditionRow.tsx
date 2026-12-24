@@ -105,7 +105,7 @@ export default function ConditionRow({
   const description = tOrEmpty(t, isEvent ? '' : kindDef?.description_key)
 
   return (
-    <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-3.5 dark:bg-dream-bg/60">
+    <div className="space-y-3 rounded-3xl surface-inset p-3.5">
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 gap-2.5 sm:grid-cols-2">
           <select value={leaf.category} onChange={(e) => changeCategory(e.target.value)} aria-label={t('automation.condition_category')} title={tOrEmpty(t, categoryDef?.description_key)} className={INPUT_CLS}>

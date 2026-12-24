@@ -76,7 +76,7 @@ export default function EditorPage() {
   return (
     <PermissionGate permission={PERM.FILE_READ}>
 
-    <main className="w-full overflow-hidden bg-gray-50 dark:bg-dream-bg">
+    <main className="w-full overflow-hidden bg-panel">
       <EditorContainer
         serverId={serverId}
         initialPath={initialPath}

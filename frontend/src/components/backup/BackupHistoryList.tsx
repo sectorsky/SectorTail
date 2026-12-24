@@ -53,7 +53,7 @@ export default function BackupHistoryList({ loading, backups, resolveProfileName
         const key = backupCardKey(backup)
         const downloading = downloadingPath === backup.path
         return (
-          <li key={key} className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+          <li key={key} className="rounded-3xl surface-inset p-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1 basis-56">
                 <p className="flex flex-wrap items-center gap-x-2.5 text-base font-extrabold text-gray-800 dark:text-white">

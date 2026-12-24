@@ -56,7 +56,7 @@ export default function RecoveryCodesSection() {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-4">
       <div className="min-w-0 flex-1 basis-56">
         <p className="text-sm font-extrabold text-gray-800 dark:text-white">{t('mfa.recovery_title')}</p>
         <p className={cn('text-sm', remaining > FEW_LEFT ? 'text-gray-600 dark:text-gray-300' : 'font-bold text-amber-800 dark:text-amber-200')}>{t('mfa.recovery_remaining', { count: remaining })}</p>

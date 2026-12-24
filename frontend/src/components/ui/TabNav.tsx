@@ -45,7 +45,7 @@ export default function TabNav({ items, active, label, onSelect, iconClassName =
   const asLinks = items.every((item) => item.href)
   const Wrapper = asLinks ? 'nav' : 'div'
   return (
-    <Wrapper role={asLinks ? undefined : 'tablist'} aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 sm:flex">
+    <Wrapper role={asLinks ? undefined : 'tablist'} aria-label={label} className="surface-groove grid auto-cols-fr grid-flow-col gap-1 rounded-3xl p-1 sm:flex sm:w-fit">
       {items.map((item) => {
         const Icon = item.icon
         const current = item.key === active
@@ -53,7 +53,7 @@ export default function TabNav({ items, active, label, onSelect, iconClassName =
           'flex min-h-11 items-center justify-center gap-2 rounded-2xl px-1.5 py-1 text-center text-xs font-bold leading-tight transition-colors sm:whitespace-nowrap sm:px-3 sm:text-sm',
           current
             ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink'
-            : 'text-gray-600 hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40',
+            : 'text-gray-700 hover:bg-selected/60 dark:text-gray-200',
         )
         const body = (
           <>

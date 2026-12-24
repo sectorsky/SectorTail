@@ -50,7 +50,7 @@ export default function BackupStorageTargetsEditor({ value, onChange, serverId, 
       </div>
 
       {editor.targets.length === 0 && (
-        <p className="rounded-3xl bg-pastel-blue/15 px-4 py-8 text-center text-sm font-semibold text-gray-600 dark:bg-dream-bg/60 dark:text-gray-300">{t('backup.storage_targets_empty')}</p>
+        <p className="rounded-3xl surface-inset px-4 py-8 text-center text-sm font-semibold text-gray-600 dark:text-gray-300">{t('backup.storage_targets_empty')}</p>
       )}
       {editor.targets.map((target, index) => (
         <StorageTargetCard

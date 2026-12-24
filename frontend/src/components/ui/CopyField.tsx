@@ -32,7 +32,7 @@ export default function CopyField({ label, value, hint }: { label: string; value
     <div>
       <p className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{label}</p>
       <div className="flex items-stretch gap-2.5">
-        <code className="min-w-0 flex-1 select-all [overflow-wrap:anywhere] rounded-2xl bg-pastel-blue/20 px-4 py-2.5 font-mono text-sm text-gray-800 dark:bg-dream-bg dark:text-gray-100">{value}</code>
+        <code className="min-w-0 flex-1 select-all [overflow-wrap:anywhere] rounded-2xl surface-inset px-4 py-2.5 font-mono text-sm text-gray-800 dark:text-gray-100">{value}</code>
         <button type="button" onClick={() => void copy()} className="btn-plain inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm">
           {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
           <span aria-live="polite">{copied ? t('ui.copied') : t('ui.copy')}</span>

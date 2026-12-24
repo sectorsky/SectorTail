@@ -34,7 +34,7 @@ export default function ChoiceCard({ selected, onSelect, title, description, ico
         'flex w-full items-start gap-3.5 rounded-3xl border-2 p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         selected
           ? 'border-blue-400 bg-pastel-blue/30 dark:border-dream-neon-blue dark:bg-dream-neon-blue/15'
-          : 'border-pastel-blue/50 bg-white hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface/60 dark:hover:bg-dream-border/40',
+          : 'border-line bg-white hover:bg-pastel-blue/10 dark:bg-dream-surface dark:hover:bg-dream-border/40',
       )}
     >
       {icon && <span aria-hidden="true" className="mt-0.5 shrink-0">{icon}</span>}

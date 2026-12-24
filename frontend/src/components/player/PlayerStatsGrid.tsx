@@ -52,7 +52,7 @@ export default function PlayerStatsGrid({ stats }: Props) {
       {statsList.map((stat, idx) => (
         <div
           key={idx}
-          className="rounded-2xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60"
+          className="rounded-2xl surface-inset p-3"
         >
           <span className="block text-xs font-semibold text-gray-600 dark:text-gray-300">
             {stat.label}

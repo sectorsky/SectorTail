@@ -114,7 +114,7 @@ export default function ServerNetworkExposureCard({
           {rows.length > 0 && (
             <ul className="space-y-2">
               {rows.map((row) => (
-                <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-pastel-blue/15 px-4 py-3 dark:bg-dream-bg/60">
+                <li key={row.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl surface-inset px-4 py-3">
                   <span className="min-w-0 flex-1 basis-56">
                     <span className="block break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{row.title}</span>
                     <span className="block text-sm text-gray-600 dark:text-gray-300">{row.detail}</span>

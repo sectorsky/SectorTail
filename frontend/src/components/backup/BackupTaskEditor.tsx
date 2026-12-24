@@ -115,7 +115,7 @@ export default function BackupTaskEditor({ label, tasks, onChange, phase }: Prop
     : { label: t('backup.task_preset_pre_flush'), lines: START_MESSAGE }
 
   return (
-    <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <div className="space-y-3 rounded-3xl surface-inset p-4">
       <Field label={label}>
         <select value={kind} onChange={(event) => updateKind(event.target.value as SelectedKind)} className={INPUT_CLASS}>
           {SELECT_OPTIONS.map((option) => <option key={option} value={option}>{optionLabel(option)}</option>)}

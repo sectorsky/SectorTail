@@ -202,14 +202,14 @@ export default function ModSearchModal({
                       className={cn(
                         'flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors',
                         selectedModId === hit.id
-                          ? 'border-blue-400 bg-pastel-blue/20 dark:border-dream-neon-blue dark:bg-dream-bg/60'
+                          ? 'border-blue-400 bg-panel dark:border-dream-neon-blue'
                           : 'border-pastel-blue/30 hover:bg-pastel-blue/10 dark:border-dream-border dark:hover:bg-dream-bg/50',
                       )}
                     >
                       {hit.icon_url ? (
                         <img src={hit.icon_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
                       ) : (
-                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl surface-inset text-blue-600 dark:text-dream-neon-blue">
                           <Package size={22} aria-hidden="true" />
                         </span>
                       )}

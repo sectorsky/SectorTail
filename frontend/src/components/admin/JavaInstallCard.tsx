@@ -59,7 +59,7 @@ export default function JavaInstallCard({ java }: { java: ReturnType<typeof useJ
             <span>{activeTask.detail ? translateI18nText(activeTask.detail, t) : t('tasks.phase_downloading')}</span>
             <span className="tabular-nums">{activeTask.progress}%</span>
           </p>
-          <div className="h-2.5 overflow-hidden rounded-full bg-pastel-blue/30 dark:bg-dream-bg">
+          <div className="h-2.5 overflow-hidden rounded-full bg-pastel-blue/30 dark:bg-well">
             <div className="h-full rounded-full bg-gradient-to-r from-pastel-blue to-pastel-pink transition-[width] duration-300" style={{ width: `${activeTask.progress}%` }} />
           </div>
         </div>

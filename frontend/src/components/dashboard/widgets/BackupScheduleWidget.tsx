@@ -50,7 +50,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
           </h2>
         </div>
 
-        <div className="inline-flex rounded-xl p-1 bg-pastel-blue/15 dark:bg-dream-bg/80 border border-pastel-blue/30 dark:border-dream-border">
+        <div className="inline-flex rounded-xl p-1 surface-inset">
           <button
             type="button"
             onClick={() => setTab('schedules')}
@@ -95,7 +95,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
                 <Link
                   key={item.profile_id}
                   href={targetHref}
-                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+                  className="flex items-center justify-between gap-2 p-3 rounded-2xl surface-inset hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-gray-800 dark:text-white truncate">
@@ -140,7 +140,7 @@ export default function BackupScheduleWidget({ data }: BackupScheduleWidgetProps
               <Link
                 key={item.server_id}
                 href={`/servers/${item.server_id}/backup`}
-                className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+                className="flex items-center justify-between gap-2 p-3 rounded-2xl surface-inset hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">

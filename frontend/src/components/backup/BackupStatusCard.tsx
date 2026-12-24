@@ -47,7 +47,7 @@ export default function BackupStatusCard({ serverId, serverType, latest, loading
         {loading ? t('server_detail.backup_loading') : latest ? t('backup.status_last', { time: formatDateTZ(latest.created_at) }) : t('backup.status_never')}
       </p>
       {automations !== null && (
-        <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+        <div className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
           {automatic
             ? <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-emerald-700 dark:text-dream-neon-green" />
             : <CircleAlert size={20} aria-hidden="true" className="shrink-0 text-amber-700 dark:text-amber-200" />}

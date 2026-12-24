@@ -82,7 +82,7 @@ export default function LiveServersWidget({ servers = [], busyServerIds, widgetW
             server.memory_mb != null && `${t('dashboard.memory')} ${formatMb(server.memory_mb)}`,
           ].filter(Boolean).join(t('ui.list_separator')) : ''
           return (
-            <li key={server.id} className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <li key={server.id} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
               <div className="min-w-0 flex-1 basis-56 space-y-1.5">
                 <Link href={`/servers/${server.id}`} className="block break-words text-base font-extrabold text-gray-800 hover:underline dark:text-white">{server.display_name || server.name}</Link>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold">

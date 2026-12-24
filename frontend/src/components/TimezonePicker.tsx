@@ -81,7 +81,7 @@ export default function TimezonePicker({ value, onChange, label, helperText, sho
         aria-haspopup="dialog"
         aria-label={`${label ?? t('settings.timezone_section')}: ${current}`}
         onClick={() => setOpen(true)}
-        className={cn('flex min-h-11 w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/50 bg-white px-4 py-2 text-left hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70')}
+        className={cn('flex min-h-11 w-full items-center gap-3 rounded-2xl border-2 border-line bg-white px-4 py-2 text-left hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-well')}
       >
         <Clock size={18} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
         <span className="min-w-0 flex-1 truncate text-base text-gray-800 dark:text-white">{current || t('automation.timezone_inherit')}</span>

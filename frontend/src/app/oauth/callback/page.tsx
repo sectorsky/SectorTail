@@ -165,7 +165,7 @@ function OAuthCallbackInner() {
               </div>
             )}
 
-            <div className="mt-5 rounded-2xl border border-pastel-blue/30 bg-pastel-blue/10 px-3.5 py-3 dark:border-dream-border dark:bg-dream-surface">
+            <div className="mt-5 rounded-2xl surface-inset px-3.5 py-3">
               <div className="text-xs font-bold tracking-wide text-gray-400 dark:text-gray-400">
                 {t('oauth_callback.authorization_code')}
               </div>
@@ -191,7 +191,7 @@ function OAuthCallbackInner() {
                 className={`flex-1 cursor-pointer rounded-2xl border-2 px-3.5 py-2.5 text-sm font-extrabold transition-colors ${
                   copied
                     ? 'border-pastel-green bg-pastel-green/40 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/30 dark:text-emerald-300'
-                    : 'border-pastel-blue/50 bg-white text-gray-700 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-bg'
+                    : 'border-line bg-white text-gray-700 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-100 dark:hover:bg-dream-bg'
                 }`}
               >
                 {copied ? t('oauth_callback.copied') : t('oauth_callback.copy_code')}

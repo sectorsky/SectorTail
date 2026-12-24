@@ -27,7 +27,7 @@ export default function RollbackRecoveryCard({ info, isBusy, onRequestRollback }
   return (
     <SectionCard title={t('update.rollback.title')} icon={RotateCcw} description={t('update.rollback.desc')}>
       {version ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl surface-inset p-4">
           <div className="min-w-0">
             <p className="text-lg font-black text-gray-800 dark:text-white">v{version}</p>
             {info?.last_backup_at && <p className="text-sm text-gray-600 dark:text-gray-300">{t('update.rollback.backup_created_at', { time: formatDateTZ(info.last_backup_at) })}</p>}

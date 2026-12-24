@@ -134,7 +134,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                   <form onSubmit={(event) => { event.preventDefault(); unlock() }} className="space-y-2">
                     <label htmlFor="restore-password" className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100"><Lock size={16} aria-hidden="true" /> {t('backup.decryption_password_label')}</label>
                     <div className="flex flex-col gap-2.5 sm:flex-row">
-                      <input id="restore-password" type="password" autoComplete="off" value={passwordInput} onChange={(event) => setPasswordInput(event.target.value)} placeholder={t('backup.decryption_password_placeholder')} className="min-h-11 flex-1 rounded-2xl border-2 border-pastel-blue/50 bg-white px-4 text-base text-gray-800 outline-none focus:border-blue-400 dark:border-dream-border dark:bg-dream-surface dark:text-white" />
+                      <input id="restore-password" type="password" autoComplete="off" value={passwordInput} onChange={(event) => setPasswordInput(event.target.value)} placeholder={t('backup.decryption_password_placeholder')} className="min-h-11 flex-1 rounded-2xl border-2 border-line bg-white px-4 text-base text-gray-800 outline-none focus:border-blue-400 dark:bg-dream-surface dark:text-white" />
                       <button type="submit" disabled={!passwordInput.trim()} className="btn-puffy min-h-11 px-5 text-sm disabled:opacity-50">{t('backup.decryption_unlock_btn')}</button>
                     </div>
                   </form>

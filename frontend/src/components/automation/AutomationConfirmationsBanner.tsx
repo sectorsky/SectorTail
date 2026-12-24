@@ -48,7 +48,7 @@ export default function AutomationConfirmationsBanner({
       <h2 className="flex items-center gap-2.5 text-lg font-black text-amber-900 dark:text-amber-100"><ShieldAlert size={21} aria-hidden="true" /> {t('automation.confirmations_pending_title')}</h2>
       <ul className="space-y-2.5">
         {confirmations.map((conf) => (
-          <li key={conf.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/85 px-4 py-3 dark:bg-dream-surface/80">
+          <li key={conf.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/85 px-4 py-3 dark:bg-dream-surface">
             <div className="min-w-0 flex-1 basis-48">
               <p className="break-words text-base font-extrabold text-gray-800 dark:text-white">
                 {conf.profile_name || conf.profile_id}

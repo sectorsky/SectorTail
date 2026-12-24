@@ -95,7 +95,7 @@ export default function PlayerItemSlotGrid({
             className={`aspect-square rounded-xl border p-1 relative flex items-center justify-center transition cursor-pointer select-none group ${
               isSelected
                 ? 'border-pastel-blue ring-2 ring-pastel-blue/60 bg-pastel-blue/20 dark:bg-pastel-blue/30 shadow-md scale-[1.03]'
-                : 'border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-surface hover:border-pastel-blue hover:scale-105'
+                : 'border-line bg-panel hover:border-pastel-blue hover:scale-105'
             }`}
           >
             {/* EN: Item Icon / JA: アイテムアイコン */}

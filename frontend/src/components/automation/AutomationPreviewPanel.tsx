@@ -38,7 +38,7 @@ export default function AutomationPreviewPanel({ definition, definitions, server
   const timezone = resolveEffectiveTimezone(trigger.type === 'schedule' ? trigger.timezone : '', globalTz)
 
   return (
-    <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <div className="space-y-3 rounded-3xl surface-inset p-4">
       <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('automation.preview.title')}</h3>
       <section>
         <h4 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('automation.tab_trigger')}</h4>

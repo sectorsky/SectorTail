@@ -36,7 +36,7 @@ interface HeaderProps {
   onOpenCommandPalette: () => void
 }
 
-const BAR = 'z-30 border-pastel-blue/25 bg-white/85 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/85'
+const BAR = 'z-30 border-line bg-white/85 backdrop-blur-md dark:bg-dream-surface'
 
 export default function Header({ title, back, leading, actions, tabs, onOpenCommandPalette }: HeaderProps) {
   const { t } = useI18n()
@@ -80,7 +80,7 @@ export default function Header({ title, back, leading, actions, tabs, onOpenComm
               {!leading && <span className="hidden lg:inline">{t('command_palette.trigger')}</span>}
             </span>
             {!leading && (
-              <kbd className="hidden rounded-md border border-pastel-blue/30 bg-white/80 px-1.5 text-xs font-bold text-gray-500 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300 lg:inline">
+              <kbd className="hidden rounded-md border border-line bg-white/80 px-1.5 text-xs font-bold text-gray-500 dark:bg-well dark:text-gray-300 lg:inline">
                 Ctrl K
               </kbd>
             )}

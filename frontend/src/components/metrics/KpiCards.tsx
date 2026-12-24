@@ -88,7 +88,7 @@ export function KpiDetails({ summary, formatIso }: { summary: MetricsSummaryResp
     <div className="space-y-6">
       <div>
         <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{t('analytics.details_numbers')}</h3>
-        <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-pastel-blue/40 bg-white dark:border-dream-border dark:bg-dream-surface">
+        <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-line bg-white dark:bg-dream-surface">
           <table className="w-full min-w-[36rem] text-sm text-gray-800 dark:text-gray-100">
             <thead>
               <tr className="border-b border-pastel-blue/40 text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">

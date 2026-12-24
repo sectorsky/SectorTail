@@ -144,7 +144,7 @@ export default function ComparePanel({ servers, rangeParams, formatTime }: Props
           {servers.map((server) => {
             const on = selected.includes(server.id)
             return (
-              <label key={server.id} className={cn('inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-2xl border-2 px-3.5 text-sm font-bold text-gray-800 dark:text-gray-100', on ? 'border-blue-400 bg-pastel-blue/20 dark:border-dream-neon-blue dark:bg-dream-bg/60' : 'border-pastel-blue/40 dark:border-dream-border')}>
+              <label key={server.id} className={cn('inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-2xl border-2 px-3.5 text-sm font-bold text-gray-800 dark:text-gray-100', on ? 'border-blue-400 bg-panel dark:border-dream-neon-blue' : 'border-pastel-blue/40 dark:border-dream-border')}>
                 <input type="checkbox" checked={on} onChange={() => toggle(server.id)} className="h-4.5 w-4.5 accent-blue-500" />
                 <span aria-hidden="true" className="h-1 w-4 rounded-full" style={{ backgroundColor: colorOf(server.id) }} />
                 {server.display_name || server.name}

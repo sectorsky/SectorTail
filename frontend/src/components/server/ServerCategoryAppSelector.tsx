@@ -63,10 +63,10 @@ export interface ServerCategoryAppSelectorProps {
 }
 
 const COMPACT_SELECT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
+  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
 
 const SETTINGS_SELECT_CLS =
-  'w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
+  'w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm transition-colors disabled:opacity-50'
 
 export default function ServerCategoryAppSelector({
   value,
@@ -158,7 +158,7 @@ export default function ServerCategoryAppSelector({
       </div>
 
       {showDescription && (
-        <div className="flex items-center gap-3 px-3 py-2 rounded-2xl bg-gradient-to-r from-pastel-blue/15 via-pastel-purple/10 to-pastel-pink/15 dark:from-dream-surface dark:via-dream-bg dark:to-dream-surface border border-pastel-blue/30 dark:border-dream-border shadow-sm">
+        <div className="flex items-center gap-3 px-3 py-2 rounded-2xl bg-gradient-to-r from-pastel-blue/15 via-pastel-purple/10 to-pastel-pink/15 dark:from-dream-surface dark:via-dream-bg dark:to-dream-surface border border-line shadow-sm">
           <img
             src={getDefaultServerIcon(normalizedValue)}
             alt={appLabel}
@@ -168,7 +168,7 @@ export default function ServerCategoryAppSelector({
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-well text-gray-600 dark:text-gray-300 border border-line">
                 {categoryLabel}
               </span>
               <span

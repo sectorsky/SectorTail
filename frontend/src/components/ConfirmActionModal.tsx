@@ -171,7 +171,7 @@ export default function ConfirmActionModal({
             </p>
 
             {details && details.length > 0 && (
-              <ul className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 space-y-1.5 px-4 py-3 text-sm text-gray-700 dark:text-gray-200">
+              <ul className="rounded-2xl surface-inset space-y-1.5 px-4 py-3 text-sm text-gray-700 dark:text-gray-200">
                 {details.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <span className="mt-2 h-1.5 w-1.5 rounded-full bg-pastel-pink dark:bg-dream-neon-pink shrink-0" />
@@ -195,7 +195,7 @@ export default function ConfirmActionModal({
                     maxLength={inputConfig.maxLength ?? 200}
                     autoFocus
                     disabled={loading}
-                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors disabled:opacity-50"
+                    className="w-full px-4 py-2.5 rounded-2xl border-2 border-line bg-white dark:bg-dream-surface text-sm text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue dark:focus:border-dream-neon-blue transition-colors disabled:opacity-50"
                   />
                 </div>
               )}

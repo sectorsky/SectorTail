@@ -54,7 +54,7 @@ export default function WorldResetBackupsSection({
       ) : (
         <div className="space-y-2">
           {backups.map((b) => (
-            <div key={b.filename} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <div key={b.filename} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl surface-inset p-4">
               <div className="min-w-0 flex-1">
                 <p className="break-all font-mono text-sm font-bold text-gray-800 dark:text-white">
                   {b.filename}

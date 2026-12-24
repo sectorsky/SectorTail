@@ -61,7 +61,7 @@ export default function PrivacyRetentionCard({ canWriteSettings = false }: Props
   return (
     <SectionCard title={t('settings.privacy_section')} description={t('settings.privacy_player_names')}>
       {targets.length > 0 && (
-        <div className="custom-scrollbar max-h-72 overflow-auto rounded-2xl border border-pastel-blue/40 dark:border-dream-border">
+        <div className="custom-scrollbar max-h-72 overflow-auto rounded-2xl border border-line">
           <table className="w-full text-sm text-gray-800 dark:text-gray-100">
             <thead>
               <tr className="border-b border-pastel-blue/40 text-left text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">

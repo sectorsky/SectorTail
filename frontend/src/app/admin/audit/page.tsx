@@ -79,7 +79,7 @@ export default function AuditPage() {
             <button type="submit" className="btn-puffy min-h-11 px-5 text-sm">{t('common.search')}</button>
           </div>
           {filtersOpen && (
-            <div className="grid gap-4 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 rounded-3xl surface-inset p-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label={t('audit.filter_date_from')}>{input('dateFrom', 'date')}</Field>
               <Field label={t('audit.filter_date_to')}>{input('dateTo', 'date')}</Field>
               <Field label={t('audit.header_actor')}>{input('actor')}</Field>

@@ -89,7 +89,7 @@ export default function DelegationPage() {
           )}
         />
         {mine?.active && user?.role !== 'admin' && (
-          <section className="space-y-1.5 rounded-3xl bg-pastel-blue/20 p-5 dark:bg-dream-bg/60">
+          <section className="space-y-1.5 rounded-3xl surface-inset p-5">
             <h2 className="text-base font-extrabold text-gray-800 dark:text-white">{t('delegation.my_delegation')}</h2>
             <p className="text-sm text-gray-700 dark:text-gray-200">
               {[

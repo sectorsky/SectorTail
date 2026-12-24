@@ -38,7 +38,7 @@ export default function CreateServerDiscordRconFields({
   return (
     <>
       {!isBedrock && !isProxy && (
-        <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+        <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
           <button
             type="button"
             onClick={() => onTogglePanel('rcon')}
@@ -78,7 +78,7 @@ export default function CreateServerDiscordRconFields({
         </div>
       )}
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => onTogglePanel('telemetry')}
@@ -119,7 +119,7 @@ export default function CreateServerDiscordRconFields({
         )}
       </div>
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => onTogglePanel('discord')}

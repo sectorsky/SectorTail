@@ -181,11 +181,11 @@ export default function ServerLogViewerPanel({
             <span className="font-black text-gray-800 dark:text-white">{displayName}</span>
             {logData && (
               <>
-                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-300">
+                <span className="rounded-full bg-pastel-blue/35 px-2.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-300">
                   {formatBytes(logData.size_bytes)}
                 </span>
                 {logData.encoding && (
-                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold uppercase text-gray-600 dark:bg-dream-bg dark:text-gray-400">
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold uppercase text-gray-600 dark:bg-well dark:text-gray-400">
                     {logData.encoding}
                   </span>
                 )}
@@ -201,7 +201,7 @@ export default function ServerLogViewerPanel({
               type="button"
               onClick={scrollToTop}
               disabled={displayedLines.length === 0}
-              className="flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300"
+              className="flex items-center gap-1 rounded-xl border border-line bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:bg-well dark:text-gray-300"
             >
               <ArrowUpToLine size={12} />
               <span>{t('server_logs.jump_top')}</span>
@@ -210,7 +210,7 @@ export default function ServerLogViewerPanel({
               type="button"
               onClick={scrollToBottom}
               disabled={displayedLines.length === 0}
-              className="flex items-center gap-1 rounded-xl border border-pastel-blue/40 bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:border-dream-border dark:bg-dream-bg dark:text-gray-300"
+              className="flex items-center gap-1 rounded-xl border border-line bg-white px-2.5 py-1 text-xs font-bold text-gray-600 shadow-sm transition-all hover:bg-pastel-blue/15 disabled:opacity-40 dark:bg-well dark:text-gray-300"
             >
               <ArrowDownToLine size={12} />
               <span>{t('server_logs.jump_bottom')}</span>

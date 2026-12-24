@@ -104,7 +104,7 @@ export function BoolInput({ field, value, onChange, disabled }: BaseTaskInputPro
   const labelText =
     tryTranslate(t, field.placeholder_key) ?? tryTranslate(t, field.label_key) ?? field.name
   return (
-    <label className={`flex items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 dark:border-dream-border dark:bg-dream-surface ${disabled ? 'opacity-60' : ''}`}>
+    <label className={`flex items-center gap-2 rounded-2xl border border-line bg-white/70 px-3 py-2 dark:bg-dream-surface ${disabled ? 'opacity-60' : ''}`}>
       <input
         type="checkbox"
         checked={Boolean(value)}
@@ -201,7 +201,7 @@ export function WeekdaysInput({ value, onChange, disabled }: BaseTaskInputProps)
           className={`min-w-0 rounded-2xl border min-h-9 px-3 py-1 text-sm font-bold transition disabled:cursor-not-allowed ${
             has(idx)
               ? 'border-pastel-blue bg-pastel-blue/40 text-gray-800 dark:bg-pastel-blue/30 dark:text-white'
-              : 'border-pastel-blue/30 bg-white/60 text-gray-500 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+              : 'border-line bg-white/60 text-gray-500 dark:bg-dream-surface dark:text-gray-300'
           }`}
         >
           {t(`automation.weekday.${key}`)}
@@ -227,7 +227,7 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {pairs.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
+        <p className="rounded-2xl surface-inset px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
           {t('automation.task_headers_empty')}
         </p>
       )}
@@ -268,7 +268,7 @@ export function HeadersInput({ value, onChange, disabled }: BaseTaskInputProps) 
         type="button"
         onClick={add}
         disabled={disabled}
-        className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200"
+        className="flex items-center gap-1 rounded-2xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:text-gray-200"
       >
         <Plus size={16} /> {t('automation.task_headers_add')}
       </button>

@@ -92,7 +92,7 @@ export default function ContributorsPageView() {
       )}
 
       {privacy && (
-        <section className="rounded-3xl bg-pastel-blue/15 p-5 dark:bg-dream-bg/60">
+        <section className="rounded-3xl surface-inset p-5">
           <h2 className="text-base font-extrabold text-gray-800 dark:text-white">{t('community.contributors_privacy_heading')}</h2>
           <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-200">{privacy}</p>
         </section>

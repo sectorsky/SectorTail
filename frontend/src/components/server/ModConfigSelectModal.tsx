@@ -25,7 +25,7 @@ export default function ModConfigSelectModal({ open, filename, candidates, onSel
       <ul className="space-y-2">
         {candidates.map((path) => (
           <li key={path}>
-            <button type="button" onClick={() => onSelect(path)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/40 px-4 py-2.5 text-left transition-colors hover:bg-pastel-blue/15 dark:border-dream-border dark:hover:bg-dream-bg/60">
+            <button type="button" onClick={() => onSelect(path)} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border-2 border-line px-4 py-2.5 text-left transition-colors hover:bg-pastel-blue/15 dark:hover:bg-dream-bg/60">
               <FileCode size={18} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
               <span className="min-w-0 flex-1 break-all font-mono text-sm font-bold text-gray-800 dark:text-gray-100">{path}</span>
               <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-gray-400" />

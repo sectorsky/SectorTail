@@ -74,7 +74,7 @@ function SettingsHub() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t('settings_hub.search')}
-          className="w-full rounded-2xl border-2 border-pastel-blue/50 bg-white py-3 pl-11 pr-4 text-base font-semibold dark:border-dream-border dark:bg-dream-surface"
+          className="w-full rounded-2xl border-2 border-line bg-white py-3 pl-11 pr-4 text-base font-semibold dark:bg-dream-surface"
         />
       </label>
 

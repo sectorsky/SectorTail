@@ -106,7 +106,7 @@ export default function ServerListHeader({
       </div>
 
       {isReordering && (
-        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-pastel-blue/20 dark:bg-dream-surface/80 border border-pastel-blue/40 dark:border-dream-border text-sm font-semibold text-gray-700 dark:text-gray-200 shadow-xs">
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl surface-inset text-sm font-semibold text-gray-700 dark:text-gray-200 shadow-xs">
           <ArrowUpDown size={16} className="text-gray-500 dark:text-dream-neon-blue shrink-0" />
           <span>{t('servers.reorder_hint')}</span>
         </div>

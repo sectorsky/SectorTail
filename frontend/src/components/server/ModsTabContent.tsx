@@ -106,7 +106,7 @@ export default function ModsTabContent({
             aria-label={t('api.mods.target_dir_label')}
             value={uploadTargetDir}
             onChange={(e) => setUploadTargetDir(e.target.value as 'auto' | 'mods' | 'plugins')}
-            className="min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-h-11 rounded-2xl border-2 border-line bg-white px-3 text-sm font-bold text-gray-800 dark:bg-dream-surface dark:text-white"
           >
             <option value="auto">{t('api.mods.target_dir_auto')}</option>
             <option value="mods">mods/</option>
@@ -156,7 +156,7 @@ export default function ModsTabContent({
         />
       ) : (
         <div className="card-puffy overflow-hidden">
-          <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-pastel-blue/30 bg-pastel-blue/10 px-4 py-2 dark:border-dream-border dark:bg-dream-bg/50">
+          <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-pastel-blue/30 bg-panel px-4 py-2 dark:border-dream-border">
             <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm font-bold text-gray-700 dark:text-gray-200">
               <input type="checkbox" checked={allFilteredSelected} onChange={handleToggleAll} className="h-5 w-5 accent-blue-500" />
               {selectedMods.size > 0 ? t('api.mods.items_selected', { count: selectedMods.size }) : t('mods.select_all')}

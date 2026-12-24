@@ -67,7 +67,7 @@ export default function BackupProfilesSection({ profiles, loading, resolveProfil
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {profiles.map((profile) => (
-            <li key={profile.id} className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <li key={profile.id} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
               <div className="min-w-0 flex-1 basis-48">
                 <h3 className="break-words text-base font-extrabold text-gray-800 dark:text-white">{resolveProfileName(profile.name)}</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-300">{keepRule(profile, t)}</p>

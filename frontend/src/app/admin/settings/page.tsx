@@ -85,7 +85,7 @@ export default function AdminSettingsPage() {
           )}
 
           {state.canWriteSettings && state.hasUnsavedChanges && (
-            <div className="sticky bottom-tabbar z-20 flex flex-wrap items-center justify-end gap-3 rounded-3xl border border-pastel-blue/50 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-dream-border dark:bg-dream-surface/95 lg:bottom-4">
+            <div className="sticky bottom-tabbar z-20 flex flex-wrap items-center justify-end gap-3 rounded-3xl border border-line bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:bg-dream-surface lg:bottom-4">
               <span role="status" className="text-sm font-bold text-gray-700 dark:text-gray-200">{t('server_settings.tab_unsaved_badge')}</span>
               <button type="button" onClick={() => void state.save()} disabled={state.saving} className="btn-puffy inline-flex min-h-11 items-center justify-center gap-2 px-6 text-sm disabled:opacity-50">
                 <Save size={17} aria-hidden="true" /> {state.saving ? t('settings.saving_button') : t('settings.save_button')}

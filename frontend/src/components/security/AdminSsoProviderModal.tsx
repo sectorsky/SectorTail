@@ -162,7 +162,7 @@ export default function AdminSsoProviderModal({ initial, callbackUrl, onClose, o
         <Switch checked={form.enabled} onChange={(enabled) => patch({ enabled })} label={t('admin.sso.enabled_label')} />
         <Switch checked={form.jit_enabled} onChange={(jit_enabled) => patch({ jit_enabled })} label={t('admin.sso.jit_enabled_label')} description={t('admin.sso.jit_enabled_tip')} />
         {form.jit_enabled && (
-          <div className="space-y-4 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+          <div className="space-y-4 rounded-2xl surface-inset p-4">
             <Switch checked={form.jit_require_approval} onChange={(jit_require_approval) => patch({ jit_require_approval })} label={t('admin.sso.jit_approval_label')} description={t('admin.sso.jit_approval_tip')} />
             <Field label={t('admin.sso.jit_role_label')} error={roleMissing ? t('admin.sso.jit_role_missing', { name: form.jit_default_role }) : undefined}>
               <select value={form.jit_default_role} onChange={(event) => patch({ jit_default_role: event.target.value })} className={INPUT_CLASS}>

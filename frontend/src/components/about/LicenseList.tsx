@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 
 const FIRST_ROWS = 50
 const MORE_ROWS = 100
-const TEXT = 'max-h-64 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl bg-pastel-blue/15 p-3 font-mono text-xs text-gray-700 dark:bg-dream-bg dark:text-gray-200'
+const TEXT = 'max-h-64 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl surface-inset p-3 font-mono text-xs text-gray-700 dark:text-gray-200'
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -106,7 +106,7 @@ export default function LicenseList({ ecosystem, licenses }: { ecosystem: Ecosys
           const open = openId === id
           const detail = licenses.details[`${ecosystem}:${id}`]
           return (
-            <li key={id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 48px' }} className="overflow-hidden rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border">
+            <li key={id} style={{ contentVisibility: 'auto', containIntrinsicSize: '0 48px' }} className="overflow-hidden rounded-2xl border-2 border-line">
               <button
                 type="button"
                 aria-expanded={open}

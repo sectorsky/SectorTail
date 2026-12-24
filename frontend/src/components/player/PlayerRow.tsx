@@ -25,7 +25,7 @@ export function PlayerBadge({ children }: { children: ReactNode }) {
 
 export default function PlayerRow({ name, online = false, badges, detail, action, menu = [] }: PlayerRowProps) {
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-3.5 dark:bg-dream-bg/60">
+    <li className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-3.5">
       <span
         aria-hidden="true"
         className={cn(

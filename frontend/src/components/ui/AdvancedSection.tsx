@@ -42,7 +42,7 @@ export default function AdvancedSection({ contents, title, forceOpen = false, ch
   }, [forceOpen])
 
   return (
-    <section className={cn('rounded-3xl border border-pastel-blue/40 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg/40', className)}>
+    <section className={cn('rounded-3xl surface-inset', className)}>
       <button
         type="button"
         aria-expanded={open}

@@ -33,6 +33,12 @@ tokens:
       dream-neon-purple: "#C085FF"# ネオンパステル補助
       dream-neon-green: "#85FFCA" # ネオンパステル成功
       dream-neon-yellow: "#FFE085"# ネオンパステル警告
+    surfaces:                     # 溝・囲み・境界線
+      panel: "#EEF5FE light / #2A2C41 dark (カード内の囲み)"
+      well: "#DDE9F8 light / #1F2033 dark (タブの溝・進捗バー・ダークの入力欄)"
+      selected: "#FFFFFF light / #4A4D6F dark (溝の中で選択中の項目)"
+      selected-ink: "#1D4ED8 light / #A8D4FF dark (選択中の項目の文字)"
+      line: "#98BFE8 light / #676A8C dark (面を見分けるための縁)"
     status-dots:
       running: "bg-green-400 animate-pulse"
       stopped: "bg-gray-300"
@@ -219,6 +225,21 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 
 カード内の行要素境界には `.card-row-divider` を使用します。
 
+### 面の役割
+
+どの領域も、両テーマで次のいずれかの役割に当てはめます。浮いて見せるのは、操作を実行するボタンだけです。
+
+| 役割 | クラス | 用途 |
+|---|---|---|
+| カード | `.card-puffy` | 画面に置く独立したまとまり |
+| 囲み | `.surface-inset`（幅いっぱいの行は `bg-panel`） | カードの中で情報をまとめる。折りたたみの入れ物 |
+| 溝 | `.surface-groove` | タブ・切り替え・進捗バーの入れ物 |
+| 選択中 | `bg-selected text-selected-ink` と `ring-line` | 溝の中で選択中の項目 |
+| 縁 | `border-line` | 入力欄・一覧・カード内の白い囲み |
+
+- 縁は画面の背景とカードの両方に対して 1.5 以上、選択中の項目はその面か縁が溝に対して 1.5 以上のコントラスト比にします。`surfaceContrast.test.ts` が `globals.css` を読み、両テーマを検査します。
+- 囲みを半透明の `bg-dream-bg/NN` や `bg-pastel-blue/NN` で塗りません。画面の背景に紛れるため、`check_design.py` で禁止しています。
+
 ---
 
 ## 6. 形状言語とスクロールバー
@@ -255,7 +276,7 @@ SectorTail はライトモード（「白昼の夢」）とダークモード（
 - **ローディング表示**: `LoadingSpinner` およびスプラッシュ用の `.loading-dot` + `.loading-dot--1/2/3` クラスを使用し、`animation` shorthand とインライン `animationDelay` を混在させません。`prefers-reduced-motion: reduce` 対応を維持します。
 - **トースト通知**: `react-hot-toast`（角丸 `16px` + 共通 UI 書体）。
 - **共通部品 (`frontend/src/components/ui/`)**: 新しく作る前に `PageIntro`・`SectionCard`・`EmptyState`・`TabNav`・`SectionNav`・`SegmentedTabs`・`ActionMenu`・`AdvancedSection`・`Dialog`・`Field`・`StepProgress`・`ChoiceCard`・`StatusPill`・`Switch`・`CheckList`・`PasswordInput`・`SearchPickerDialog`・`CopyAddress`・`CopyField`・`CastImage` を使います。
-- **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅ではアイコンを上に置いたタイルになり、すべての行き先を常に見せる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブと、行き先を「ほか」にまとめるタブは作りません。
+- **切り替えと操作の見分け**: 画面や区分の移動は `TabNav`（4 つまで）か `SectionNav`（5 つ以上。収まらない幅ではアイコンを上に置いたタイルになり、すべての行き先を常に見せる）、同じ画面の表示の切り替えは `SegmentedTabs` を使います。3 つとも溝の中に置きます。`.btn-puffy` は操作だけに使い、1 か所に並べるときは主な操作 1 つに限って、残りは `.btn-plain` か `ActionMenu` にします。横スクロールするタブと、行き先を「ほか」にまとめるタブは作りません。
 - **ベクターアイコン (`YumekawaIcon` / `CountryFlagIcon`)**: 環境差による絵文字崩れを避けるため、UI 上の絵文字は使用せず `--yk-*` トークン参照 SVG（`YumekawaIcon`）、`lucide-react`、および `country-flag-icons`（未定義時は `globe` フォールバック）を使用します。外部 Discord Bot / Webhook テンプレートのみ Unicode 絵文字を例外許可します。
 
 ---

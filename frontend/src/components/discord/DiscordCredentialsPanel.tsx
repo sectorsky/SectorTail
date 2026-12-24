@@ -43,7 +43,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
             {t('discord_cred.panel_title')}
           </h3>
           <Tooltip text={t('discord_cred.panel_tip')} />
-          <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 text-xs font-bold text-gray-500 dark:bg-dream-bg dark:text-gray-300">
+          <span className="rounded-full surface-inset px-2 py-0.5 text-xs font-bold text-gray-500 dark:text-gray-300">
             {scope === 'global'
               ? t('automation.discord_cred.scope_global')
               : t('automation.discord_cred.scope_server')}
@@ -55,7 +55,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
               type="button"
               onClick={() => state.setShowInherit(true)}
               disabled={state.inheritSources.length === 0}
-              className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-dream-border dark:text-gray-200"
+              className="flex items-center gap-1 rounded-2xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-50 dark:text-gray-200"
             >
               <Copy size={16} /> {t('discord_cred.inherit_btn')}
             </button>
@@ -90,7 +90,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
       {state.loading ? (
         <LoadingSpinner className="py-6" />
       ) : state.filtered.length === 0 ? (
-        <div className="rounded-3xl border-2 border-dashed border-pastel-blue/30 px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border">
+        <div className="rounded-3xl border-2 border-dashed border-line px-4 py-6 text-center text-sm text-gray-600 dark:text-gray-300">
           {t('discord_cred.empty')}
         </div>
       ) : (
@@ -98,14 +98,14 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
           {state.filtered.map((cred) => (
             <li
               key={cred.id}
-              className={`flex flex-wrap items-center gap-3 rounded-2xl border border-pastel-blue/20 bg-white/70 p-3 dark:border-dream-border dark:bg-dream-surface ${
+              className={`flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white/70 p-3 dark:bg-dream-surface ${
                 cred.is_enabled ? '' : 'opacity-60'
               }`}
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-gray-800 dark:text-white">{cred.name}</p>
                 <p className="mt-0.5 flex flex-wrap items-center gap-1 text-sm text-gray-600 dark:text-gray-300">
-                  <span className="rounded-full bg-pastel-blue/20 px-2 py-0.5 dark:bg-dream-bg">
+                  <span className="rounded-full surface-inset px-2 py-0.5">
                     {cred.kind === 'webhook' ? t('discord_cred.kind_webhook') : t('discord_cred.kind_bot')}
                   </span>
                   <span
@@ -122,7 +122,7 @@ export default function DiscordCredentialsPanel({ scope, serverId, onMutated }: 
                       className={`rounded-full px-2 py-0.5 ${
                         cred.has_default_channel_id
                           ? 'bg-pastel-yellow/40 text-amber-700 dark:bg-amber-500/20 dark:text-amber-100'
-                          : 'bg-gray-100 text-gray-500 dark:bg-dream-bg dark:text-gray-300'
+                          : 'bg-gray-100 text-gray-500 dark:bg-well dark:text-gray-300'
                       }`}
                     >
                       {cred.has_default_channel_id ? t('discord_cred.channel_set') : t('discord_cred.channel_unset')}

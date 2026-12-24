@@ -40,7 +40,7 @@ export default function LanguageSelector({ value, onChange, fullWidth = false, d
         aria-haspopup="dialog"
         aria-label={`${t('language.language')}: ${label}`}
         onClick={() => setOpen(true)}
-        className={cn('inline-flex min-h-11 items-center gap-2.5 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3.5 py-2 text-left hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70', fullWidth && 'w-full')}
+        className={cn('inline-flex min-h-11 items-center gap-2.5 rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-left hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-well', fullWidth && 'w-full')}
       >
         <CountryFlagIcon code={current} size="md" />
         <span className="min-w-0 flex-1 truncate text-base font-bold text-gray-800 dark:text-white">{label}</span>

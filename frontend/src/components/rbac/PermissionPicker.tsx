@@ -76,7 +76,7 @@ export default function PermissionPicker({ permissions, selected, onChange, allL
             const on = group.items.filter((item) => isOn(item.key)).length
             const open = Boolean(words) || (opened[group.key] ?? false)
             return (
-              <div key={group.key} className="rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border">
+              <div key={group.key} className="rounded-2xl border-2 border-line">
                 <button type="button" aria-expanded={open} onClick={() => setOpened((current) => ({ ...current, [group.key]: !open }))} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 text-left">
                   <span className="min-w-0 flex-1 text-sm font-bold text-gray-800 dark:text-white">{group.label}</span>
                   <span className={cn('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums', on > 0 ? 'bg-pastel-blue/40 text-ink dark:bg-dream-neon-blue/25 dark:text-dream-neon-blue' : 'text-gray-600 dark:text-gray-300')}>

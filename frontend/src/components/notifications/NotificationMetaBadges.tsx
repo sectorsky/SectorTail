@@ -34,7 +34,7 @@ const TONE_CLASSES = {
   good: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300',
   warning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-dream-neon-yellow',
   bad: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
-  quiet: 'bg-gray-100 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
+  quiet: 'bg-panel text-gray-600 dark:text-gray-300',
 } as const
 
 export function NotificationTypeIcon({ notif, rest }: { notif: { type: string; status: string }; rest: Record<string, any> }) {

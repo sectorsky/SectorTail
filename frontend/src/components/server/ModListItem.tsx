@@ -29,7 +29,7 @@ interface ModListItemProps {
 const STATUS_TONES: Record<string, string> = {
   enabled: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
   disabled: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-dream-neon-yellow',
-  old: 'bg-gray-100 text-gray-600 dark:bg-dream-bg dark:text-gray-300',
+  old: 'bg-panel text-gray-600 dark:text-gray-300',
 }
 
 export default function ModListItem({
@@ -55,7 +55,7 @@ export default function ModListItem({
   ]
 
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3.5 transition-colors sm:flex-nowrap', selected ? 'bg-pastel-blue/20 dark:bg-dream-bg/60' : 'hover:bg-pastel-blue/5 dark:hover:bg-white/5')}>
+    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3.5 transition-colors sm:flex-nowrap', selected ? 'bg-panel' : 'hover:bg-pastel-blue/5 dark:hover:bg-white/5')}>
       <input
         type="checkbox"
         checked={selected}
@@ -64,9 +64,9 @@ export default function ModListItem({
         className="h-5 w-5 shrink-0 accent-blue-500"
       />
       {mod.icon ? (
-        <img src={mod.icon} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-pastel-blue/30 bg-gray-50 object-contain p-1 dark:border-dream-border dark:bg-black/20" />
+        <img src={mod.icon} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-line bg-gray-50 object-contain p-1 dark:bg-black/20" />
       ) : (
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl surface-inset text-blue-600 dark:text-dream-neon-blue">
           {mod.status === 'old' ? <FileArchive size={21} aria-hidden="true" /> : <Package size={21} aria-hidden="true" />}
         </span>
       )}

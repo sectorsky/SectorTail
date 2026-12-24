@@ -17,7 +17,7 @@ import type { useInvite } from '@/hooks/useInvite'
 import { cn, extractErrorMessage } from '@/lib/utils'
 import type { MinecraftServer } from '@/types'
 
-const PANEL = 'space-y-3 rounded-3xl border-2 border-pastel-blue/50 bg-white p-4 dark:border-dream-border dark:bg-dream-surface/60'
+const PANEL = 'space-y-3 rounded-3xl border-2 border-line bg-white p-4 dark:bg-dream-surface'
 const TITLE = 'flex items-center gap-2 text-base font-extrabold text-gray-800 dark:text-white'
 const TEXT = 'text-sm text-gray-600 dark:text-gray-300'
 

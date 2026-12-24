@@ -50,7 +50,7 @@ export default function OnlinePlayersWidget({ data }: OnlinePlayersWidgetProps) 
             .map((srv) => (
               <div
                 key={srv.server_id}
-                className="p-3 rounded-2xl bg-pastel-purple/10 dark:bg-dream-bg/60 border border-pastel-purple/30 dark:border-dream-border space-y-2"
+                className="p-3 rounded-2xl bg-pastel-purple/10 dark:bg-well border border-pastel-purple/30 dark:border-dream-border space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -74,7 +74,7 @@ export default function OnlinePlayersWidget({ data }: OnlinePlayersWidgetProps) 
                   {srv.players.map((name) => (
                     <span
                       key={name}
-                      className="px-2.5 py-1 rounded-xl text-xs font-bold bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 border border-pastel-blue/30 dark:border-dream-border shadow-xs"
+                      className="px-2.5 py-1 rounded-xl text-xs font-bold bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 border border-line shadow-xs"
                     >
                       {name}
                     </span>

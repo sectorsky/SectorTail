@@ -14,9 +14,9 @@ import { useI18n } from '@/contexts/I18nContext'
 import { isProxyServerType } from '@/lib/serverTypes'
 
 const CHIP =
-  'min-h-10 rounded-full border-2 border-pastel-blue/60 bg-white px-4 text-sm font-bold text-gray-700 hover:bg-pastel-blue/20 disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-gray-100'
+  'min-h-10 rounded-full border-2 border-line bg-white px-4 text-sm font-bold text-gray-700 hover:bg-pastel-blue/20 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100'
 const FIELD =
-  'min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3.5 text-sm font-semibold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+  'min-h-11 rounded-2xl border-2 border-line bg-white px-3.5 text-sm font-semibold text-gray-800 dark:bg-dream-surface dark:text-white'
 
 interface QuickCommandBarProps {
   serverId: string
@@ -150,7 +150,7 @@ export default function QuickCommandBar({ serverId, serverType, canSend, onRunCo
       </div>
 
       {adding && (
-        <form onSubmit={handleAddMacro} className="flex flex-wrap items-center gap-2.5 rounded-3xl bg-pastel-blue/15 p-3.5 dark:bg-dream-bg/60">
+        <form onSubmit={handleAddMacro} className="flex flex-wrap items-center gap-2.5 rounded-3xl surface-inset p-3.5">
           <input value={labelInput} onChange={(e) => setLabelInput(e.target.value)} placeholder={t('console.macro_label_placeholder')} aria-label={t('console.macro_label_placeholder')} maxLength={32} className={`${FIELD} w-full sm:w-44`} />
           <input value={cmdInput} onChange={(e) => setCmdInput(e.target.value)} placeholder={t('console.macro_command_placeholder')} aria-label={t('console.macro_command_placeholder')} className={`${FIELD} min-w-0 flex-1 basis-48 font-mono`} />
           <button type="button" onClick={() => setAdding(false)} className="btn-plain min-h-11 px-4 text-sm">{t('common.cancel')}</button>

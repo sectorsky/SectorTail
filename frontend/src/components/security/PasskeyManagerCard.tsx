@@ -102,7 +102,7 @@ export default function PasskeyManagerCard() {
       ) : (
         <ul className="space-y-2.5">
           {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-3 rounded-2xl bg-pastel-blue/15 py-3 pl-4 pr-2 dark:bg-dream-bg/60">
+            <li key={item.id} className="flex items-center justify-between gap-3 rounded-2xl surface-inset py-3 pl-4 pr-2">
               <div className="min-w-0">
                 <p className="break-words text-sm font-bold text-gray-800 dark:text-white">{item.label}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-300">

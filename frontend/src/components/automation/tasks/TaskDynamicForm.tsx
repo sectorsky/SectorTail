@@ -129,7 +129,7 @@ export default function TaskDynamicForm({
 
   if (visibleFields.length === 0) {
     return (
-      <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
+      <p className="rounded-2xl surface-inset px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
         {t('automation.task_no_fields')}
       </p>
     )
@@ -162,7 +162,7 @@ export default function TaskDynamicForm({
       </div>
 
       {advanced.length > 0 && (
-        <div className="rounded-2xl border border-pastel-blue/25 bg-white/40 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+        <div className="rounded-2xl border border-line bg-white/40 p-2.5 dark:bg-well">
           <div className="flex w-full items-center gap-1 px-1 py-0.5 text-sm font-bold text-gray-700 dark:text-gray-100">
             <button
               type="button"

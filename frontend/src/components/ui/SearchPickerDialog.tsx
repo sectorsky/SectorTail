@@ -58,7 +58,7 @@ export default function SearchPickerDialog({ open, onClose, title, placeholder, 
                 type="button"
                 aria-pressed={active}
                 onClick={() => { setQuery(''); onSelect(item.key) }}
-                className={cn('flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors', active ? 'bg-pastel-blue/40 dark:bg-dream-bg' : 'hover:bg-pastel-blue/15 dark:hover:bg-dream-bg/60')}
+                className={cn('flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors', active ? 'bg-pastel-blue/40 dark:bg-well' : 'hover:bg-pastel-blue/15 dark:hover:bg-dream-bg/60')}
               >
                 {item.leading}
                 <span className="min-w-0 flex-1">

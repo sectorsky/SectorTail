@@ -44,7 +44,7 @@ export default function CreateServerProxyFields({
         ))}
       </select>
     ) : (
-      <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+      <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
         {loading ? t('servers.version_loading') : t(hintKey)}
       </div>
     )
@@ -70,7 +70,7 @@ export default function CreateServerProxyFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {proxy.velocity.buildsLoading ? t('servers.version_loading') : t('servers.velocity_hint')}
             </div>
           )}
@@ -114,7 +114,7 @@ export default function CreateServerProxyFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {proxy.geyser.buildsLoading ? t('servers.version_loading') : t('servers.geyser_hint')}
             </div>
           )}

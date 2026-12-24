@@ -15,7 +15,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import type { Backup, BackupProfile } from '@/types'
 
 const FIELD =
-  'min-h-11 w-full rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+  'min-h-11 w-full rounded-2xl border-2 border-line bg-white px-3 text-sm font-bold text-gray-800 dark:bg-dream-surface dark:text-white'
 const EMPTY = { profile: '', storage: '', from: '', to: '' }
 
 interface BackupHistorySectionProps {
@@ -78,7 +78,7 @@ export default function BackupHistorySection({ loading, backups, profiles, resol
       }
     >
       {filtering && (
-        <div className="grid gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 rounded-3xl surface-inset p-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm font-bold text-gray-600 dark:text-gray-300">
             {t('backup.settings_title')}
             <select value={filter.profile} onChange={(event) => setFilter({ ...filter, profile: event.target.value })} className={`mt-1 ${FIELD}`}>

@@ -35,9 +35,9 @@ const MONTH_KEYS = [
 ]
 
 const PILL_CLS =
-  'rounded-xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:border-dream-border dark:text-gray-300'
+  'rounded-xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 dark:text-gray-300'
 const PILL_ACTIVE_CLS =
-  'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-dream-bg dark:text-white'
+  'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-well dark:text-white'
 
 export default function CronFieldEditor({ fieldKey, spec, onChange }: Props) {
   const { t } = useI18n()

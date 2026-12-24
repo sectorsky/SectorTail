@@ -45,7 +45,7 @@ export default function CheckList({ label, items, selected, onToggle, emptyText,
           <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('common.search')} placeholder={t('common.search')} className={cn(INPUT_CLASS, 'pl-10')} />
         </div>
       )}
-      <ul aria-label={label} className="custom-scrollbar max-h-64 space-y-1 overflow-y-auto rounded-2xl border-2 border-pastel-blue/40 p-1.5 dark:border-dream-border">
+      <ul aria-label={label} className="custom-scrollbar max-h-64 space-y-1 overflow-y-auto rounded-2xl border-2 border-line p-1.5">
         {shown.map((item) => {
           const locked = disabled || item.disabled
           return (

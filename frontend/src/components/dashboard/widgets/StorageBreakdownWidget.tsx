@@ -68,7 +68,7 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
       </p>
 
       <div className="space-y-2">
-        <div className="h-3 w-full rounded-full overflow-hidden flex bg-gray-100 dark:bg-dream-bg">
+        <div className="h-3 w-full rounded-full overflow-hidden flex bg-panel">
           <div
             style={{ width: `${serverPct}%` }}
             className="h-full bg-pastel-blue dark:bg-dream-neon-blue transition-all"
@@ -118,7 +118,7 @@ export default function StorageBreakdownWidget({ data }: StorageBreakdownWidgetP
             <Link
               key={srv.server_id}
               href={`/servers/${srv.server_id}/files`}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-pastel-green/10 dark:bg-dream-bg/60 border border-pastel-green/30 dark:border-dream-border hover:bg-pastel-green/20 dark:hover:bg-dream-surface transition-colors text-xs"
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-pastel-green/10 dark:bg-well border border-pastel-green/30 dark:border-dream-border hover:bg-pastel-green/20 dark:hover:bg-dream-surface transition-colors text-xs"
             >
               <span className="font-bold text-gray-700 dark:text-gray-200 truncate">
                 {srv.display_name || srv.name}

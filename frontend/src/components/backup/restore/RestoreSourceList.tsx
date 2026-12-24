@@ -69,7 +69,7 @@ export default function RestoreSourceList({ sources, checking, onRecheck, onChoo
               type="button"
               disabled={!state.selectable}
               onClick={() => onChoose(source)}
-              className="flex w-full flex-wrap items-center gap-3 rounded-3xl border-2 border-pastel-blue/50 bg-white p-4 text-left hover:bg-pastel-blue/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-dream-border dark:bg-dream-surface/60 dark:hover:bg-dream-border/40"
+              className="flex w-full flex-wrap items-center gap-3 rounded-3xl border-2 border-line bg-white p-4 text-left hover:bg-pastel-blue/10 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-dream-surface dark:hover:bg-dream-border/40"
             >
               <SourceBody source={source} state={state} />
             </button>
@@ -81,7 +81,7 @@ export default function RestoreSourceList({ sources, checking, onRecheck, onChoo
           <h3 className="text-sm font-bold text-gray-600 dark:text-gray-300">{t('backup.source_blocked_section')}</h3>
           <ul className="space-y-2.5">
             {blocked.map(({ key, source, state }) => (
-              <li key={key} className="flex flex-wrap items-center gap-3 rounded-3xl bg-gray-100/80 p-4 opacity-75 dark:bg-dream-bg/60"><SourceBody source={source} state={state} /></li>
+              <li key={key} className="flex flex-wrap items-center gap-3 rounded-3xl bg-panel p-4 opacity-75"><SourceBody source={source} state={state} /></li>
             ))}
           </ul>
         </section>

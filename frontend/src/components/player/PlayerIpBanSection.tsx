@@ -64,7 +64,7 @@ export default function PlayerIpBanSection({ supported, bannedIps, canBan, onBan
       ) : (
         <ul className="space-y-2">
           {bannedIps.map((entry) => (
-            <li key={entry.ip} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/70 px-4 py-2.5 dark:bg-dream-surface/70">
+            <li key={entry.ip} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/70 px-4 py-2.5 dark:bg-dream-surface">
               <div className="min-w-0 flex-1">
                 <p className="break-all font-mono text-sm font-bold text-gray-800 dark:text-white">{entry.ip}</p>
                 {entry.reason && <p className="break-words text-sm text-gray-600 dark:text-gray-300">{t('players.ban_reason', { reason: entry.reason })}</p>}

@@ -50,7 +50,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
 
         <div className="flex items-center gap-2">
           {canViewAudit && (
-            <div className="inline-flex rounded-xl p-1 bg-pastel-pink/15 dark:bg-dream-bg/80 border border-pastel-pink/30 dark:border-dream-border">
+            <div className="inline-flex rounded-xl p-1 bg-pastel-pink/15 dark:bg-well border border-pastel-pink/30 dark:border-dream-border">
               <button
                 type="button"
                 onClick={() => setTab('notifications')}
@@ -98,7 +98,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
               return (
                 <div
                   key={notif.id}
-                  className="flex items-start justify-between gap-2.5 p-2.5 rounded-2xl bg-pastel-pink/10 dark:bg-dream-bg/60 border border-pastel-pink/25 dark:border-dream-border"
+                  className="flex items-start justify-between gap-2.5 p-2.5 rounded-2xl bg-pastel-pink/10 dark:bg-well border border-pastel-pink/25 dark:border-dream-border"
                 >
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div className="mt-0.5 shrink-0">
@@ -140,7 +140,7 @@ export default function ActivityTimelineWidget({ data }: ActivityTimelineWidgetP
             return (
               <div
                 key={log.id}
-                className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border"
+                className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl surface-inset"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="shrink-0">

@@ -49,7 +49,7 @@ export default function JvmWorldPanel({ data, caps, formatTime }: Props) {
         {PANELS.map(({ key, labelKey, unit, capability }) => {
           const measured = data.some((row) => row[key] != null)
           return (
-            <figure key={key} className="min-w-0 rounded-3xl border border-pastel-blue/40 bg-white p-4 dark:border-dream-border dark:bg-dream-surface">
+            <figure key={key} className="min-w-0 rounded-3xl border border-line bg-white p-4 dark:bg-dream-surface">
               <figcaption className="mb-2 text-sm font-bold text-gray-800 dark:text-white">
                 {t(labelKey)}
                 {noteOf(key) && <span className="ml-2 font-normal text-gray-600 dark:text-gray-300">{noteOf(key)}</span>}

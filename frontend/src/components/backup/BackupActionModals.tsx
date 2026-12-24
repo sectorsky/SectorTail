@@ -78,7 +78,7 @@ export function BackupDeleteModal({ backup, deleting, onConfirm, onClose }: Back
       )}
     >
       <div className="space-y-4">
-        <p className="break-all rounded-2xl bg-pastel-blue/15 px-4 py-3 text-sm font-bold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-100">{backup.name}</p>
+        <p className="break-all rounded-2xl surface-inset px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">{backup.name}</p>
         {hasRemote && <Switch checked={deleteRemote} onChange={setDeleteRemote} disabled={deleting} label={t('backup.delete_remote_label')} description={t('backup.delete_remote_hint')} />}
       </div>
     </Dialog>

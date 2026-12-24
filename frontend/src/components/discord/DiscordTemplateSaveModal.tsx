@@ -79,7 +79,7 @@ export default function DiscordTemplateSaveModal({
   }, [open, saving, onClose])
 
   const inputCls =
-    'w-full rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-pastel-blue dark:border-dream-border dark:bg-dream-surface dark:text-white'
+    'w-full rounded-2xl border-2 border-line bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-pastel-blue dark:bg-dream-surface dark:text-white'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -214,7 +214,7 @@ export default function DiscordTemplateSaveModal({
                 type="button"
                 disabled={saving}
                 onClick={onClose}
-                className="rounded-2xl border border-pastel-blue/40 px-4 py-2 text-sm font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:text-gray-300"
+                className="rounded-2xl border border-line px-4 py-2 text-sm font-bold text-gray-600 hover:bg-pastel-blue/15 disabled:opacity-50 dark:text-gray-300"
               >
                 {t('common.cancel')}
               </button>

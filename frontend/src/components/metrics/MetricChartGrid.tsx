@@ -60,7 +60,7 @@ function ChartPanel({ def, data, events, serverId, rangeParams, showBands, showA
   })
   const measured = data.some((row) => row[def.key] != null)
   return (
-    <figure className="min-w-0 rounded-3xl border border-pastel-blue/40 p-4 dark:border-dream-border">
+    <figure className="min-w-0 rounded-3xl border border-line p-4">
       <figcaption className="mb-2 text-sm font-bold text-gray-800 dark:text-white">{def.name}</figcaption>
       {measured ? (
         <MetricChart

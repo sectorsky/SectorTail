@@ -11,7 +11,7 @@ const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)))
 
 function Bar({ value, tone, label }: { value: number; tone: string; label: string }) {
   return (
-    <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full bg-pastel-blue/25 dark:bg-dream-bg">
+    <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full surface-groove">
       <div className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-300 ${tone}`} style={{ width: `${value}%` }} />
     </div>
   )

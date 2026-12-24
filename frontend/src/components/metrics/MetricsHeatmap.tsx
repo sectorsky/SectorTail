@@ -80,7 +80,7 @@ export default function MetricsHeatmap({ data, field, onChangeField, timezone, t
                   onMouseEnter={() => setActive({ day, hour })}
                   onFocus={() => setActive({ day, hour })}
                   onBlur={() => setActive(null)}
-                  className="h-7 flex-1 rounded-md border border-pastel-blue/40 hover:border-gray-700 dark:border-dream-border dark:hover:border-white sm:h-8"
+                  className="h-7 flex-1 rounded-md border border-line hover:border-gray-700 dark:hover:border-white sm:h-8"
                   style={value == null || max <= 0 ? undefined : { backgroundColor: shade(Math.max(0, Math.min(1, value / max))) }}
                 />
               ))}

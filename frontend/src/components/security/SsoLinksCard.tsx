@@ -64,7 +64,7 @@ export default function SsoLinksCard() {
     <SectionCard title={t('security.sso.title')} icon={Link2} description={t('security.sso.desc')}>
       <ul className="space-y-2.5">
         {providers.map((provider) => (
-          <li key={provider.slug} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+          <li key={provider.slug} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-4">
             <div className="min-w-0">
               <p className="text-sm font-bold text-gray-800 dark:text-white">{provider.display_name}</p>
               <p className="break-all text-sm text-gray-600 dark:text-gray-300">

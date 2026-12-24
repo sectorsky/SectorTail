@@ -46,7 +46,7 @@ export default function PlayerVitalsBar({
   return (
     <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
       {items.map(({ key, icon: Icon, color, label, value }) => (
-        <div key={key} className="flex items-center gap-2.5 rounded-2xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60">
+        <div key={key} className="flex items-center gap-2.5 rounded-2xl surface-inset p-3">
           <Icon size={19} aria-hidden="true" className={`shrink-0 ${color}`} />
           <div className="min-w-0 leading-tight">
             <dt className="text-xs font-semibold text-gray-600 dark:text-gray-300">{label}</dt>

@@ -46,7 +46,7 @@ function InfoCard({
   return (
     <div
       className={cn(
-        'flex select-text items-center rounded-xl border border-dashed border-pastel-blue/50 bg-white/40 dark:border-dream-border/70 dark:bg-dream-bg/40',
+        'flex select-text items-center rounded-xl border border-dashed border-pastel-blue/50 bg-white/40 dark:border-dream-border/70 dark:bg-well',
         'gap-3 px-4 py-3',
       )}
       title={tooltip}

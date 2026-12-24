@@ -126,7 +126,7 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
             </div>
           )}
 
-          <p role="status" className="rounded-2xl bg-pastel-blue/20 px-4 py-3 text-base font-bold text-gray-800 dark:bg-dream-bg dark:text-white">{describeAlertRule(t, form)}</p>
+          <p role="status" className="rounded-2xl surface-inset px-4 py-3 text-base font-bold text-gray-800 dark:text-white">{describeAlertRule(t, form)}</p>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('alerts.name')}>
@@ -162,7 +162,7 @@ export default function AlertRuleModal({ servers, availableChannels, initial, on
               {CHANNELS.map((channel) => {
                 const available = availableChannels[channel] !== false
                 return (
-                  <label key={channel} className={cn('flex min-h-12 items-center gap-3 rounded-2xl border-2 border-pastel-blue/40 px-4 py-2 dark:border-dream-border', available ? 'cursor-pointer' : 'cursor-not-allowed opacity-60')}>
+                  <label key={channel} className={cn('flex min-h-12 items-center gap-3 rounded-2xl border-2 border-line px-4 py-2', available ? 'cursor-pointer' : 'cursor-not-allowed opacity-60')}>
                     <input
                       type="checkbox"
                       disabled={!available}

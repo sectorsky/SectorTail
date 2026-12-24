@@ -148,7 +148,7 @@ export default function DiscordTemplateBar({
   }
 
   return (
-    <div className="space-y-2 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/5 p-2.5 dark:border-dream-border dark:bg-dream-bg/40">
+    <div className="space-y-2 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/5 p-2.5 dark:border-dream-border dark:bg-well">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">
           <LayoutTemplate size={16} className="text-pink-600 dark:text-dream-neon-pink" />
@@ -159,7 +159,7 @@ export default function DiscordTemplateBar({
           disabled={disabled}
           onChange={(e) => setSelectedId(e.target.value)}
           aria-label={t('discord_ui.tpl_bar_label')}
-          className="min-w-[180px] flex-1 rounded-xl border-2 border-pastel-blue/35 bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          className="min-w-[180px] flex-1 rounded-xl border-2 border-line bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:bg-dream-surface dark:text-white"
         >
           <option value="">{t('discord_ui.tpl_select_ph')}</option>
           {builtins.length > 0 && (

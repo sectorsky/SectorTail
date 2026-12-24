@@ -11,7 +11,7 @@ import Tooltip from '@/components/Tooltip'
 import { cn } from '@/lib/utils'
 
 export const INPUT_CLASS =
-  'min-h-11 w-full rounded-2xl border-2 border-pastel-blue/50 bg-white px-4 py-2 text-base text-gray-800 outline-none transition-colors placeholder:text-gray-400 focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dream-border dark:bg-dream-bg/70 dark:text-white dark:focus:border-dream-neon-blue'
+  'min-h-11 w-full rounded-2xl border-2 border-line bg-white px-4 py-2 text-base text-gray-800 outline-none transition-colors placeholder:text-gray-400 focus:border-blue-400 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-well dark:text-white dark:focus:border-dream-neon-blue'
 
 interface FieldProps {
   label: ReactNode

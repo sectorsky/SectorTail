@@ -127,7 +127,7 @@ export default function AutomationExecutionHistoryDrawer({
               return (
                 <div
                   key={entry.id}
-                  className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60"
+                  className="rounded-3xl surface-inset p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -171,7 +171,7 @@ export default function AutomationExecutionHistoryDrawer({
                         <span>{t('automation.history.task_results_toggle', { count: taskResults.length })}</span>
                       </button>
                       {isExpanded && (
-                        <ul className="mt-1.5 space-y-1.5 rounded-2xl bg-pastel-blue/10 p-2.5 dark:bg-dream-surface/60">
+                        <ul className="mt-1.5 space-y-1.5 rounded-2xl surface-inset p-2.5">
                           {taskResults.map((item, idx) => {
                             const formatted = formatAutomationTaskMessage(t, item.message, item.detail || null)
                             return (
@@ -188,7 +188,7 @@ export default function AutomationExecutionHistoryDrawer({
                                     <XCircle size={16} className="shrink-0 text-rose-500" />
                                   )}
                                   {item.task_type && (
-                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-200">
+                                    <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-well dark:text-gray-200">
                                       {item.task_type}
                                     </span>
                                   )}
@@ -197,7 +197,7 @@ export default function AutomationExecutionHistoryDrawer({
                                   </span>
                                 </div>
                                 {typeof item.detail?.status_code === 'number' && (
-                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
+                                  <span className="rounded-lg bg-white/80 px-1.5 py-0.5 font-mono text-sm text-gray-600 dark:text-gray-300 dark:bg-well">
                                     {t('automation.history.http_status', { status: item.detail.status_code })}
                                   </span>
                                 )}

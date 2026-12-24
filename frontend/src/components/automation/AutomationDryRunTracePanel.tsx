@@ -72,7 +72,7 @@ function StatusBadge({ ok, bypass, passLabel, failLabel, bypassLabel }: {
 function CheckCard({ title, ok, bypassed, children }: { title: string; ok: boolean; bypassed: boolean; children: React.ReactNode }) {
   const { t } = useI18n()
   return (
-    <section className="space-y-1.5 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <section className="space-y-1.5 rounded-3xl surface-inset p-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-gray-700 dark:text-gray-100">{title}</h4>
         <StatusBadge
@@ -166,7 +166,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
             </span>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-pastel-blue/10 px-3 py-2 text-sm dark:bg-dream-bg/60">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl surface-inset px-3 py-2 text-sm">
             <span className="font-bold text-gray-600 dark:text-gray-300">{t('automation.test_console.virtual_state_transition')}</span>
             <Tooltip text={t('automation.test_console.virtual_state_tip')} />
             <span className="rounded-lg bg-white px-2 py-0.5 font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
@@ -185,7 +185,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
             ) : (
               <div className="space-y-1.5">
                 {trace.condition_check.leaf_traces.map((leaf) => (
-                  <div key={leaf.index} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-pastel-blue/15 px-4 py-3 text-sm dark:bg-dream-bg/60">
+                  <div key={leaf.index} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl surface-inset px-4 py-3 text-sm">
                     <div className="space-y-0.5">
                       <span className="font-bold text-gray-700 dark:text-gray-200">{formatConditionLeafKind(leaf.category, leaf.kind, t)}</span>
                       <p className="text-sm text-gray-600 dark:text-gray-300">
@@ -208,7 +208,7 @@ export default function AutomationDryRunTracePanel({ trace }: AutomationDryRunTr
                 const isJsonOpen = Boolean(expandedJsonKeys[jsonKey])
                 const hasPreview = step.preview && Object.keys(step.preview).length > 0
                 return (
-                  <div key={jsonKey} className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 space-y-2">
+                  <div key={jsonKey} className="rounded-3xl surface-inset p-4 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-pastel-blue/20 text-xs font-black text-gray-700 dark:bg-dream-neon-blue/20 dark:text-white">

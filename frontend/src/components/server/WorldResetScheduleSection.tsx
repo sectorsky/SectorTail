@@ -27,7 +27,7 @@ const HISTORY_ROWS = 3
 const STATUS_TONE: Record<string, string> = {
   succeeded: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
   failed: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
-  cancelled: 'bg-gray-100 text-gray-500 dark:bg-dream-surface dark:text-gray-400',
+  cancelled: 'bg-panel text-gray-500 dark:text-gray-400',
 }
 
 export default function WorldResetScheduleSection({ serverId, canWrite }: Props) {
@@ -99,7 +99,7 @@ export default function WorldResetScheduleSection({ serverId, canWrite }: Props)
             <Link
               key={item.automation_id}
               href={item.is_global ? '/admin/automation' : `/servers/${serverId}/automation`}
-              className="block rounded-2xl border border-pastel-blue/20 bg-white px-4 py-3 text-sm transition hover:border-pastel-blue dark:border-dream-border/50 dark:bg-dream-surface/40 dark:hover:border-dream-neon-blue"
+              className="block rounded-2xl border border-pastel-blue/20 bg-white px-4 py-3 text-sm transition hover:border-pastel-blue dark:border-dream-border/50 dark:bg-dream-surface dark:hover:border-dream-neon-blue"
             >
               <span className="block break-words font-bold text-gray-800 dark:text-white">{item.automation_name}</span>
               <span className="block text-gray-600 dark:text-gray-300">

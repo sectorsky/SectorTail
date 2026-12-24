@@ -44,7 +44,7 @@ export default function PortMapWidget({ ports = [] }: PortMapWidgetProps) {
               <Link
                 key={item.server_id}
                 href={`/servers/${item.server_id}/settings`}
-                className="flex items-center justify-between gap-2 flex-wrap p-3 rounded-2xl bg-pastel-blue/10 dark:bg-dream-bg/60 border border-pastel-blue/25 dark:border-dream-border hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
+                className="flex items-center justify-between gap-2 flex-wrap p-3 rounded-2xl surface-inset hover:bg-pastel-blue/20 dark:hover:bg-dream-surface transition-colors"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`status-dot ${item.status} shrink-0`} />
@@ -55,12 +55,12 @@ export default function PortMapWidget({ ports = [] }: PortMapWidgetProps) {
 
                 <div className="flex items-center gap-1.5 flex-wrap text-xs font-bold">
                   {item.port != null && (
-                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 border border-pastel-blue/30 dark:border-dream-border">
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-dream-surface text-gray-700 dark:text-gray-200 border border-line">
                       {t('dashboard.port_main')}: {item.port}
                     </span>
                   )}
                   {item.port_secondary != null && (
-                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+                    <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-dream-surface text-gray-600 dark:text-gray-300 border border-line">
                       {t('dashboard.port_sub')}: {item.port_secondary}
                     </span>
                   )}

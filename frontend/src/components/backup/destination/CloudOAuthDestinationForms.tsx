@@ -45,7 +45,7 @@ function OAuthCommonFields({ credentials, onCredentialsChange, vaultClient }: Fo
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-pastel-blue/30 bg-white/60 dark:border-dream-border dark:bg-dream-surface/40">
+      <div className="overflow-hidden rounded-2xl border border-line bg-white/60 dark:bg-dream-surface">
         <button
           type="button"
           aria-expanded={showCustomOAuth}
@@ -86,7 +86,7 @@ export function GoogleDriveForm(props: FormProps) {
   return (
     <div className="space-y-3">
       <OAuthCommonFields {...props} />
-      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-3 text-sm font-semibold text-gray-600 dark:bg-dream-bg dark:text-gray-300">
+      <p className="rounded-2xl bg-pastel-yellow/20 px-4 py-3 text-sm font-semibold text-gray-600 dark:bg-well dark:text-gray-300">
         {t('googleDrive.help.scopeNote')}
       </p>
       <RootPathField {...props} storageType="google_drive" placeholder={t('googleDrive.form.folderIdPlaceholder')} browseDisabled={browseDisabled} browseDisabledReason={browseDisabled ? t('googleDrive.help.credentialsRequired') : undefined} />

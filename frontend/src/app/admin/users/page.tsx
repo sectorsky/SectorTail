@@ -103,7 +103,7 @@ export default function UsersPage() {
             </button>
           </div>
           {filtersOpen && (
-            <div className="grid gap-4 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 sm:grid-cols-3">
+            <div className="grid gap-4 rounded-3xl surface-inset p-4 sm:grid-cols-3">
               <Field label={t('users.account_type')}>
                 <select value={role} onChange={(event) => setRole(event.target.value)} className={INPUT_CLASS}>
                   <option value="">{t('users.filter_all')}</option>

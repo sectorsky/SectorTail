@@ -171,7 +171,7 @@ export default function EditorContainer({
 
   return (
     <div
-      className="flex w-full overflow-hidden bg-gray-50 dark:bg-dream-bg"
+      className="flex w-full overflow-hidden bg-panel"
       style={{ height: viewportHeight > 0 ? `${viewportHeight}px` : '100dvh' }}
     >
       <EditorSidebar

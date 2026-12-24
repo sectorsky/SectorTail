@@ -187,7 +187,7 @@ export default function MotdEditorModal({ initialValue, mcVersion, onSave, onClo
 
         <AdvancedSection title={t('motd_editor.output_label')} contents={[]}>
           <div className="flex items-start gap-2">
-            <code className="min-w-0 flex-1 break-all rounded-2xl bg-white px-4 py-3 font-mono text-sm text-gray-700 dark:bg-dream-bg dark:text-gray-200">{encoded}</code>
+            <code className="min-w-0 flex-1 break-all rounded-2xl bg-white px-4 py-3 font-mono text-sm text-gray-700 dark:bg-well dark:text-gray-200">{encoded}</code>
             <button type="button" onClick={copyEncoded} aria-label={t('motd_editor.copy')} title={t('motd_editor.copy')} className="btn-plain inline-flex min-h-11 min-w-11 items-center justify-center px-3">
               <Copy size={16} aria-hidden="true" />
             </button>

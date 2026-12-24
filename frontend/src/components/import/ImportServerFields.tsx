@@ -15,7 +15,7 @@ import { useI18n } from '@/contexts/I18nContext'
 import { SUPPORTED_JAVA_LTS_VERSIONS, getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
 
 export const IMPORT_FIELD_CLASS =
-  'min-h-11 w-full rounded-2xl border-2 border-pastel-blue/50 bg-white px-3.5 py-2 text-base font-semibold text-gray-800 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+  'min-h-11 w-full rounded-2xl border-2 border-line bg-white px-3.5 py-2 text-base font-semibold text-gray-800 dark:bg-dream-surface dark:text-white'
 export const IMPORT_LABEL_CLASS = 'mb-1.5 block text-sm font-bold text-gray-700 dark:text-gray-200'
 
 export interface ImportServerValues {

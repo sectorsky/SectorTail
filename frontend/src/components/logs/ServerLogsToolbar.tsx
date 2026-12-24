@@ -60,7 +60,7 @@ export interface ServerLogsToolbarProps {
 
 const LEVELS: LogFilterLevel[] = ['ALL', 'ERROR', 'WARN', 'INFO', 'DEBUG', 'OTHER']
 const FIELD =
-  'min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-800 dark:border-dream-border dark:bg-dream-bg dark:text-white'
+  'min-h-11 rounded-2xl border-2 border-line bg-white px-3 text-sm font-bold text-gray-800 dark:bg-well dark:text-white'
 const ICON_BUTTON = 'btn-plain inline-flex min-h-11 min-w-11 items-center justify-center px-2.5 disabled:opacity-50'
 
 export default function ServerLogsToolbar(props: ServerLogsToolbarProps) {

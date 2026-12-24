@@ -29,7 +29,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.enabled}
@@ -42,7 +42,7 @@ export default function TaskCommonMetaEditor({ task, onChange }: Props) {
           </span>
         </label>
 
-        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200">
+        <label className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 min-h-11 px-4 py-2 text-sm font-bold text-gray-700 dark:bg-dream-surface dark:text-gray-200">
           <input
             type="checkbox"
             checked={!!task.continue_on_failure}

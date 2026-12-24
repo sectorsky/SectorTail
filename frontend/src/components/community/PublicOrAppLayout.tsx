@@ -46,7 +46,7 @@ export default function PublicOrAppLayout({
 
   return (
     <div className="min-h-screen bg-gradient-light dark:bg-gradient-dark">
-      <header className="border-b border-pastel-blue/30 bg-white/85 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/85">
+      <header className="border-b border-pastel-blue/30 bg-white/85 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
           <Link href={user ? '/security' : '/'} className="inline-flex min-h-11 items-center gap-2 rounded-2xl pr-3 text-sm font-bold text-gray-700 hover:bg-pastel-blue/20 dark:text-gray-200 dark:hover:bg-dream-border/40">
             <ChevronLeft size={21} aria-hidden="true" />

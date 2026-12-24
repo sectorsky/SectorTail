@@ -36,7 +36,7 @@ export default function ModInstallConfirmDialog({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="custom-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pb-4">
-        <div className="rounded-2xl border-2 border-pastel-blue/40 px-4 py-3.5 dark:border-dream-border">
+        <div className="rounded-2xl border-2 border-line px-4 py-3.5">
           <p className="text-base font-bold text-gray-800 dark:text-white">{modDetails?.title}</p>
           <p className="break-words text-sm text-gray-600 dark:text-gray-300">{confirmVersion.name}</p>
         </div>
@@ -79,7 +79,7 @@ export default function ModInstallConfirmDialog({
                   const skipped = !checked && dep.type === 'required' && !dep.already_installed
                   return (
                     <li key={`${key}-${index}`}>
-                      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-pastel-blue/40 px-4 py-2.5 dark:border-dream-border">
+                      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border border-line px-4 py-2.5">
                         <input type="checkbox" checked={checked} onChange={() => toggleDep(key)} className="mt-0.5 h-5 w-5 shrink-0 accent-blue-500" />
                         <span className="min-w-0 flex-1">
                           <span className="block break-words text-sm font-bold text-gray-800 dark:text-white">{dep.title || dep.filename}</span>

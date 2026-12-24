@@ -13,7 +13,7 @@ import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { supportsAfterPlayBackup } from '@/lib/autoBackup'
 
-const PANEL = 'rounded-3xl border-2 border-pastel-blue/50 bg-white p-4 dark:border-dream-border dark:bg-dream-surface/60'
+const PANEL = 'rounded-3xl border-2 border-line bg-white p-4 dark:bg-dream-surface'
 
 interface CreateCareStepProps {
   form: ReturnType<typeof useCreateServerForm>

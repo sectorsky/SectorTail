@@ -34,7 +34,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="p-3 rounded-2xl bg-pastel-blue/15 dark:bg-dream-bg/60 border border-pastel-blue/30 dark:border-dream-border space-y-1">
+        <div className="p-3 rounded-2xl surface-inset space-y-1">
           <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400">
             <MessageSquare size={13} className="text-blue-500 dark:text-dream-neon-blue" />
             <span>{t('dashboard.service_discord')}</span>
@@ -47,7 +47,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
           </p>
         </div>
 
-        <div className="p-3 rounded-2xl bg-pastel-purple/15 dark:bg-dream-bg/60 border border-pastel-purple/30 dark:border-dream-border space-y-1">
+        <div className="p-3 rounded-2xl bg-pastel-purple/15 dark:bg-well border border-pastel-purple/30 dark:border-dream-border space-y-1">
           <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400">
             <Globe size={13} className="text-purple-500 dark:text-dream-neon-purple" />
             <span>{t('dashboard.host_os')} / {t('dashboard.uptime')}</span>
@@ -58,7 +58,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
         </div>
 
         {data?.sftp && (
-          <div className="p-3 rounded-2xl bg-pastel-green/15 dark:bg-dream-bg/60 border border-pastel-green/35 dark:border-dream-border space-y-1">
+          <div className="p-3 rounded-2xl bg-pastel-green/15 dark:bg-well border border-pastel-green/35 dark:border-dream-border space-y-1">
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
               {t('dashboard.service_sftp')}
             </span>
@@ -70,7 +70,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
         )}
 
         {typeof data?.java_count === 'number' ? (
-          <div className="p-3 rounded-2xl bg-pastel-pink/15 dark:bg-dream-bg/60 border border-pastel-pink/35 dark:border-dream-border space-y-1">
+          <div className="p-3 rounded-2xl bg-pastel-pink/15 dark:bg-well border border-pastel-pink/35 dark:border-dream-border space-y-1">
             <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
               {t('dashboard.service_java')}
             </span>
@@ -79,7 +79,7 @@ export default function ServicesHostWidget({ data }: ServicesHostWidgetProps) {
             </p>
           </div>
         ) : (
-          <div className="p-3 rounded-2xl bg-pastel-pink/15 dark:bg-dream-bg/60 border border-pastel-pink/35 dark:border-dream-border space-y-1">
+          <div className="p-3 rounded-2xl bg-pastel-pink/15 dark:bg-well border border-pastel-pink/35 dark:border-dream-border space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-400">
               <Cpu size={13} className="text-pink-500 dark:text-dream-neon-pink" />
               <span>{t('dashboard.host_cpu_mode')}</span>

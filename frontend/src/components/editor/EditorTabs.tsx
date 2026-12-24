@@ -34,7 +34,7 @@ export default function EditorTabs({
   const { t } = useI18n()
 
   return (
-    <div className="flex items-center overflow-x-auto border-b border-pastel-blue/20 bg-gray-50 no-scrollbar dark:border-dream-border dark:bg-dream-bg">
+    <div className="flex items-center overflow-x-auto border-b border-pastel-blue/20 bg-panel no-scrollbar dark:border-dream-border">
       <div className="flex flex-shrink-0 items-center border-r border-pastel-blue/20 dark:border-dream-border">
         <button
           type="button"

@@ -146,7 +146,7 @@ export default function DiscordMessagePreview({
     setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }))
 
   return (
-    <div className="min-w-0 space-y-2 overflow-hidden rounded-2xl border border-pastel-blue/35 bg-gray-900 p-2.5 text-gray-100 shadow-puffy-dark sm:p-3.5 dark:border-dream-border">
+    <div className="min-w-0 space-y-2 overflow-hidden rounded-2xl border border-line bg-gray-900 p-2.5 text-gray-100 shadow-puffy-dark sm:p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-gray-800 pb-2 text-sm font-bold">
         <span className="inline-flex min-w-0 items-center gap-1.5 text-gray-300">
           <Eye size={16} className="shrink-0" />

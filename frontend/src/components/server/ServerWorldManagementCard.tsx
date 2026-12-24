@@ -79,7 +79,7 @@ export default function ServerWorldManagementCard({
               [t('world_manager.total_size'), formatBytes((worldInfo?.total_size_mb ?? 0) * 1024 * 1024)],
               [t('world_manager.level_seed'), worldInfo?.level_seed || t('world_manager.seed_unknown')],
             ].map(([label, value], index) => (
-              <div key={label} className="flex items-center gap-2 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+              <div key={label} className="flex items-center gap-2 rounded-3xl surface-inset p-4">
                 <div className="min-w-0 flex-1">
                   <dt className="text-sm font-semibold text-gray-600 dark:text-gray-300">{label}</dt>
                   <dd className="break-all text-base font-extrabold text-gray-800 dark:text-white">{value}</dd>
@@ -104,7 +104,7 @@ export default function ServerWorldManagementCard({
           )}
           <ul className="space-y-2.5">
             {(worldInfo?.dimensions || []).map((dimension) => (
-              <li key={dimension.id} className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+              <li key={dimension.id} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-base font-extrabold text-gray-800 dark:text-white">{dimensionName(dimension)}</p>
                   <p className="break-all text-sm text-gray-600 dark:text-gray-300">{formatBytes(dimension.size_mb * 1024 * 1024)}{dimension.path && <span className="block font-mono text-xs">{dimension.path}</span>}</p>

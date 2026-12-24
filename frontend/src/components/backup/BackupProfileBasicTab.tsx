@@ -31,7 +31,7 @@ export default function BackupProfileBasicTab({ form }: { form: BackupProfileFor
         <input required value={form.name} onChange={(event) => form.setName(event.target.value)} className={INPUT_CLASS} placeholder={t('backup.profile_name_placeholder')} />
       </Field>
 
-      <div className="space-y-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+      <div className="space-y-3 rounded-3xl surface-inset p-4">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
           <Field label={t('backup.max_count')}>
             <select

@@ -61,7 +61,7 @@ export default function UpdateConfirmModal({ request, runningServersCount, submi
     >
       {shown && (
         <div className="space-y-5">
-          <div className="rounded-2xl bg-pastel-blue/20 px-4 py-3 text-center dark:bg-dream-bg/60">
+          <div className="rounded-2xl surface-inset px-4 py-3 text-center">
             <p className="flex items-center justify-center gap-3 text-lg font-black text-gray-800 dark:text-white">
               v{shown.currentVersion} <ArrowRight size={18} aria-hidden="true" /> v{shown.targetVersion}
             </p>

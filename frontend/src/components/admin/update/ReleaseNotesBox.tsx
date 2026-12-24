@@ -44,7 +44,7 @@ function renderInline(text: string): ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded-lg bg-pastel-blue/25 dark:bg-dream-bg px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:text-dream-neon-blue"
+          className="rounded-lg bg-pastel-blue/25 dark:bg-well px-1.5 py-0.5 font-mono text-xs font-bold text-gray-800 dark:text-dream-neon-blue"
         >
           {part.slice(1, -1)}
         </code>
@@ -73,7 +73,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   const trimmed = (markdown || '').trim()
   if (!trimmed) {
     return (
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">
+      <div className="rounded-2xl surface-inset px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">
         {emptyLabel}
       </div>
     )
@@ -103,7 +103,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
       blocks.push(
         <pre
           key={`code-${idx}`}
-          className="overflow-x-auto rounded-2xl bg-gray-900 dark:bg-dream-bg p-3 font-mono text-xs text-green-300"
+          className="overflow-x-auto rounded-2xl bg-gray-900 dark:bg-well p-3 font-mono text-xs text-green-300"
         >
           {codeLines.join('\n')}
         </pre>,
@@ -160,7 +160,7 @@ export default function ReleaseNotesBox({ markdown, emptyLabel }: ReleaseNotesBo
   }
 
   return (
-    <div className="max-h-72 overflow-y-auto rounded-2xl border border-pastel-blue/30 bg-white/80 p-4 space-y-2.5 shadow-inner dark:border-dream-border dark:bg-dream-bg/70 xl:max-h-96">
+    <div className="max-h-72 overflow-y-auto rounded-2xl border border-line bg-white/80 p-4 space-y-2.5 shadow-inner dark:bg-well xl:max-h-96">
       {blocks}
     </div>
   )

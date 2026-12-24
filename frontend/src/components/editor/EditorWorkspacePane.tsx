@@ -112,7 +112,7 @@ export function EditorEmptyState({ logoAlt, emptyMessage, backLabel, onBack }: E
       <button
         type="button"
         onClick={onBack}
-        className="mt-4 rounded-xl border-2 border-pastel-blue/30 dark:border-dream-border px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
+        className="mt-4 rounded-xl border-2 border-line px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-300 transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-surface"
       >
         {backLabel}
       </button>

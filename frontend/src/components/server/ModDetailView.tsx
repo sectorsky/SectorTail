@@ -28,7 +28,7 @@ const RELEASE_TONES = {
   alpha: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
 } as const
 
-const TAG_CLASS = 'rounded-lg bg-pastel-blue/20 px-1.5 py-0.5 text-xs font-bold text-gray-700 dark:bg-dream-bg dark:text-gray-200'
+const TAG_CLASS = 'rounded-lg surface-inset px-1.5 py-0.5 text-xs font-bold text-gray-700 dark:text-gray-200'
 
 function resolveReleaseKind(version: ModVersionItem): keyof typeof RELEASE_TONES | null {
   if (version.version_type === 'release' || version.release_type === 1) return 'release'
@@ -83,9 +83,9 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
         <div className="space-y-5">
           <div className="flex items-center gap-4">
             {modDetails.icon_url ? (
-              <img src={modDetails.icon_url} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-pastel-blue/30 object-cover dark:border-dream-border" />
+              <img src={modDetails.icon_url} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-line object-cover" />
             ) : (
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl surface-inset text-blue-600 dark:text-dream-neon-blue">
                 <Package size={30} aria-hidden="true" />
               </span>
             )}
@@ -100,7 +100,7 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
               {(modDetails.premium || modDetails.external_only) && (
                 <p className="mt-1 flex flex-wrap gap-1.5">
                   {modDetails.premium && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-900/40 dark:text-dream-neon-yellow">{t('mods.paid_badge')}</span>}
-                  {modDetails.external_only && <span className="rounded-full bg-pastel-pink/30 px-2.5 py-0.5 text-xs font-bold text-rose-800 dark:bg-dream-bg dark:text-dream-neon-pink">{t('mods.external_badge')}</span>}
+                  {modDetails.external_only && <span className="rounded-full bg-pastel-pink/30 px-2.5 py-0.5 text-xs font-bold text-rose-800 dark:bg-well dark:text-dream-neon-pink">{t('mods.external_badge')}</span>}
                 </p>
               )}
             </div>
@@ -123,7 +123,7 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
           </div>
 
           <div
-            className="prose max-h-72 max-w-none overflow-y-auto rounded-2xl border border-pastel-blue/30 bg-white p-4 text-sm dark:prose-invert dark:border-dream-border dark:bg-dream-bg/50"
+            className="prose max-h-72 max-w-none overflow-y-auto rounded-2xl border border-line bg-white p-4 text-sm dark:prose-invert dark:bg-well"
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
           />
 
@@ -135,7 +135,7 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
               const downloads = version.downloads ?? version.download_count
               const expanded = Boolean(expandedLogIds[version.id])
               return (
-                <article key={version.id} className="rounded-2xl border border-pastel-blue/30 p-3.5 dark:border-dream-border">
+                <article key={version.id} className="rounded-2xl border border-line p-3.5">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1 basis-52 space-y-1">
                       <p className="flex flex-wrap items-center gap-2">
@@ -173,7 +173,7 @@ export default function ModDetailView({ selectedModId, detailsLoading, modDetail
                         {t('api.mods.version_changelog')}
                       </button>
                       {expanded && (
-                        <pre className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl bg-pastel-blue/10 p-3 text-xs text-gray-700 dark:bg-dream-bg dark:text-gray-200">{version.changelog}</pre>
+                        <pre className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl surface-inset p-3 text-xs text-gray-700 dark:text-gray-200">{version.changelog}</pre>
                       )}
                     </div>
                   )}

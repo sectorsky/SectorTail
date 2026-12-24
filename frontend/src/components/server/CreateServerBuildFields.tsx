@@ -70,7 +70,7 @@ export default function CreateServerBuildFields({ serverType, mcVersion, verStat
                 ))}
               </select>
             ) : (
-              <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+              <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
                 {pair.buildsLoading ? t('servers.version_loading') : t(hintKey)}
               </div>
             )}
@@ -88,7 +88,7 @@ export default function CreateServerBuildFields({ serverType, mcVersion, verStat
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {verState.purpur.buildsLoading ? t('servers.version_loading') : t('servers.purpur_hint')}
             </div>
           )}

@@ -50,7 +50,7 @@ export default function DiscordMessageEditorFields({
   const { t } = useI18n()
   const localRefs = useRef<Map<string, DiscordInputElement>>(new Map())
   const inputCls =
-    'w-full min-w-0 rounded-xl border-2 border-pastel-blue/35 bg-white px-2.5 py-1.5 text-xs text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+    'w-full min-w-0 rounded-xl border-2 border-line bg-white px-2.5 py-1.5 text-xs text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:bg-dream-surface dark:text-white'
 
   const setField = <K extends keyof DiscordMessageTemplatePayload>(
     key: K,
@@ -163,7 +163,7 @@ export default function DiscordMessageEditorFields({
       </div>
 
       {value.embed_enabled && (
-        <div className="space-y-2.5 rounded-2xl border border-pastel-blue/30 bg-white/50 p-2.5 sm:p-3 dark:border-dream-border dark:bg-dream-bg/40">
+        <div className="space-y-2.5 rounded-2xl border border-line bg-white/50 p-2.5 sm:p-3 dark:bg-well">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div>
               {renderLabel('embed_title', 'discord_ui.field_embed_title')}
@@ -174,7 +174,7 @@ export default function DiscordMessageEditorFields({
                 {t('discord_ui.field_embed_color')}
               </label>
               <div className="flex items-center gap-1.5">
-                <input type="color" value={safeHex} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className="h-8 w-10 cursor-pointer rounded-xl border border-pastel-blue/40 bg-white p-0.5 dark:border-dream-border dark:bg-dream-surface" />
+                <input type="color" value={safeHex} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className="h-8 w-10 cursor-pointer rounded-xl border border-line bg-white p-0.5 dark:bg-dream-surface" />
                 <input type="text" value={value.embed_color} disabled={disabled} onChange={(e) => setField('embed_color', e.target.value.toUpperCase())} className={`${inputCls} w-24 font-mono`} />
               </div>
             </div>
@@ -226,7 +226,7 @@ export default function DiscordMessageEditorFields({
                 type="button"
                 disabled={disabled}
                 onClick={() => setField('embed_fields', [...value.embed_fields, { name: '', value: '', inline: true }])}
-                className="inline-flex items-center gap-1 rounded-xl border border-pastel-blue/40 min-h-9 px-3 py-1 text-sm font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:border-dream-border dark:text-gray-200"
+                className="inline-flex items-center gap-1 rounded-xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-700 hover:bg-pastel-blue/15 disabled:opacity-45 dark:text-gray-200"
               >
                 <Plus size={16} /> {t('automation.embed_fields_add')}
               </button>
@@ -235,7 +235,7 @@ export default function DiscordMessageEditorFields({
               const nameKey = `embed_field_name_${idx}`
               const valKey = `embed_field_value_${idx}`
               return (
-                <div key={idx} className="space-y-1.5 rounded-xl border border-pastel-blue/25 bg-white/70 p-2 dark:border-dream-border dark:bg-dream-surface/60">
+                <div key={idx} className="space-y-1.5 rounded-xl border border-line bg-white/70 p-2 dark:bg-dream-surface">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="min-w-0">
                       <div className="mb-1 flex items-center justify-between gap-1">

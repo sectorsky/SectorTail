@@ -84,12 +84,12 @@ export default function SortableServerCardItem({
   const interactive = canEdit && !disabled
 
   const containerRingClass = !canEdit
-    ? 'border-gray-200/80 dark:border-dream-border/60 bg-white/60 dark:bg-dream-surface/40 opacity-75'
+    ? 'border-gray-200/80 dark:border-dream-border/60 bg-white/60 dark:bg-dream-surface opacity-75'
     : isDragOver
       ? 'border-pastel-pink dark:border-dream-neon-pink bg-pastel-pink/15 dark:bg-dream-neon-pink/15 ring-2 ring-pastel-pink/70 dark:ring-dream-neon-pink/60'
       : isDragging
-        ? 'border-pastel-blue dark:border-dream-neon-blue bg-pastel-blue/20 dark:bg-dream-surface/80 opacity-60 scale-[0.98]'
-        : 'border-pastel-blue/50 dark:border-dream-neon-blue/40 bg-pastel-blue/15 dark:bg-dream-surface/70'
+        ? 'border-pastel-blue dark:border-dream-neon-blue bg-panel opacity-60 scale-[0.98]'
+        : 'border-pastel-blue/50 dark:border-dream-neon-blue/40 bg-panel'
 
   return (
     <div
@@ -129,7 +129,7 @@ export default function SortableServerCardItem({
               <span className="truncate">{t('servers.reorder_locked')}</span>
             </span>
           )}
-          <span className="rounded-full border border-pastel-blue/40 bg-white/90 px-2.5 py-0.5 text-xs font-black text-gray-700 shadow-xs dark:border-dream-border dark:bg-dream-bg/80 dark:text-gray-200">
+          <span className="rounded-full border border-line bg-white/90 px-2.5 py-0.5 text-xs font-black text-gray-700 shadow-xs dark:bg-well dark:text-gray-200">
             #{index + 1}
           </span>
         </div>
@@ -142,7 +142,7 @@ export default function SortableServerCardItem({
               disabled={disabled || !canMovePrev}
               aria-label={t('servers.reorder_move_prev')}
               title={t('servers.reorder_move_prev')}
-              className="rounded-xl border border-pastel-blue/40 bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+              className="rounded-xl border border-line bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-well dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ChevronLeft size={16} />
             </button>
@@ -152,7 +152,7 @@ export default function SortableServerCardItem({
               disabled={disabled || !canMoveNext}
               aria-label={t('servers.reorder_move_next')}
               title={t('servers.reorder_move_next')}
-              className="rounded-xl border border-pastel-blue/40 bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:border-dream-border dark:bg-dream-bg dark:text-gray-200 dark:hover:bg-dream-surface"
+              className="rounded-xl border border-line bg-white p-1.5 text-gray-600 shadow-xs transition-colors hover:bg-pastel-blue/20 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-well dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ChevronRight size={16} />
             </button>

@@ -87,7 +87,7 @@ export default function DiscordBotTokenSourceField({
       <div
         role="tablist"
         aria-label={t('server_settings.discord_bot_token')}
-        className="inline-flex w-full flex-col gap-1 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/15 p-1 sm:w-auto sm:flex-row dark:border-dream-border dark:bg-dream-bg"
+        className="inline-flex w-full flex-col gap-1 rounded-2xl border border-pastel-pink/35 bg-pastel-pink/15 p-1 sm:w-auto sm:flex-row dark:border-dream-border dark:bg-well"
       >
         {(['credential', 'direct'] as const).map((tab) => {
           const active = mode === tab
@@ -116,12 +116,12 @@ export default function DiscordBotTokenSourceField({
       {mode === 'credential' ? (
         <div className="space-y-2">
           {loadingOptions ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-pastel-pink/30 bg-white/70 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border dark:bg-dream-surface/60 dark:text-gray-300">
+            <div className="flex items-center gap-2 rounded-2xl border border-pastel-pink/30 bg-white/70 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300">
               <LoadingSpinner size="sm" />
               <span>{t('common.loading')}</span>
             </div>
           ) : options.length === 0 ? (
-            <div className="space-y-2 rounded-2xl border border-dashed border-pastel-pink/50 bg-pastel-pink/10 p-3 text-sm text-gray-700 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-200">
+            <div className="space-y-2 rounded-2xl border border-dashed border-pastel-pink/50 bg-pastel-pink/10 p-3 text-sm text-gray-700 dark:border-dream-border dark:bg-well dark:text-gray-200">
               <div className="flex items-start gap-2">
                 <Info size={16} className="mt-0.5 shrink-0 text-pink-600 dark:text-dream-neon-pink" />
                 <p className="leading-relaxed">

@@ -57,7 +57,7 @@ export default function ServerNowCard({ server, live, latest, nowTick, t }: Serv
       <p className="text-base font-bold leading-relaxed text-gray-800 dark:text-white sm:text-lg">{sentence(server, players, t)}</p>
       <dl className="grid gap-2.5 sm:grid-cols-3">
         {tiles.map(({ key, icon: Icon, label, value, detail, tone, hint }) => (
-          <div key={key} className="flex items-center gap-3 rounded-2xl bg-pastel-blue/15 px-4 py-3 dark:bg-dream-bg/60 sm:block sm:space-y-1">
+          <div key={key} className="flex items-center gap-3 rounded-2xl surface-inset px-4 py-3 sm:block sm:space-y-1">
             <dt className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300">
               <Icon size={16} aria-hidden="true" className="shrink-0" />
               <span className="min-w-0">{label}</span>

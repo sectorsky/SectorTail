@@ -32,7 +32,7 @@ interface Props {
 }
 
 const DEFAULT_SELECT_CLS =
-  'w-full px-3 py-2.5 rounded-xl border-2 border-pastel-blue/40 dark:border-dream-border bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm disabled:opacity-50'
+  'w-full px-3 py-2.5 rounded-xl border-2 border-line bg-white dark:bg-dream-surface text-gray-800 dark:text-white font-semibold focus:outline-none focus:border-pastel-blue text-sm shadow-sm disabled:opacity-50'
 
 const SNAPSHOT_SUPPORTED_TYPES = new Set(['vanilla', 'fabric'])
 

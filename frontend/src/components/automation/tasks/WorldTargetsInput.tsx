@@ -40,7 +40,7 @@ export default function WorldTargetsInput({ value, info, onChange, disabled }: P
   const option = (id: string, label: string, unclear = false) => (
     <label
       key={id}
-      className="flex min-w-0 items-center gap-2 rounded-2xl border border-pastel-blue/30 bg-white/70 px-3 py-2 text-sm text-gray-600 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200"
+      className="flex min-w-0 items-center gap-2 rounded-2xl border border-line bg-white/70 px-3 py-2 text-sm text-gray-600 dark:bg-dream-surface dark:text-gray-200"
     >
       <input
         type="checkbox"

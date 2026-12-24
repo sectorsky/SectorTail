@@ -66,8 +66,8 @@ export default function DashboardWidgetFrame({
   const ringClass = isDragOver
     ? 'border-pastel-pink dark:border-dream-neon-pink bg-pastel-pink/15 dark:bg-dream-neon-pink/15 ring-2 ring-pastel-pink/70 dark:ring-dream-neon-pink/60'
     : isDragging
-      ? 'border-pastel-blue dark:border-dream-neon-blue bg-pastel-blue/20 dark:bg-dream-surface/80 opacity-60 scale-[0.98]'
-      : 'border-pastel-blue/50 dark:border-dream-neon-blue/40 bg-pastel-blue/10 dark:bg-dream-surface/60'
+      ? 'border-pastel-blue dark:border-dream-neon-blue bg-panel opacity-60 scale-[0.98]'
+      : 'border-pastel-blue/50 dark:border-dream-neon-blue/40 bg-panel'
 
   return (
     <div
@@ -98,7 +98,7 @@ export default function DashboardWidgetFrame({
             size={16}
             className="text-gray-400 dark:text-dream-neon-blue cursor-grab active:cursor-grabbing shrink-0"
           />
-          <span className="px-2 py-0.5 rounded-full text-xs font-black bg-white/90 dark:bg-dream-bg/80 text-gray-700 dark:text-gray-200 border border-pastel-blue/40 dark:border-dream-border">
+          <span className="px-2 py-0.5 rounded-full text-xs font-black bg-white/90 dark:bg-well text-gray-700 dark:text-gray-200 border border-line">
             #{index + 1}
           </span>
           <span className="text-xs font-extrabold text-gray-700 dark:text-gray-200 truncate">
@@ -123,7 +123,7 @@ export default function DashboardWidgetFrame({
             className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-bold shadow-xs transition-colors whitespace-nowrap disabled:opacity-40 ${
               item.width === 'half'
                 ? 'bg-pastel-purple/30 dark:bg-purple-900/40 border-pastel-purple/70 dark:border-dream-neon-purple/50 text-purple-800 dark:text-dream-neon-purple hover:bg-pastel-purple/45 dark:hover:bg-purple-900/55'
-                : 'bg-white dark:bg-dream-bg border-pastel-blue/50 dark:border-dream-border text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface'
+                : 'bg-white dark:bg-well border-line text-gray-700 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface'
             }`}
           >
             {item.width === 'full' ? <RectangleHorizontal size={14} /> : <Columns2 size={14} />}
@@ -135,7 +135,7 @@ export default function DashboardWidgetFrame({
             onClick={() => onMovePrev(item.id)}
             title={t('dashboard.move_prev')}
             aria-label={t('dashboard.move_prev')}
-            className="p-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+            className="p-1.5 rounded-xl bg-white dark:bg-well border border-line text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
           >
             <ChevronLeft size={15} />
           </button>
@@ -145,7 +145,7 @@ export default function DashboardWidgetFrame({
             onClick={() => onMoveNext(item.id)}
             title={t('dashboard.move_next')}
             aria-label={t('dashboard.move_next')}
-            className="p-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-blue/40 dark:border-dream-border text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
+            className="p-1.5 rounded-xl bg-white dark:bg-well border border-line text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
           >
             <ChevronRight size={15} />
           </button>
@@ -155,7 +155,7 @@ export default function DashboardWidgetFrame({
             onClick={() => onHide(item.id)}
             title={t('dashboard.hide_widget')}
             aria-label={t('dashboard.hide_widget')}
-            className="p-1.5 rounded-xl bg-white dark:bg-dream-bg border border-red-200 dark:border-red-900/60 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 shadow-xs transition-colors disabled:opacity-40"
+            className="p-1.5 rounded-xl bg-white dark:bg-well border border-red-200 dark:border-red-900/60 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 shadow-xs transition-colors disabled:opacity-40"
           >
             <EyeOff size={15} />
           </button>

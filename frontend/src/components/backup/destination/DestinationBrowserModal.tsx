@@ -94,7 +94,7 @@ export default function DestinationBrowserModal({ title, target, serverId, profi
                       type="button"
                       disabled={!entry.is_dir}
                       onClick={() => browser.enter(entry)}
-                      className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-pastel-blue/15 px-3.5 py-2 text-left text-sm font-bold text-gray-800 hover:bg-pastel-blue/30 disabled:cursor-default disabled:opacity-60 dark:bg-dream-bg/60 dark:text-gray-100 dark:hover:bg-dream-border/50"
+                      className="flex min-h-12 w-full items-center gap-3 rounded-2xl surface-inset px-3.5 py-2 text-left text-sm font-bold text-gray-800 hover:bg-pastel-blue/30 disabled:cursor-default disabled:opacity-60 dark:text-gray-100 dark:hover:bg-dream-border/50"
                     >
                       <Icon size={18} aria-hidden="true" className={cn('shrink-0', entry.is_dir ? 'text-amber-500' : 'text-gray-500 dark:text-gray-300')} />
                       <span className="min-w-0 flex-1 break-all">{entry.name}</span>

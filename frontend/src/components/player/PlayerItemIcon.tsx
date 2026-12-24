@@ -207,7 +207,7 @@ function ItemIconImageLoader({
         <span
           role="status"
           aria-label={t('player_detail.icon_generating')}
-          className="absolute inset-0 flex items-center justify-center rounded-xl bg-pastel-blue/15 dark:bg-dream-bg/40 animate-pulse pointer-events-none"
+          className="absolute inset-0 flex items-center justify-center rounded-xl surface-inset animate-pulse pointer-events-none"
         >
           <span className={`inline-flex items-center ${dotStyle.gap}`} aria-hidden="true">
             <span

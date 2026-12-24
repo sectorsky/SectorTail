@@ -97,7 +97,7 @@ export default function AlertRuleDryRunModal({
           </p>
           <ul className="space-y-2">
             {results.map((row) => (
-              <li key={row.server_id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-pastel-blue/40 px-4 py-3 dark:border-dream-border">
+              <li key={row.server_id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-line px-4 py-3">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="break-words text-sm font-bold text-gray-800 dark:text-white">{row.server_name}</p>
                   <p className="text-sm text-gray-600 dark:text-gray-300">

@@ -32,7 +32,7 @@ export default function CopyAddress({ address, label, className }: { address: st
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2.5', className)}>
-      <div className="min-w-0 flex-1 basis-52 rounded-2xl border-2 border-pastel-blue/60 bg-white px-4 py-2 dark:border-dream-border dark:bg-dream-bg/70">
+      <div className="min-w-0 flex-1 basis-52 rounded-2xl border-2 border-line bg-white px-4 py-2 dark:bg-well">
         {label && <span className="block text-xs font-bold text-gray-500 dark:text-gray-300">{label}</span>}
         <span className="block select-all break-all font-mono text-lg font-bold text-gray-800 dark:text-white">{address}</span>
       </div>

@@ -65,7 +65,7 @@ export default function SavedViewsBar({ currentConfig, onApply }: SavedViewsBarP
       {views.length === 0 ? (
         <p className="text-sm text-gray-600 dark:text-gray-300">{t('analytics.views_none')}</p>
       ) : (
-        <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-pastel-blue/40 dark:divide-dream-border dark:border-dream-border">
+        <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-line dark:divide-dream-border">
           {views.map((view) => {
             const Scope = view.share_scope === 'all' ? Globe : view.share_scope === 'shared' ? Users : null
             return (

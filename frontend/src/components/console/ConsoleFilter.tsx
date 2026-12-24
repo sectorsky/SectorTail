@@ -87,7 +87,7 @@ export default function ConsoleFilter({ serverType, selectedCategories, onChange
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-pastel-blue/30 bg-white p-4 shadow-puffy dark:border-dream-border dark:bg-dream-surface sm:w-96">
+        <div className="absolute left-0 top-full z-20 mt-2 w-80 rounded-2xl border border-line bg-white p-4 shadow-puffy dark:bg-dream-surface sm:w-96">
           <div className="mb-2 flex items-center justify-between">
             <h4 className="font-bold text-gray-800 dark:text-white">{t('console.filter_categories')}</h4>
             <div className="flex gap-2">

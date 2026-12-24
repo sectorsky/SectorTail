@@ -59,7 +59,7 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
   return (
     <div className="card-puffy p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full px-2 py-0.5 text-xs font-bold bg-pastel-blue/20 dark:bg-dream-bg text-gray-600 dark:text-gray-300 border border-pastel-blue/30 dark:border-dream-border">
+        <span className="rounded-full px-2 py-0.5 text-xs font-bold surface-inset text-gray-600 dark:text-gray-300">
           {t(`server.category.${server.category || getCategoryByServerType(server.server_type)}`)}
         </span>
         <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', SERVER_TYPE_COLORS[server.server_type])}>
@@ -73,7 +73,7 @@ export default function ServerSummaryCard({ server, liveStatus, nowTick, timezon
             type="button"
             onClick={() => void handleCopyAddress()}
             title={t('server_detail.copy_address_hint')}
-            className="inline-flex items-center gap-1 rounded-full border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-white/80 dark:bg-dream-surface px-2.5 py-0.5 font-mono text-xs font-bold text-gray-600 dark:text-gray-200 hover:bg-pastel-blue/20 transition-colors"
           >
             <span>{connectAddress}</span>
             {copiedAddr ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} className="text-gray-400" />}

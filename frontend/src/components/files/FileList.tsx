@@ -87,7 +87,7 @@ export default function FileList({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl border-4 border-dashed border-pastel-blue bg-white/85 dark:bg-dream-surface/90"
+            className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-3xl border-4 border-dashed border-pastel-blue bg-white/85 dark:bg-dream-surface"
           >
             <UploadCloud size={56} aria-hidden="true" className="text-blue-600 dark:text-dream-neon-blue" />
             <p className="text-xl font-black text-gray-800 dark:text-white">{t('files.drop_here')}</p>

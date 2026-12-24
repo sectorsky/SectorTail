@@ -46,6 +46,10 @@ ARB_COLOR_RE = re.compile(r"(?:bg|text|border|from|to|via|ring|shadow)-\[#")
 # JA: スマホで読みにくい、text-xs（13px）より小さい文字サイズ指定。
 SMALL_TEXT_RE = re.compile(r"text-\[(?:\d|1[0-2])(?:\.\d+)?px\]")
 
+# EN: Translucent page or pale blue fills disappear into the page, so panels and grooves use the surface roles.
+# JA: 半透明の背景色や淡い水色の面は画面の背景に紛れるため、囲みと溝には役割ごとの面の色を使う。
+FAINT_SURFACE_RE = re.compile(r"dark:bg-dream-bg/\d+|(?<![\w:-])bg-pastel-blue/\d+[^\"'`]*dark:bg-dream-(?:bg|surface)\b")
+
 # EN: Hints allowed within line comments for external fixed colors.
 # JA: 外部固定色として行内に許可されるヒント文字列。
 ALLOW_HINTS = ("design-allow", "minecraft", "motd", "discord")
@@ -159,6 +163,11 @@ def main() -> int:
                 )
             for m in SMALL_TEXT_RE.finditer(line):
                 violations.append(f"{rel}:{lineno}: '{m.group(0)}' is too small. Use text-xs or larger (DESIGN.md §3)")
+            for m in FAINT_SURFACE_RE.finditer(line):
+                violations.append(
+                    f"{rel}:{lineno}: '{m.group(0).split()[0]}' blends into the page. "
+                    f"Use surface-inset, surface-groove, or bg-panel (DESIGN.md §5)"
+                )
             for m in HEX_RE.finditer(line):
                 violations.append(
                     f"{rel}:{lineno}: Raw HEX color '{m.group(0)}' is prohibited. "

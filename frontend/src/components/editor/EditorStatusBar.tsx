@@ -58,7 +58,7 @@ export default function EditorStatusBar({
           title={t('editor.encoding')}
           value={encoding}
           onChange={(e) => onEncodingChange(e.target.value)}
-          className="min-h-9 cursor-pointer rounded-xl border-2 border-pastel-blue/50 bg-white px-2 text-xs font-bold text-gray-700 outline-none focus:border-blue-400 dark:border-dream-border dark:bg-dream-bg dark:text-gray-100"
+          className="min-h-9 cursor-pointer rounded-xl border-2 border-line bg-white px-2 text-xs font-bold text-gray-700 outline-none focus:border-blue-400 dark:bg-well dark:text-gray-100"
         >
           {SUPPORTED_ENCODINGS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
         </select>

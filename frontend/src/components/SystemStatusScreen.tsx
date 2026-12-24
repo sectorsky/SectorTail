@@ -91,7 +91,7 @@ export default function SystemStatusScreen({ mode, phase = 'starting', diagnosti
         <button type="button" disabled={checking} onClick={onRetryNow} className="btn-puffy inline-flex min-h-12 items-center justify-center gap-2 px-6 text-base disabled:opacity-60">
           <RefreshCw size={18} aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {t(starting ? 'system_status.check_now_btn' : 'system_status.retry_now_btn')}
         </button>
-        <details className="group rounded-2xl bg-pastel-blue/15 text-left dark:bg-dream-bg/60">
+        <details className="group rounded-2xl surface-inset text-left">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-4 text-sm font-bold text-gray-700 dark:text-gray-200">
             {t('system_status.details')} <ChevronDown size={17} aria-hidden="true" className="transition-transform group-open:rotate-180" />
           </summary>

@@ -39,7 +39,7 @@ export default function ServerLifecycleSettingsCard({
         <Switch checked={autoRestartOnCrash} onChange={onChangeAutoRestartOnCrash} disabled={disabled} label={t('server_settings.auto_restart_on_crash')} description={t('server_settings.auto_restart_on_crash_desc')} />
       </Setting>
       {autoRestartOnCrash && (
-        <div className="grid gap-4 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60 sm:grid-cols-2">
+        <div className="grid gap-4 rounded-3xl surface-inset p-4 sm:grid-cols-2">
           <Field label={t('server_settings.max_crash_restarts')} hint={t('server_settings.max_crash_restarts_hint')}>
             <NumberInput value={maxCrashRestarts} onCommit={onChangeMaxCrashRestarts} min={1} max={10} fallback={3} disabled={disabled} />
           </Field>

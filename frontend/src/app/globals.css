@@ -33,6 +33,17 @@
   --color-ink: #2b2d42;
   --color-focus: #6a8dff;
 
+  /* EN: Surface roles. "panel" groups information inside a card; "well" is a deeper groove for tabs, progress bars,
+         and dark inputs; "selected" is the raised item inside a groove; "line" is the edge that separates all of
+         them from the page and from cards.
+     JA: 面の役割。「panel」はカードの中で情報をまとめる囲み、「well」はタブ・進捗バー・ダークの入力欄に使う
+         一段深い溝、「selected」は溝の中で選択中の項目、「line」はそれらを背景やカードと見分けるための境界線。 */
+  --color-panel: #eef5fe;
+  --color-well: #dde9f8;
+  --color-line: #98bfe8;
+  --color-selected: #ffffff;
+  --color-selected-ink: #1d4ed8;
+
   /* EN: Nunito renders Latin text; Rounded M+ renders Japanese. The "ext" family is fetched only when a character
          is missing from the first one.
      JA: 欧文は Nunito、和文は Rounded M+ で表示する。「ext」は、先の書体にない文字が現れたときだけ取得される。 */
@@ -238,6 +249,11 @@
   --color-gray-400: #b8bdd6;
   --color-gray-500: #a5abc6;
   --color-focus: #85c1ff;
+  --color-panel: #2a2c41;
+  --color-well: #1f2033;
+  --color-line: #676a8c;
+  --color-selected: #4a4d6f;
+  --color-selected-ink: #a8d4ff;
   --chart-line: #85c1ff;
   --chart-grid: #565876;
   --chart-1: #338ced;
@@ -282,7 +298,7 @@ body {
   /* EN: Soft puffy card container with distinct border gradient and elevated shadow.
      JA: 境界グラデーションと立体感のあるシャドウを備えたパフィカードコンテナ。 */
   .card-puffy {
-    @apply rounded-3xl border border-pastel-blue/40 bg-white shadow-puffy;
+    @apply rounded-3xl border border-pastel-blue bg-white shadow-puffy;
     background-image: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
     /* EN: Subtle 1px ring shadow to enhance contrast against page background. / JA: ページ背景とのコントラストを明確にする1pxリングシャドウ。 */
     box-shadow:
@@ -298,6 +314,18 @@ body {
       0 0 0 1px rgba(132, 193, 255, 0.18),
       0 8px 28px rgba(0, 0, 0, 0.45),
       0 2px 6px rgba(0, 0, 0, 0.4);
+  }
+
+  /* EN: Information panel and tab groove. The edge is a shadow, so adding these classes never changes the layout.
+     JA: 情報の囲みと、タブの溝。縁を影で描くため、これらのクラスを加えても配置は変わらない。 */
+  .surface-inset {
+    background-color: var(--color-panel);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+
+  .surface-groove {
+    background-color: var(--color-well);
+    box-shadow: inset 0 0 0 1px var(--color-line);
   }
 
   /* EN: Primary button. Pastel surfaces always carry ink text, in dark mode as well.
@@ -349,7 +377,7 @@ body {
   .btn-plain {
     @apply rounded-2xl px-4 py-2.5 font-bold text-ink transition-all duration-150 active:translate-y-0.5;
     background: linear-gradient(180deg, #ffffff, #eaf2ff);
-    box-shadow: 0 0 0 1px rgba(189, 224, 254, 0.9), 0 3px 0 rgba(180, 200, 234, 0.9), 0 8px 16px rgba(92, 110, 170, 0.12);
+    box-shadow: 0 0 0 1px var(--color-line), 0 3px 0 rgba(150, 178, 220, 0.9), 0 8px 16px rgba(92, 110, 170, 0.12);
   }
 
   .btn-plain:hover:not(:disabled) {
@@ -358,8 +386,8 @@ body {
 
   .dark .btn-plain {
     @apply text-white;
-    background: linear-gradient(180deg, #4d4f6e, #3d3f5a);
-    box-shadow: 0 0 0 1px rgba(132, 193, 255, 0.28), 0 3px 0 rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.3);
+    background: linear-gradient(180deg, #5a5d80, #4a4d6c);
+    box-shadow: 0 0 0 1px #7d81a8, 0 3px 0 rgba(0, 0, 0, 0.4), 0 8px 16px rgba(0, 0, 0, 0.3);
   }
 
   .btn-puffy:disabled,

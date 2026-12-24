@@ -114,7 +114,7 @@ export function LocalForm(props: FormProps) {
         <input value={remotePath} onChange={(ev) => onRemotePathChange?.(ev.target.value)} className={INPUT_CLASS} placeholder={t('backup.destination.localPathPlaceholder')} />
       </Field>
       <Switch checked={credentials.auto_create !== false} onChange={(auto_create) => onCredentialsChange({ auto_create })} label={t('backup.destination.localAutoCreate')} />
-      <p className="rounded-2xl bg-pastel-yellow/40 px-4 py-3 text-sm font-semibold text-gray-700 dark:bg-dream-bg dark:text-gray-300">
+      <p className="rounded-2xl bg-pastel-yellow/40 px-4 py-3 text-sm font-semibold text-gray-700 dark:bg-well dark:text-gray-300">
         <Shield size={15} className="mr-1 inline" />
         {t('backup.destination.localTraversalWarning')}
       </p>

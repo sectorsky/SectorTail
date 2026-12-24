@@ -130,7 +130,7 @@ export default function DatapacksTabView({
             const isBusy = busyName === item.name
             return (
               <li key={item.name} className="flex items-center gap-3 px-4 py-3.5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl surface-inset text-blue-600 dark:text-dream-neon-blue">
                   <Icon size={20} aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">

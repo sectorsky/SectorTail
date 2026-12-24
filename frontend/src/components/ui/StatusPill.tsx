@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 
 const STATUS_STYLES: Record<string, { pill: string; dot: string }> = {
   running: { pill: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300', dot: 'bg-green-500' },
-  stopped: { pill: 'bg-gray-100 text-gray-600 dark:bg-dream-bg dark:text-gray-300', dot: 'bg-gray-400' },
+  stopped: { pill: 'bg-panel text-gray-600 dark:text-gray-300', dot: 'bg-gray-400' },
   starting: { pill: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300', dot: 'bg-yellow-500 animate-pulse' },
   stopping: { pill: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300', dot: 'bg-orange-500 animate-pulse' },
   crashed: { pill: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300', dot: 'bg-red-500 animate-pulse' },

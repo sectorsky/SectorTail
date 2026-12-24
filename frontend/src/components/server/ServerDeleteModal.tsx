@@ -137,7 +137,7 @@ export default function ServerDeleteModal({
               disabled={loading}
               onChange={(e) => setConfirmName(e.target.value)}
               placeholder={targetName}
-              className="w-full rounded-2xl border-2 border-red-300/70 dark:border-red-700/60 bg-white dark:bg-dream-bg px-3.5 py-2 text-sm font-bold text-gray-800 dark:text-white focus:outline-none focus:border-red-400"
+              className="w-full rounded-2xl border-2 border-red-300/70 dark:border-red-700/60 bg-white dark:bg-well px-3.5 py-2 text-sm font-bold text-gray-800 dark:text-white focus:outline-none focus:border-red-400"
             />
           </div>
         )}

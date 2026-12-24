@@ -184,7 +184,7 @@ export default function AutomationTaskList({
       })}
 
       {showEmptyHint && (
-        <div className="flex items-center justify-center gap-1 rounded-3xl bg-pastel-blue/15 px-4 py-8 text-center text-sm font-semibold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-200">
+        <div className="flex items-center justify-center gap-1 rounded-3xl surface-inset px-4 py-8 text-center text-sm font-semibold text-gray-700 dark:text-gray-200">
           <span>{t('automation.no_tasks')}</span>
           <Tooltip text={t('automation.no_tasks_tip')} />
         </div>

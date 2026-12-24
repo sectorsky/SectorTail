@@ -42,7 +42,7 @@ export default function NotificationCardItem({
   const showStatus = notif.status !== 'success' && notif.type !== 'automation_confirmation'
 
   return (
-    <article className={cn('flex gap-3 px-4 py-3.5', !notif.is_read && 'bg-pastel-blue/15 dark:bg-dream-bg/50')}>
+    <article className={cn('flex gap-3 px-4 py-3.5', !notif.is_read && 'bg-panel')}>
       <NotificationTypeIcon notif={notif} rest={rest} />
       <div className="min-w-0 flex-1 space-y-1.5">
         <div>
@@ -72,7 +72,7 @@ export default function NotificationCardItem({
         <NotificationCardActions {...actions} rest={rest} />
 
         {detailExpanded && hasDetail && (
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-2xl bg-pastel-blue/15 p-3 font-mono text-xs text-gray-700 dark:bg-dream-bg dark:text-gray-200">{JSON.stringify(rest, null, 2)}</pre>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-2xl surface-inset p-3 font-mono text-xs text-gray-700 dark:text-gray-200">{JSON.stringify(rest, null, 2)}</pre>
         )}
       </div>
       <ActionMenu

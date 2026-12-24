@@ -22,7 +22,7 @@ import type { MinecraftServer, ServerCrashOverview } from '@/types'
 const RECENT_CRASH_MS = 24 * 60 * 60 * 1000
 
 const LINK_CLS =
-  'inline-flex items-center gap-1.5 rounded-2xl border border-pastel-blue/50 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200'
+  'inline-flex items-center gap-1.5 rounded-2xl border border-line bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-btn transition-all hover:-translate-y-0.5 hover:bg-pastel-blue/15 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-200'
 
 interface ServerCrashCardProps {
   server: MinecraftServer

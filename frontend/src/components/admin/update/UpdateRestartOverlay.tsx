@@ -120,7 +120,7 @@ export default function UpdateRestartOverlay({
                 )}
 
                 {job?.error && (
-                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-dream-bg p-3.5 font-mono text-xs text-red-300">
+                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded-2xl bg-gray-900 dark:bg-well p-3.5 font-mono text-xs text-red-300">
                     {translateI18nText(job.error, t)}
                   </pre>
                 )}
@@ -174,7 +174,7 @@ export default function UpdateRestartOverlay({
                     </span>
                     <span>{progressPercent}%</span>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-pastel-blue/25 dark:bg-dream-bg">
+                  <div className="h-3 w-full overflow-hidden rounded-full surface-groove">
                     <motion.div
                       className="progress-bar"
                       initial={{ width: '5%' }}
@@ -185,7 +185,7 @@ export default function UpdateRestartOverlay({
                 </div>
 
                 {/* 5段階ステップインジケータ */}
-                <ol className="space-y-2 rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-pastel-blue/10 dark:bg-dream-bg/60 p-4">
+                <ol className="space-y-2 rounded-2xl surface-inset p-4">
                   {stageKeys.map((key, idx) => {
                     const done = idx < activeStage || phase === 'reloading'
                     const current = idx === activeStage && phase !== 'reloading'
@@ -221,7 +221,7 @@ export default function UpdateRestartOverlay({
                 )}
 
                 {isRestarting && restartElapsedSec >= 45 && (
-                  <div className="rounded-2xl border border-pastel-blue/40 dark:border-dream-border bg-white/80 dark:bg-dream-surface p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-2xl border border-line bg-white/80 dark:bg-dream-surface p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-sm font-bold text-gray-700 dark:text-gray-100">
                       {t('update.progress.long_wait_hint')}
                     </p>

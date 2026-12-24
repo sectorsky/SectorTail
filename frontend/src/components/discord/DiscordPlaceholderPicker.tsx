@@ -132,7 +132,7 @@ export default function DiscordPlaceholderPicker({
 
   return (
     <div
-      className={`rounded-2xl border border-pastel-blue/35 bg-pastel-blue/5 dark:border-dream-border dark:bg-dream-bg/40 ${
+      className={`rounded-2xl surface-inset ${
         compact ? 'space-y-2 p-2' : 'space-y-2.5 p-3'
       }`}
     >
@@ -150,7 +150,7 @@ export default function DiscordPlaceholderPicker({
             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold transition ${
               urlOnly
                 ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
-                : 'border-pastel-blue/35 bg-white/80 text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                : 'border-line bg-white/80 text-gray-600 hover:bg-pastel-blue/15 dark:bg-dream-surface dark:text-gray-300'
             }`}
           >
             <Link2 size={16} />
@@ -173,7 +173,7 @@ export default function DiscordPlaceholderPicker({
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('discord_ui.ph_search_ph')}
           aria-label={t('discord_ui.ph_search_ph')}
-          className="w-full min-w-0 rounded-xl border border-pastel-blue/40 bg-white py-1.5 pl-8 pr-2.5 text-sm text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+          className="w-full min-w-0 rounded-xl border border-line bg-white py-1.5 pl-8 pr-2.5 text-sm text-gray-800 outline-none focus:border-pastel-blue disabled:opacity-50 dark:bg-dream-surface dark:text-white"
         />
       </div>
 
@@ -190,7 +190,7 @@ export default function DiscordPlaceholderPicker({
                 className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   active
                     ? 'border-pastel-blue bg-pastel-blue/40 text-gray-800 dark:border-dream-neon-blue dark:bg-dream-neon-blue/25 dark:text-white'
-                    : 'border-pastel-blue/25 bg-white/70 text-gray-500 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                    : 'border-line bg-white/70 text-gray-500 hover:bg-pastel-blue/15 dark:bg-dream-surface dark:text-gray-300'
                 }`}
               >
                 {t(`discord_ui.ph_cat_${cat}`)}
@@ -206,7 +206,7 @@ export default function DiscordPlaceholderPicker({
         }`}
       >
         {filtered.length === 0 ? (
-          <p className="rounded-xl bg-white/60 px-3 py-4 text-center text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-surface/40">
+          <p className="rounded-xl bg-white/60 px-3 py-4 text-center text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-surface">
             {t('discord_ui.ph_no_matches')}
           </p>
         ) : (
@@ -224,8 +224,8 @@ export default function DiscordPlaceholderPicker({
                 onClick={() => onInsert(item.token)}
                 className={`flex w-full min-w-0 flex-col gap-0.5 rounded-xl border p-2 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
                   available
-                    ? 'border-pastel-blue/45 bg-white hover:border-pastel-blue hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:hover:border-dream-neon-blue/60 dark:hover:bg-dream-neon-blue/10'
-                    : 'border-dashed border-gray-300 bg-white/50 text-gray-500 hover:bg-white/80 dark:border-dream-border/70 dark:bg-dream-bg/60 dark:text-gray-400'
+                    ? 'border-line bg-white hover:border-pastel-blue hover:bg-pastel-blue/15 dark:bg-dream-surface dark:hover:border-dream-neon-blue/60 dark:hover:bg-dream-neon-blue/10'
+                    : 'border-dashed border-gray-300 bg-white/50 text-gray-500 hover:bg-white/80 dark:border-dream-border/70 dark:bg-well dark:text-gray-400'
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -273,7 +273,7 @@ export default function DiscordPlaceholderPicker({
       </div>
 
       {showCategoryTabs && (
-        <div className="rounded-xl border border-pastel-pink/30 bg-white/50 dark:border-dream-border dark:bg-dream-surface/50">
+        <div className="rounded-xl border border-pastel-pink/30 bg-white/50 dark:border-dream-border dark:bg-dream-surface">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}

@@ -44,7 +44,7 @@ export default function ManualZipUpdateCard({ currentVersion, isBusy, isContaine
           onDrop={onDrop}
           className={cn(
             'rounded-3xl border-2 border-dashed p-5 text-center transition-colors',
-            dragging ? 'border-blue-400 bg-pastel-blue/30 dark:border-dream-neon-blue dark:bg-dream-neon-blue/10' : 'border-pastel-blue/70 bg-white dark:border-dream-border dark:bg-dream-surface/60',
+            dragging ? 'border-blue-400 bg-pastel-blue/30 dark:border-dream-neon-blue dark:bg-dream-neon-blue/10' : 'border-line bg-white dark:bg-dream-surface',
           )}
         >
           <input ref={fileInputRef} type="file" accept=".zip,application/zip" onChange={onInputChange} disabled={inspecting || isBusy} className="hidden" />
@@ -74,7 +74,7 @@ export default function ManualZipUpdateCard({ currentVersion, isBusy, isContaine
       )}
 
       {inspected && ready && (
-        <div className="space-y-3 rounded-2xl bg-white p-4 dark:bg-dream-surface/60">
+        <div className="space-y-3 rounded-2xl bg-white p-4 dark:bg-dream-surface">
           <div className="flex items-start gap-3">
             <CheckCircle2 size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-emerald-600 dark:text-dream-neon-green" />
             <div className="min-w-0 flex-1">

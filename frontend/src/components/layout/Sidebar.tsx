@@ -79,7 +79,7 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-pastel-blue/25 bg-white/80 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/80 lg:flex">
+    <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-pastel-blue/25 bg-white/80 backdrop-blur-md dark:border-dream-border dark:bg-dream-surface lg:flex">
       <Link href="/dashboard" className="mx-3 mt-4 flex items-center gap-3 rounded-2xl px-3 py-2">
         <img src={appInfo.logo} alt="" className="h-10 w-10 object-contain" />
         <span className="text-xl font-black text-gray-800 dark:text-white">{appInfo.name}</span>

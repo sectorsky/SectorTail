@@ -23,21 +23,21 @@ export interface SectionNavItem extends TabNavItem {
  */
 const FIT_CLASSES = {
   small: {
-    row: '@min-[38rem]:flex-nowrap @min-[38rem]:bg-transparent @min-[38rem]:p-0 @min-[38rem]:dark:bg-transparent',
+    row: '@min-[38rem]:w-fit @min-[38rem]:flex-nowrap',
     tab: 'min-h-11 @min-[38rem]:grow-0 @min-[38rem]:basis-auto @min-[38rem]:whitespace-nowrap @min-[38rem]:gap-2 @min-[38rem]:px-3 @min-[38rem]:text-sm',
     icon: 'hidden @min-[38rem]:block',
     compact: '@min-[38rem]:hidden',
     full: '@min-[38rem]:not-sr-only',
   },
   medium: {
-    row: '@min-[46rem]:flex-nowrap @min-[46rem]:bg-transparent @min-[46rem]:p-0 @min-[46rem]:dark:bg-transparent',
+    row: '@min-[46rem]:w-fit @min-[46rem]:flex-nowrap',
     tab: 'min-h-11 @min-[46rem]:grow-0 @min-[46rem]:basis-auto @min-[46rem]:whitespace-nowrap @min-[46rem]:gap-2 @min-[46rem]:px-3 @min-[46rem]:text-sm',
     icon: 'hidden @min-[46rem]:block',
     compact: '@min-[46rem]:hidden',
     full: '@min-[46rem]:not-sr-only',
   },
   tiles: {
-    row: '@min-[36rem]:flex-nowrap @min-[54rem]:bg-transparent @min-[54rem]:p-0 @min-[54rem]:dark:bg-transparent',
+    row: '@min-[36rem]:flex-nowrap @min-[54rem]:bg-transparent @min-[54rem]:p-0 @min-[54rem]:shadow-none',
     tab: 'min-h-14 flex-col @min-[36rem]:basis-0 @min-[54rem]:min-h-11 @min-[54rem]:grow-0 @min-[54rem]:basis-auto @min-[54rem]:flex-row @min-[54rem]:gap-2 @min-[54rem]:whitespace-nowrap @min-[54rem]:px-3 @min-[54rem]:text-sm',
     icon: '@min-[54rem]:hidden @min-[66rem]:block',
     compact: '@min-[54rem]:hidden',
@@ -67,7 +67,7 @@ export default function SectionNav({ items, active, label, fit, onSelect, classN
       <Row
         role={asLinks ? undefined : 'tablist'}
         aria-label={label}
-        className={cn('flex flex-wrap gap-1 rounded-3xl bg-pastel-blue/20 p-1 dark:bg-dream-bg/60', style.row)}
+        className={cn('flex flex-wrap gap-1 rounded-3xl surface-groove p-1', style.row)}
       >
         {items.map((item) => {
           const Icon = item.icon
@@ -78,7 +78,7 @@ export default function SectionNav({ items, active, label, fit, onSelect, classN
             style.tab,
             selected
               ? 'bg-gradient-to-r from-pastel-blue to-pastel-pink text-ink'
-              : 'text-gray-700 hover:bg-pastel-blue/30 dark:text-gray-100 dark:hover:bg-dream-border/50',
+              : 'text-gray-700 hover:bg-selected/60 dark:text-gray-100',
           )
           const body = (
             <>

@@ -74,7 +74,7 @@ export default function AutomationProfileCard({ profile, servers, testHref, isRu
         )}
       </header>
 
-      <dl className="flex-1 space-y-2 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+      <dl className="flex-1 space-y-2 rounded-3xl surface-inset p-4">
         <Line label={t('automation.tab_trigger')}>{describeTrigger(t, trigger, { globalTimezone: timezone, servers })}</Line>
         {conditions.children.length > 0 && <Line label={t('automation.tab_conditions')}>{describeConditions(t, conditions, undefined, servers)}</Line>}
         <Line label={t('automation.tab_tasks')}>

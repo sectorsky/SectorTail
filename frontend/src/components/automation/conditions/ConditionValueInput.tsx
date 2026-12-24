@@ -145,7 +145,7 @@ export default function ConditionValueInput({
                     className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                       active
                         ? 'border-pastel-purple bg-pastel-purple/25 text-purple-800 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
-                        : 'border-pastel-blue/30 bg-white text-gray-600 hover:bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                        : 'border-line bg-white text-gray-600 hover:bg-pastel-blue/10 dark:bg-dream-surface dark:text-gray-300'
                     }`}
                   >
                     {p.name}

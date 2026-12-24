@@ -94,7 +94,7 @@ export function CountryFlagIcon({ code, size = 'md', className = '' }: CountryFl
 
   return (
     <span
-      className={`inline-flex items-center justify-center overflow-hidden rounded-md border border-pastel-blue/40 dark:border-dream-border shadow-xs shrink-0 ${sizeMap} ${className}`}
+      className={`inline-flex items-center justify-center overflow-hidden rounded-md border border-line shadow-xs shrink-0 ${sizeMap} ${className}`}
       aria-hidden="true"
     >
       <FlagSvg className="w-full h-full object-cover block" aria-hidden />

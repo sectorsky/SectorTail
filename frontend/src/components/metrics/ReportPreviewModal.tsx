@@ -54,7 +54,7 @@ export default function ReportPreviewModal({
         </>
       }
     >
-      <iframe title={title} srcDoc={html} sandbox="allow-same-origin" className="w-full flex-1 rounded-2xl border border-pastel-blue/40 bg-white dark:border-dream-border" />
+      <iframe title={title} srcDoc={html} sandbox="allow-same-origin" className="w-full flex-1 rounded-2xl border border-line bg-white" />
     </Dialog>
   )
 }

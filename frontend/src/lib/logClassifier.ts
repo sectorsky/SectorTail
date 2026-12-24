@@ -13,7 +13,7 @@ export type ConsoleSeverityCategory = (typeof SEVERITY_CATEGORIES)[number]
 
 export const CONSOLE_VIEWPORT_BG_CLS = 'bg-white/50 dark:bg-gray-950'
 export const CONSOLE_HEADER_BG_CLS =
-  'bg-pastel-blue/10 dark:bg-dream-surface border-b border-pastel-blue/20 dark:border-dream-border'
+  'bg-panel border-b border-line'
 
 export const LOG_LEVEL_TEXT_CLS: Record<ServerLogLevel, string> = {
   ERROR: 'text-red-600 dark:text-red-400 font-semibold',

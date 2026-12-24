@@ -28,7 +28,7 @@ interface TriageWidgetProps {
 const TONES = {
   danger: { row: 'bg-red-50 dark:bg-red-950/30', icon: 'text-red-600 dark:text-red-300' },
   caution: { row: 'bg-amber-50 dark:bg-amber-900/20', icon: 'text-amber-700 dark:text-amber-200' },
-  info: { row: 'bg-pastel-blue/20 dark:bg-dream-bg/60', icon: 'text-blue-600 dark:text-dream-neon-blue' },
+  info: { row: 'bg-panel', icon: 'text-blue-600 dark:text-dream-neon-blue' },
 } as const
 const BUTTON = 'btn-plain inline-flex min-h-10 items-center gap-1.5 px-3.5 text-sm disabled:opacity-50'
 

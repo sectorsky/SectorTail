@@ -77,7 +77,7 @@ export default function ServerUpgradeNotices({
       )}
 
       {isCoreSwitch && (
-        <div className="flex items-start gap-2 p-3 rounded-2xl border border-pastel-blue/40 bg-pastel-blue/10 dark:border-dream-border dark:bg-dream-bg/60 text-sm text-gray-700 dark:text-gray-200 shadow-sm">
+        <div className="flex items-start gap-2 p-3 rounded-2xl surface-inset text-sm text-gray-700 dark:text-gray-200 shadow-sm">
           <Info size={16} className="text-pastel-blue shrink-0 mt-0.5" />
           <span>
             {t('server_upgrade.core_switch_notice', {
@@ -107,7 +107,7 @@ export default function ServerUpgradeNotices({
         </label>
       )}
 
-      <div className="flex items-start gap-2 p-3 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface/40 border border-pastel-blue/20 dark:border-dream-border/50 text-sm text-gray-600 dark:text-gray-300 leading-relaxed shadow-sm">
+      <div className="flex items-start gap-2 p-3 rounded-xl surface-inset border border-pastel-blue/20 dark:border-dream-border/50 text-sm text-gray-600 dark:text-gray-300 leading-relaxed shadow-sm">
         <ShieldCheck size={16} className="text-pastel-blue shrink-0 mt-0.5" />
         <span>{t('server_upgrade.backup_notice')}</span>
       </div>

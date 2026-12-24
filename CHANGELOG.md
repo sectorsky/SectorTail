@@ -62,6 +62,7 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 - **Sign-in page (`app/page.tsx`)**: Fields and buttons are larger, and other ways to sign in are kept apart from the help for people who cannot sign in.
 - **MOTD preview (`MotdPreview.tsx`)**: Its colors match the light theme. While you edit, it uses the dark background of the game.
 - **About SectorTail (`AboutAppModal.tsx`)**: App information and the licenses of the software it uses are shown separately.
+- **Clear edges (`globals.css`)**: Tabs, switches, panels, and inputs no longer blend into the background. Surface colors and edges have fixed roles in both themes and apply to every page, and only buttons that perform an action look raised.
 
 ### Fixed
 - **Typeface (`layout.tsx`)**: The app's own typeface was never applied and the device's default font was shown instead.

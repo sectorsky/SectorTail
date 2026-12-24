@@ -71,7 +71,7 @@ function FilesPageInner() {
                 setSelectedId(null)
                 router.replace('/files', { scroll: false })
               }}
-              className="flex items-center gap-1.5 rounded-2xl border-2 border-pastel-blue/40 px-3 py-2 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:text-gray-200 dark:hover:bg-dream-surface"
+              className="flex items-center gap-1.5 rounded-2xl border-2 border-line px-3 py-2 text-sm font-bold text-gray-500 transition-colors hover:bg-pastel-blue/10 dark:text-gray-200 dark:hover:bg-dream-surface"
             >
               <ArrowLeft size={14} />
               {t('files.back_to_select')}

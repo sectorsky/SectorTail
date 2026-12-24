@@ -33,6 +33,12 @@ tokens:
       dream-neon-purple: "#C085FF"# Pastel neon supplementary accent
       dream-neon-green: "#85FFCA" # Pastel neon success accent
       dream-neon-yellow: "#FFE085"# Pastel neon warning accent
+    surfaces:                     # panels, grooves, and edges
+      panel: "#EEF5FE light / #2A2C41 dark (panel inside a card)"
+      well: "#DDE9F8 light / #1F2033 dark (tab groove, progress bar, dark input)"
+      selected: "#FFFFFF light / #4A4D6F dark (selected item inside a groove)"
+      selected-ink: "#1D4ED8 light / #A8D4FF dark (text of the selected item)"
+      line: "#98BFE8 light / #676A8C dark (edge that separates surfaces)"
     status-dots:
       running: "bg-green-400 animate-pulse"
       stopped: "bg-gray-300"
@@ -219,6 +225,21 @@ Tactile depth combines shadows, 1px hairline rings, and subtle vertical gradient
 
 Apply `.card-row-divider` between stacked rows inside cards.
 
+### Surface Roles
+
+Every area belongs to one of these roles, in both themes. Only buttons that perform an action look raised.
+
+| Role | Class | Use |
+|---|---|---|
+| Card | `.card-puffy` | Independent block on the page |
+| Panel | `.surface-inset` (`bg-panel` for full-width rows) | Groups information inside a card, and holds folded sections |
+| Groove | `.surface-groove` | Holds tabs, segmented controls, and progress bars |
+| Selected | `bg-selected text-selected-ink` with `ring-line` | Current item inside a groove |
+| Edge | `border-line` | Inputs, lists, and nested white panels |
+
+- An edge contrasts with the page and with cards by at least 1.5, and a selected item or its edge contrasts with its groove by at least 1.5. `surfaceContrast.test.ts` reads `globals.css` and checks both themes.
+- Never fill a panel with translucent `bg-dream-bg/NN` or `bg-pastel-blue/NN`: they blend into the page. `check_design.py` rejects them.
+
 ---
 
 ## 6. Shapes & Scrollbars
@@ -255,7 +276,7 @@ Default WebKit scrollbars use `6px` rounded thumbs (`bg-pastel-blue` in light, `
 - **Loading States**: Use `LoadingSpinner` for view loaders and `.loading-dot` + `.loading-dot--1/2/3` classes for splash indicators (never combine shorthand animations with inline `animationDelay`). Respect `prefers-reduced-motion: reduce`.
 - **Toasts**: `react-hot-toast` with `16px` border radius and the shared UI font configured in layout.
 - **Shared Parts (`frontend/src/components/ui/`)**: Reuse `PageIntro`, `SectionCard`, `EmptyState`, `TabNav`, `SectionNav`, `SegmentedTabs`, `ActionMenu`, `AdvancedSection`, `Dialog`, `Field`, `StepProgress`, `ChoiceCard`, `StatusPill`, `Switch`, `CheckList`, `PasswordInput`, `SearchPickerDialog`, `CopyAddress`, `CopyField`, and `CastImage` before writing a new variant.
-- **Switching vs. Acting**: Move between pages or sections with `TabNav` (up to four) or `SectionNav` (five or more; where the row does not fit, it becomes tiles with the icon on top, and every destination stays in view), and switch the view of one page with `SegmentedTabs`. Keep `.btn-puffy` for actions, and give it to one main action per group; the rest use `.btn-plain` or `ActionMenu`. Never build tabs that scroll sideways or fold destinations into "More".
+- **Switching vs. Acting**: Move between pages or sections with `TabNav` (up to four) or `SectionNav` (five or more; where the row does not fit, it becomes tiles with the icon on top, and every destination stays in view), and switch the view of one page with `SegmentedTabs`. All three sit in a groove. Keep `.btn-puffy` for actions, and give it to one main action per group; the rest use `.btn-plain` or `ActionMenu`. Never build tabs that scroll sideways or fold destinations into "More".
 - **Vector Icons (`YumekawaIcon` & `CountryFlagIcon`)**: Avoid OS emoji inconsistency in Web UI by rendering gradient-filled `YumekawaIcon` tokens (`--yk-*`), `lucide-react` strokes, and `country-flag-icons` flags (falling back to `globe`). External Discord message templates remain exempt for Discord Unicode emoji compatibility.
 
 ---

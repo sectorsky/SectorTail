@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 
 const STATUSES = ['running', 'stopped', 'starting', 'stopping', 'crashed', 'lost'] as const
 const FIELD =
-  'min-h-11 rounded-2xl border-2 border-pastel-blue/50 bg-white px-3 text-sm font-bold text-gray-700 dark:border-dream-border dark:bg-dream-surface dark:text-white'
+  'min-h-11 rounded-2xl border-2 border-line bg-white px-3 text-sm font-bold text-gray-700 dark:bg-dream-surface dark:text-white'
 
 interface ServerFilterBarProps {
   values: ServerFilterValues
@@ -80,7 +80,7 @@ export default function ServerFilterBar({ values, tags, active, onChange, onRese
                   'min-h-9 rounded-full border-2 px-3.5 text-sm font-bold transition-colors',
                   selected
                     ? 'border-pastel-purple bg-pastel-purple/40 text-purple-900 dark:border-dream-neon-purple dark:bg-dream-neon-purple/25 dark:text-white'
-                    : 'border-pastel-blue/40 bg-white text-gray-600 hover:bg-pastel-blue/15 dark:border-dream-border dark:bg-dream-surface dark:text-gray-200',
+                    : 'border-line bg-white text-gray-600 hover:bg-pastel-blue/15 dark:bg-dream-surface dark:text-gray-200',
                 )}
               >
                 #{tag}

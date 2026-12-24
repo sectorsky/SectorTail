@@ -25,7 +25,7 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
 
   if (!item) {
     return (
-      <div className="card-puffy p-4 border border-pastel-blue/20 dark:border-dream-border bg-pastel-blue/5 dark:bg-dream-surface/50 text-center text-xs text-gray-600 dark:text-gray-300 flex items-center justify-center gap-2 min-h-[90px]">
+      <div className="card-puffy p-4 border border-line bg-panel text-center text-xs text-gray-600 dark:text-gray-300 flex items-center justify-center gap-2 min-h-[90px]">
         <Layers size={16} className="text-pastel-blue/60 shrink-0" />
         <span>{t('player_detail.inspector_no_selection')}</span>
       </div>
@@ -40,10 +40,10 @@ export default function PlayerItemInspector({ item, serverId, onIconStatusChange
     item.max_damage != null && item.damage != null ? Math.max(0, item.max_damage - item.damage) : null
 
   return (
-    <div className="card-puffy p-4 border border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface space-y-3.5 shadow-sm">
+    <div className="card-puffy p-4 border border-line bg-white dark:bg-dream-surface space-y-3.5 shadow-sm">
       {/* EN: Item Header with enlarged icon and non-truncated name / JA: 拡大アイコンと全文折り返しアイテム名 */}
       <div className="flex items-start gap-3">
-        <div className="relative w-14 h-14 rounded-2xl border-2 border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-black/20 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+        <div className="relative w-14 h-14 rounded-2xl border-2 border-line bg-pastel-blue/10 dark:bg-black/20 p-2 shrink-0 flex items-center justify-center overflow-hidden">
           <PlayerItemIcon
             iconUrl={item.icon_url}
             displayName={displayName}

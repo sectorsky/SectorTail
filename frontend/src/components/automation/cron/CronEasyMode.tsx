@@ -149,7 +149,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
   }
 
   const NUM_INPUT_CLS =
-    'w-20 rounded-2xl border-2 border-pastel-blue/40 bg-white px-3 py-1.5 text-sm dark:border-dream-border dark:bg-dream-surface dark:text-white'
+    'w-20 rounded-2xl border-2 border-line bg-white px-3 py-1.5 text-sm dark:bg-dream-surface dark:text-white'
 
   return (
     <div className="space-y-3">
@@ -161,8 +161,8 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
             onClick={() => apply(preset.id)}
             className={`rounded-2xl border min-h-11 px-4 py-2 text-sm font-bold transition ${
               bucket === preset.id && cron === preset.cron
-                ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-dream-bg dark:text-white'
-                : 'border-pastel-blue/30 bg-white/60 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-well dark:text-white'
+                : 'border-pastel-blue/30 bg-white/60 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-well dark:text-gray-300'
             }`}
           >
             {t(preset.label_key)}
@@ -170,7 +170,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
         ))}
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-pastel-blue/30 bg-white/60 p-3 dark:border-dream-border dark:bg-dream-bg/60">
+      <div className="space-y-3 rounded-2xl border border-line bg-white/60 p-3 dark:bg-well">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-bold text-gray-700 dark:text-gray-100">
             {t('automation.easy.custom_title')}
@@ -184,7 +184,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
                 className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   customKind === freq
                     ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
-                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-well dark:text-gray-300'
                 }`}
               >
                 {t(`automation.easy.freq_${freq}`)}
@@ -224,7 +224,7 @@ export default function CronEasyMode({ presets, cron, onChange, selectedPresetId
                 className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                   weekdays.includes(d)
                     ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:text-white'
-                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+                    : 'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-well dark:text-gray-300'
                 }`}
               >
                 {t(`automation.weekday.${['sun','mon','tue','wed','thu','fri','sat'][d]}`)}

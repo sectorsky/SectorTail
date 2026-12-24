@@ -36,7 +36,7 @@ export default function PlayerItemListView({
 
   if (validItems.length === 0) {
     return (
-      <div className="py-8 text-center text-xs text-gray-600 dark:text-gray-300 card-puffy bg-pastel-blue/5 dark:bg-dream-surface/40 border border-pastel-blue/20 flex items-center justify-center gap-2">
+      <div className="py-8 text-center text-xs text-gray-600 dark:text-gray-300 card-puffy bg-panel border border-pastel-blue/20 flex items-center justify-center gap-2">
         <Layers size={14} className="text-pastel-blue/60 shrink-0" />
         <span>{emptyLabel || t('player_detail.inspector_no_selection')}</span>
       </div>
@@ -66,11 +66,11 @@ export default function PlayerItemListView({
             className={`w-full text-left p-2.5 rounded-2xl transition border flex items-center gap-3 ${
               isSelected
                 ? 'border-pastel-blue ring-2 ring-pastel-blue/60 bg-pastel-blue/15 dark:bg-pastel-blue/20 shadow-sm'
-                : 'border-pastel-blue/30 dark:border-dream-border bg-white dark:bg-dream-surface hover:border-pastel-blue/60 hover:bg-pastel-blue/5'
+                : 'border-line bg-white dark:bg-dream-surface hover:border-pastel-blue/60 hover:bg-pastel-blue/5'
             }`}
           >
             {/* EN: Item Icon Container / JA: アイテムアイコン枠 */}
-            <div className="relative w-11 h-11 rounded-xl border border-pastel-blue/40 dark:border-dream-border bg-pastel-blue/10 dark:bg-black/20 p-1 shrink-0 flex items-center justify-center overflow-hidden">
+            <div className="relative w-11 h-11 rounded-xl border border-line bg-pastel-blue/10 dark:bg-black/20 p-1 shrink-0 flex items-center justify-center overflow-hidden">
               <PlayerItemIcon
                 iconUrl={item.icon_url}
                 displayName={displayName}

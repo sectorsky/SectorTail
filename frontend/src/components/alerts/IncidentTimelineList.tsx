@@ -76,7 +76,7 @@ export default function IncidentTimelineList({ entries, users, formatTimestamp }
                   {t('alerts.timeline_raw_json')}
                 </button>
                 {expanded && (
-                  <pre className="max-h-48 overflow-auto rounded-2xl bg-pastel-blue/15 p-3 font-mono text-xs text-gray-700 dark:bg-dream-bg dark:text-gray-200">{JSON.stringify(detail, null, 2)}</pre>
+                  <pre className="max-h-48 overflow-auto rounded-2xl surface-inset p-3 font-mono text-xs text-gray-700 dark:text-gray-200">{JSON.stringify(detail, null, 2)}</pre>
                 )}
               </>
             )}

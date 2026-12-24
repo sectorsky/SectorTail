@@ -38,7 +38,7 @@ export default function TunnelEndpointCard({ endpoint, serverName, busy, onToggl
   ].filter(Boolean)
 
   return (
-    <li className="space-y-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <li className="space-y-3 rounded-2xl surface-inset p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-52">
           <h3 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base font-extrabold text-gray-800 dark:text-white">

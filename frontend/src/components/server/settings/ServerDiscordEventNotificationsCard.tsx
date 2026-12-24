@@ -77,7 +77,7 @@ export default function ServerDiscordEventNotificationsCard({
         })}
       </div>
 
-      <div className="space-y-4 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+      <div className="space-y-4 rounded-3xl surface-inset p-4">
         <Switch checked={currentRule.enabled} onChange={(enabled) => updateRule({ enabled })} disabled={disabled} label={t('discord_ui.event_enabled_label')} />
         <Switch checked={currentRule.use_custom_template} onChange={(use_custom_template) => updateRule({ use_custom_template })} disabled={disabled || !currentRule.enabled} label={t('discord_ui.event_use_custom_tpl')} />
         <Switch checked={currentRule.allow_mentions} onChange={(allow_mentions) => updateRule({ allow_mentions })} disabled={disabled || !currentRule.enabled} label={t('discord_ui.field_allow_mentions')} description={t('discord_ui.field_allow_mentions_tip')} />

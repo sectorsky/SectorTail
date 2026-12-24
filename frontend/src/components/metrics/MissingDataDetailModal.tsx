@@ -89,7 +89,7 @@ export default function MissingDataDetailModal({ open, onClose, metrics, formatI
   const table = (title: string, columns: string[], rows: { key: string; cells: ReactNode[] }[]) => (
     <section>
       <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{title}</h3>
-      <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-pastel-blue/40 dark:border-dream-border">
+      <div className="custom-scrollbar overflow-x-auto rounded-2xl border border-line">
         <table className="w-full text-sm text-gray-800 dark:text-gray-100">
           <thead>
             <tr className="border-b border-pastel-blue/40 text-xs text-gray-600 dark:border-dream-border dark:text-gray-300">
@@ -128,7 +128,7 @@ export default function MissingDataDetailModal({ open, onClose, metrics, formatI
         {missingTimes.length > 0 && (
           <section>
             <h3 className="mb-2 text-base font-extrabold text-gray-800 dark:text-white">{t('analytics.missing_section_times')}</h3>
-            <ul className="custom-scrollbar max-h-56 divide-y divide-pastel-blue/25 overflow-y-auto rounded-2xl border border-pastel-blue/40 text-sm tabular-nums text-gray-700 dark:divide-dream-border dark:border-dream-border dark:text-gray-200">
+            <ul className="custom-scrollbar max-h-56 divide-y divide-pastel-blue/25 overflow-y-auto rounded-2xl border border-line text-sm tabular-nums text-gray-700 dark:divide-dream-border dark:text-gray-200">
               {missingTimes.map((iso, index) => <li key={`${iso}-${index}`} className="px-3.5 py-1.5">{formatIso(iso)}</li>)}
             </ul>
           </section>

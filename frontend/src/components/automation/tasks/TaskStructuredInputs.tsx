@@ -141,7 +141,7 @@ export function EmbedFieldsInput({
   return (
     <div className={`space-y-2 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {fields.length === 0 && (
-        <p className="rounded-2xl bg-pastel-blue/10 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 dark:bg-dream-bg">
+        <p className="rounded-2xl surface-inset px-3 py-2 text-sm text-gray-600 dark:text-gray-300">
           {t('automation.embed_fields_empty')}
         </p>
       )}
@@ -149,7 +149,7 @@ export function EmbedFieldsInput({
         const nameKey = `name-${idx}`
         const valKey = `val-${idx}`
         return (
-          <div key={idx} className="space-y-1.5 rounded-2xl border border-pastel-blue/30 bg-white/60 p-2 dark:border-dream-border dark:bg-dream-bg/40">
+          <div key={idx} className="space-y-1.5 rounded-2xl border border-line bg-white/60 p-2 dark:bg-well">
             <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="min-w-0">
                 {enableDiscordPlaceholders && (
@@ -182,7 +182,7 @@ export function EmbedFieldsInput({
           </div>
         )
       })}
-      <button type="button" onClick={add} disabled={disabled} className="flex items-center gap-1 rounded-2xl border border-pastel-blue/30 min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:border-dream-border dark:text-gray-200">
+      <button type="button" onClick={add} disabled={disabled} className="flex items-center gap-1 rounded-2xl border border-line min-h-9 px-3 py-1 text-sm font-bold text-gray-600 transition hover:bg-pastel-blue/20 disabled:opacity-40 dark:text-gray-200">
         <Plus size={16} /> {t('automation.embed_fields_add')}
       </button>
     </div>
@@ -202,7 +202,7 @@ export function ColorInput({ field, value, onChange, disabled }: BaseTaskInputPr
   const hex = normalizeHex(value)
   return (
     <div className={`flex items-center gap-2 ${disabled ? 'opacity-60' : ''}`}>
-      <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} disabled={disabled} aria-label={t(field.label_key)} className="h-9 w-11 shrink-0 cursor-pointer rounded-xl border-2 border-pastel-blue/40 bg-white p-0.5 disabled:cursor-not-allowed dark:border-dream-border dark:bg-dream-surface" />
+      <input type="color" value={hex} onChange={(e) => onChange(e.target.value.toUpperCase())} disabled={disabled} aria-label={t(field.label_key)} className="h-9 w-11 shrink-0 cursor-pointer rounded-xl border-2 border-line bg-white p-0.5 disabled:cursor-not-allowed dark:bg-dream-surface" />
       <input type="text" value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={tryTranslate(t, field.placeholder_key) ?? DISCORD_BRAND_HEX} disabled={disabled} className={`${INPUT_CLS} font-mono`} />
     </div>
   )

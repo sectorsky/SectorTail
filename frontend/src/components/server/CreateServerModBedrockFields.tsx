@@ -53,7 +53,7 @@ export default function CreateServerModBedrockFields({
           value={verState.bedrockManualUrl}
           onChange={(e) => verState.setBedrockManualUrl(e.target.value)}
           placeholder={t('servers.bedrock_manual_placeholder')}
-          className="w-full px-4 py-2.5 rounded-2xl border-2 font-mono text-xs font-semibold border-pastel-pink/50 dark:border-dream-neon-pink/30 bg-white dark:bg-dream-bg text-gray-700 dark:text-gray-100 focus:outline-none focus:border-pastel-pink"
+          className="w-full px-4 py-2.5 rounded-2xl border-2 font-mono text-xs font-semibold border-pastel-pink/50 dark:border-dream-neon-pink/30 bg-white dark:bg-well text-gray-700 dark:text-gray-100 focus:outline-none focus:border-pastel-pink"
         />
         <p className="text-xs text-gray-400 dark:text-gray-500 font-mono">
           {t('servers.bedrock_manual_example')}
@@ -105,7 +105,7 @@ export default function CreateServerModBedrockFields({
             ))}
           </select>
         ) : (
-          <div className="px-3 py-2 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+          <div className="px-3 py-2 rounded-xl surface-inset text-gray-400 text-sm">
             {verState.neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
           </div>
         )}
@@ -136,7 +136,7 @@ export default function CreateServerModBedrockFields({
             ))}
           </select>
         ) : (
-          <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+          <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
             {verState.forgeLoading ? t('servers.version_loading') : t('servers.forge_hint')}
           </div>
         )}
@@ -146,7 +146,7 @@ export default function CreateServerModBedrockFields({
 
   if (serverType === 'fabric') {
     return (
-      <div className="space-y-3 p-3 rounded-2xl bg-pastel-blue/5 dark:bg-dream-surface/40 border-2 border-pastel-blue/20 dark:border-dream-border">
+      <div className="space-y-3 p-3 rounded-2xl surface-inset">
         <div className="flex items-center gap-2">
           <span className="text-xs font-black text-pastel-blue uppercase tracking-wide">Fabric</span>
           {verState.fabricLoading && (
@@ -183,7 +183,7 @@ export default function CreateServerModBedrockFields({
                 ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {verState.fabricLoading ? t('servers.version_loading') : t('servers.fabric_loader_hint')}
             </div>
           )}
@@ -205,7 +205,7 @@ export default function CreateServerModBedrockFields({
               ))}
             </select>
           ) : (
-            <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+            <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
               {verState.fabricLoading ? t('servers.version_loading') : t('servers.fabric_installer_hint')}
             </div>
           )}

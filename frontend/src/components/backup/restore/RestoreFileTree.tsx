@@ -108,7 +108,7 @@ export default function RestoreFileTree({ tree, selected, onChange }: Props) {
   })
 
   return (
-    <div className="space-y-2.5 rounded-3xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60 sm:p-4">
+    <div className="space-y-2.5 rounded-3xl surface-inset p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="relative min-w-0 flex-1 basis-48">
           <span className="sr-only">{t('backup.preview_search_placeholder')}</span>
@@ -118,7 +118,7 @@ export default function RestoreFileTree({ tree, selected, onChange }: Props) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('backup.preview_search_placeholder')}
-            className="min-h-11 w-full rounded-2xl border-2 border-pastel-blue/50 bg-white pl-10 pr-3 text-sm text-gray-800 outline-none focus:border-blue-400 dark:border-dream-border dark:bg-dream-surface dark:text-white"
+            className="min-h-11 w-full rounded-2xl border-2 border-line bg-white pl-10 pr-3 text-sm text-gray-800 outline-none focus:border-blue-400 dark:bg-dream-surface dark:text-white"
           />
         </label>
         <div className="flex gap-4 text-sm font-bold">

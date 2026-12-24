@@ -82,7 +82,7 @@ export default function ServerPropertiesCustomKeysTab({
       ) : (
         <ul className="space-y-1.5">
           {Object.entries(customKeys).map(([key, value]) => (
-            <li key={key} className="flex items-center gap-3 rounded-2xl bg-white/70 py-1 pl-4 pr-1 dark:bg-dream-surface/70">
+            <li key={key} className="flex items-center gap-3 rounded-2xl bg-white/70 py-1 pl-4 pr-1 dark:bg-dream-surface">
               <code className="min-w-0 flex-1 break-all text-sm text-gray-800 dark:text-gray-100"><b>{key}</b> = {value}</code>
               <button type="button" onClick={() => onDelete(key)} disabled={disabled} aria-label={`${key}: ${t('common.delete')}`} title={t('common.delete')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-red-600 hover:bg-red-50 disabled:opacity-40 dark:text-red-300 dark:hover:bg-red-500/10">
                 <Trash2 size={17} aria-hidden="true" />

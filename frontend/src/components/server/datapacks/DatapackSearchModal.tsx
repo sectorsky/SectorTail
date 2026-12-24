@@ -159,7 +159,7 @@ export default function DatapackSearchModal({
             ) : (
               <ul className="space-y-2">
                 {selected.versions.slice(0, 15).map((ver) => (
-                  <li key={ver.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-pastel-blue/40 px-4 py-3 dark:border-dream-border">
+                  <li key={ver.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-4 py-3">
                     <div className="min-w-0 flex-1 basis-44">
                       <p className="break-words text-sm font-bold text-gray-800 dark:text-white">{ver.name || ver.version_number}</p>
                       <p className="text-xs text-gray-600 dark:text-gray-300">Minecraft {ver.game_versions.slice(0, 5).join(', ')}</p>
@@ -184,11 +184,11 @@ export default function DatapackSearchModal({
           <ul className="space-y-2">
             {hits.map((hit) => (
               <li key={hit.id}>
-                <button type="button" onClick={() => void openDetails(hit.id)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-pastel-blue/30 p-3 text-left transition-colors hover:bg-pastel-blue/10 dark:border-dream-border dark:hover:bg-dream-bg/50">
+                <button type="button" onClick={() => void openDetails(hit.id)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-line p-3 text-left transition-colors hover:bg-pastel-blue/10 dark:hover:bg-dream-bg/50">
                   {hit.icon_url ? (
                     <img src={hit.icon_url} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
                   ) : (
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-pastel-blue/25 text-blue-600 dark:bg-dream-bg dark:text-dream-neon-blue">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl surface-inset text-blue-600 dark:text-dream-neon-blue">
                       <Layers size={21} aria-hidden="true" />
                     </span>
                   )}

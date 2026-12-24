@@ -44,7 +44,7 @@ const CHIP_BASE =
 const CHIP_ON =
   'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:bg-pastel-pink/40'
 const CHIP_OFF =
-  'border-pastel-blue/30 bg-white/70 text-gray-500 dark:border-dream-border dark:bg-dream-bg/60 dark:text-gray-300'
+  'border-line bg-white/70 text-gray-500 dark:bg-well dark:text-gray-300'
 
 
 interface GroupRow {

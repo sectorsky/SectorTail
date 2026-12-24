@@ -56,7 +56,7 @@ export default function EventSpecCard({ spec, defs, servers, serverId, automatio
   }
 
   return (
-    <section className="space-y-4 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <section className="space-y-4 rounded-3xl surface-inset p-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <EventKindSelect value={spec.kind} defs={defs} inputCls={INPUT_CLS} onChange={changeKind} />

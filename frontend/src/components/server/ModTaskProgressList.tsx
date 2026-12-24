@@ -49,7 +49,7 @@ export default function ModTaskProgressList({
               </div>
               <div className="text-sm font-bold text-gray-700 dark:text-gray-100 flex-shrink-0">{uploadProgress}%</div>
             </div>
-            <div className="w-full bg-pastel-blue/20 dark:bg-dream-surface rounded-full h-1.5 overflow-hidden">
+            <div className="w-full surface-groove rounded-full h-1.5 overflow-hidden">
               <div className="bg-pastel-blue dark:bg-dream-neon-blue h-1.5 rounded-full transition-all duration-300" style={{ width: `${uploadProgress}%` }}></div>
             </div>
           </div>
@@ -73,7 +73,7 @@ export default function ModTaskProgressList({
             ? 'bg-red-100 dark:bg-dream-surface'
             : isDone
               ? 'bg-pastel-green/25 dark:bg-dream-surface'
-              : 'bg-pastel-blue/20 dark:bg-dream-surface'
+              : 'bg-panel'
           const barTone = isError
             ? 'bg-red-400 dark:bg-dream-neon-pink'
             : isDone

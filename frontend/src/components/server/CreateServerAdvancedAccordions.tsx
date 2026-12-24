@@ -37,7 +37,7 @@ export default function CreateServerAdvancedAccordions({
 
   return (
     <div className="space-y-2.5 pt-2 border-t border-pastel-blue/20 dark:border-dream-border/50">
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('launch')}
@@ -91,7 +91,7 @@ export default function CreateServerAdvancedAccordions({
         )}
       </div>
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('limits')}
@@ -134,7 +134,7 @@ export default function CreateServerAdvancedAccordions({
         )}
       </div>
 
-      <div className="rounded-2xl border border-pastel-blue/30 dark:border-dream-border bg-white/60 dark:bg-dream-bg/40 overflow-hidden">
+      <div className="rounded-2xl border border-line bg-white/60 dark:bg-well overflow-hidden">
         <button
           type="button"
           onClick={() => togglePanel('recovery')}

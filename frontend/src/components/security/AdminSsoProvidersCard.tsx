@@ -72,7 +72,7 @@ export default function AdminSsoProvidersCard() {
       ) : (
         <ul className="space-y-2.5">
           {providers.map((provider) => (
-            <li key={provider.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <li key={provider.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl surface-inset p-4">
               <div className="min-w-0 flex-1 basis-52">
                 <p className="flex flex-wrap items-center gap-2 text-base font-extrabold text-gray-800 dark:text-white">
                   {provider.display_name}

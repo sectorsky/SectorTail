@@ -50,7 +50,7 @@ export default function GrantForm({ permissions, servers, onAdd, onCancel }: Gra
   })
 
   return (
-    <div className="space-y-4 rounded-2xl border-2 border-pastel-blue/50 bg-white p-4 dark:border-dream-border dark:bg-dream-surface/60">
+    <div className="space-y-4 rounded-2xl border-2 border-line bg-white p-4 dark:bg-dream-surface">
       <div>
         <p className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{t('grants.permission')}</p>
         <button type="button" onClick={() => setPicking(true)} className={cn(INPUT_CLASS, 'flex items-center justify-between gap-2 text-left')}>

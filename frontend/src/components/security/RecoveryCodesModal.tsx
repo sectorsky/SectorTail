@@ -59,7 +59,7 @@ export default function RecoveryCodesModal({ open, codes, onClose, confirmLabel 
     >
       <div className="space-y-4">
         <ul className="grid grid-cols-2 gap-2">
-          {codes.map((code) => <li key={code} className="rounded-xl bg-pastel-blue/20 px-3 py-2 text-center font-mono text-base font-bold text-gray-800 dark:bg-dream-bg dark:text-white">{code}</li>)}
+          {codes.map((code) => <li key={code} className="rounded-xl surface-inset px-3 py-2 text-center font-mono text-base font-bold text-gray-800 dark:text-white">{code}</li>)}
         </ul>
         <div className="flex flex-wrap gap-2.5">
           <button type="button" onClick={() => void copy()} className="btn-plain inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-4 text-sm">
@@ -69,7 +69,7 @@ export default function RecoveryCodesModal({ open, codes, onClose, confirmLabel 
             <Download size={17} aria-hidden="true" /> {t('mfa.recovery_download_btn')}
           </button>
         </div>
-        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 border-pastel-blue/50 px-4 py-2 text-sm font-bold text-gray-800 dark:border-dream-border dark:text-white">
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 border-line px-4 py-2 text-sm font-bold text-gray-800 dark:text-white">
           <input type="checkbox" checked={stored} onChange={(event) => setStored(event.target.checked)} className="h-5 w-5 shrink-0 accent-blue-500" />
           {t('mfa.recovery_save_ack')}
         </label>

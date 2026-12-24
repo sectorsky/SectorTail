@@ -225,7 +225,7 @@ export default function DownloadUrlPreview(props: DownloadUrlPreviewProps) {
   const showLoading = loading || parentLoading || (!errorMsg && !preview?.download_url)
 
   return (
-    <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-gray-50 to-pastel-blue/10 dark:from-dream-bg dark:to-dream-surface border border-pastel-blue/30 dark:border-dream-border shadow-sm space-y-1">
+    <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-br from-gray-50 to-pastel-blue/10 dark:from-dream-bg dark:to-dream-surface border border-line shadow-sm space-y-1">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-gray-300">
           <Link2 size={12} className="text-pastel-blue shrink-0" />

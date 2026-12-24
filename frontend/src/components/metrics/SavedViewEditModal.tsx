@@ -104,7 +104,7 @@ export default function SavedViewEditModal({ view, onClose, onSaved }: Props) {
         {shareScope === 'shared' && (
           <fieldset>
             <legend className="mb-1.5 text-sm font-bold text-gray-700 dark:text-gray-100">{t('analytics.views_shared_users')}</legend>
-            <div className="custom-scrollbar max-h-48 overflow-y-auto rounded-2xl border border-pastel-blue/40 p-2 dark:border-dream-border">
+            <div className="custom-scrollbar max-h-48 overflow-y-auto rounded-2xl border border-line p-2">
               {users.length === 0 ? (
                 <p className="py-2 text-center text-sm text-gray-600 dark:text-gray-300">{t('common.loading')}</p>
               ) : users.map((user) => (

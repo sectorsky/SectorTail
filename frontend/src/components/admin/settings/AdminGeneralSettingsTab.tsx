@@ -70,7 +70,7 @@ export default function AdminGeneralSettingsTab({
         </div>
         <AdvancedSection title={t('common.language_file')} contents={languageFiles.map((file) => file.label || file.code)}>
           <p className="text-sm text-gray-600 dark:text-gray-300">{t('common.language_file_desc')}</p>
-          <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-pastel-blue/40 bg-white dark:divide-dream-border dark:border-dream-border dark:bg-dream-surface">
+          <ul className="divide-y divide-pastel-blue/25 rounded-2xl border border-line bg-white dark:divide-dream-border dark:bg-dream-surface">
             {languageFiles.map((file) => (
               <li key={file.code} className="flex items-center gap-2 py-1 pl-4 pr-1.5">
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-gray-800 dark:text-white">{file.label || file.code} <span className="font-mono text-xs font-normal text-gray-600 dark:text-gray-300">{file.code}</span></span>

@@ -76,7 +76,7 @@ export default function EditorSidebar({ isOpen, onClose, tree, loading, onToggle
           <motion.div
             initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="fixed md:static top-0 left-0 h-full w-64 shrink-0 xl:w-72 bg-white/90 dark:bg-dream-surface/90 backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border z-50 flex flex-col shadow-2xl md:shadow-none pb-[max(16px,env(safe-area-inset-bottom))]"
+            className="fixed md:static top-0 left-0 h-full w-64 shrink-0 xl:w-72 bg-white/90 dark:bg-dream-surface backdrop-blur-md border-r border-pastel-blue/20 dark:border-dream-border z-50 flex flex-col shadow-2xl md:shadow-none pb-[max(16px,env(safe-area-inset-bottom))]"
           >
             <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-pastel-blue/20 dark:border-dream-border">
               <div className="flex items-center gap-2">

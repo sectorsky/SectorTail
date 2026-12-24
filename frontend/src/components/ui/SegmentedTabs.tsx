@@ -39,7 +39,7 @@ export default function SegmentedTabs<K extends string>({ options, value, onChan
     <Wrapper
       role={asLinks ? undefined : 'tablist'}
       aria-label={label}
-      className={cn('grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-pastel-blue/30 p-1 dark:bg-dream-bg/70 sm:inline-grid', className)}
+      className={cn('grid auto-cols-fr grid-flow-col gap-1 rounded-2xl surface-groove p-1 sm:inline-grid', className)}
     >
       {options.map((option) => {
         const Icon = option.icon
@@ -48,8 +48,8 @@ export default function SegmentedTabs<K extends string>({ options, value, onChan
           'flex items-center justify-center gap-2 rounded-xl py-1 text-center font-extrabold leading-tight transition-colors',
           small ? 'min-h-9 px-2 text-xs sm:px-3.5' : 'min-h-11 px-3 text-sm sm:px-6 sm:text-base',
           selected
-            ? 'bg-white text-blue-700 shadow-sm dark:bg-dream-surface dark:text-dream-neon-blue'
-            : 'text-gray-600 hover:bg-white/50 dark:text-gray-300 dark:hover:bg-dream-surface/50',
+            ? 'bg-selected text-selected-ink shadow-sm ring-1 ring-line'
+            : 'text-gray-700 hover:bg-selected/50 dark:text-gray-200',
         )
         const body = (
           <>

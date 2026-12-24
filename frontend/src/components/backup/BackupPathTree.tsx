@@ -213,10 +213,10 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
               {unmatchedPaths.map((entryPath) => {
                 const canExpand = hasGlobMagic(entryPath) && matchRootGlob(entryPath, visibleRoots).length > 0
                 return (
-                  <span key={entryPath} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/60 bg-white/90 px-3 py-1.5 text-sm font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-dream-bg/90 dark:text-amber-200">
+                  <span key={entryPath} className="inline-flex items-center gap-2 rounded-xl border border-amber-300/60 bg-white/90 px-3 py-1.5 text-sm font-bold text-amber-800 shadow-sm dark:border-amber-500/30 dark:bg-well dark:text-amber-200">
                     <span className="font-mono">{entryPath}</span>
                     {canExpand && (
-                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg bg-pastel-blue/30 px-1.5 py-0.5 text-xs font-black text-gray-700 disabled:opacity-50 dark:bg-dream-surface dark:text-gray-100">
+                      <button type="button" disabled={disabled} onClick={() => handleExpandGlob(entryPath)} className="inline-flex items-center gap-0.5 rounded-lg surface-inset px-1.5 py-0.5 text-xs font-black text-gray-700 disabled:opacity-50 dark:text-gray-100">
                         <Sparkles size={14} />
                         {t('backup.unmatched_expand_pattern')}
                       </button>
@@ -231,7 +231,7 @@ export default function BackupPathTree({ serverId, mode, selected: rawSelected, 
           </div>
         )}
 
-        <div className="custom-scrollbar max-h-80 min-h-[8rem] overflow-y-auto rounded-3xl bg-pastel-blue/15 p-3 dark:bg-dream-bg/60">
+        <div className="custom-scrollbar max-h-80 min-h-[8rem] overflow-y-auto rounded-3xl surface-inset p-3">
           {loading ? (
             <div className="flex h-32 items-center justify-center text-sm text-gray-600 dark:text-gray-300">{t('common.loading')}</div>
           ) : visibleRoots.length === 0 ? (

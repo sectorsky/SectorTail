@@ -85,7 +85,7 @@ export default function FileRow({ item, viewMode, isSelected, menuItems, onToggl
 
   if (viewMode === 'grid') {
     return (
-      <li {...gestures} className={cn('flex flex-col rounded-3xl p-2', isSelected ? tone : 'bg-pastel-blue/10 hover:bg-pastel-blue/20 dark:bg-dream-bg/50 dark:hover:bg-dream-bg/80')}>
+      <li {...gestures} className={cn('flex flex-col rounded-3xl p-2', isSelected ? tone : 'bg-panel hover:bg-pastel-blue/20 dark:hover:bg-dream-bg/80')}>
         <div className="flex items-center justify-between">{checkbox}{menu}</div>
         <button type="button" onClick={open} className="flex flex-1 flex-col items-center gap-2 px-2 pb-3 text-center">
           <Icon size={42} aria-hidden="true" className={iconColor} />

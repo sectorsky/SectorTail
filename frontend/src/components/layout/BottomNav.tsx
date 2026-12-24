@@ -28,7 +28,7 @@ export default function BottomNav() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-pastel-blue/30 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-dream-border dark:bg-dream-surface/95 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-pastel-blue/30 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-dream-border dark:bg-dream-surface lg:hidden"
     >
       {visiblePrimaryNav(isAdmin, hasPermission).map((item) => {
         const Icon = item.icon

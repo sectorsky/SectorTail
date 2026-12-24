@@ -57,7 +57,7 @@ const TONES: Record<SettingsGroupTone, { panel: string; badge: string; icon: str
 }
 
 const ENTRY =
-  'flex w-full items-center gap-3 rounded-2xl bg-white/90 p-3 text-left shadow-sm transition hover:bg-white hover:shadow-md dark:bg-dream-surface/90 dark:hover:bg-dream-surface'
+  'flex w-full items-center gap-3 rounded-2xl bg-white/90 p-3 text-left shadow-sm transition hover:bg-white hover:shadow-md dark:bg-dream-surface dark:hover:bg-dream-surface'
 
 function Entry({ item, iconClass }: { item: SettingsHubItem; iconClass: string }) {
   const Icon = item.icon
@@ -114,7 +114,7 @@ export default function SettingsHubGroup({ id, label, icon: GroupIcon, tone, ite
           </li>
         ))}
       </ul>
-      {children && <div className="mt-2 rounded-2xl bg-white/90 p-3 shadow-sm dark:bg-dream-surface/90">{children}</div>}
+      {children && <div className="mt-2 rounded-2xl bg-white/90 p-3 shadow-sm dark:bg-dream-surface">{children}</div>}
     </section>
   )
 }

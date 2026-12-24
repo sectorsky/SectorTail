@@ -39,7 +39,7 @@ const STRATEGIES: ConflictStrategy[] = ['overwrite', 'skip', 'overwrite_delete']
 
 function PathList({ paths }: { paths: string[] }) {
   return (
-    <ul className="custom-scrollbar max-h-32 space-y-1 overflow-y-auto rounded-2xl bg-pastel-blue/15 p-3 font-mono text-sm text-gray-700 dark:bg-dream-bg/60 dark:text-gray-200">
+    <ul className="custom-scrollbar max-h-32 space-y-1 overflow-y-auto rounded-2xl surface-inset p-3 font-mono text-sm text-gray-700 dark:text-gray-200">
       {paths.map((path) => <li key={path} className="break-all">{path}</li>)}
     </ul>
   )

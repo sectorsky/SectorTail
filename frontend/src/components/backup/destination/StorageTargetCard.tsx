@@ -55,7 +55,7 @@ export default function StorageTargetCard({ target, isFirst, isLast, vaultClient
   ].filter(Boolean)
 
   return (
-    <section aria-label={target.name} className="space-y-4 rounded-3xl border-2 border-pastel-blue/40 bg-pastel-blue/10 p-4 dark:border-dream-border dark:bg-dream-bg/40">
+    <section aria-label={target.name} className="space-y-4 rounded-3xl surface-inset p-4">
       <header className="flex flex-wrap items-center gap-2.5">
         <Cloud size={20} aria-hidden="true" className="shrink-0 text-blue-500 dark:text-dream-neon-blue" />
         <h4 className="min-w-0 break-words text-base font-extrabold text-gray-800 dark:text-white">{target.name || t('backup.storage_target')}</h4>

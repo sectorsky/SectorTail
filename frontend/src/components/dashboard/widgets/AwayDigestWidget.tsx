@@ -37,7 +37,7 @@ export default function AwayDigestWidget({ data }: { data?: DashboardAwayDigest 
       ) : (
         <ul className="space-y-2.5">
           {rows.map(({ row, items }) => (
-            <li key={row.server_id} className="rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+            <li key={row.server_id} className="rounded-3xl surface-inset p-4">
               <Link href={`/servers/${row.server_id}`} className="text-base font-extrabold text-gray-800 hover:underline dark:text-white">{row.display_name}</Link>
               <ul className="mt-1.5 space-y-1">
                 {items.map(({ key, icon: Icon, tone, text }) => (

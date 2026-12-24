@@ -75,7 +75,7 @@ export default function CreateServerVersionFields({
         ))}
       </select>
     ) : (
-      <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+      <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
         {loading ? t('servers.version_loading') : t(hintKey)}
       </div>
     )
@@ -121,14 +121,14 @@ export default function CreateServerVersionFields({
                   'px-3 py-1 rounded-xl text-xs font-black transition-all border',
                   verState.bedrockChannel === ch && !verState.showBedrockManual
                     ? 'bg-gradient-to-r from-pastel-blue/40 to-pastel-pink/30 border-pastel-blue text-gray-800 dark:from-dream-neon-blue/30 dark:to-dream-neon-pink/30 dark:border-dream-neon-blue dark:text-white shadow-sm'
-                    : 'bg-white/80 dark:bg-dream-surface border-pastel-blue/25 dark:border-dream-border text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/10',
+                    : 'bg-white/80 dark:bg-dream-surface border-line text-gray-500 dark:text-gray-300 hover:bg-pastel-blue/10',
                 ].join(' ')}
               >
                 {ch === 'stable' ? t('servers.bedrock_channel_stable') : t('servers.bedrock_channel_preview')}
               </button>
             ))}
           </div>
-          <div className="h-10 px-3 rounded-2xl border-2 border-pastel-blue/30 bg-pastel-blue/10 dark:bg-dream-surface/60 dark:border-dream-border flex items-center justify-between gap-2 shadow-sm overflow-hidden">
+          <div className="h-10 px-3 rounded-2xl surface-inset flex items-center justify-between gap-2 shadow-sm overflow-hidden">
             <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
               <YumekawaIcon name="package" tone="blue" size={15} />
               <span className="text-gray-600 dark:text-gray-300 text-xs font-semibold truncate">
@@ -149,7 +149,7 @@ export default function CreateServerVersionFields({
               className={[
                 'flex items-center gap-1 text-xs font-black px-2.5 py-1 rounded-xl flex-shrink-0 transition-all',
                 verState.showBedrockManual
-                  ? 'bg-gray-100 dark:bg-dream-bg text-gray-600 dark:text-gray-300 shadow-inner'
+                  ? 'bg-panel text-gray-600 dark:text-gray-300 shadow-inner'
                   : verState.bedrockFetchFailed
                     ? 'bg-gradient-to-r from-red-400/80 to-pastel-pink text-white shadow-btn animate-pulse'
                     : 'bg-gradient-to-r from-pastel-pink/90 to-pastel-blue/90 dark:from-dream-neon-pink dark:to-dream-neon-blue text-gray-800 shadow-btn hover:shadow-puffy-pink',
@@ -194,7 +194,7 @@ export default function CreateServerVersionFields({
             ))}
           </select>
         ) : (
-          <div className="px-3 py-2.5 rounded-xl bg-pastel-blue/10 dark:bg-dream-surface text-gray-400 text-sm">
+          <div className="px-3 py-2.5 rounded-xl surface-inset text-gray-400 text-sm">
             {verState.neoforgeLoading ? t('servers.version_loading') : t('servers.neoforge_hint')}
           </div>
         )

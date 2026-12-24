@@ -103,7 +103,7 @@ export default function FileToolbar({
         </div>
       )}
       {uploadProgress && (
-        <div role="status" className="space-y-1.5 rounded-2xl bg-pastel-blue/15 px-4 py-3 text-sm font-bold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-100">
+        <div role="status" className="space-y-1.5 rounded-2xl surface-inset px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">
           <div className="flex justify-between gap-3">
             <span className="min-w-0 break-all">{uploadProgress.fileName} ({uploadProgress.current}/{uploadProgress.total})</span>
             <span className="tabular-nums">{uploadProgress.percent}%</span>

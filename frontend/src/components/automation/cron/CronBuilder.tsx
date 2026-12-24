@@ -161,7 +161,7 @@ export default function CronBuilder({
 
       {/* EN: Aggregate cron expression and localized summary into a single card while keeping upcoming runs in AutomationPreviewPanel.
           JA: Cron 式とローカライズ済み自然文サマリーを 1 枚のカードに集約（次回実行予定は AutomationPreviewPanel で表示）。 */}
-      <div className="rounded-2xl bg-pastel-blue/10 p-3 dark:bg-dream-bg/60">
+      <div className="rounded-2xl surface-inset p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-gray-500">{t('automation.cron_summary')}</span>
           <code className="rounded-xl bg-white/70 px-2 py-1 text-xs font-mono text-gray-700 dark:bg-dream-surface dark:text-gray-200">

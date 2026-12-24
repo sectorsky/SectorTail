@@ -61,7 +61,7 @@ export default function ServerPageNav({ items, active, label }: { items: Section
             aria-expanded={false}
             aria-controls={panelId}
             onClick={() => change(false)}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl bg-pastel-blue/20 px-3.5 text-left text-sm font-extrabold text-gray-800 dark:bg-dream-bg/60 dark:text-white"
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl surface-inset px-3.5 text-left text-sm font-extrabold text-gray-800 dark:text-white"
           >
             {CurrentIcon && <CurrentIcon size={18} className="shrink-0" />}
             <span className="min-w-0 flex-1 truncate">{current?.label}</span>

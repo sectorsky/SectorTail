@@ -82,7 +82,7 @@ export default function ServerCareCard({ server, lastBackup, onServerChanged }: 
     <SectionCard title={t('care.title')} icon={HeartHandshake} description={t('care.desc')}>
       <ul className="space-y-2.5">
         {rows.map(({ key, icon: Icon, on, title, detail, action }) => (
-          <li key={key} className="flex flex-wrap items-center gap-3 rounded-3xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+          <li key={key} className="flex flex-wrap items-center gap-3 rounded-3xl surface-inset p-4">
             <Icon size={20} aria-hidden="true" className="shrink-0 text-blue-600 dark:text-dream-neon-blue" />
             <div className="min-w-0 flex-1 basis-48">
               <p className="flex flex-wrap items-center gap-x-2 text-base font-extrabold text-gray-800 dark:text-white">

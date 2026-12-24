@@ -149,7 +149,7 @@ export default function AutomationScheduleTab({ schedule, presets, scheduleKinds
                   className={`rounded-xl border min-h-9 px-3 py-1 text-sm font-bold transition ${
                     active
                       ? 'border-pastel-pink bg-pastel-pink/30 text-gray-800 dark:border-dream-neon-pink dark:bg-dream-neon-pink/20 dark:text-white'
-                      : 'border-pastel-blue/30 bg-white/70 text-gray-600 hover:bg-pastel-blue/20 dark:border-dream-border dark:bg-dream-surface dark:text-gray-300'
+                      : 'border-line bg-white/70 text-gray-600 hover:bg-pastel-blue/20 dark:bg-dream-surface dark:text-gray-300'
                   }`}
                 >
                   {t(`automation.interval_preset.${preset.key}`)}

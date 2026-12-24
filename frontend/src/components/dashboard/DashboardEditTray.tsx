@@ -42,7 +42,7 @@ export default function DashboardEditTray({
             type="button"
             disabled={disabled}
             onClick={() => onAddWidget(item.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-dream-bg border border-pastel-purple/50 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-purple/25 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-well border border-pastel-purple/50 dark:border-dream-border text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-pastel-purple/25 dark:hover:bg-dream-surface shadow-xs transition-colors disabled:opacity-50"
           >
             <Plus size={13} className="text-gray-500 dark:text-dream-neon-purple" />
             <span>{t(`dashboard.widget_${item.id}`)}</span>

@@ -38,7 +38,7 @@ export default function SessionRow({ session, owner, busy, onSignOut }: { sessio
   ].filter(Boolean)
 
   return (
-    <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl surface-inset p-4">
       <MonitorSmartphone size={21} aria-hidden="true" className="shrink-0 text-gray-600 dark:text-gray-300" />
       <div className="min-w-0 flex-1 basis-52">
         <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-gray-800 dark:text-white">

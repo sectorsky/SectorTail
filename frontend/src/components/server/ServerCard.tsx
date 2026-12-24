@@ -113,7 +113,7 @@ export default function ServerCard({ server, tasks = [], selected = false, onTog
         </div>
       )}
       {setupTask && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-pastel-blue/20 px-4 py-2.5 text-sm font-bold text-gray-700 dark:bg-dream-bg/60 dark:text-gray-100">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl surface-inset px-4 py-2.5 text-sm font-bold text-gray-700 dark:text-gray-100">
           <span className="inline-flex items-center gap-2"><PuffySpinnerVisual sizeClass="w-4 h-4" /> {t(PHASES[setupTask.type])}</span>
           {cancellable && (
             <button type="button" disabled={cancelling} onClick={() => void actions.executeCancelDownload()} className={NOTICE_BUTTON}>
@@ -126,7 +126,7 @@ export default function ServerCard({ server, tasks = [], selected = false, onTog
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {tags.slice(0, 3).map((tag) => (
-            <button key={tag} type="button" onClick={() => onTagClick?.(tag)} className="min-h-8 rounded-full border border-pastel-blue/50 bg-pastel-blue/15 px-3 text-sm font-bold text-gray-700 hover:bg-pastel-blue/35 dark:border-dream-border dark:bg-dream-bg/70 dark:text-gray-200">
+            <button key={tag} type="button" onClick={() => onTagClick?.(tag)} className="min-h-8 rounded-full surface-inset px-3 text-sm font-bold text-gray-700 hover:bg-pastel-blue/35 dark:text-gray-200">
               #{tag}
             </button>
           ))}

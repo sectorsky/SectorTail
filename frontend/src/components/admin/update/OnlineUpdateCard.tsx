@@ -77,7 +77,7 @@ export default function OnlineUpdateCard({ info, checking, isBusy, onCheckNow, o
       </div>
 
       {isContainer && (
-        <div className="space-y-3 rounded-2xl bg-pastel-blue/15 p-4 dark:bg-dream-bg/60">
+        <div className="space-y-3 rounded-2xl surface-inset p-4">
           <p className="text-sm text-gray-700 dark:text-gray-200">{t('update.container.notice_desc')}</p>
           <CopyField label={t('update.container.command_label')} value={CONTAINER_COMMAND} />
         </div>

@@ -152,7 +152,7 @@ export default function ServerIconUploaderCard({
     <SectionCard title={t('server_settings.icon_title')} icon={ImageIcon} description={t('server_settings.icon_desc')}>
 
       {/* EN: Current icon and new crop preview layout. / JA: 現在のアイコンと新規クロッププレビューの並列表示。 */}
-      <div className="flex flex-wrap items-center gap-6 p-4 rounded-2xl bg-pastel-blue/10 dark:bg-dream-surface/60 border border-pastel-blue/20 dark:border-dream-border">
+      <div className="flex flex-wrap items-center gap-6 p-4 rounded-2xl surface-inset">
         <div className="flex items-center gap-3">
           <ServerIcon
             server={{ id: serverId, server_type: serverType as any, has_custom_icon: hasCustomIcon }}
@@ -205,8 +205,8 @@ export default function ServerIconUploaderCard({
           onClick={() => fileInputRef.current?.click()}
           className={`border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition ${
             isDragging
-              ? 'border-pastel-blue bg-pastel-blue/10 dark:bg-dream-surface'
-              : 'border-pastel-blue/40 dark:border-dream-border hover:border-pastel-blue bg-white/50 dark:bg-dream-surface/40'
+              ? 'border-pastel-blue bg-panel'
+              : 'border-line hover:border-pastel-blue bg-white/50 dark:bg-dream-surface'
           }`}
         >
           <input
