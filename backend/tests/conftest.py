@@ -36,8 +36,24 @@ from database import Base, get_db
 from httpx import ASGITransport, AsyncClient
 from main import app
 from models import User
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+
+@event.listens_for(Engine, "connect")
+def _skip_disk_sync_for_throwaway_databases(dbapi_connection, _connection_record):
+    """
+    EN: Stop SQLite from waiting for the disk on every commit. Test databases need not survive a power failure,
+        and creating the schema per test otherwise forces hundreds of thousands of flushes, which is slow on Windows.
+    JA: コミットごとのディスク同期待ちを省く。テスト用 DB は停電後に残る必要がなく、テストごとのスキーマ作成で
+        数十万回の書き込み同期が発生すると、特に Windows で遅くなるためである。
+    """
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA synchronous=OFF")
+    finally:
+        cursor.close()
 
 
 @pytest.fixture(autouse=True)

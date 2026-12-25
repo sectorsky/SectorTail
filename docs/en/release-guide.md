@@ -164,7 +164,7 @@ flowchart LR
 
 If you use **GitHub Desktop** together with the GitHub web UI, follow this step-by-step release sequence:
 1. **Commit & push on `dev` (GitHub Desktop)**: Confirm **Current branch** is `dev`, enter your commit summary, click **Commit to dev**, and click **Push origin**. Wait for all checks in GitHub **Actions** to turn green.
-2. **Merge `dev` into `main` (GitHub Web UI)**: Open **Pull requests -> New pull request**, set **`base: main` <- `compare: dev`**, click **Create pull request**, wait until all checks pass, and click **Merge pull request -> Confirm merge** (leave the `dev` branch intact—do not delete it).
+2. **Merge `dev` into `main` (GitHub Web UI)**: Open **Pull requests -> New pull request**, set **`base: main` <- `compare: dev`**, click **Create pull request**, wait until `CI gate` passes, and click **Merge pull request -> Confirm merge** (leave the `dev` branch intact—do not delete it).
 3. **Sync `main` locally (GitHub Desktop)**: Switch **Current branch** to `main`, click **Fetch origin**, and then click **Pull origin** so the newly merged commit appears at the top of `main`.
 4. **Create and push the `vX.Y.Z` tag (GitHub Desktop)**: Open the **History** tab on `main`, right-click the top merge commit, choose **Create Tag...**, enter `v<version>` (for example `v0.0.1`, matching `data/app-info.json`), click **Create Tag**, and click **Push origin**.
 5. **Return to `dev` (GitHub Desktop)**: Immediately switch **Current branch** back to `dev` so future work does not accidentally modify `main`.
@@ -172,9 +172,9 @@ If you use **GitHub Desktop** together with the GitHub web UI, follow this step-
 
 ### Standard Automated Workflow (`.github/workflows/release.yml`)
 
-Pushing any annotated tag matching `v*.*.*` triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml), which validates version parity, re-runs full verification gates, packages the clean ZIP + digests + CycloneDX SBOMs, and creates the GitHub Release via `softprops/action-gh-release@v2`.
+Pushing any annotated tag matching `v*.*.*` triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml), which requires the full CI to pass (reusing a full run of the same files from the last hour), validates version parity, packages the clean ZIP + digests + CycloneDX SBOMs, and creates the GitHub Release via `softprops/action-gh-release@v2`.
 
-1. **Confirm release branch readiness**: Ensure `main` has the finalized `data/app-info.json`, synchronized manifests, `CHANGELOG.{md,ja.md}`, `docs/release/v<version>/`, and docs, and confirm all CI checks (`ci`, `lint`, `design-lint`, including `--check-git-diff origin/main`) are green on `main`. (Check baseline repository settings in [`docs/release/v0.0.1/RELEASE_CHECKLIST.md`](../release/v0.0.1/RELEASE_CHECKLIST.md) and release gate sign-offs in the target version checklist.)
+1. **Confirm release branch readiness**: Ensure `main` has the finalized `data/app-info.json`, synchronized manifests, `CHANGELOG.{md,ja.md}`, `docs/release/v<version>/`, and docs, and confirm all CI checks (`CI gate` of `ci`, including `--check-git-diff origin/main`) are green on `main`. (Check baseline repository settings in [`docs/release/v0.0.1/RELEASE_CHECKLIST.md`](../release/v0.0.1/RELEASE_CHECKLIST.md) and release gate sign-offs in the target version checklist.)
 2. **Create and push the matching annotated tag**:
    ```bash
    git checkout main
@@ -183,7 +183,7 @@ Pushing any annotated tag matching `v*.*.*` triggers [`.github/workflows/release
    git tag -a "v${VERSION}" -m "Release v${VERSION}"
    git push origin "v${VERSION}"
    ```
-3. **Monitor Actions execution**: In GitHub Actions -> **release**, confirm the `build-and-release` job passes every gate (`Verify version SSOT & tag consistency`, `Run pre-release verification gates`, `Build clean release archive`, `Generate CycloneDX SBOMs & SHA256SUMS.txt`, and `Publish GitHub Release`).
+3. **Monitor Actions execution**: In GitHub Actions -> **release**, confirm that `verify / CI gate` passes and then every step of the `build-and-release` job (`Verify version SSOT & tag consistency`, `Verify generated metadata is committed`, `Build clean release archive`, `Generate CycloneDX SBOMs & SHA256SUMS.txt`, and `Publish GitHub Release`).
 4. **Finalize Release Notes & Latest Flag**: Open **Releases -> `v<version>` -> Edit release**, replace or structure the auto-generated draft notes using Section 6, ensure **"Set as a pre-release"** and **"Save draft"** are unchecked, ensure **"Set as the latest release"** is checked, and click **Update release**.
 
 ### Manual Packaging & Upload Fallback

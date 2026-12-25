@@ -11,6 +11,9 @@
 
 将来拡張や要望事項は [GitHub Issues](https://github.com/sectorsky/SectorTail/issues) にて管理します。
 
+### 変更 (Changed)
+- **検査を減らさない CI の高速化 (`ci.yml`, `release.yml`, `find_verified_run.py`, `conftest.py`)**: バックエンドのテストを並列化し、使い捨て DB のコミットごとのディスク同期待ちをなくしました。PR・`main`・リリースでは、まったく同じファイル一式を直近 1 時間以内に全件検証した結果を再利用します。脆弱性監査は毎回実行します。リリースは、Windows を含む全件 CI の合格後にだけ公開されます。`lint.yml` と `design-lint.yml` は `ci.yml` に統合し、必須ステータスチェックは `CI gate` 1 件になりました。
+
 ---
 
 ## [0.0.12] - 2026-12-25

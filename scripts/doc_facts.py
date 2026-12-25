@@ -208,7 +208,8 @@ def _check_python_classifiers(root: Path) -> list[str]:
     JA: pyproject.toml の classifiers が CI でテストする Python 版と完全に一致することを要求する。
     """
     ci = _read(root, ".github/workflows/ci.yml")
-    matrix = ci[ci.index("\n  backend:") : ci.index("steps:")]
+    backend_job = ci[ci.index("\n  backend:") :]
+    matrix = backend_job[: backend_job.index("steps:")]
     tested = set(re.findall(r"'(3\.\d+)'", matrix))
     declared = set(re.findall(r'"Programming Language :: Python :: (3\.\d+)"', _read(root, "pyproject.toml")))
     if tested != declared:

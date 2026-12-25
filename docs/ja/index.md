@@ -69,7 +69,7 @@
 | [`docs/en/operations.md`](../en/operations.md) | [`docs/ja/operations.md`](operations.md) | 運用担当者 | 運用担当者 / ログ・SFTP 変更時 | 同期済み | 2026-12-23 |
 | [`docs/en/updating-and-rollback.md`](../en/updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](updating-and-rollback.md) | 運用・リリース担当者 | 更新担当者 / SSOT・ZIP 変更時 | 同期済み | 2026-12-25 |
 | [`docs/en/uninstalling.md`](../en/uninstalling.md) | [`docs/ja/uninstalling.md`](uninstalling.md) | 利用者・運用担当者 | 運用担当者 / アンインストール・撤去手順 | 同期済み | 2026-12-23 |
-| [`docs/en/release-guide.md`](../en/release-guide.md) | [`docs/ja/release-guide.md`](release-guide.md) | リリース担当者・メンテナ | リリース担当者 / GitHub Releases 手順書 | 同期済み | 2026-12-23 |
+| [`docs/en/release-guide.md`](../en/release-guide.md) | [`docs/ja/release-guide.md`](release-guide.md) | リリース担当者・メンテナ | リリース担当者 / GitHub Releases 手順書 | 同期済み | 2026-12-25 |
 | [`docs/en/troubleshooting-and-faq.md`](../en/troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](troubleshooting-and-faq.md) | 利用者・運用担当者 | サポート担当者 / FAQ 追加時 | 同期済み | 2026-12-25 |
 | [`docs/en/architecture.md`](../en/architecture.md) | [`docs/ja/architecture.md`](architecture.md) | 開発者・AI | アーキテクト / 構造変更時 | 同期済み | 2026-12-25 |
 | [`docs/en/development.md`](../en/development.md) | [`docs/ja/development.md`](development.md) | 開発者・AI | 開発担当者 / ツール・i18n 変更時 | 同期済み | 2026-12-23 |
