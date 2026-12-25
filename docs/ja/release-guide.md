@@ -164,7 +164,7 @@ flowchart LR
 
 普段 **GitHub Desktop** と GitHub Web 画面で操作する場合は、以下の順番で安全にリリースできます:
 1. **`dev` でコミット＆プッシュ（GitHub Desktop）**: 上部の **Current branch** が `dev` であることを確認し、Summary を入力して **Commit to dev** → **Push origin** をクリックします。GitHub の **Actions** タブで全チェックが緑になるのを待ちます。
-2. **`dev` から `main` へ Pull Request を作成・マージ（GitHub Web 画面）**: **Pull requests -> New pull request** を開き、**`base: main` ← `compare: dev`** を選択して **Create pull request** を押します。全チェック通過後に **Merge pull request -> Confirm merge** を押します（完了画面の `Delete branch` は押さないでください）。
+2. **`dev` から `main` へ Pull Request を作成・マージ（GitHub Web 画面）**: **Pull requests -> New pull request** を開き、**`base: main` ← `compare: dev`** を選択して **Create pull request** を押します。`CI gate` の合格後に **Merge pull request -> Confirm merge** を押します（完了画面の `Delete branch` は押さないでください）。
 3. **`main` を最新化（GitHub Desktop）**: **Current branch** を `main` へ切り替え、**Fetch origin** → **Pull origin** をクリックしてマージ済みコミットをローカルへ取り込みます。
 4. **`vX.Y.Z` タグを作成してプッシュ（GitHub Desktop）**: `main` のまま左ペインの **History** タブを開き、一番上のマージコミットを右クリック → **Create Tag...** を選択し、`v<version>`（例: `v0.0.1`、`data/app-info.json` と一致）を入力して **Create Tag** → 上部の **Push origin** をクリックします。
 5. **`dev` ブランチへ戻す（GitHub Desktop）**: 誤って `main` を直接編集しないよう、すぐ **Current branch** を `dev` に戻しておきます。
@@ -172,9 +172,9 @@ flowchart LR
 
 ### 標準の自動公開フロー（`.github/workflows/release.yml` 利用）
 
-`v*.*.*` 形式の注釈付きタグをプッシュすると [`.github/workflows/release.yml`](../../.github/workflows/release.yml) が自動実行され、バージョン一致検証・全ゲート再検査・配布 ZIP / `.sha256` / `SHA256SUMS.txt` / CycloneDX SBOM 2 点の生成・GitHub Release 作成（`softprops/action-gh-release@v2`）まで一括完了します。
+`v*.*.*` 形式の注釈付きタグをプッシュすると [`.github/workflows/release.yml`](../../.github/workflows/release.yml) が自動実行され、全件 CI の合格確認（同じファイル一式の直近 1 時間以内の全件実行は再利用）・バージョン一致検証・配布 ZIP / `.sha256` / `SHA256SUMS.txt` / CycloneDX SBOM 2 点の生成・GitHub Release 作成（`softprops/action-gh-release@v2`）まで一括完了します。
 
-1. **公開ブランチ (`main`) の準備**: バージョン番号・`CHANGELOG.{md,ja.md}`・`docs/release/v<version>/`・各種ドキュメントの確定コミットを `main` へマージ・プッシュし、GitHub Actions（`ci` / `lint` / `design-lint`、および PR 時の `--check-git-diff origin/main`）がすべて緑（Success）であることを確認します。（GitHub セキュリティ設定項目は [`v0.0.1 RELEASE_CHECKLIST.ja.md`](../release/v0.0.1/RELEASE_CHECKLIST.ja.md)、対象版のリリースゲート判定は対象版チェックリストを確認してください。）
+1. **公開ブランチ (`main`) の準備**: バージョン番号・`CHANGELOG.{md,ja.md}`・`docs/release/v<version>/`・各種ドキュメントの確定コミットを `main` へマージ・プッシュし、GitHub Actions（`ci` の `CI gate`、および PR 時の `--check-git-diff origin/main`）がすべて緑（Success）であることを確認します。（GitHub セキュリティ設定項目は [`v0.0.1 RELEASE_CHECKLIST.ja.md`](../release/v0.0.1/RELEASE_CHECKLIST.ja.md)、対象版のリリースゲート判定は対象版チェックリストを確認してください。）
 2. **一致する注釈付きタグを作成してプッシュ**:
    ```bash
    git checkout main
@@ -183,7 +183,7 @@ flowchart LR
    git tag -a "v${VERSION}" -m "Release v${VERSION}"
    git push origin "v${VERSION}"
    ```
-3. **Actions の完走確認**: GitHub 上の **Actions -> release** ワークフローを開き、`build-and-release` ジョブの全ステップ（タグ整合性検査、統合検証ゲート、クリーン配布 ZIP 生成、SBOM＆チェックサム生成、GitHub Release 公開）が成功したことを確認します。
+3. **Actions の完走確認**: GitHub 上の **Actions -> release** ワークフローを開き、`verify / CI gate` の合格と、`build-and-release` ジョブの全ステップ（タグ整合性検査、生成メタデータの反映漏れ検査、クリーン配布 ZIP 生成、SBOM＆チェックサム生成、GitHub Release 公開）が成功したことを確認します。
 4. **リリースノート編集と Latest 設定確認**: GitHub の **Releases -> `v<version>` -> Edit release** を開き、第 6 節のテンプレートに従ってリリースノートを整えた上で、**「Set as a pre-release」と「Save draft」が OFF**、**「Set as the latest release」が ON** になっていることを確認して **Update release** を保存します。
 
 ### 手動ビルド・手動アップロード手順（フォールバック）

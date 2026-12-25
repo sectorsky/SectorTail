@@ -1,6 +1,6 @@
 # ==============================================================================
-# EN: GitHub Actions Workflow: Continuous Integration (Backend, Frontend, E2E, Security, Container)
-# JA: GitHub Actions ワークフロー: 継続的インテグレーション（バックエンド・フロントエンド・E2E・セキュリティ・コンテナ）
+# EN: GitHub Actions Workflow: Continuous Integration (Static, Backend, Frontend, E2E, Security, Container)
+# JA: GitHub Actions ワークフロー: 継続的インテグレーション（静的検査・バックエンド・フロントエンド・E2E・セキュリティ・コンテナ）
 # ==============================================================================
 name: ci
 
@@ -14,16 +14,128 @@ on:
       - main
       - dev
   workflow_dispatch:
+  # EN: release.yml calls this workflow so that nothing is published without the same checks.
+  # JA: 同じ検査を通らずに公開されることがないよう、release.yml からも呼び出す。
+  workflow_call:
 
 permissions:
   contents: read
+  actions: read
+
+# EN: A newer push replaces the running checks on dev and pull requests. Runs on main and tags always finish.
+# JA: dev と PR では新しいプッシュが実行中の検査を置き換える。main とタグの実行は必ず完走させる。
+concurrency:
+  group: ci-${{ github.event_name }}-${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/dev') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' }}
 
 env:
   PYTHONUTF8: '1'
 
 jobs:
+  # EN: Skip the heavy jobs only when a full push run verified the identical files within the last hour.
+  #     Pushes to dev and manual runs always execute everything.
+  # JA: 同一のファイル一式を直近 1 時間以内の push で全件検証済みの場合だけ、重いジョブを省略する。
+  #     dev へのプッシュと手動実行では、常にすべてを実行する。
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      reuse: ${{ steps.lookup.outputs.reuse || 'false' }}
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Look for a verified run of the same files / 同一内容の検証済み実行の検索
+        id: lookup
+        if: github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/find_verified_run.py
+
+  static:
+    name: Static Analysis & Compliance
+    runs-on: ubuntu-latest
+
+    steps:
+      # EN: Only the one-sided doc check on pull requests compares against history.
+      # JA: 履歴との比較が必要なのは、PR での文書片側更新検査だけである。
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ruff and configuration validation dependencies / Ruff および設定検証依存の導入
+        run: python -m pip install ruff "pydantic>=2.12.5" "pydantic-settings==2.16.3"
+
+      - name: Run Ruff static analysis / Ruff 静的解析の実行
+        run: ruff check backend scripts .github/scripts
+
+      - name: Run repository static compliance audits / 静的監査スクリプト群の実行
+        run: |
+          python scripts/check_app_info_sync.py
+          python scripts/check_config.py
+          python scripts/check_comments.py --strict
+          python scripts/check_spdx.py
+          python scripts/check_i18n.py
+          python scripts/check_design.py
+          python scripts/check_docs_sync.py --strict --require-full-tree
+
+      # EN: Require a merge base first, because the script treats an unreadable history as "nothing changed".
+      # JA: スクリプトは履歴を読めない場合に「変更なし」とみなすため、先にマージベースの存在を必須とする。
+      - name: Verify bilingual doc diff parity on PR / PR のバイリンガル文書片側更新検査
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          git merge-base "${BASE_REF}" HEAD
+          python scripts/check_docs_sync.py --check-git-diff "${BASE_REF}"
+
+  # EN: New vulnerabilities appear without any change to the files, so this job never reuses a result.
+  # JA: 脆弱性はファイルに変更がなくても新たに公開されるため、このジョブは結果を再利用しない。
+  audit:
+    name: Dependency Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository / リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Set up Python / Python のセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js / Node.js のセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # EN: Temporarily ignore CVE-2026-137940 because Pillow 13.0.0 is latest with no upstream patch yet
+      #     (fix_versions: []); it affects PIL.ImageMath mode-I TIFF division/modulo, which SectorTail never calls.
+      #     Remove this flag once a patched Pillow release is available.
+      # JA: Pillow 13.0.0 は最新版で上流修正版が未公開 (fix_versions: []) のため、SectorTail が未使用の
+      #     PIL.ImageMath mode-I TIFF 除算/剰余不具合 (CVE-2026-137940) を暫定除外する。修正版公開後に削除すること。
+      - name: Run pip-audit on Python dependency manifests / Python 依存脆弱性スキャン
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
+          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
+
+      - name: Run npm audit on frontend dependencies / Node.js 依存脆弱性スキャン
+        working-directory: frontend
+        run: npm audit --package-lock-only --audit-level=high
+
   backend:
     name: Backend (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: plan
+    if: needs.plan.outputs.reuse != 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -37,8 +149,6 @@ jobs:
     steps:
       - name: Check out repository / リポジトリのチェックアウト
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Python / Python のセットアップ
         uses: actions/setup-python@v5
@@ -48,17 +158,25 @@ jobs:
           cache-dependency-path: 'backend/requirements*.txt'
 
       - name: Install backend dependencies and test tools / 依存関係とテストツールの導入
+        shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt pytest pytest-asyncio ruff
+          python -m pip install -r backend/requirements.txt pytest pytest-asyncio pytest-xdist
 
-      - name: Run Ruff static analysis / Ruff 静的解析の実行
-        run: ruff check backend scripts
-
+      # EN: Use all four vCPUs of the runner. Python 3.12 stays serial to reveal tests that depend on their order.
+      # JA: ランナーの 4 vCPU をすべて使う。順序に依存するテストを検出できるよう、Python 3.12 は直列のまま実行する。
       - name: Run pytest suite / pytest バックエンドテストの実行
+        env:
+          PYTEST_ADDOPTS: ${{ matrix.python-version != '3.12' && '-n 4 --dist loadfile' || '' }}
         run: python -m pytest -W default backend/tests
 
-      - name: Run repository static compliance audits / 静的監査スクリプト群の実行
+      # EN: The static job covers Linux. One Windows run keeps checking path, newline, and encoding handling.
+      #     Use bash because PowerShell may report only the exit code of the last command.
+      # JA: Linux は static ジョブで検査する。パス・改行・文字コードの扱いを確かめるため、Windows でも 1 回実行する。
+      #     PowerShell は最後のコマンドの終了コードしか報告しない場合があるため、bash を使う。
+      - name: Run repository static compliance audits on Windows / Windows での静的監査スクリプト群の実行
+        if: matrix.os == 'windows-latest' && matrix.python-version == '3.13'
+        shell: bash
         run: |
           python scripts/check_app_info_sync.py
           python scripts/check_config.py
@@ -67,15 +185,10 @@ jobs:
           python scripts/check_i18n.py
           python scripts/check_docs_sync.py --strict --require-full-tree
 
-      - name: Verify bilingual doc diff parity on PR / PR のバイリンガル文書片側更新検査
-        if: github.event_name == 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
-        shell: bash
-        run: |
-          git fetch origin "${{ github.base_ref }}" --depth=50 || true
-          python scripts/check_docs_sync.py --check-git-diff "origin/${{ github.base_ref }}"
-
   frontend:
     name: Frontend (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    needs: plan
+    if: needs.plan.outputs.reuse != 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -102,11 +215,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-
-      - name: Set up Python for design lint / デザイン検査用 Python のセットアップ
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
 
       - name: Install frontend dependencies (Linux) / フロントエンド依存関係のインストール (Linux)
         if: runner.os != 'Windows'
@@ -142,21 +250,35 @@ jobs:
           }
           exit 1
 
-      - name: Sync app-info and run TypeScript, ESLint, Vitest, Build, License Checks / 型・静的解析・単体テスト・ビルド・ライセンス検証
+      - name: Sync app-info / アプリ情報の同期
+        working-directory: frontend
+        run: npm run sync-app-info
+
+      # EN: Type and lint results do not depend on the OS. The production build below still type-checks on Windows.
+      # JA: 型検査と Lint の結果は OS に依存しない。Windows でも、後続の本番ビルドが型検査を行う。
+      - name: Run TypeScript and ESLint / 型検査と静的解析
+        if: runner.os != 'Windows'
         working-directory: frontend
         run: |
-          npm run sync-app-info
           npx tsc --noEmit
           npm run lint
-          npm run test:unit
-          npm run build
-          node scripts/validate-licenses.js
 
-      - name: Run design token linter / UI デザイントークン整合性リンターの実行
-        run: python scripts/check_design.py
+      - name: Run Vitest / 単体テスト
+        working-directory: frontend
+        run: npm run test:unit
+
+      - name: Build for production / 本番ビルド
+        working-directory: frontend
+        run: npm run build
+
+      - name: Validate licenses / ライセンス検証
+        working-directory: frontend
+        run: node scripts/validate-licenses.js
 
   e2e:
     name: Browser E2E Smoke (Playwright)
+    needs: plan
+    if: needs.plan.outputs.reuse != 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -201,45 +323,40 @@ jobs:
             frontend/test-results
           retention-days: 7
 
-  security-and-container:
-    name: Dependency Security & Docker Build
+  docker:
+    name: Docker Build
+    needs: plan
+    if: needs.plan.outputs.reuse != 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out repository / リポジトリのチェックアウト
         uses: actions/checkout@v4
 
-      - name: Set up Python / Python のセットアップ
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Set up Node.js / Node.js のセットアップ
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: 'frontend/package-lock.json'
-
-      # EN: Temporarily ignore CVE-2026-137940 because Pillow 13.0.0 is latest with no upstream patch yet
-      #     (fix_versions: []); it affects PIL.ImageMath mode-I TIFF division/modulo, which SectorTail never calls.
-      #     Remove this flag once a patched Pillow release is available.
-      # JA: Pillow 13.0.0 は最新版で上流修正版が未公開 (fix_versions: []) のため、SectorTail が未使用の
-      #     PIL.ImageMath mode-I TIFF 除算/剰余不具合 (CVE-2026-137940) を暫定除外する。修正版公開後に削除すること。
-      - name: Run pip-audit on Python dependency manifests / Python 依存脆弱性スキャン
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install pip-audit
-          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements.txt --progress-spinner=off
-          pip-audit --cache-dir "${{ runner.temp }}/pip-audit-cache" --ignore-vuln CVE-2026-137940 -r backend/requirements-termux.txt --progress-spinner=off
-
-      - name: Run npm audit on frontend dependencies / Node.js 依存脆弱性スキャン
-        working-directory: frontend
-        run: |
-          npm ci
-          npm audit --audit-level=high
-
       - name: Validate Docker Compose & build OCI image / Docker Compose 検証およびコンテナビルド検証
         run: |
           docker compose config --quiet
           docker build -t sectortail:ci-test .
+
+  # EN: The only required status check. It always reports, and accepts skipped jobs only when a result is reused.
+  # JA: 唯一の必須ステータスチェック。必ず結果を報告し、スキップされたジョブは結果を再利用した場合だけ認める。
+  gate:
+    name: CI gate
+    if: always()
+    needs: [plan, static, audit, backend, frontend, e2e, docker]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require every job to pass / 全ジョブの合格を確認
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "${NEEDS}"
+          jq -e '
+            (.plan.outputs.reuse == "true") as $reuse
+            | to_entries
+            | all(
+                .value.result == "success"
+                or ($reuse and .value.result == "skipped" and (.key | IN("backend", "frontend", "e2e", "docker")))
+              )
+          ' <<< "${NEEDS}"

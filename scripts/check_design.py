@@ -8,9 +8,9 @@ EN: SectorTail UI design consistency linter.
 JA: SectorTail デザイン一貫性リンター。
 
 EN: Detects prohibited design patterns defined in DESIGN.md and AGENTS.md within frontend/src.
-    Exits with code 1 if violations are found. Executed via GitHub Actions (design-lint).
+    Exits with code 1 if violations are found. Executed via GitHub Actions (ci).
 JA: DESIGN.md / AGENTS.md で定めた禁止パターンを frontend/src から検出し、
-    違反があれば終了コード 1 で失敗させる。GitHub Actions (design-lint) から実行される想定。
+    違反があれば終了コード 1 で失敗させる。GitHub Actions (ci) から実行される想定。
 
 Allowed HEX values (external service fixed colors, etc.) / 許可される HEX:
   - Minecraft color codes (e.g. #55FF55) when line contains 'minecraft' or 'motd'.

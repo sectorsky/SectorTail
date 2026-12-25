@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+### Changed
+- **Faster CI without fewer checks (`ci.yml`, `release.yml`, `find_verified_run.py`, `conftest.py`)**: Backend tests run in parallel and no longer wait for the disk on every commit of a throwaway database. Pull requests, `main`, and releases reuse a full run of exactly the same files from the last hour, while security audits always run. A release is now published only after the full CI, including Windows, has passed. `lint.yml` and `design-lint.yml` are part of `ci.yml`, and `CI gate` is the single required status check.
+
 ---
 
 ## [0.0.12] - 2026-12-25

@@ -10,11 +10,22 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # EN: Publish only files that passed the full CI, including Windows. A run from the last hour is reused.
+  # JA: Windows を含む全件 CI に合格したファイルだけを公開する。直近 1 時間以内の実行結果は再利用する。
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+
   build-and-release:
+    needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Check out repository / リポジトリのチェックアウト
@@ -34,10 +45,10 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'backend/requirements*.txt'
 
-      - name: Install backend and QA dependencies / バックエンドおよび検証ツールの導入
+      - name: Install backend and SBOM dependencies / バックエンドおよび SBOM ツールの導入
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r backend/requirements.txt pytest pytest-asyncio ruff cyclonedx-bom
+          python -m pip install -r backend/requirements.txt cyclonedx-bom
 
       - name: Install frontend dependencies / フロントエンド依存関係のインストール
         working-directory: frontend
@@ -59,9 +70,7 @@ jobs:
           echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "archive_name=SectorTail-v${APP_VERSION}.zip" >> "$GITHUB_OUTPUT"
 
-      # EN: Execute full static, backend, frontend, and license compliance gates before packaging.
-      # JA: リリースアーカイブ生成前に静的監査・テスト・ビルド・ライセンス検証を全件実行する。
-      - name: Run pre-release verification gates / リリース前統合検証ゲートの実行
+      - name: Verify generated metadata is committed / 生成メタデータの反映漏れ検査
         run: |
           node frontend/scripts/sync-app-info.js
           git diff --exit-code \
@@ -70,21 +79,6 @@ jobs:
             frontend/src/lib/appInfo.generated.json \
             frontend/public/manifest.json \
             pyproject.toml
-          ruff check backend scripts
-          python -m pytest -W default backend/tests
-          python scripts/check_app_info_sync.py
-          python scripts/check_config.py
-          python scripts/check_comments.py --strict
-          python scripts/check_spdx.py
-          python scripts/check_i18n.py
-          python scripts/check_docs_sync.py --strict --require-full-tree
-          python scripts/check_design.py
-          cd frontend
-          npx tsc --noEmit
-          npm run lint
-          npm run test:unit
-          npm run build
-          node scripts/validate-licenses.js
 
       # EN: Package production-safe files via shared update_archive helper and verify mandatory contents.
       # JA: 共通 update_archive モジュール経由で安全なリリースアーカイブを生成し、必須ファイルおよび除外条件を検査する。

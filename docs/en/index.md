@@ -69,7 +69,7 @@ Welcome to the official **SectorTail v0.0.12** documentation library. Every tech
 | [`docs/en/operations.md`](operations.md) | [`docs/ja/operations.md`](../ja/operations.md) | Operators | Ops Owner / Logging/SFTP/DB changes | Synced | 2026-12-23 |
 | [`docs/en/updating-and-rollback.md`](updating-and-rollback.md) | [`docs/ja/updating-and-rollback.md`](../ja/updating-and-rollback.md) | Operators, Release Mgrs | Release Owner / Updater/SSOT changes | Synced | 2026-12-25 |
 | [`docs/en/uninstalling.md`](uninstalling.md) | [`docs/ja/uninstalling.md`](../ja/uninstalling.md) | Users, Operators | Ops Owner / Removal & cleanup steps | Synced | 2026-12-23 |
-| [`docs/en/release-guide.md`](release-guide.md) | [`docs/ja/release-guide.md`](../ja/release-guide.md) | Release Mgrs, Maintainers | Release Owner / GitHub Releases runbook | Synced | 2026-12-23 |
+| [`docs/en/release-guide.md`](release-guide.md) | [`docs/ja/release-guide.md`](../ja/release-guide.md) | Release Mgrs, Maintainers | Release Owner / GitHub Releases runbook | Synced | 2026-12-25 |
 | [`docs/en/troubleshooting-and-faq.md`](troubleshooting-and-faq.md) | [`docs/ja/troubleshooting-and-faq.md`](../ja/troubleshooting-and-faq.md) | Users, Operators | Support Owner / Common failure modes | Synced | 2026-12-25 |
 | [`docs/en/architecture.md`](architecture.md) | [`docs/ja/architecture.md`](../ja/architecture.md) | Developers, AI | Architect / Module/service changes | Synced | 2026-12-25 |
 | [`docs/en/development.md`](development.md) | [`docs/ja/development.md`](../ja/development.md) | Developers, AI | Dev Owner / Toolchain or i18n changes | Synced | 2026-12-23 |
