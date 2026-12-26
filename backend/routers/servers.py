@@ -1633,7 +1633,7 @@ async def create_server(
     if port_secondary is not None and not (1 <= port_secondary <= 65535):
         raise HTTPException(400, detail=f"i18n:api.servers.invalid_port?port={port_secondary}")
 
-    from services.path_safety import UnsafePathError, resolve_within
+    from services.path_safety import UnsafePathError, is_staging_name, resolve_within
 
     clean_name = (payload.name or "").strip()
     if (
@@ -1643,6 +1643,7 @@ async def create_server(
         or "\\" in clean_name
         or "\x00" in clean_name
         or ".." in clean_name
+        or is_staging_name(clean_name)
     ):
         raise HTTPException(400, detail="i18n:api.servers.invalid_server_name")
     try:

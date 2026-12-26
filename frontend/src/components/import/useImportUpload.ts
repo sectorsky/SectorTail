@@ -2,237 +2,149 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Custom hook managing archive/folder upload import session lifecycle and isolated upload form state.
- * JA: アーカイブおよびフォルダのアップロードインポートセッションと独立したフォーム状態を管理するカスタムフック。
+ * EN: State of the upload screens: the session being edited, its settings, and either an archive sent from here or the
+ *     folder upload that keeps running outside the screen.
+ * JA: アップロード画面の状態。編集中のセッションとその設定に加え、この画面から送る圧縮ファイル、または画面の外で動き
+ *     続けるフォルダのアップロードを扱う。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import toast from 'react-hot-toast'
 
 import { serverApi } from '@/lib/api'
+import {
+  chooseFolder, getFolderUpload, markFolderCommitted, pauseFolderUpload, resetFolderUpload, toUploadError, type UploadError,
+} from '@/lib/import/folderUpload'
+import type { FolderSource } from '@/lib/import/folderScan'
 import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
-import { getCategoryByServerType, getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
-import {
-  buildFolderManifest,
-  collectDropEntries,
-  collectPickerEntries,
-  uploadArchiveChunks,
-  uploadFolderFiles,
-  UploadSourceChangedError,
-  type FolderEntry,
-} from '@/lib/importUpload'
-import {
-  DEFAULT_UPLOAD_FORM,
-  mergeUploadFormFromSessionData,
-  type UploadImportFormState,
-} from './importUploadHelpers'
+import { getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
+import { uploadArchiveChunks, UploadSourceChangedError } from '@/lib/importUpload'
+import { DEFAULT_UPLOAD_FORM, mergeUploadFormFromSessionData, type UploadImportFormState } from './importUploadHelpers'
+import { useFolderUpload } from './useFolderUpload'
 import { useImportSession } from './useImportSession'
 
-export type { UploadImportFormState }
 export const TERMINAL_IMPORT_STATES = ['completed', 'failed', 'cancelled', 'expired']
-const ACTIVE_IMPORT_STATES = ['created', 'uploading', 'extracting', 'processing', 'registering', 'commit_pending']
+const RECEIVING_STATES = ['created', 'uploading', 'interrupted']
 
-export function useImportUpload({
-  onClose,
-  onImported,
-  t,
-}: {
-  onClose: () => void
-  onImported: () => void
-  t: (key: string, params?: Record<string, any>) => string
-}) {
-  const [kind, setKind] = useState<'archive' | 'folder'>('archive')
+export function useImportUpload({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const folder = useFolderUpload()
+  const [kind, setKind] = useState<'archive' | 'folder'>(folder.phase === 'idle' ? 'archive' : 'folder')
   const [archiveFile, setArchiveFile] = useState<File | null>(null)
-  const [folderEntries, setFolderEntries] = useState<FolderEntry[]>([])
-  const [dragOver, setDragOver] = useState(false)
-  const [processingFiles, setProcessingFiles] = useState(false)
-  const [sessionId, setSessionId] = useState<string | null>(null)
-  const [limits, setLimits] = useState<{ chunk_size_bytes: number; folder_parallel: number } | null>(null)
+  const [archiveSessionId, setArchiveSessionId] = useState<string | null>(null)
+  /** EN: An earlier folder upload that this tab is not sending. JA: このタブでは送信していない、以前のフォルダのアップロード。 */
+  const [unfinished, setUnfinished] = useState<any>(null)
   const [storage, setStorage] = useState<{ free_bytes: number; required_bytes: number; sufficient: boolean } | null>(null)
   const [form, setForm] = useState<UploadImportFormState>(DEFAULT_UPLOAD_FORM)
-  const [showSnapshot, setShowSnapshot] = useState(false)
   const [versionsLoading, setVersionsLoading] = useState(true)
   const [eulaChecked, setEulaChecked] = useState(false)
-  const [error, setError] = useState<{ code: string; i18nKey: string; params: Record<string, any> } | null>(null)
-  const [showDetail, setShowDetail] = useState(false)
-  const [uploading, setUploading] = useState(false)
-
-  const uploadStarted = useRef(false)
+  const [error, setError] = useState<UploadError | null>(null)
+  const [sendingArchive, setSendingArchive] = useState(false)
   const userTouchedServerType = useRef(false)
   const lastSyncedDetectedType = useRef('')
 
-  const {
-    session,
-    busy,
-    patchError,
-    clearPatchError,
-    patchSession,
-    flushPatch,
-    commitSession,
-    cancelSession,
-    refresh,
-  } = useImportSession(sessionId)
-
-  const isBedrock = form.server_type === 'bedrock'
-  const isProxy = isProxyServerType(form.server_type)
+  const sessionId: string | null = folder.session?.id ?? archiveSessionId
+  const { session, busy, patchError, clearPatchError, patchSession, flushPatch, commitSession, cancelSession, refresh } = useImportSession(sessionId)
   const status = session?.status || ''
+  const isProxy = isProxyServerType(form.server_type)
   const eulaKnown = Boolean(session?.config?.eula_accepted)
-  const warnings: any[] = useMemo(() => (Array.isArray(session?.config?.warnings) ? session!.config.warnings : []), [session])
-  const sanitized: any[] = useMemo(() => (Array.isArray(session?.config?.sanitized) ? session!.config.sanitized : []), [session])
 
-  const applyCreateResponse = useCallback((data: any) => {
-    if (data.limits) setLimits(data.limits)
+  const applyResponse = useCallback((data: any) => {
     if (data.storage) setStorage(data.storage)
-
-    const detectedType = data.server_type || data.detected_type || data.config?.server_type || data.config?.detected_type
-    if (detectedType) {
-      getCategoryByServerType(detectedType)
-      lastSyncedDetectedType.current = String(detectedType)
-    }
-
-    setForm((f) => mergeUploadFormFromSessionData(f, data))
+    const detected = data.server_type || data.config?.server_type
+    if (detected) lastSyncedDetectedType.current = String(detected)
+    setForm((current) => mergeUploadFormFromSessionData(current, data))
   }, [])
+
+  useEffect(() => {
+    if (folder.session) applyResponse(folder.session)
+  }, [folder.session, applyResponse])
 
   useEffect(() => {
     if (userTouchedServerType.current || !session?.config) return
-    const detectedType = session.config.detected_type || session.config.server_type
-    const detectedVer = session.config.detected_version || session.config.mc_version
-    if (detectedType && String(detectedType) !== lastSyncedDetectedType.current) {
-      getCategoryByServerType(detectedType)
-      lastSyncedDetectedType.current = String(detectedType)
-      const nextType = String(detectedType)
-      const nextVer = detectedVer ? String(detectedVer) : ''
-      setForm((f) => ({
-        ...f,
-        server_type: nextType,
-        mc_version: nextVer || f.mc_version,
-        java_version: session.config?.java_version
-          ? String(session.config.java_version)
-          : String(getRecommendedJava(nextVer || f.mc_version, nextType)),
-      }))
-    }
+    const type = String(session.config.detected_type || session.config.server_type || '')
+    if (!type || type === lastSyncedDetectedType.current) return
+    lastSyncedDetectedType.current = type
+    const version = String(session.config.detected_version || session.config.mc_version || '')
+    setForm((current) => ({
+      ...current,
+      server_type: type,
+      mc_version: version || current.mc_version,
+      java_version: String(session.config.java_version || getRecommendedJava(version || current.mc_version, type)),
+    }))
   }, [session?.config])
 
-  const handleError = useCallback((e: any) => {
-    const detail = e?.response?.data?.detail
-    if (e instanceof UploadSourceChangedError) {
-      setError({ code: 'IMPORT_SOURCE_CHANGED', i18nKey: 'api.import.source_changed', params: {} })
-    } else if (detail && typeof detail === 'object' && detail.code) {
-      setError({ code: detail.code, i18nKey: detail.i18n_key, params: detail.params || {} })
-    } else {
-      logger.error('Import upload error', e)
-      setError({ code: 'IMPORT_INTERNAL', i18nKey: 'api.import.internal_error', params: {} })
-    }
-  }, [])
+  useEffect(() => {
+    if (sessionId) return
+    let active = true
+    serverApi.importListSessions({ limit: 5 })
+      .then((res) => {
+        const found = (res.data.items || []).find((item: any) => (
+          item.status === 'commit_pending' || RECEIVING_STATES.includes(item.status)
+        ) && ['archive', 'folder'].includes(item.import_type))
+        if (!active || !found || getFolderUpload().phase !== 'idle') return
+        setKind(found.import_type)
+        if (found.import_type === 'folder' && !found.upload_complete) setUnfinished(found)
+        else {
+          setArchiveSessionId(found.id)
+          applyResponse(found)
+        }
+      })
+      .catch((err) => logger.warn('Failed to fetch active import sessions', err))
+    return () => { active = false }
+  }, [sessionId, applyResponse])
 
-  const startUpload = useCallback(async (id: string, file: File | null, entries: FolderEntry[], lim: { chunk_size_bytes: number; folder_parallel: number }) => {
-    if (uploadStarted.current) return
-    uploadStarted.current = true
-    setUploading(true)
-    try {
-      const st = await serverApi.importGetSession(id)
-      if (file) {
-        const next = Number(st.data?.resume?.next_chunk_index ?? 0)
-        await uploadArchiveChunks(id, file, lim.chunk_size_bytes, next)
-      } else {
-        const received: string[] = st.data?.resume?.received_files || []
-        await uploadFolderFiles(id, entries, lim.folder_parallel, received)
-      }
-      await refresh()
-    } catch (e: any) {
-      handleError(e)
-    } finally {
-      setUploading(false)
-    }
-  }, [handleError, refresh])
-
-  const selectSource = useCallback(async (file: File | null, entries: FolderEntry[]) => {
+  const startOver = useCallback(() => {
     setError(null)
     clearPatchError()
+    setStorage(null)
+    setUnfinished(null)
     userTouchedServerType.current = false
     lastSyncedDetectedType.current = ''
-    if (sessionId) {
-      try { await serverApi.importCancel(sessionId) } catch { /* ignore stale session cancellation failure */ }
-      setSessionId(null)
-      setStorage(null)
-      setLimits(null)
-      uploadStarted.current = false
-    }
+  }, [clearPatchError])
+
+  const selectFolder = (source: FolderSource) => {
+    const resume = unfinished
+    startOver()
+    void chooseFolder(source, resume)
+  }
+
+  const selectArchive = async (file: File) => {
+    startOver()
+    if (sessionId) await serverApi.importCancel(sessionId).catch(() => undefined)
+    setArchiveFile(file)
+    setSendingArchive(true)
     try {
-      const res = file
-        ? await serverApi.importCreateSession({ import_type: 'archive', file_name: file.name, total_bytes: file.size })
-        : await serverApi.importCreateSession({ import_type: 'folder', manifest: buildFolderManifest(entries) })
-      const data = res.data
-      setSessionId(data.id)
-      applyCreateResponse(data)
-      void startUpload(data.id, file, entries, data.limits)
+      const { data } = await serverApi.importCreateSession({ import_type: 'archive', file_name: file.name, total_bytes: file.size })
+      setArchiveSessionId(data.id)
+      applyResponse(data)
+      await uploadArchiveChunks(data.id, file, data.limits.chunk_size_bytes, 0)
+      await refresh()
     } catch (e: any) {
-      handleError(e)
+      setError(e instanceof UploadSourceChangedError
+        ? { code: 'IMPORT_SOURCE_CHANGED', i18nKey: 'api.import.source_changed', params: { path: file.name } }
+        : toUploadError(e))
+    } finally {
+      setSendingArchive(false)
     }
-  }, [sessionId, applyCreateResponse, startUpload, handleError, clearPatchError])
+  }
 
   useEffect(() => {
-    if (!sessionId) {
-      serverApi.importListSessions({ limit: 5 })
-        .then(res => {
-          const active = (res.data.items || []).find((s: any) => ['created', 'uploading', 'commit_pending'].includes(s.status))
-          if (active) {
-            setSessionId(active.id)
-            applyCreateResponse(active)
-          }
-        })
-        .catch((err) => logger.warn('Failed to fetch active import sessions', err))
-    }
-  }, [sessionId, applyCreateResponse])
-
-  const onDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault()
-    setDragOver(false)
-    setProcessingFiles(true)
-    await new Promise(r => setTimeout(r, 50))
-    try {
-      if (kind === 'archive') {
-        const f = e.dataTransfer.files?.[0]
-        if (f) { setArchiveFile(f); setFolderEntries([]); await selectSource(f, []) }
-      } else {
-        const entries = await collectDropEntries(e.dataTransfer)
-        if (entries.length > 0) { setFolderEntries(entries); setArchiveFile(null); await selectSource(null, entries) }
-      }
-    } finally {
-      setProcessingFiles(false)
-    }
-  }, [kind, selectSource])
-
-  const onPickFolder = useCallback(async (fileList: FileList) => {
-    setProcessingFiles(true)
-    await new Promise(r => setTimeout(r, 50))
-    try {
-      const es = collectPickerEntries(fileList)
-      if (es.length) { setFolderEntries(es); setArchiveFile(null); await selectSource(null, es) }
-    } finally {
-      setProcessingFiles(false)
-    }
-  }, [selectSource])
-
-  useEffect(() => {
-    const active = sessionId != null && ACTIVE_IMPORT_STATES.includes(status) && status !== 'commit_pending'
-    if (!active) return
-    const handler = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    if (!sendingArchive) return
+    const handler = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
-  }, [sessionId, status])
+  }, [sendingArchive])
 
+  // EN: The upload ends for this tab once the server takes over, even if the screen is closed later.
+  // JA: サーバー側の処理に移ったら、このタブのアップロードは終わりとする。画面を後で閉じても影響しない。
   useEffect(() => {
-    if (status === 'completed' || status === 'failed') {
-      refreshNotificationsNow()
-      window.dispatchEvent(new CustomEvent('task-started'))
-      if (status === 'completed') {
-        onImported()
-        const timer = setTimeout(() => onClose(), 2000)
-        return () => clearTimeout(timer)
-      }
-    }
+    if (status !== 'completed' && status !== 'failed') return
+    refreshNotificationsNow()
+    window.dispatchEvent(new CustomEvent('task-started'))
+    if (status !== 'completed') return
+    onImported()
+    const timer = setTimeout(() => { resetFolderUpload(); onClose() }, 2000)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
 
@@ -240,41 +152,46 @@ export function useImportUpload({
     if (sessionId && !TERMINAL_IMPORT_STATES.includes(status)) patchSession(patch)
   }
 
-  const handleCommit = async () => {
-    if (!sessionId) return
+  const commit = async () => {
     try {
       await flushPatch()
       await commitSession(isProxy || eulaKnown || eulaChecked)
+      markFolderCommitted()
     } catch (e: any) {
-      handleError(e)
+      setError(toUploadError(e))
     }
   }
 
-  const handleDiscard = async () => {
-    await cancelSession()
-    setSessionId(null)
+  /** EN: Stop counting. A session chosen to be continued is kept. JA: 数えるのをやめる。続きから送る予定だったセッションは残す。 */
+  const stopChoosing = async () => {
+    const resumed = folder.session
+    resetFolderUpload()
+    setUnfinished(resumed)
+  }
+
+  const discard = async () => {
+    // EN: Stop sending first, so that no request reaches the cancelled session. Forget it only after it is cancelled,
+    //     because the screen then looks for unfinished sessions.
+    // JA: 取り消したセッションにリクエストが届かないよう、先に送信を止める。画面はその後に途中のセッションを
+    //     探すため、取り消しが済んでから状態を消す。
+    pauseFolderUpload()
+    if (unfinished) await serverApi.importCancel(unfinished.id).catch(() => undefined)
+    else await cancelSession().catch((e) => logger.warn('Import cancel failed', e))
+    resetFolderUpload()
+    startOver()
+    setArchiveSessionId(null)
     setArchiveFile(null)
-    setFolderEntries([])
     setForm(DEFAULT_UPLOAD_FORM)
     setEulaChecked(false)
-    setUploading(false)
-    setError(null)
   }
 
-  const handleBackgroundClose = () => {
-    if (['created', 'uploading'].includes(status)) {
-      toast.success(t('import.bg_continue_toast'))
-    }
-    onClose()
-  }
+  const warnings: any[] = useMemo(() => (Array.isArray(session?.config?.warnings) ? session!.config.warnings : []), [session])
+  const sanitized: any[] = useMemo(() => (Array.isArray(session?.config?.sanitized) ? session!.config.sanitized : []), [session])
 
   return {
-    kind, setKind, archiveFile, setArchiveFile, folderEntries, setFolderEntries,
-    dragOver, setDragOver, processingFiles, sessionId, limits, storage,
-    form, setForm, showSnapshot, setShowSnapshot, versionsLoading, setVersionsLoading,
-    eulaChecked, setEulaChecked, error, showDetail, setShowDetail, uploading,
-    session, busy, patchError, isBedrock, isProxy, status, eulaKnown, warnings, sanitized,
-    userTouchedServerType, selectSource, onDrop, onPickFolder, patchField,
-    handleCommit, handleDiscard, handleBackgroundClose,
+    kind, setKind, folder, unfinished, archiveFile, sendingArchive, sessionId, storage, form, setForm,
+    versionsLoading, setVersionsLoading, eulaChecked, setEulaChecked, error, session, busy, patchError,
+    isProxy, status, eulaKnown, warnings, sanitized, userTouchedServerType,
+    selectFolder, selectArchive, patchField, commit, stopChoosing, discard,
   }
 }

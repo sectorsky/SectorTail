@@ -29,6 +29,7 @@ from services import import_session_service as svc
 from services import server_properties
 from services.backup_state import get_lock
 from services.import_engine import archives, flatten, minecraft_detect, os_fixups
+from services.import_state_store import PAYLOAD_DIR_NAME, ImportStateStore
 from services.java_manager import get_required_java
 from services.minecraft_control import NON_EULA_TYPES
 from services.notification_service import NotificationService
@@ -47,6 +48,13 @@ class _ImportExecutionFailure(Exception):
     """
     EN: Internal exception indicating a handled commit failure already recorded to database and audit logs.
     JA: データベースおよび監査ログに記録済みのインポート確定処理失敗を示す内部例外。
+    """
+
+
+class _ImportNeedsChoice(Exception):
+    """
+    EN: Internal exception raised when the user has to choose something before the import can continue.
+    JA: 取り込みを続ける前に利用者の選択が必要な場合に送出する内部例外。
     """
 
 
@@ -222,7 +230,10 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
         if session.import_type == "archive":
             work_root = staging / "payload"
         elif session.import_type == "folder":
-            work_root = staging
+            # EN: A finalization started by v0.0.12 or earlier has its files directly in the staging folder.
+            # JA: v0.0.12 以前が開始した確定処理では、ファイルが作業フォルダの直下にある。
+            payload = staging / PAYLOAD_DIR_NAME
+            work_root = payload if payload.is_dir() else staging
         else:
             work_root = Path(str(config.get("source_path") or ""))
         dest = Path(settings.SERVERS_DIR).resolve() / session.target_server_name if move else work_root
@@ -232,6 +243,11 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             EN: Record import failure state, logging stable error code, auditing event, and releasing ports.
             JA: 安定エラーコードを記録し、監査ログ出力およびポート解放を行ってインポート失敗状態を記録する。
             """
+            # EN: Cancelling removes the files, which makes the running step fail. Keep the cancelled state.
+            # JA: キャンセルするとファイルが消え、実行中の処理は失敗する。その場合はキャンセルの状態を保つ。
+            current = await db.scalar(select(ImportSession.status).where(ImportSession.id == session_id))
+            if current in ("cancelling", "cancelled"):
+                raise _ImportExecutionAborted()
             session.error_code = code
             session.error_detail = i18n_key
             if itask is not None:
@@ -257,6 +273,25 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                     logger.warning("ステージングの回収に失敗しました: %s", staging, exc_info=True)
             raise _ImportExecutionFailure(code)
 
+        async def _ask_user(code: str, i18n_key: str, params: dict[str, Any]) -> None:
+            """
+            EN: Return to the state before finalization and keep the received files, so that nothing is sent again.
+            JA: 受信したファイルを残したまま確定前の状態に戻し、送り直しを不要にする。
+            """
+            config["attention"] = {"code": code, "i18n_key": i18n_key, "params": params}
+            config["phase4_dispatched"] = False
+            _save_config(session, config)
+            session.commit_requested = False
+            await svc.transition(db, session, "commit_pending")
+            if itask is not None:
+                itask.status = "error"
+                itask.error_code = code
+                itask.completed_at = svc._utcnow()
+            session.last_heartbeat = svc._utcnow()
+            await db.commit()
+            TaskManager.error(bg.id, detail=f"i18n:{i18n_key}")
+            raise _ImportNeedsChoice(code)
+
         async def _set_phase(new_status: str, phase_label: str) -> None:
             """
             EN: Transition import stage, persisting progress to database and checking for cancellation.
@@ -277,7 +312,9 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
 
         try:
             # ── ① 展開 (archive のみ) / スキャン (local) ──
-            if session.import_type == "archive":
+            if session.import_type == "archive" and config.get("extracted"):
+                await _set_phase("extracting", "extracting")
+            elif session.import_type == "archive":
                 await _set_phase("extracting", "extracting")
                 archive_file = staging / "archive.bin"
                 source_name = str(config.get("source_name") or "archive.bin")
@@ -313,6 +350,7 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 # config を再読込して同期する (古い辞書の上書きで警告を消さない)。
                 config = _load_config(session)
                 config["skipped_entries_count"] = len(report.skipped)
+                config["extracted"] = True
             elif is_local:
                 await _set_phase("processing", "scanning")
 
@@ -355,11 +393,10 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 )
                 return
             if detected.ambiguous and not config.get("jar_file"):
-                await _fail(
-                    "IMPORT_VALIDATION",
-                    "api.import.invalid_request",
-                    {"reason": "ambiguous_server", "candidates": detected.candidates},
-                )
+                params = {"reason": "ambiguous_server", "candidates": detected.candidates}
+                if move:
+                    await _ask_user("IMPORT_JAR_AMBIGUOUS", "api.import.jar_ambiguous", params)
+                await _fail("IMPORT_VALIDATION", "api.import.invalid_request", params)
                 return
             jar_file = str(
                 config.get("jar_file") or detected.jar_file or ("" if server_type == "bedrock" else "server.jar")
@@ -375,9 +412,13 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
 
             # ── OS filename/runtime fixups ──
             fixups = await asyncio.to_thread(os_fixups.apply_os_fixups, work_root, server_type=server_type)
-            config["sanitized"] = list(fixups.get("renamed") or [])
-            if fixups.get("renamed"):
-                await svc.audit_import(db, owner, "import.sanitize", session, f"renamed={len(fixups['renamed'])}")
+            renamed = list(fixups.get("renamed") or [])
+            store = ImportStateStore(staging)
+            if session.import_type == "folder" and store.exists():
+                renamed = await asyncio.to_thread(store.renamed) + renamed
+            config["sanitized"] = renamed
+            if renamed:
+                await svc.audit_import(db, owner, "import.sanitize", session, f"renamed={len(renamed)}")
                 await db.flush()
 
             # ── Update existing keys in server.properties ──
@@ -418,7 +459,10 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 select(MinecraftServer.id).where(MinecraftServer.name == session.target_server_name).limit(1)
             )
             if result.first() is not None or (move and dest.exists()):
-                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": session.target_server_name})
+                params = {"name": session.target_server_name}
+                if move:
+                    await _ask_user("IMPORT_NAME_IN_USE", "api.import.name_in_use", params)
+                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use", params)
                 return
 
             # ── Atomic placement into server directory ──
@@ -501,7 +545,7 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 logger.warning("完了通知の送信に失敗しました (session=%s)", session_id, exc_info=True)
 
             TaskManager.done(bg.id)
-        except _ImportExecutionFailure:
+        except (_ImportExecutionFailure, _ImportNeedsChoice):
             return
         except _ImportExecutionAborted:
             logger.info("Import Worker はキャンセルされました (session=%s)", session_id)

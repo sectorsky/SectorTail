@@ -26,6 +26,7 @@ from services.i18n_helper import resolve_i18n_text, translate
 from services.notification_service import hides_partial_groups
 from sqlalchemy import and_, desc, or_, select
 from sqlalchemy import delete as sql_delete
+from sqlalchemy.orm import defer
 
 router = APIRouter()
 
@@ -109,7 +110,11 @@ async def list_notifications(
         from models import ImportSession
         from services.import_session_service import compute_session_progress
 
-        import_stmt = select(ImportSession).where(ImportSession.status.in_(["uploading", "commit_pending"]))
+        import_stmt = (
+            select(ImportSession)
+            .options(defer(ImportSession.config_json))
+            .where(ImportSession.status.in_(["uploading", "commit_pending"]))
+        )
         if current_user.role != "admin":
             import_stmt = import_stmt.where(ImportSession.user_id == current_user.id)
         if server_id:

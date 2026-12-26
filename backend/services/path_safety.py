@@ -38,6 +38,23 @@ PROTECTED_LAUNCH_BASENAMES: frozenset[str] = frozenset(
 )
 
 
+# EN: Folder under SERVERS_DIR that holds files being received. Staying on the same volume as the servers lets a
+#     finished import be put in place by renaming, including when only SERVERS_DIR is mounted into a container.
+# JA: 受信中のファイルを置く、SERVERS_DIR 配下のフォルダ。サーバーと同じボリュームに置くことで、コンテナに
+#     SERVERS_DIR だけをマウントしている場合も、完了時の配置が名前の変更だけで済む。
+STAGING_ROOT_NAME = ".import-staging"
+
+
+def is_staging_name(name: str) -> bool:
+    """
+    EN: Return whether a folder directly under SERVERS_DIR is the working area of imports rather than a server.
+        Windows ignores trailing dots and spaces, so "name." would open the same folder.
+    JA: SERVERS_DIR 直下のフォルダが、サーバーではなく取り込み用の作業領域かどうかを返す。
+        Windows は末尾のドットと空白を無視するため、「name.」でも同じフォルダが開かれる。
+    """
+    return name.rstrip(" .").casefold() == STAGING_ROOT_NAME
+
+
 class UnsafePathError(ValueError):
     """
     EN: Exception raised when a filesystem or archive path escapes its permitted boundary.

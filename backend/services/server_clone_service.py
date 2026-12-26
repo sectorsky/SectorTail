@@ -27,7 +27,7 @@ from services import audit_service
 from services import permission_service as perms
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
-from services.path_safety import ensure_no_symlink_ancestors, safe_join
+from services.path_safety import ensure_no_symlink_ancestors, is_staging_name, safe_join
 from services.server_order_service import next_server_sort_order
 from services.server_properties import sync_server_properties
 
@@ -208,6 +208,8 @@ async def clone_server(
     else:
         # EN: Resolve new destination directory path within servers root.
         # JA: サーバーディレクトリ配下に新規ディレクトリパスを安全に解決。
+        if is_staging_name(name_clean):
+            raise HTTPException(status_code=400, detail="i18n:api.servers.invalid_server_name")
         target_dir = str(safe_join(settings.SERVERS_DIR, name_clean))
 
     # EN: Determine primary port number based on requested mode.

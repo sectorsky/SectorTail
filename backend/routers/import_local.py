@@ -24,6 +24,7 @@ from models import ImportSession, MinecraftServer, User
 from schemas import ImportLocalDirectoriesOut
 from services import import_session_service as svc
 from services.import_engine.minecraft_detect import ALLOWED_SERVER_TYPES
+from services.path_safety import is_staging_name
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -120,7 +121,7 @@ async def import_local(
     if import_type == "orphan":
         # EN: Accept direct children only, because deeper folders belong to the server that contains them.
         # JA: より深い階層のフォルダはそれを含むサーバーの所有物なので、直下のディレクトリだけを受け付ける。
-        if dir_path.parent != base:
+        if dir_path.parent != base or is_staging_name(dir_path.name):
             raise svc._err(403, "IMPORT_FORBIDDEN", "api.import.invalid_request", {"reason": "orphan_out_of_root"})
     elif dir_path.parent == dir_path or dir_path == base:
         raise svc._err(
@@ -291,7 +292,7 @@ async def list_local_directories(
             entry_path = Path(entry.path).resolve()
             # EN: Exclude symbolic links that do not resolve to a direct child of the servers root directory.
             # JA: 解決先がサーバー基底ディレクトリの直下にならないシンボリックリンクを除外する。
-            if entry_path.parent != base:
+            if entry_path.parent != base or is_staging_name(entry.name):
                 continue
             # EN: Exclude directories already managed by existing servers.
             # JA: 既存サーバーに登録済みのディレクトリを除外する。

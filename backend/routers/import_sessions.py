@@ -19,7 +19,15 @@ from core.dependencies import DbSession
 from core.security import require_permission
 from fastapi import APIRouter, Depends, Query, Request
 from models import ImportSession, ImportTask, User
-from schemas import ImportSessionCommit, ImportSessionCreate, ImportSessionOut, ImportSessionPatch
+from schemas import (
+    ImportFilesRegister,
+    ImportFilesSkip,
+    ImportSessionCommit,
+    ImportSessionCreate,
+    ImportSessionOut,
+    ImportSessionPatch,
+)
+from services import import_batch_service as batch_svc
 from services import import_session_service as svc
 from services import import_upload_service as upload_svc
 from sqlalchemy import select
@@ -60,16 +68,15 @@ def _error_out(session: ImportSession) -> Optional[dict[str, Any]]:
     }
 
 
-def _resume_out(session: ImportSession) -> dict[str, Any]:
-    """
-    EN: Build resume state dictionary containing next chunk index for archives or received files for folders.
-    JA: アーカイブ用の次回チャンク番号またはフォルダ用の受信済みファイル一覧を含むレジューム情報を構築する。
-    """
+# EN: Bookkeeping of the transfer that no client needs.
+# JA: 転送の内部管理用で、クライアントには不要な項目。
+_INTERNAL_CONFIG_KEYS = frozenset({"chunk_meta", "storage_checked_received", "lists_received_files"})
+
+
+def _upload_complete(session: ImportSession) -> bool:
     if session.import_type == "archive":
-        return {"next_chunk_index": session.next_chunk_index}
-    config = _load_config(session)
-    received = config.get("received_files")
-    return {"received_files": received if isinstance(received, list) else []}
+        return upload_svc._archive_upload_complete(session)
+    return session.import_type == "folder" and 0 < session.total_files <= session.received_files
 
 
 async def _current_task_id(db: AsyncSession, session: ImportSession) -> Optional[str]:
@@ -92,7 +99,7 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
     EN: Transform ImportSession database entity into API response schema with computed progress.
     JA: 算出された進捗情報を含めて ImportSession DB エンティティを API 応答スキーマへ変換する。
     """
-    config = _load_config(session)
+    config = {key: value for key, value in _load_config(session).items() if key not in _INTERNAL_CONFIG_KEYS}
     warnings = config.get("warnings")
     warnings_count = len(warnings) if isinstance(warnings, list) else 0
     return ImportSessionOut(
@@ -116,7 +123,8 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
         error=_error_out(session),
         task_id=await _current_task_id(db, session),
         server_id=session.server_id,
-        resume=_resume_out(session),
+        resume=await upload_svc.get_resume_state(session),
+        upload_complete=_upload_complete(session),
         warnings_count=warnings_count,
         created_at=session.created_at,
         updated_at=session.updated_at,
@@ -179,7 +187,9 @@ async def patch_import_session(
     JA: インポートセッションの設定を更新し、セッションのハートビート更新日時を更新する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
-    session = await svc.patch_session(db, session, payload.model_dump(exclude_none=True))
+    async with upload_svc._folder_lock(session.id):
+        await db.refresh(session)
+        session = await svc.patch_session(db, session, payload.model_dump(exclude_none=True))
     return await _to_out(db, session)
 
 
@@ -241,7 +251,9 @@ async def delete_import_session(
     JA: インポートセッションを冪等にキャンセルし、予約ポートおよびステージング領域を解放する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
-    session = await svc.cancel_session(db, session, current_user)
+    async with upload_svc._folder_lock(session.id):
+        await db.refresh(session)
+        session = await svc.cancel_session(db, session, current_user)
     return await _to_out(db, session)
 
 
@@ -342,6 +354,56 @@ async def upload_import_chunk(
     return result
 
 
+@router.post("/sessions/{session_id}/files")
+async def register_import_files(
+    *,
+    session_id: str,
+    payload: ImportFilesRegister,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
+):
+    """
+    EN: Register one page of a folder's file list. Repeating the list also resumes an earlier upload.
+    JA: フォルダのファイル一覧を 1 ページ登録する。もう一度登録すると、以前のアップロードの再開にもなる。
+    """
+    session = await svc.get_session_for_user(db, session_id, current_user)
+    return await batch_svc.register_files(
+        db, session, scan=payload.scan, files=payload.files, dirs=payload.empty_dirs, final=payload.final
+    )
+
+
+@router.put("/sessions/{session_id}/batch")
+async def upload_import_batch(
+    *,
+    session_id: str,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
+):
+    """
+    EN: Receive many small files, or parts of large files, in one request.
+    JA: 多数の小さなファイル、または大きなファイルの一部を、1 回のリクエストで受信する。
+    """
+    session = await svc.get_session_for_user(db, session_id, current_user)
+    return await batch_svc.receive_batch(db, session, request.stream())
+
+
+@router.post("/sessions/{session_id}/skip")
+async def skip_import_files(
+    *,
+    session_id: str,
+    payload: ImportFilesSkip,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
+):
+    """
+    EN: Leave out files that could not be sent, as chosen by the user.
+    JA: 送れなかったファイルを、利用者の選択に従って除外する。
+    """
+    session = await svc.get_session_for_user(db, session_id, current_user)
+    return await batch_svc.skip_files(db, session, current_user, payload.file_ids)
+
+
 # -----------------------------------------------------------
 # EN: Commit endpoint finalizing import pipeline
 # JA: インポートパイプラインを確定するコミットエンドポイント
@@ -361,7 +423,16 @@ async def commit_import_session(
     JA: EULA 承諾を保存してサーバー登録・展開パイプラインを起動し、インポートセッションを冪等に確定する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
+    async with upload_svc._folder_lock(session.id):
+        await db.refresh(session)
+        return await _commit(db, session, current_user, eula_accepted=bool(payload.eula_accepted))
 
+
+async def _commit(db: AsyncSession, session: ImportSession, actor: User, *, eula_accepted: bool) -> dict[str, Any]:
+    """
+    EN: Record the consent and start the finalization when every file has been received.
+    JA: 同意を記録し、すべてのファイルを受信済みなら確定処理を開始する。
+    """
     # EN: Reject commit requests from terminal states unless already marked as commit requested.
     # JA: すでにコミット要求済みの場合を除き、終端状態からのコミット要求は拒絶する。
     if not session.commit_requested and session.status in ("completed", "failed", "cancelled", "expired"):
@@ -377,14 +448,13 @@ async def commit_import_session(
     # EN: Record EULA acceptance preference into configuration and persist commit flag.
     # JA: EULA 承諾設定を構成辞書に記録し、コミット要求フラグを永続化する。
     config = _load_config(session)
-    config["eula_accepted"] = bool(payload.eula_accepted)
+    config["eula_accepted"] = eula_accepted
+    config.pop("attention", None)
     session.config_json = json.dumps(config, ensure_ascii=False)
     session.commit_requested = True
     session.last_heartbeat = datetime.now(timezone.utc)
     if first_commit:
-        await svc.audit_import(
-            db, current_user, "import.commit", session, f"eula_accepted={bool(payload.eula_accepted)}"
-        )
+        await svc.audit_import(db, actor, "import.commit", session, f"eula_accepted={eula_accepted}")
     await db.commit()
     await db.refresh(session)
 

@@ -72,7 +72,7 @@ During `lifespan` startup, FastAPI initializes the database schema, seeds permis
 - Anomaly alert evaluation loop (`alert_service`)
 - Temporary permission grant expiry watcher (`grant_expiry_loop`)
 - Download & WebSocket single-use ticket cleanup tasks (`download_ticket_service`, `ws_ticket_service`)
-- Resumable import session recovery & garbage collector (`import_session_service.gc_loop`)
+- Resumable import session recovery & garbage collector (`import_session_service.gc_loop`). The file list and received bytes of a folder import are kept in one SQLite file per session (`import_state_store`)
 - `DiscordService` auto-start coordinator & optional AsyncSSH `SFTPService` daemon
 - Queued 3D item icon worker (`ItemIconQueue`)
 - `PortMappingManager` (UPnP/NAT-PMP/PCP lease renewal & panel exposure sync), `TunnelManager` (`playit.gg`/`cloudflared`/`frpc` supervised runtime), and `event_bus` clean shutdown

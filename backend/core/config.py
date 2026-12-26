@@ -249,7 +249,7 @@ class Settings(BaseSettings):
     # EN: Server import infrastructure settings and safety boundaries.
     # JA: サーバーインポート基盤の設定値および安全境界閾値。
     IMPORT_CHUNK_SIZE_BYTES: int = 8388608
-    IMPORT_FOLDER_PARALLEL: int = 6
+    IMPORT_FOLDER_PARALLEL: int = 3
     IMPORT_MAX_SESSIONS: int = 3
     IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
     IMPORT_MAX_COMPRESSION_RATIO: int = 100

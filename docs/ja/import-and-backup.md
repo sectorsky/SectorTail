@@ -10,19 +10,37 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 
 ## 1. サーバーインポートと再登録（4 方式）
 
-インポートパイプライン（`/api/v1/import/sessions`, `PUT .../chunks`, `POST .../commit`, `/api/v1/import/local`, `GET /api/v1/import/local/directories`）を通じて既存環境を SectorTail 管理下へ取り込みます:
+インポートパイプライン（`/api/v1/import/sessions`, `PUT .../chunks`, `POST .../files`, `PUT .../batch`, `POST .../commit`, `/api/v1/import/local`, `GET /api/v1/import/local/directories`）を通じて既存環境を SectorTail 管理下へ取り込みます:
 
 | インポート方式 | 処理方式 | 主な安全境界・機能 |
 |---|---|---|
 | **`archive`** | アーカイブのチャンク分割アップロード (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.7z`) | チャンク再開（`next_chunk_index`、既定 `8 MiB` `IMPORT_CHUNK_SIZE_BYTES`）、ZipSlip・Symlink 遮断、展開容量上限（`200 GB` `IMPORT_MAX_EXTRACT_BYTES`）・エントリ上限（`200000` `IMPORT_MAX_ENTRIES`）・圧縮率上限（`100倍` `IMPORT_MAX_COMPRESSION_RATIO`） |
-| **`folder`** | 複数ファイルの並列アップロード | セッションごとの `received_files` 追跡、既定並列度 `IMPORT_FOLDER_PARALLEL=6` |
+| **`folder`** | ブラウザからフォルダごと送信。小さなファイルはまとめ、大きなファイルは分割 | 途中からの再開、保存先の空き容量の確認、パスの検査、同時送信数 `IMPORT_FOLDER_PARALLEL=3`（ブラウザ側の上限 4） |
 | **`directory`** | ホスト上の既存ディレクトリ登録（**管理者専用**） | `role == "admin"` 必須。サーバー構成とバイナリを検査し、既存フォルダをそのまま登録 |
 | **`orphan`** | `SERVERS_DIR` 直下の未管理ディレクトリ再登録 | `SERVERS_DIR` 直下で DB 未登録のフォルダ（孤立サーバー／未管理サーバー）を検出し、ファイル複製なしで再紐付け |
 
 ### インポートセッションの流れ
 1. セッション作成（`POST /api/v1/import/sessions`）により、空き容量検証・サーバー名候補生成・非競合ポート予約（`IMPORT_PORT_SCAN_LIMIT=200`）・上限返却を行います。
-2. チャンク／ファイル送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、実行時の強制上限・帯域制御は未適用です。）
+2. 圧縮ファイルの送信（`PUT /api/v1/import/sessions/{session_id}/chunks`）、フォルダの送信（`POST .../files` で一覧を登録し、`PUT .../batch` で中身を送信）、またはローカル取り込み（`POST /api/v1/import/local`）を実行します。（※`IMPORT_MAX_SESSIONS=3` および `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` は `backend/core/config.py` の設定項目として定義・検証されますが、実行時の強制上限・帯域制御は未適用です。）
 3. 確定（`POST .../commit`）後にバックグラウンドワーカー（`import_execution_worker.py` / `ImportTask`）がエディション自動判定・必要 Java 解決・`server.properties` 同期・登録完了処理を行い、`gc_loop` が無通信セッション（`IMPORT_INTERRUPT_MINUTES=30`）および完了履歴（`IMPORT_COMPLETED_RETENTION_DAYS=7`）を自動整理します。
+
+受信中のファイルは `SERVERS_DIR/.import-staging/` に置き、完了するとサーバーのフォルダへ改名します。一覧と受信済みの位置も同じ場所の `state.db` に保存するため、ファイル数が増えても主データベースは大きくなりません。
+
+### 大きなフォルダを取り込む
+
+5 GB または 2 万ファイルを超えるフォルダでは、送る前に容量・空き・時間の目安と、別の方法を表示します。10 万ファイル規模でも送れますが、かかる時間は回線の速さで決まります。
+
+| フォルダの場所 | おすすめの方法 |
+|---|---|
+| SectorTail と同じ端末 | **SectorTail が動いている端末の中** を選びます。コピーせずにすぐ登録できます（`servers` の外にあるフォルダは管理者のみ） |
+| 同じ LAN の別の端末 | 共有フォルダや USB メモリなどで `servers` フォルダへコピーしてから、**SectorTail のフォルダの中** で登録するのが確実です。ブラウザから送ることもできます |
+| 離れた場所 | ブラウザから送ります。途中で切れても続きから送れます |
+
+- **選び方**: ファイルが多いときは、フォルダを画面へドラッグします。HTTPS または `localhost` で開いた Chrome・Edge では、ボタンで選んでもすぐに数え始めます。それ以外でボタンを使うと、ブラウザが数え終わるまで画面は変わりません。
+- **送っている間**: SectorTail の中なら、ほかの画面に移っても続きます。タブは開いたままにしてください。スマホでは、画面が消えると止まることがあります。
+- **途中で止まったとき**: 通信が戻ると自動で再開します。タブを閉じた場合は、取り込みの画面で同じフォルダをもう一度選ぶと、残りだけを送ります。途中のデータは、中断から `IMPORT_COMPLETED_RETENTION_DAYS=7` 日で削除されます。
+- **送れないファイル**: ほかを送り終えてから一覧で表示します。もう一度送るか、除いて取り込むかを選べます。除いたファイルは警告と監査ログに残ります。
+- **確認が必要なとき**: 起動用の JAR が複数ある場合や、同じ名前のサーバーができていた場合は、送ったデータを残したまま選び直せます。
 
 ---
 

@@ -11,8 +11,38 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 Future enhancements and community requests are tracked on [GitHub Issues](https://github.com/sectorsky/SectorTail/issues).
 
+---
+
+## [0.0.13] - 2026-12-26
+
+### Upgrade Notice
+- **From `v0.0.8`–`v0.0.12`**: Update directly from `/admin/update`. From `v0.0.9` or later, dependencies are unchanged, so offline hosts need no extra preparation.
+- **Updating during an import**: An update cannot start while files are being sent or processed. An import that stopped partway can be continued after the update by choosing the same folder again.
+- **Returning to `v0.0.12` or earlier**: Finish or cancel imports first. Earlier versions do not take over partly sent data, which stays in `servers/.import-staging`.
+
+### Added
+- **Large folder imports (`import_batch_service.py`, `import_state_store.py`, `folderUpload.ts`)**: Folders with around 100,000 files can be imported from "A folder on this device". Small files are sent together, and large files in parts.
+- **Import progress (`FolderUploadStatus.tsx`, `ImportProgressPill.tsx`)**: Shows the current step, files, size, speed, and remaining time. Sending can be paused, and it continues with a small display while you use other screens.
+- **Resuming**: Sending continues by itself after a lost connection or a server restart. If the tab was closed, choosing the same folder again sends only the rest.
+- **Check and advice for large folders (`LargeFolderNotice.tsx`)**: Above 5 GB or 20,000 files, the size, free space, expected time, and ways that avoid the browser are shown before sending.
+- **Files that could not be sent**: Unreadable files no longer stop the others. You can send them again or import without them.
+
 ### Changed
+- **Place for incoming files (`import_session_service.py`)**: They are now kept inside the `servers` folder, so an import no longer ends with a second full copy in Docker. Imports started before the update can be continued.
+- **Parallel requests while sending a folder (`IMPORT_FOLDER_PARALLEL`)**: The default changed from `6` to `3`, and the browser uses at most `4`, which keeps connections free for the screen.
 - **Faster CI without fewer checks (`ci.yml`, `release.yml`, `find_verified_run.py`, `conftest.py`)**: Backend tests run in parallel and no longer wait for the disk on every commit of a throwaway database. Pull requests, `main`, and releases reuse a full run of exactly the same files from the last hour, while security audits always run. A release is now published only after the full CI, including Windows, has passed. `lint.yml` and `design-lint.yml` are part of `ci.yml`, and `CI gate` is the single required status check.
+
+### Fixed
+- **Folder imports that stalled or crashed the tab (`import_upload_service.py`, `import_sessions.py`)**: Every received file made SectorTail read and rewrite the list of all files, and the same list was sent to the screen again and again. The list is now kept outside the main database, and only the progress is returned.
+- **False "Cannot reach SectorTail" screen (`StartupHealthGate.tsx`)**: One failed request replaced the whole screen and discarded what had been typed. The screen now appears only after the server fails to answer a health check.
+- **Loss of a finished upload (`import_execution_worker.py`)**: Several JAR files or a name that was taken deleted everything that had been received. You can now choose again while the data is kept.
+- **Free space check**: It now looks at the drive that stores the servers instead of the system drive.
+- **Cancelling an import**: It finishes at once instead of waiting for a large number of files to be deleted.
+- **Imports with names that Windows reserves (`safety.py`)**: A file such as `CON.txt` is now stored under a name that Windows accepts (`CON_.txt`). The former replacement could not be stored on Windows.
+- **First button in a dialog (`Dialog.tsx`)**: The top edge of a button placed first, such as "Choose again" on the import screen, was cut off.
+
+### Security
+- **Server name validation for imports (`validate_server_name`)**: Names containing `../` could place an import outside the `servers` folder. Only accounts allowed to create servers could do this.
 
 ---
 

@@ -8,12 +8,13 @@
  * JA: すでにあるサーバーを取り込むダイアログ。最初にファイルの場所を尋ね、それに合う入力欄を開く。
  *     アップロードの途中であれば、質問を省いてその続きを表示する。
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, FileArchive, FolderUp, HardDrive } from 'lucide-react'
 import toast from 'react-hot-toast'
 import ChoiceCard from '@/components/ui/ChoiceCard'
 import Dialog from '@/components/ui/Dialog'
 import { useI18n } from '@/contexts/I18nContext'
+import { setImportDialogOpen } from '@/lib/import/folderUpload'
 import ImportLocalTab from './ImportLocalTab'
 import ImportUploadTab from './ImportUploadTab'
 import { useImportUpload } from './useImportUpload'
@@ -33,9 +34,14 @@ const WAYS = [
 export default function ImportModal({ onClose, onImported }: Props) {
   const { t } = useI18n()
   const [way, setWay] = useState<Way | null>(null)
-  const uploadState = useImportUpload({ onClose, onImported, t })
-  const uploading = Boolean(uploadState.sessionId)
+  const uploadState = useImportUpload({ onClose, onImported })
+  const uploading = Boolean(uploadState.sessionId || uploadState.unfinished) || uploadState.folder.phase !== 'idle'
   const current = uploading && way !== 'local' ? uploadState.kind : way
+
+  useEffect(() => {
+    setImportDialogOpen(true)
+    return () => setImportDialogOpen(false)
+  }, [])
 
   const choose = (next: Way) => {
     if (next !== 'local') uploadState.setKind(next)
@@ -43,7 +49,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
   }
 
   const handleClose = () => {
-    if (['created', 'uploading'].includes(uploadState.status)) toast.success(t('import.bg_continue_toast'))
+    if (uploadState.sendingArchive) toast.success(t('import.bg_continue_toast'))
     onClose()
   }
 
@@ -69,12 +75,14 @@ export default function ImportModal({ onClose, onImported }: Props) {
         </div>
       ) : (
         <div className="space-y-4">
-          {!uploading && (
+          {(!uploading || current === 'local') && (
             <button type="button" onClick={() => setWay(null)} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm">
               <ArrowLeft size={16} aria-hidden="true" /> {t('import.choose_again')}
             </button>
           )}
-          {current === 'local' ? <ImportLocalTab onClose={onClose} onImported={onImported} /> : <ImportUploadTab state={uploadState} />}
+          {current === 'local' ? <ImportLocalTab onClose={onClose} onImported={onImported} /> : (
+            <ImportUploadTab state={uploadState} onUseLocal={() => setWay('local')} onClose={handleClose} />
+          )}
         </div>
       )}
     </Dialog>

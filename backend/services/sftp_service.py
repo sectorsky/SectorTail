@@ -23,7 +23,7 @@ from core.config import settings
 from core.dependencies import AdminUser
 from fastapi import APIRouter, Request
 
-from services.path_safety import is_protected_launch_file, iter_protected_launch_files
+from services.path_safety import is_protected_launch_file, is_staging_name, iter_protected_launch_files
 
 logger = logging.getLogger(__name__)
 
@@ -399,7 +399,10 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
     def listdir(self, path: bytes) -> List[bytes]:
         if self.is_admin:
             local_path = self._resolve_admin_local(path, follow_leaf=True)
-            return [b".", b".."] + [os.fsencode(n) for n in os.listdir(local_path)]
+            names = os.listdir(local_path)
+            if local_path == self._servers_real:
+                names = [name for name in names if not is_staging_name(name)]
+            return [b".", b".."] + [os.fsencode(n) for n in names]
         scope, local_path = self._resolve_scoped(
             path,
             action="list",

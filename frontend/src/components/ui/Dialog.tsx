@@ -97,7 +97,7 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
             className={cn('card-puffy flex max-h-[92dvh] w-full flex-col rounded-b-none outline-none sm:max-h-[90dvh] sm:rounded-3xl', WIDTHS[size], fill && 'h-[92dvh] sm:h-[90dvh]')}
           >
-            <header className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-7 sm:pt-6">
+            <header className="flex items-start gap-3 px-5 pb-1.5 pt-5 sm:px-7 sm:pt-6">
               <div className="min-w-0 flex-1 space-y-1.5">
                 {eyebrow}
                 <h2 id={titleId} className="text-xl font-extrabold leading-snug text-gray-800 dark:text-white sm:text-2xl">{title}</h2>
@@ -112,7 +112,11 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
                 <X size={21} aria-hidden="true" />
               </button>
             </header>
-            <div className={cn('min-h-0 flex-1 px-5 pb-5 sm:px-7', fill ? 'flex flex-col overflow-hidden' : 'custom-scrollbar overflow-y-auto overscroll-contain')}>{children}</div>
+            {/* EN: The scrolling area cuts off whatever is drawn outside it. The top padding leaves room for the edge, the
+                hover movement, and the focus frame of a button placed first.
+                JA: スクロール領域の外にはみ出した部分は表示されない。先頭に置いたボタンの縁・ホバー時の動き・フォーカス枠が
+                切れないよう、上に余白を設ける。 */}
+            <div className={cn('min-h-0 flex-1 px-5 pb-5 pt-1.5 sm:px-7', fill ? 'flex flex-col overflow-hidden' : 'custom-scrollbar overflow-y-auto overscroll-contain')}>{children}</div>
             {footer && (
               <footer className="flex flex-wrap items-center gap-3 border-t border-pastel-blue/30 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 dark:border-dream-border sm:px-7 sm:pb-5">{footer}</footer>
             )}

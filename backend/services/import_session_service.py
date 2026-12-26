@@ -21,11 +21,21 @@ from typing import Any, Optional
 
 from core.config import settings
 from core.ids import new_uuid7
-from core.platform_utils import is_termux, psutil_disk_root, termux_disk_usage
+from core.platform_utils import is_termux, termux_disk_usage
 from fastapi import HTTPException
 from models import AuditLog, ImportSession, ImportTask, MinecraftServer, User
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
+
+from services.import_state_store import (
+    PAYLOAD_DIR_NAME,
+    ImportStateStore,
+    ListedFile,
+    UnsafeListedPath,
+    normalize_listed_path,
+)
+from services.path_safety import STAGING_ROOT_NAME, UnsafePathError, is_staging_name, resolve_within
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +67,16 @@ IMPORT_TYPES: frozenset[str] = frozenset({"archive", "folder", "directory", "orp
 #           → registering → completed
 #  - directory / orphan は created から直接 processing 相当へ (upload 系を
 #    スキップ)〔判断 H-01〕
+#  - EN: processing and registering return to commit_pending when the user has to choose something first.
+#    JA: 利用者が先に何かを選ぶ必要がある場合、processing と registering は commit_pending に戻る。
 #  - 異常系: いずれからも failed / cancelling→cancelled / interrupted / expired
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "created": frozenset({"uploading", "processing", "cancelling", "failed", "interrupted", "expired"}),
     "uploading": frozenset({"commit_pending", "extracting", "cancelling", "failed", "interrupted", "expired"}),
     "commit_pending": frozenset({"extracting", "processing", "cancelling", "failed", "interrupted", "expired"}),
     "extracting": frozenset({"processing", "cancelling", "failed", "interrupted", "expired"}),
-    "processing": frozenset({"registering", "cancelling", "failed", "interrupted", "expired"}),
-    "registering": frozenset({"completed", "cancelling", "failed", "interrupted", "expired"}),
+    "processing": frozenset({"registering", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
+    "registering": frozenset({"completed", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
     "cancelling": frozenset({"cancelled", "failed"}),
     "completed": frozenset({"expired"}),
     "failed": frozenset({"expired"}),
@@ -74,7 +86,7 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
 }
 
 # PATCH で設定の更新を許可する状態 (全体編 specification)
-_PATCHABLE_STATUSES: frozenset[str] = frozenset({"created", "uploading", "commit_pending"})
+_PATCHABLE_STATUSES: frozenset[str] = frozenset({"created", "uploading", "commit_pending", "interrupted"})
 
 # ポート予約を保持する状態 (キャンセル・失敗・期限切れ等の終端では解放する)
 _PORT_RESERVED_STATUSES: frozenset[str] = frozenset(
@@ -91,6 +103,14 @@ _PORT_RESERVED_STATUSES: frozenset[str] = frozenset(
 
 # フォルダマニフェストの件数上限
 _MAX_MANIFEST_FILES: int = 2_000_000
+
+# EN: Marks files of cancelled imports that are waiting to be deleted.
+# JA: 取り消した取り込みの、削除待ちのファイルに付ける目印。
+_TRASH_PREFIX = ".trash-"
+
+# EN: Maximum number of warnings kept per session.
+# JA: 1 セッションに保存する警告の上限件数。
+MAX_WARNINGS: int = 1000
 
 # ストレージ安全余裕 (64MiB)。申告容量 * 許容率 に加えて要求する。
 _STORAGE_SAFETY_MARGIN_BYTES: int = 64 * 1024 * 1024
@@ -120,7 +140,27 @@ def staging_dir_for(session_id: str) -> Path:
     EN: Resolve absolute filesystem path for session staging directory.
     JA: セッションの一時ステージングディレクトリの絶対ファイルパスを解決する。
     """
-    return Path(settings.SERVERS_DIR).resolve().parent / ".import-staging" / session_id
+    servers = Path(settings.SERVERS_DIR).resolve()
+    current = servers / STAGING_ROOT_NAME / session_id
+    # EN: Sessions started by v0.0.12 or earlier keep their files next to SERVERS_DIR.
+    # JA: v0.0.12 以前に始めたセッションのファイルは、SERVERS_DIR の隣にある。
+    earlier = servers.parent / STAGING_ROOT_NAME / session_id
+    return earlier if earlier.exists() and not current.exists() else current
+
+
+def validate_server_name(name: str) -> str:
+    """
+    EN: Return the name of the folder to create, rejecting names that would place it outside SERVERS_DIR.
+    JA: 作成するフォルダの名前を返す。SERVERS_DIR の外に配置される名前は拒否する。
+    """
+    base = Path(settings.SERVERS_DIR).resolve()
+    try:
+        valid = "/" not in name and "\\" not in name and resolve_within(base, name).parent == base
+    except UnsafePathError:
+        valid = False
+    if not valid or is_staging_name(name):
+        raise _err(400, "IMPORT_VALIDATION", "api.servers.invalid_server_name", {"name": name})
+    return name
 
 
 def check_port_bindable(port: int) -> bool:
@@ -145,7 +185,7 @@ def _free_disk_bytes() -> int:
         usage = termux_disk_usage()
         return int(usage.get("free_gb", 0.0) * (1024**3))
     try:
-        return int(shutil.disk_usage(psutil_disk_root()).free)
+        return int(shutil.disk_usage(settings.SERVERS_DIR).free)
     except OSError:
         # 取得不能時は安全側 (0 = 不足扱い) に倒す。
         logger.warning("ディスク空き容量の取得に失敗しました", exc_info=True)
@@ -169,6 +209,16 @@ async def _is_name_in_use(db: AsyncSession, name: str, *, exclude_session_id: Op
         query = query.where(ImportSession.id != exclude_session_id)
     result = await db.execute(query.limit(1))
     return result.first() is not None
+
+
+async def _is_folder_name_taken(db: AsyncSession, name: str, *, exclude_session_id: Optional[str] = None) -> bool:
+    """
+    EN: Also check folders on disk, because a conflict found after a long upload would come far too late.
+    JA: ディスク上のフォルダとの重複も調べる。長いアップロードの後に分かるのでは遅すぎるため。
+    """
+    if (Path(settings.SERVERS_DIR) / name).exists():
+        return True
+    return await _is_name_in_use(db, name, exclude_session_id=exclude_session_id)
 
 
 async def _owner_actor(db: AsyncSession, session: ImportSession) -> User:
@@ -272,10 +322,10 @@ async def release_port_reservation(db: AsyncSession, session: ImportSession) -> 
 # ──────────────────────────────────────────────
 
 
-async def append_warning(db: AsyncSession, session: ImportSession, code: str, path: str, detail: str) -> None:
+async def append_warnings(db: AsyncSession, session: ImportSession, items: list[dict[str, str]]) -> None:
     """
-    EN: Append non-fatal import warning message to session configuration metadata.
-    JA: セッション設定メタデータの warnings 配列へ非致命的警告メッセージを追記する。
+    EN: Append non-fatal import warnings to the session configuration, up to the limit.
+    JA: 致命的でない取り込みの警告を、上限件数までセッション設定に追記する。
     """
     try:
         config = json.loads(session.config_json or "{}")
@@ -284,11 +334,17 @@ async def append_warning(db: AsyncSession, session: ImportSession, code: str, pa
     warnings = config.get("warnings")
     if not isinstance(warnings, list):
         warnings = []
-    if len(warnings) < 1000:
-        warnings.append({"code": code, "path": path, "detail": detail})
-    config["warnings"] = warnings
+    config["warnings"] = warnings + items[: max(0, MAX_WARNINGS - len(warnings))]
     session.config_json = json.dumps(config, ensure_ascii=False)
     await db.flush()
+
+
+async def append_warning(db: AsyncSession, session: ImportSession, code: str, path: str, detail: str) -> None:
+    """
+    EN: Append non-fatal import warning message to session configuration metadata.
+    JA: セッション設定メタデータの warnings 配列へ非致命的警告メッセージを追記する。
+    """
+    await append_warnings(db, session, [{"code": code, "path": path, "detail": detail}])
 
 
 # ──────────────────────────────────────────────
@@ -323,6 +379,39 @@ async def transition(db: AsyncSession, session: ImportSession, new_status: str) 
 # ──────────────────────────────────────────────
 
 
+def _manifest_contents(manifest: dict[str, Any]) -> tuple[list[ListedFile], list[str]]:
+    """
+    EN: Convert a file list sent as one document. Unsafe files are rejected, and unsafe folders are left out.
+    JA: 1 つの文書で送られたファイル一覧を変換する。安全でないファイルは拒否し、安全でないフォルダは省く。
+    """
+    files = [
+        ListedFile(str(item["path"]), int(item.get("size") or 0), float(item.get("last_modified") or 0))
+        for item in manifest.get("files") or []
+        if isinstance(item, dict) and item.get("path")
+    ]
+    dirs: list[str] = []
+    for item in manifest.get("empty_dirs") or []:
+        try:
+            dirs.append(normalize_listed_path(str(item)))
+        except UnsafeListedPath:
+            continue
+    try:
+        for listed in files:
+            normalize_listed_path(listed.path)
+    except UnsafeListedPath as exc:
+        raise _err(
+            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": str(exc)}
+        ) from None
+    return files, dirs
+
+
+def _prepare_folder_store(staging: Path, files: list[ListedFile], dirs: list[str]) -> None:
+    store = ImportStateStore(staging)
+    store.create()
+    if files:
+        store.register("manifest", files, dirs, final=True)
+
+
 async def create_session(db: AsyncSession, *, user: User, import_type: str, payload: dict[str, Any]) -> ImportSession:
     """
     EN: Create new server import session validating disk space, names, and allocating staging area.
@@ -333,22 +422,30 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
 
     # ── 申告容量・件数・形式の検証 ──
     file_name = str(payload.get("file_name") or "")
+    folder_name = str(payload.get("folder_name") or "").strip()
     manifest = payload.get("manifest") or {}
     total_bytes = int(payload.get("total_bytes") or 0)
     total_files = 0
     empty_dirs: list[str] = []
+    listed_files: list[ListedFile] = []
     if import_type == "archive":
         if not file_name:
             raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "file_name_required"})
         if total_bytes <= 0:
             raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "total_bytes_required"})
-    else:  # folder
+    elif not manifest:  # folder whose file list is registered separately
+        total_files = int(payload.get("total_files") or 0)
+        if not folder_name or total_files <= 0 or total_bytes < 0:
+            raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_totals_required"})
+        if total_files > _MAX_MANIFEST_FILES:
+            raise _err(400, "IMPORT_TOO_LARGE", "api.import.too_large", {"total_files": total_files})
+    else:  # folder with its complete file list
         files = manifest.get("files") or []
         if not isinstance(files, list):
             raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "manifest_files_invalid"})
+        listed_files, empty_dirs = _manifest_contents(manifest)
         total_files = int(manifest.get("total_files") or len(files))
         total_bytes = int(manifest.get("total_bytes") or 0)
-        empty_dirs = list(manifest.get("empty_dirs") or [])
         if total_files > _MAX_MANIFEST_FILES:
             raise _err(400, "IMPORT_TOO_LARGE", "api.import.too_large", {"total_files": total_files})
 
@@ -368,6 +465,8 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
     requested_name = str(payload.get("target_server_name") or "").strip()
     if requested_name:
         candidate = requested_name
+    elif folder_name:
+        candidate = folder_name
     elif import_type == "folder":
         first_dir = next(
             (str(f.get("path", "")).split("/")[0] for f in (manifest.get("files") or []) if f.get("path")),
@@ -383,18 +482,21 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
         candidate = stem or f"import-{new_uuid7()[:8]}"
     candidate = candidate.strip() or f"import-{new_uuid7()[:8]}"
 
-    # requirement: archive の自動初期候補の場合のみ、衝突時に <base>-2, <base>-3, ... を自動採番
-    if not requested_name and import_type == "archive":
-        if await _is_name_in_use(db, candidate):
+    candidate = validate_server_name(candidate)
+
+    # EN: Number the suggested name when it is taken. The user can still change it before the import is completed.
+    # JA: 候補の名前が使用中なら番号を付ける。取り込みが完了するまで、利用者はこの名前を変更できる。
+    if not requested_name and (import_type == "archive" or folder_name):
+        if await _is_folder_name_taken(db, candidate):
             base_name = candidate
             idx = 2
             while True:
                 next_cand = f"{base_name}-{idx}"
-                if not await _is_name_in_use(db, next_cand):
+                if not await _is_folder_name_taken(db, next_cand):
                     candidate = next_cand
                     break
                 idx += 1
-    elif await _is_name_in_use(db, candidate):
+    elif await _is_folder_name_taken(db, candidate):
         raise _err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": candidate})
 
     # ── ポート予約  ──
@@ -419,10 +521,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
             {
                 "server_type": server_type,
                 "source_name": file_name or candidate,
-                "empty_dirs": empty_dirs,
-                # EN: Persist folder upload manifest inside config_json for reconciliation and worker handoff.
-                # JA: フォルダインポートではアップロード照合と確定処理への引き継ぎのためマニフェストを config_json に永続化する。
-                "manifest": (manifest if import_type == "folder" else {}),
+                "lists_received_files": bool(manifest),
                 "warnings": [],
                 "phase4_dispatched": False,
             },
@@ -437,6 +536,8 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
         db.add(session)
         await db.flush()
         await audit_import(db, user, "import.create", session, f"import_type={import_type} port={port}")
+        if import_type == "folder":
+            await asyncio.to_thread(_prepare_folder_store, staging_dir_for(session.id), listed_files, empty_dirs)
         await db.commit()
     except HTTPException:
         await db.rollback()
@@ -444,6 +545,7 @@ async def create_session(db: AsyncSession, *, user: User, import_type: str, payl
     except Exception:  # noqa: BLE001
         # 例外時はポート予約解放とロールバックを必ず行い、原因を隠さない。
         await db.rollback()
+        await asyncio.to_thread(shutil.rmtree, staging_dir_for(session.id), True)
         logger.error("import セッション作成に失敗しました", exc_info=True)
         raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
     await db.refresh(session)
@@ -505,8 +607,9 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
             new_name = str(patch["target_server_name"]).strip()
             if not new_name:
                 raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "name_empty"})
+            validate_server_name(new_name)
             if new_name != session.target_server_name:
-                if await _is_name_in_use(db, new_name, exclude_session_id=session.id):
+                if await _is_folder_name_taken(db, new_name, exclude_session_id=session.id):
                     raise _err(409, "IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": new_name})
                 old_name = session.target_server_name
                 session.target_server_name = new_name
@@ -547,6 +650,11 @@ async def patch_session(db: AsyncSession, session: ImportSession, patch: dict[st
             config = json.loads(session.config_json or "{}")
         except (ValueError, TypeError):
             config = {}
+        if patch.get("jar_file"):
+            candidates = (config.get("attention") or {}).get("params", {}).get("candidates") or []
+            if patch["jar_file"] not in candidates:
+                raise _err(400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "invalid_jar_file"})
+            config["jar_file"] = patch["jar_file"]
         for key in ("max_memory", "min_memory", "server_type", "mc_version", "java_version"):
             if key in patch and patch[key] is not None:
                 val = patch[key]
@@ -594,10 +702,7 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
     try:
         if session.status != "cancelling":
             await transition(db, session, "cancelling")
-        # ステージング解放
-        staging = staging_dir_for(session.id)
-        if staging.exists():
-            await asyncio.to_thread(shutil.rmtree, staging, True)
+        discarded = await asyncio.to_thread(_set_aside_staging, staging_dir_for(session.id))
         # ポート予約解放
         await release_port_reservation(db, session)
         await transition(db, session, "cancelled")
@@ -607,8 +712,48 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
         await db.rollback()
         logger.error("import セッションキャンセルに失敗しました (id=%s)", session.id, exc_info=True)
         raise _err(500, "IMPORT_INTERNAL", "api.import.internal_error", {}) from None
+    if discarded is not None:
+        _start_removal(discarded)
     await db.refresh(session)
     return session
+
+
+_removals: set[asyncio.Task[None]] = set()
+
+
+def _set_aside_staging(staging: Path) -> Optional[Path]:
+    """
+    EN: Rename the received files so that nothing more can be added to them, and return their new location.
+    JA: 受信したファイルの場所を改名して以後の書き込みを防ぎ、改名後の場所を返す。
+    """
+    if not staging.exists():
+        return None
+    discarded = staging.with_name(f"{_TRASH_PREFIX}{staging.name}")
+    try:
+        staging.rename(discarded)
+    except OSError:
+        # EN: Windows refuses to rename a folder with open files. The periodic cleanup removes it later.
+        # JA: Windows では、開いているファイルを含むフォルダを改名できない。後で定期整理が削除する。
+        logger.info("Import: the received files are still in use and will be removed later: %s", staging)
+        return None
+    return discarded
+
+
+def _start_removal(path: Path) -> None:
+    """
+    EN: Delete in the background, because removing a very large folder can take longer than a request may wait.
+    JA: 非常に大きなフォルダの削除はリクエストの待ち時間を超えることがあるため、裏で削除する。
+    """
+
+    async def _remove() -> None:
+        try:
+            await asyncio.to_thread(_remove_staging_tree, path)
+        except OSError:
+            logger.warning("ステージングの削除に失敗しました: %s", path, exc_info=True)
+
+    task = asyncio.create_task(_remove())
+    _removals.add(task)
+    task.add_done_callback(_removals.discard)
 
 
 # ──────────────────────────────────────────────
@@ -648,9 +793,13 @@ async def maybe_dispatch_phase4(session_id: str) -> Optional[str]:
             if session.import_type == "archive":
                 complete = upload_svc._archive_upload_complete(session)
             else:
-                complete = upload_svc._folder_upload_complete(session, upload_svc._load_config(session))
+                complete = await upload_svc.folder_upload_complete(session)
             if not complete:
                 return None
+            # EN: A restart or a long pause marks a finished upload as interrupted, although nothing is missing.
+            # JA: 再起動や長い中断により、すべて受信済みのアップロードも「中断」になっている場合がある。
+            if session.status == "interrupted":
+                await transition(db, session, "uploading")
             if session.status not in ("uploading", "commit_pending"):
                 return None
         elif session.status != "created":
@@ -814,9 +963,10 @@ async def compute_session_progress(session: ImportSession) -> dict[str, Any]:
         if session.import_type == "archive":
             if int(session.total_bytes) > 0:
                 phase_percent = int(int(session.received_bytes) * 100 / int(session.total_bytes))
-        else:  # folder
-            if int(session.total_files) > 0:
-                phase_percent = int(int(session.received_files) * 100 / int(session.total_files))
+        elif int(session.total_bytes) > 0:
+            phase_percent = int(int(session.received_bytes) * 100 / int(session.total_bytes))
+        elif int(session.total_files) > 0:
+            phase_percent = int(int(session.received_files) * 100 / int(session.total_files))
     elif session.status in _PHASE4_STATUSES:
         phase_percent = await _latest_task_progress(session.id)
     phase_percent = max(0, min(100, phase_percent))
@@ -862,6 +1012,80 @@ def _remove_staging_tree(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _remove_discarded_staging() -> None:
+    """
+    EN: Remove files of cancelled imports whose deletion did not finish before a restart.
+    JA: 取り消した取り込みのうち、再起動までに削除が終わらなかったファイルを取り除く。
+    """
+    servers = Path(settings.SERVERS_DIR).resolve()
+    for root in (servers / STAGING_ROOT_NAME, servers.parent / STAGING_ROOT_NAME):
+        for path in root.glob(f"{_TRASH_PREFIX}*"):
+            try:
+                _remove_staging_tree(path)
+            except OSError:
+                logger.warning("ステージングの削除に失敗しました: %s", path, exc_info=True)
+
+
+def _adopt_received_files(staging: Path, manifest: dict[str, Any], received: list[str]) -> None:
+    """
+    EN: Move files received by v0.0.12 or earlier into the payload folder and record them in a state store.
+    JA: v0.0.12 以前が受信したファイルを payload フォルダへ移し、受信状態のストアに記録する。
+    """
+    store = ImportStateStore(staging)
+    if store.exists():
+        return
+    children = list(staging.iterdir()) if staging.exists() else []
+    incoming = staging / f"{PAYLOAD_DIR_NAME}.incoming"
+    incoming.mkdir(parents=True, exist_ok=True)
+    for child in children:
+        if child != incoming:
+            child.rename(incoming / child.name)
+    incoming.rename(store.payload)
+    store.create()
+    files, dirs = _manifest_contents(manifest)
+    store.register("manifest", files, dirs, final=True)
+    store.adopt(received)
+
+
+async def move_file_lists_out_of_database() -> None:
+    """
+    EN: Convert sessions that still hold their whole file list in the main database, as v0.0.12 or earlier wrote it.
+        Finished sessions only drop the list.
+    JA: v0.0.12 以前の形式で、ファイル一覧全体を主データベースに持つセッションを変換する。
+        終了済みのセッションでは、一覧を取り除くだけにする。
+    """
+    from database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(ImportSession.id).where(
+                ImportSession.import_type == "folder", ImportSession.config_json.contains('"manifest": {')
+            )
+        )
+        session_ids = list(result.scalars().all())
+    for session_id in session_ids:
+        try:
+            async with AsyncSessionLocal() as db:
+                session = await db.get(ImportSession, session_id)
+                if session is None:
+                    continue
+                config = json.loads(session.config_json or "{}")
+                manifest = config.pop("manifest", None) or {}
+                received = config.pop("received_files", None) or []
+                for key in ("empty_dirs", "empty_dirs_created", "storage_checked_received"):
+                    config.pop(key, None)
+                config["lists_received_files"] = True
+                unfinished = session.status in _UPLOAD_PHASE_STATUSES or session.status == "interrupted"
+                if unfinished and session.deleted_at is None:
+                    await asyncio.to_thread(_adopt_received_files, staging_dir_for(session_id), manifest, received)
+                session.config_json = json.dumps(config, ensure_ascii=False)
+                await db.commit()
+        except Exception:  # noqa: BLE001
+            # EN: One damaged session must not keep the application from starting.
+            # JA: 1 件の壊れたセッションのために、アプリの起動を止めない。
+            logger.error("Import: could not convert the file list of session %s", session_id, exc_info=True)
+
+
 async def recover_sessions_on_startup() -> None:
     """
     EN: Recover active import sessions upon backend restart, resuming interrupted commit tasks.
@@ -870,6 +1094,8 @@ async def recover_sessions_on_startup() -> None:
     from database import AsyncSessionLocal
 
     from services import import_execution_worker
+
+    await move_file_lists_out_of_database()
 
     resume: list[tuple[str, str]] = []  # (task_id, session_id)
     async with AsyncSessionLocal() as db:
@@ -939,7 +1165,9 @@ async def gc_import_sessions() -> None:
     n_deleted = 0
     n_cleaned = 0
     async with AsyncSessionLocal() as db:
-        result = await db.execute(select(ImportSession).where(ImportSession.deleted_at.is_(None)))
+        result = await db.execute(
+            select(ImportSession).options(defer(ImportSession.config_json)).where(ImportSession.deleted_at.is_(None))
+        )
         sessions = list(result.scalars().all())
         for session in sessions:
             try:
@@ -975,6 +1203,7 @@ async def gc_import_sessions() -> None:
                 # 1 セッションの GC 失敗で他の GC を止めない (記録して継続)。
                 logger.error("セッション GC に失敗しました (id=%s)", session.id, exc_info=True)
         await db.commit()
+    await asyncio.to_thread(_remove_discarded_staging)
     if n_interrupted or n_expired or n_deleted or n_cleaned:
         logger.info(
             "インポート GC を実行しました (interrupted=%d, expired=%d, 論理削除=%d, 残骸整理=%d)",

@@ -492,6 +492,12 @@ export const serverApi = {
       headers: { 'Content-Type': 'application/octet-stream', ...headers },
       timeout: 0,
     }),
+  // EN: Register one page of a folder's file list; registering it again resumes an earlier upload.
+  // JA: フォルダのファイル一覧を 1 ページ登録する。もう一度登録すると、以前のアップロードを再開できる。
+  importRegisterFiles: (id: string, data: { scan: string; files: [string, number, number][]; empty_dirs: string[]; final: boolean }) =>
+    api.post(`/v1/import/sessions/${id}/files`, data, { timeout: 120000 }),
+  importSkipFiles: (id: string, fileIds: number[]) =>
+    api.post(`/v1/import/sessions/${id}/skip`, { file_ids: fileIds }, { timeout: 120000 }),
   importCommit: (id: string, data: { eula_accepted: boolean }) =>
     api.post(`/v1/import/sessions/${id}/commit`, data),
   importCancel: (id: string) => api.delete(`/v1/import/sessions/${id}`),
