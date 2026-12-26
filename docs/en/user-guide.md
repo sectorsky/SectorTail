@@ -155,10 +155,11 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 <a id="known-limitations--roadmap"></a>
 ## 6. Known Limitations & Roadmap
 
-The following platform and operational boundaries apply in **SectorTail v0.0.12**:
+The following platform and operational boundaries apply in **SectorTail v0.0.13**:
 
 - **Passkeys / WebAuthn Context**: WebAuthn browser APIs require HTTPS (or `localhost` / `127.0.0.1`); configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGINS` (or `/admin/security`) to match your public HTTPS domain when terminating TLS behind a reverse proxy.
 - **UPnP / NAT-PMP / PCP Availability**: Router auto-port-mapping requires a UPnP IGD or NAT-PMP/PCP-enabled LAN gateway without CGNAT or double-NAT (and inside Docker requires `--network host` for SSDP multicast discovery). When unavailable, use built-in **Tunneling** (`playit.gg`, `cloudflared`, `frpc`) on `/admin/network`.
 - **CurseForge Catalog Key**: Browsing and installing from CurseForge requires configuring an optional `CURSEFORGE_API_KEY`; Modrinth, Hangar, and SpigotMC work out of the box without API keys.
 - **Android Termux (`Experimental`) Constraints**: Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg` OpenJDK manages Java), and per-PID CPU stats may be restricted by Android SELinux.
-- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.12`.
+- **Importing Large Folders**: From the browser, the time depends on your connection, and the tab has to stay open until everything has been sent. On a page opened over HTTP, "Choose folder" shows nothing until the browser has counted every file. Drag the folder instead, or use [another way](import-and-backup.md).
+- **Un-throttled Config Knobs**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` are validated environment settings retained for operational parity without enforcing concurrent session counts or per-second upload throttling in `v0.0.13`.

@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import sqlite3
 import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
@@ -22,6 +23,7 @@ from models import ImportSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import import_session_service as svc
+from services.import_state_store import ImportStateStore, SourceChanged, StorageFull, UnknownFile
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +39,10 @@ _STORAGE_RECHECK_INTERVAL_BYTES: int = 1 * 1024**3
 
 # ステージング内のファイル名
 _ARCHIVE_FILE_NAME = "archive.bin"
-_MANIFEST_FILE_NAME = "manifest.json"
 
-# フォルダ受信のセッション単位並列数は IMPORT_FOLDER_PARALLEL (既定 6) を上限とする
-# 〔requirement〕。ロック取得前の同時実行数を絞ることでイベントループの過負荷を防ぐ。
+# EN: Metadata of only the latest chunks is kept, because a sender repeats at most the chunk it was sending.
+# JA: 送信側が再送するのは送信中だったチャンクまでなので、直近のチャンクの情報だけを残す。
+_CHUNK_META_KEPT = 8
 
 # ──────────────────────────────────────────────
 # セッション単位の直列化ロック / 並列セマフォ (プロセス内)
@@ -72,10 +74,6 @@ def _folder_lock(session_id: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _FOLDER_LOCKS[session_id] = lock
     return lock
-
-
-# 後方互換・エイリアス
-_folder_semaphore = _folder_lock
 
 
 # ──────────────────────────────────────────────
@@ -122,10 +120,6 @@ def _archive_path(session: ImportSession) -> Path:
     return _staging_dir(session) / _ARCHIVE_FILE_NAME
 
 
-def _manifest_staging_path(session: ImportSession) -> Path:
-    return _staging_dir(session) / _MANIFEST_FILE_NAME
-
-
 # ──────────────────────────────────────────────
 # フォルダパスの多層防御 (現行 routers/servers.py L2563 付近のロジックを踏襲)
 # ──────────────────────────────────────────────
@@ -149,21 +143,6 @@ def _normalize_rel_path(raw_path: str) -> str:
             400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": raw_path}
         )
     return "/".join(parts)
-
-
-def _resolve_under_staging(staging: Path, rel_path: str) -> Path:
-    """
-    EN: Resolve relative path strictly within session staging directory with defense-in-depth checks.
-    JA: 多層防御チェックを行い、相対パスをセッションステージング配下に厳格に解決する。
-    """
-    dst = staging.joinpath(*rel_path.split("/"))
-    try:
-        dst.resolve().relative_to(staging.resolve())
-    except ValueError:
-        raise _err(
-            400, "IMPORT_VALIDATION", "api.import.invalid_request", {"reason": "folder_path_escape", "path": rel_path}
-        ) from None
-    return dst
 
 
 # ──────────────────────────────────────────────
@@ -206,32 +185,6 @@ async def _recheck_storage_if_needed(session: ImportSession, config: dict[str, A
             {"free_bytes": free_bytes, "required_bytes": svc._STORAGE_SAFETY_MARGIN_BYTES},
         )
     config["storage_checked_received"] = current_received
-
-
-# ──────────────────────────────────────────────
-# マニフェスト突合
-# ──────────────────────────────────────────────
-
-
-def _manifest_entries(session: ImportSession, config: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """
-    EN: Return manifest files map keyed by normalized relative path.
-    JA: 正規化相対パスをキーとするマニフェストファイルの辞書マップを返す。
-    """
-    manifest = config.get("manifest")
-    if not isinstance(manifest, dict):
-        mpath = _manifest_staging_path(session)
-        if mpath.exists():
-            try:
-                manifest = json.loads(mpath.read_text(encoding="utf-8"))
-            except (ValueError, OSError):
-                manifest = None
-    files = (manifest or {}).get("files") or []
-    entries: dict[str, dict[str, Any]] = {}
-    for f in files:
-        if isinstance(f, dict) and f.get("path"):
-            entries[str(f["path"])] = f
-    return entries
 
 
 # ──────────────────────────────────────────────
@@ -352,7 +305,7 @@ def _record_chunk_meta(config: dict[str, Any], index: int, size: int, sha: str) 
     if not isinstance(meta, dict):
         meta = {}
     meta[str(index)] = {"size": size, "sha256": sha}
-    config["chunk_meta"] = meta
+    config["chunk_meta"] = {key: value for key, value in meta.items() if int(key) > index - _CHUNK_META_KEPT}
 
 
 def _expected_chunk_meta(session: ImportSession, index: int) -> Optional[tuple[int, str]]:
@@ -392,112 +345,53 @@ async def handle_folder_file(
 
     async with _folder_lock(session.id):
         await db.refresh(session)
-        config = _load_config(session)
-        entries = _manifest_entries(session, config)
-        entry = entries.get(normalized)
-        if entry is None:
-            raise _err(400, "IMPORT_MANIFEST_MISMATCH", "api.import.manifest_mismatch", {"path": normalized})
-        # サイズ・更新日時の突合 (不一致は継続せず 409)
-        if int(entry.get("size") or 0) != int(declared_size) or received_size != int(declared_size):
+        if session.status != "uploading":
+            raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
+        free_bytes = await asyncio.to_thread(svc._free_disk_bytes)
+        if free_bytes < svc._STORAGE_SAFETY_MARGIN_BYTES + received_size:
+            raise _storage_exhausted(free_bytes)
+        store = ImportStateStore(_staging_dir(session))
+        try:
+            summary = await asyncio.to_thread(store.write_whole, normalized, declared_size, declared_mtime, body)
+        except UnknownFile:
+            raise _err(400, "IMPORT_MANIFEST_MISMATCH", "api.import.manifest_mismatch", {"path": normalized}) from None
+        except SourceChanged as exc:
             raise _err(
-                409,
-                "IMPORT_SOURCE_CHANGED",
-                "api.import.source_changed",
-                {"path": normalized, "reason": "size_mismatch"},
-            )
-        manifest_mtime = entry.get("last_modified")
-        if manifest_mtime is not None and float(manifest_mtime) != float(declared_mtime):
-            raise _err(
-                409,
-                "IMPORT_SOURCE_CHANGED",
-                "api.import.source_changed",
-                {"path": normalized, "reason": "mtime_mismatch"},
-            )
-
-        # ストレージ定期再確認 (1GiB ごと)〔C-23〕
-        await _recheck_storage_if_needed(session, config, added_bytes=received_size)
-
-        staging = _staging_dir(session)
-        dst = _resolve_under_staging(staging, normalized)
-        await asyncio.to_thread(_write_file, dst, body)
-        # 空フォルダを作成 (初回のみ)
-        await asyncio.to_thread(_create_empty_dirs, staging, config)
-
-        # received_files を永続化 (冪等: 既受信なら件数を増やさない)
-        received = config.get("received_files")
-        if not isinstance(received, list):
-            received = []
-        if normalized not in received:
-            received.append(normalized)
-            session.received_files = int(session.received_files) + 1
-            session.received_bytes = int(session.received_bytes) + received_size
-        config["received_files"] = received
+                409, "IMPORT_SOURCE_CHANGED", "api.import.source_changed", {"path": normalized, "reason": str(exc)}
+            ) from None
+        except StorageFull:
+            raise _storage_exhausted(free_bytes) from None
+        session.received_files = summary.received_files
+        session.received_bytes = summary.received_bytes
         session.last_heartbeat = svc._utcnow()
-        _save_config(session, config)
         await db.commit()
-        await db.refresh(session)
 
     return {
-        "received_files": int(session.received_files),
-        "total_files": int(session.total_files),
-        "upload_complete": _folder_upload_complete(session, config),
+        "received_files": summary.received_files,
+        "total_files": summary.total_files,
+        "upload_complete": summary.complete,
     }
 
 
-def _write_file(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as fh:
-        fh.write(data)
+def _storage_exhausted(free_bytes: int) -> HTTPException:
+    return _err(
+        507,
+        "IMPORT_STORAGE_EXHAUSTED",
+        "api.import.storage_exhausted",
+        {"free_bytes": free_bytes, "required_bytes": svc._STORAGE_SAFETY_MARGIN_BYTES},
+    )
 
 
-def _create_empty_dirs(staging: Path, config: dict[str, Any]) -> None:
+async def folder_upload_complete(session: ImportSession) -> bool:
     """
-    EN: Create empty directories in staging tree idempotently as declared in manifest.
-    JA: マニフェストに定義された空ディレクトリ群をステージングツリー内に冪等に作成する。
+    EN: Return whether every listed file has been received or deliberately left out.
+    JA: 一覧のすべてのファイルが、受信済みか、利用者の判断で除外済みかを返す。
     """
-    if config.get("empty_dirs_created"):
-        return
-    for d in config.get("empty_dirs") or []:
-        if not isinstance(d, str) or not d:
-            continue
-        # 正規化して逸脱拒否 (多層防御)。空フォルダ定義の逸脱はスキップ。
-        rel = d.replace("\\", "/").lstrip("/")
-        parts = [p for p in rel.split("/") if p not in ("", ".")]
-        if not parts or any(p == ".." for p in parts):
-            continue
-        if any(len(p) > 1 and p[1] == ":" for p in parts):
-            continue
-        try:
-            target = staging.joinpath(*parts)
-            target.resolve().relative_to(staging.resolve())
-        except ValueError:
-            continue
-        try:
-            target.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            # 作成失敗は致命ではないため警告のみ (握りつぶしではなく記録)
-            logger.warning("空フォルダの作成に失敗しました: %s", rel, exc_info=True)
-    config["empty_dirs_created"] = True
-
-
-def _folder_upload_complete(session: ImportSession, config: dict[str, Any]) -> bool:
-    """
-    EN: Verify folder upload completeness by matching count, sizes, paths, and mtimes with manifest.
-    JA: ファイル件数、サイズ、パス、および更新日時をマニフェストと突合してフォルダ受信完了を判定する。
-    """
-    received = config.get("received_files")
-    if not isinstance(received, list):
+    try:
+        summary = await asyncio.to_thread(ImportStateStore(_staging_dir(session)).summary)
+    except (OSError, sqlite3.DatabaseError):
         return False
-    if int(session.total_files) > 0 and len(received) < int(session.total_files):
-        return False
-    entries = _manifest_entries(session, config)
-    if int(session.total_files) > 0 and len(entries) != int(session.total_files):
-        return False
-    # 件数一致後、各受信パスがマニフェストに存在することを確認
-    for path in received:
-        if path not in entries:
-            return False
-    return int(session.total_files) > 0 and len(received) >= int(session.total_files)
+    return summary.complete
 
 
 async def get_resume_state(session: ImportSession) -> dict:
@@ -507,9 +401,15 @@ async def get_resume_state(session: ImportSession) -> dict:
     """
     if session.import_type == "archive":
         return {"next_chunk_index": int(session.next_chunk_index)}
-    config = _load_config(session)
-    received = config.get("received_files")
-    return {"received_files": received if isinstance(received, list) else []}
+    if not _load_config(session).get("lists_received_files"):
+        return {}
+    # EN: Only sessions created with a complete file list return the names, which would be too many for large folders.
+    # JA: 名前を返すのは、完成した一覧付きで作られたセッションだけ。大きなフォルダでは件数が多すぎる。
+    try:
+        received = await asyncio.to_thread(ImportStateStore(_staging_dir(session)).received_paths)
+    except (OSError, sqlite3.DatabaseError):
+        received = []
+    return {"received_files": received}
 
 
 async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None:
@@ -517,11 +417,10 @@ async def mark_upload_complete(db: AsyncSession, session: ImportSession) -> None
     EN: Validate uploaded files against declaration, transitioning session state and triggering commit.
     JA: アップロード完了の突合検証を行い、セッション状態を遷移して確定処理を起動する。
     """
-    config = _load_config(session)
     if session.import_type == "archive":
         complete = _archive_upload_complete(session)
     else:
-        complete = _folder_upload_complete(session, config)
+        complete = await folder_upload_complete(session)
     if not complete:
         raise _err(
             409,

@@ -34,7 +34,7 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 
 | 攻撃対象面 | 実装されている防御策 |
 |---|---|
-| **パストラバーサル・Symlink** | ファイル操作・バックアップ・インポート・ログ取得すべてで `resolve_within`（`Path.resolve()` ＋ `relative_to()`）による境界検証を実施し、`ensure_no_symlink_ancestors` およびアーカイブ展開処理で Symlink を拒否。ローカルバックアップ先は `BACKUP_DIR` と `BACKUP_ALLOWED_LOCAL_ROOTS` に限定 |
+| **パストラバーサル・Symlink** | ファイル操作・バックアップ・インポート・ログ取得すべてで `resolve_within`（`Path.resolve()` ＋ `relative_to()`）による境界検証を実施し、`ensure_no_symlink_ancestors` およびアーカイブ展開処理で Symlink を拒否。ローカルバックアップ先は `BACKUP_DIR` と `BACKUP_ALLOWED_LOCAL_ROOTS` に限定。取り込みではサーバー名も検証し、`SERVERS_DIR` の外と、受信中のファイルを置く `.import-staging` への配置を拒否 |
 | **他サーバーのバックアップ・保存済み認証情報 (`backup_scope.py`)** | 他の登録済みサーバーの `BACKUP_DIR/<サーバー ID>` は、管理者を含めて保存先に使用不可。非管理者が設定できるのは自サーバーの領域だけで、管理者が設定した共有ルートでは記録済みのコピーのみ参照可能。伏せ字の秘密情報は、保存時と同じ種別・ホスト・ポートに限り再利用 |
 | **起動ファイルの改変 (`path_safety.py`)** | `run.sh`・`user_jvm_args.txt` などの判定は、`.`／`..` の正規化、Windows の末尾ドットと代替データストリームの除去、シンボリックリンク解決の後に実施。非管理者は、起動ファイルを含むフォルダの削除・移動・複製も不可。非管理者の復元では、SectorTail が作成したバックアップと SHA-256 が一致しないアーカイブの起動ファイルを除外 |
 | **アーカイブ攻撃 (ZipSlip / Bomb)** | 展開前に `..`・ドライブ指定・Symlink・ハードリンクを検出し、エントリ数（`200000`）、圧縮率（`100倍`）、展開サイズ（`IMPORT_MAX_EXTRACT_BYTES` / 更新時 `2 GiB`）を強制制限 |

@@ -699,3 +699,52 @@ test.describe('SectorTail automation smoke flow', () => {
     tracker.assertNoErrors()
   })
 })
+
+test.describe('SectorTail folder import smoke flow', () => {
+  test('imports a folder from the browser and lists the new server', async ({ page }) => {
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await page.route(/\/api\/servers\/[a-z-]+-(?:versions|builds)(?:\?|$)/, (route) => route.fulfill({ json: { versions: ['1.21.4'], stable_versions: ['1.21.4'] } }))
+    // EN: The native folder picker cannot be operated by a test, so it returns a folder from the browser's own storage.
+    // JA: OS のフォルダ選択画面はテストから操作できないため、ブラウザ内のストレージにあるフォルダを返すようにする。
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        showDirectoryPicker: async () => {
+          const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('e2e-import', { create: true })
+          const write = async (parent: FileSystemDirectoryHandle, name: string, data: string | Uint8Array<ArrayBuffer>) => {
+            const file = await (await parent.getFileHandle(name, { create: true })).createWritable()
+            await file.write(data)
+            await file.close()
+          }
+          await write(folder, 'server.properties', 'server-port=25565\n')
+          const world = await folder.getDirectoryHandle('world', { create: true })
+          await write(world, 'level.dat', new Uint8Array(3 * 1024 * 1024))
+          for (let index = 0; index < 20; index += 1) await write(world, `r.${index}.mca`, `region ${index}`)
+          return folder
+        },
+      })
+    })
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+    await page.goto('/servers?openImport=1', { waitUntil: 'domcontentloaded' })
+
+    const dialog = page.getByRole('dialog')
+    const back = dialog.getByRole('button', { name: /^(Choose again|選び直す)$/ })
+    for (const way of [/A ZIP or other archive|ZIP などの圧縮ファイル/, /The machine running SectorTail|SectorTail が動いている端末の中/, /A folder on this device|この端末のフォルダ/]) {
+      await dialog.getByRole('button', { name: way }).click()
+      // EN: The focus frame reaches 5px beyond the button and must not be cut off by the scrolling area.
+      // JA: フォーカス枠はボタンの外側 5px まで広がる。スクロール領域で切れてはならない。
+      const room = await back.evaluate((button) => button.getBoundingClientRect().top - button.closest('.overflow-y-auto')!.getBoundingClientRect().top)
+      expect(room).toBeGreaterThanOrEqual(5)
+      if (!way.test('この端末のフォルダ')) await back.click()
+    }
+    await dialog.getByRole('button', { name: /Choose folder|フォルダを選択/ }).click()
+    await expect(dialog.getByText(/Everything has been sent|すべて送り終わりました/)).toBeVisible({ timeout: 30_000 })
+    await dialog.getByText(/EULA/).click()
+    await dialog.getByRole('button', { name: /^(Import|取り込む)$/ }).click()
+    await expect(dialog).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByRole('main').getByText('e2e-import').first()).toBeVisible({ timeout: 20_000 })
+
+    await assertNoRawI18nKeys(page)
+    tracker.assertNoErrors()
+  })
+})

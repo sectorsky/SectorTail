@@ -16,6 +16,8 @@ from typing import Any, Sequence
 
 from core.config import settings
 
+from services.path_safety import STAGING_ROOT_NAME
+
 # EN: Cache storage tree scans for 60 seconds to avoid repeated directory walks during polling.
 # JA: 定期ポーリング時のディレクトリ走査負荷を抑えるための 60 秒キャッシュ有効期間。
 STORAGE_CACHE_TTL_SECONDS = 60.0
@@ -24,7 +26,7 @@ _CACHE_LOCK = threading.Lock()
 _STORAGE_CACHE: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
 
 
-def _scan_dir_bytes_sync(root_path: str) -> int:
+def _scan_dir_bytes_sync(root_path: str, *, excluded: str = "") -> int:
     """
     EN: Iteratively sum regular file byte sizes inside a directory without following symlinks.
     JA: シンボリックリンクを辿らず非再帰走査でディレクトリ配下の実ファイルサイズ合計を算出する。
@@ -40,6 +42,8 @@ def _scan_dir_bytes_sync(root_path: str) -> int:
             with os.scandir(current) as it:
                 for entry in it:
                     try:
+                        if excluded and current == root_path and entry.name == excluded:
+                            continue
                         if entry.is_dir(follow_symlinks=False):
                             stack.append(entry.path)
                         elif entry.is_file(follow_symlinks=False):
@@ -81,7 +85,7 @@ def _compute_storage_breakdown_sync(
     top_servers = per_server[:6]
 
     if is_admin:
-        servers_bytes = _scan_dir_bytes_sync(servers_dir)
+        servers_bytes = _scan_dir_bytes_sync(servers_dir, excluded=STAGING_ROOT_NAME)
         backups_bytes = _scan_dir_bytes_sync(backups_dir)
         logs_bytes = _scan_dir_bytes_sync(logs_dir)
         return {

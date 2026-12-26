@@ -22,6 +22,15 @@ SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュ�
 
 **サーバーグループ API（`server_groups`）**: `GET /api/server-groups` は、見られるサーバーが 1 台以上あるグループを返します。`POST /api/server-groups` と `PUT /api/server-groups/{id}` は、`name`、起動する順の `server_ids`、`ready_timeout_seconds`（30〜3600）を受け取ります。`PUT` には現在の `revision` も必要で、ほかの人が先に変更していた場合は `409` を返します。`DELETE /api/server-groups/{id}` はグループを削除し、サーバーは残します。変更には、変更前と変更後の全サーバー、および移動元のグループの全サーバーに対する `server.update` が必要です。`POST /api/server-groups/{id}/{start|stop|restart}` は操作をバックグラウンドで始め、`202` を返します。`/resume` は、失敗または中止した起動の残りを起動し、`/cancel` は次のサーバーへ進む前に終わらせます。`server.lifecycle.{start,stop,restart}` のないサーバーは対象から外れます。進み具合は、グループの `run` に見られるサーバーの分だけ含まれます。別の操作が使用中のサーバーを起動・停止しようとすると `409` を返します。`GET` の `automations` には、グループのオートメーションの件数が入ります（閲覧できない場合は `null`）。`DELETE` はそのオートメーションも削除するため、確認した件数を `?automations=N` で指定し、実際と異なる場合は `409` を返します。オートメーションのあるグループへサーバーを加えるには、そのサーバーに対する `server.automation.write` と、使われているアクションの権限も必要です。`/api/automations` の一覧・作成・取り込み・`/executions`・`/confirmations` は、`server_id` の代わりに `group_id` を受け取ります。
 
+**フォルダ取り込み API（`import_sessions`、`server.create` 権限）**:
+
+- `POST /api/v1/import/sessions` に `import_type="folder"`、`folder_name`、`total_files`、`total_bytes` を渡して作成します。使用中の名前には番号が付きます。
+- `POST /api/v1/import/sessions/{id}/files` は、一覧を 1 回 2,000 件まで登録します。本文は `scan`（一覧ごとの任意の ID）、`files`（`[パス, サイズ, 更新日時（秒）]` の配列）、`empty_dirs`、`final` です。応答の `files` は `[ファイル ID, 受信済みバイト数]` を同じ順に返します。新しい `scan` で登録し直すと再開になり、サイズと更新日時が同じファイルは受信済みの内容を引き継ぎます。
+- `PUT /api/v1/import/sessions/{id}/batch` の本文は、4 バイトのヘッダー長（ビッグエンディアン）、JSON ヘッダー `[[ファイル ID, 位置, 長さ], ...]`、同じ順のデータです。1 回に 500 個・`IMPORT_CHUNK_SIZE_BYTES` までで、同じ内容を再送しても結果は変わりません。位置が受信済みより先なら `409`（`IMPORT_CHUNK_ORDER`、`params.expected`）、空き容量が足りなければ `507` を返します。この端末で保存できないファイルは `failed` に入ります。
+- `POST /api/v1/import/sessions/{id}/skip` は、受信できていないファイル（`file_ids`）を除外します。
+- `GET /api/v1/import/sessions/{id}` は件数と容量だけを返し、一覧は含みません。`config.attention` がある場合は、`PATCH` で `jar_file` や `target_server_name` を選んでから、もう一度 `commit` してください。
+- `manifest` で一覧をまとめて渡し、`PUT .../chunks` で 1 ファイルずつ送る従来の方法も使えます。
+
 **クラッシュ解析 API（`servers`）**:
 
 - `GET /api/servers/{server_id}/crashes?limit=10`: クラッシュ履歴と遮断の状態（`server.console.read`）。

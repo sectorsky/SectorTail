@@ -183,7 +183,8 @@ export function useImportSession(sessionId: string | null): UseImportSessionResu
   }, [sessionId, refresh])
 
   return {
-    session,
+    // EN: The last response may still belong to the session that was open before. JA: 直前の応答は、前に開いていたセッションのものである場合がある。
+    session: session?.id === sessionId ? session : null,
     busy,
     patchError,
     clearPatchError,

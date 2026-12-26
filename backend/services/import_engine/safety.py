@@ -118,10 +118,11 @@ def sanitize_windows_name(name: str) -> tuple[str, bool]:
     new = _WINDOWS_FORBIDDEN_CHARS.sub("_", name)
     # 末尾の dot / space を除去
     new = new.rstrip(" .")
-    # 予約デバイス名 (拡張子の有無に関わらず、ステムが予約名なら末尾に _)
-    stem = new.split(".")[0].upper() if new else ""
-    if stem in _RESERVED_DEVICE_NAMES:
-        new = new + "_"
+    # EN: Windows decides by the part before the first dot, so "CON.txt_" would still open the device.
+    # JA: Windows は最初のドットより前で判定するため、「CON.txt_」でもデバイスが開かれる。
+    stem, dot, rest = new.partition(".")
+    if stem.rstrip(" ").upper() in _RESERVED_DEVICE_NAMES:
+        new = f"{stem.rstrip(' ')}_{dot}{rest}"
     if not new:
         new = "_"
     return new, (new != original)

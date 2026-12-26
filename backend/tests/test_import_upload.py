@@ -468,7 +468,7 @@ def test_folder_upload_complete_resume_and_empty_dirs(app_ctx):
 
     sid = asyncio.run(_run())
     # ステージングにファイルと空フォルダが作成されていること
-    staging = svc.staging_dir_for(sid)
+    staging = svc.staging_dir_for(sid) / "payload"
     assert (staging / "srv" / "a.txt").read_bytes() == b"hello"
     assert (staging / "srv" / "empty").is_dir()
 

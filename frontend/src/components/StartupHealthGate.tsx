@@ -109,17 +109,13 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     if (isOfflineRoute) return
     void runHealthProbe(false)
 
-    const onUnreachable = (ev: Event) => {
+    // EN: One slow or failed request does not mean the server is down. Replacing the screen also discards unsaved input,
+    //     so leave the decision to the health probe.
+    // JA: 1 件の遅延や失敗だけでは、サーバーが止まったとは限らない。画面を切り替えると入力中の内容も失われるため、
+    //     判断はヘルスチェックに任せる。
+    const onUnreachable = () => {
       if (getIsSystemRestarting()) return
-      const detailCode = String((ev as CustomEvent)?.detail?.code || 'HTTP 502')
-      if (waitStartedAtRef.current === null) waitStartedAtRef.current = Date.now()
       nextDelayMsRef.current = MIN_POLL_MS
-      setGate(prev => ({
-        mode: prev.mode === 'starting' ? 'starting' : 'offline',
-        phase: prev.mode === 'starting' ? prev.phase : 'offline',
-        diagnostic: detailCode,
-        retryCount: prev.retryCount || 1,
-      }))
       void runHealthProbe(true)
     }
     const onBrowserOffline = () => {

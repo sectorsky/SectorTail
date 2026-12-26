@@ -7,7 +7,7 @@ JA: リクエスト検証、データシリアライズ、およびAPI契約の�
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_validator
 from services.automation_engine.definitions import MOCKABLE_EVENT_KINDS
@@ -2575,8 +2575,36 @@ class ImportSessionCreate(BaseModel):
 
     import_type: Literal["archive", "folder"]
     file_name: Optional[str] = None
-    total_bytes: int = 0
+    # EN: A folder is described either by its name and totals, with the files registered afterwards, or by a manifest.
+    # JA: フォルダは、名前と合計で作成して後からファイルを登録するか、manifest で一度に渡す。
+    folder_name: Optional[str] = Field(default=None, max_length=128)
+    total_files: int = Field(default=0, ge=0)
+    total_bytes: int = Field(default=0, ge=0)
     manifest: Optional[Dict[str, Any]] = None
+
+
+ImportListedPath = Annotated[str, Field(min_length=1, max_length=4096)]
+
+
+class ImportFilesRegister(BaseModel):
+    """
+    EN: One page of the file list of a folder, as (path, size, modification time) tuples.
+    JA: フォルダのファイル一覧の 1 ページ。（パス、サイズ、更新日時）の組で渡す。
+    """
+
+    scan: str = Field(min_length=1, max_length=64)
+    files: List[Tuple[ImportListedPath, Annotated[int, Field(ge=0)], float]] = Field(max_length=2000)
+    empty_dirs: List[ImportListedPath] = Field(default_factory=list, max_length=2000)
+    final: bool = False
+
+
+class ImportFilesSkip(BaseModel):
+    """
+    EN: Files that the user decided to leave out because they could not be sent.
+    JA: 送れなかったため、利用者が除外すると決めたファイル。
+    """
+
+    file_ids: List[int] = Field(min_length=1, max_length=10000)
 
 
 class ImportSessionPatch(BaseModel):
@@ -2594,6 +2622,7 @@ class ImportSessionPatch(BaseModel):
     server_type: Optional[str] = None
     mc_version: Optional[str] = None
     java_version: Optional[str] = None
+    jar_file: Optional[str] = None
 
 
 class ImportSessionCommit(BaseModel):
@@ -2669,6 +2698,7 @@ class ImportSessionOut(BaseModel):
     task_id: Optional[str] = None
     server_id: Optional[str] = None
     resume: Dict[str, Any] = {}
+    upload_complete: bool = False
     warnings_count: int = 0
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

@@ -72,7 +72,7 @@ SectorTail/
 - 異常検知アラート評価ループ（`alert_service`）
 - 期限付き権限の自動失効ウォッチャー（`grant_expiry_loop`）
 - ダウンロード／WebSocket ワンタイムチケットのクリーンアップループ（`download_ticket_service`, `ws_ticket_service`）
-- インポートセッション起動時復旧と GC ループ（`import_session_service.gc_loop`）
+- インポートセッション起動時復旧と GC ループ（`import_session_service.gc_loop`）。フォルダ取り込みの一覧と受信状態は、セッションごとの SQLite（`import_state_store`）に保存
 - `DiscordService` 自動起動および任意の AsyncSSH `SFTPService` デーモン
 - 3D アイテムアイコンキュー処理ワーカー（`ItemIconQueue`）
 - `PortMappingManager`（UPnP/NAT-PMP/PCP リース自動更新・パネル公開同期）、`TunnelManager`（`playit.gg`・`cloudflared`・`frpc` サブプロセス管理）、および `event_bus` 安全停止処理

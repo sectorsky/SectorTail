@@ -279,7 +279,7 @@ def test_classify_member_skip_rules():
 def test_sanitize_windows_name():
     assert safety.sanitize_windows_name("a<b>.txt") == ("a_b_.txt", True)
     assert safety.sanitize_windows_name("CON") == ("CON_", True)
-    assert safety.sanitize_windows_name("con.txt") == ("con.txt_", True)
+    assert safety.sanitize_windows_name("con.txt") == ("con_.txt", True)
     assert safety.sanitize_windows_name("COM1") == ("COM1_", True)
     assert safety.sanitize_windows_name("name. ") == ("name", True)
     assert safety.sanitize_windows_name("normal.txt") == ("normal.txt", False)

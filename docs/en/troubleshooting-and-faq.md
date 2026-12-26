@@ -50,6 +50,12 @@ Automatic starts and restarts stop when a server keeps crashing. Fix the probabl
 - **Resolution**: Check Notifications for the cause. Fix it, for example by freeing disk space, and start the server again, or cancel the reservation in the World tab of the server settings.
 - **If the message says the world could not be put back**: The files are kept in `.sectortail-world-reset` in the server folder. Do not delete it. Check the disk and any process using the files, then start the server again. SectorTail retries putting the world back at every start.
 
+### Importing a Large Folder Stops Partway
+- **The connection was lost or the tab was closed**: Open the import screen and choose the same folder again. Only the rest is sent.
+- **"A proxy on the way allows only very small uploads" appears**: Raise the limit of your reverse proxy (`client_max_body_size` in Nginx; the example in the [Deployment Guide](deployment.md) uses `1024M`).
+- **"There is not enough free space for servers" appears**: Free some space on the drive that holds the `servers` folder, then press "Continue".
+- **It takes very long**: You can also copy the folder to the SectorTail machine yourself and register it. See "Importing a Large Folder" in [Import & Backup](import-and-backup.md).
+
 ### Android Termux Constraints (`Experimental`)
 - Mojang Bedrock Dedicated Server and Eclipse Adoptium automatic downloads are unsupported on Termux (`pkg install openjdk-21` provides Java). Per-PID CPU telemetry may show restricted values depending on Android kernel/SELinux restrictions, and webpack uses memory caching automatically via `IS_TERMUX`.
 

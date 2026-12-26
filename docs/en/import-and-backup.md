@@ -10,19 +10,37 @@ SectorTail provides resumable server import pipelines for onboarding existing Mi
 
 ## 1. Server Import & Re-Registration (4 Modes)
 
-Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `POST .../commit`, `/api/v1/import/local`, `GET /api/v1/import/local/directories`) to bring existing servers into SectorTail management:
+Use the Server Import workflow (`/api/v1/import/sessions`, `PUT .../chunks`, `POST .../files`, `PUT .../batch`, `POST .../commit`, `/api/v1/import/local`, `GET /api/v1/import/local/directories`) to bring existing servers into SectorTail management:
 
 | Import Mode | Mechanism | Key Safeguards & Features |
 |---|---|---|
 | **`archive`** | Chunked archive upload (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.7z`) | Resumable chunk tracking (`next_chunk_index`, default `8 MiB` chunks via `IMPORT_CHUNK_SIZE_BYTES`), ZipSlip & symlink rejection, decompression size (`200 GB` default `IMPORT_MAX_EXTRACT_BYTES`), entry count (`200000` `IMPORT_MAX_ENTRIES`), and compression-ratio limits (`100x` `IMPORT_MAX_COMPRESSION_RATIO`) |
-| **`folder`** | Concurrent multi-file upload | Tracks `received_files` per session with configurable concurrency (`IMPORT_FOLDER_PARALLEL=6`) |
+| **`folder`** | Sends a whole folder from the browser, grouping small files and splitting large ones | Resumes where it stopped, checks free space on the servers volume, validates paths, and sends `IMPORT_FOLDER_PARALLEL=3` requests at a time (at most 4 in the browser) |
 | **`directory`** | Register an existing local filesystem directory (**admin-only**) | Requires `role == "admin"`; inspects server binaries and configs cleanly before creating database ownership |
 | **`orphan`** | Re-adopt an unregistered folder directly under `SERVERS_DIR` | Scans the top level of `SERVERS_DIR` for directories not currently bound to any DB record and registers them without file duplication |
 
 ### Import Session Lifecycle
 1. Create an import session (`POST /api/v1/import/sessions`): validates available disk space, suggests a server name, reserves non-conflicting server ports (`IMPORT_PORT_SCAN_LIMIT=200`), and returns active validation limits.
-2. Upload chunks/files (`PUT /api/v1/import/sessions/{session_id}/chunks`) or select a local source (`POST /api/v1/import/local`). *(Note: `IMPORT_MAX_SESSIONS=3` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` exist as validated config keys in `backend/core/config.py`, though hard per-session count or bandwidth throttling is not enforced.)*
+2. Send an archive (`PUT /api/v1/import/sessions/{session_id}/chunks`) or a folder (register the list with `POST .../files`, then send the contents with `PUT .../batch`), or select a local source (`POST /api/v1/import/local`). *(Note: `IMPORT_MAX_SESSIONS=3` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES=0` exist as validated config keys in `backend/core/config.py`, though hard per-session count or bandwidth throttling is not enforced.)*
 3. Commit the session (`POST .../commit`): background workers (`import_execution_worker.py` / `ImportTask`) run edition auto-detection, Java compatibility resolution, `server.properties` alignment, and ownership setup while `gc_loop` handles interrupted sessions after `IMPORT_INTERRUPT_MINUTES=30` and expires historical records after `IMPORT_COMPLETED_RETENTION_DAYS=7`.
+
+Incoming files are kept in `SERVERS_DIR/.import-staging/` and renamed into the server folder at the end. The file list and the received positions are stored beside them in `state.db`, so the main database does not grow with the number of files.
+
+### Importing a Large Folder
+
+For folders above 5 GB or 20,000 files, the size, free space, expected time, and other ways are shown before anything is sent. Folders with 100,000 files can be sent, but the time depends on the speed of your connection.
+
+| Where the folder is | Recommended way |
+|---|---|
+| On the machine running SectorTail | Choose **The machine running SectorTail**. It is registered at once without a copy (folders outside `servers` need an administrator) |
+| On another device in the same LAN | Copying it into the `servers` folder with a shared folder or a USB drive and registering it under **In SectorTail's folder** is the most reliable way. Sending it from the browser also works |
+| Somewhere else | Send it from the browser. If it is cut off, it continues where it stopped |
+
+- **Choosing**: With many files, drag the folder onto the screen. In Chrome and Edge over HTTPS or `localhost`, the button also starts counting at once. Otherwise, nothing changes on screen after using the button until the browser has counted every file.
+- **While sending**: It continues while you use other SectorTail screens. Keep the tab open. Phones may stop when the screen turns off.
+- **When it stops partway**: It continues by itself once the connection is back. If the tab was closed, choose the same folder again on the import screen to send only the rest. Partial data is deleted `IMPORT_COMPLETED_RETENTION_DAYS=7` days after the interruption.
+- **Files that cannot be sent**: They are listed after everything else has been sent. You can send them again or import without them. Files left out are recorded in the warnings and the audit log.
+- **When a choice is needed**: If there are several JAR files, or a server with the same name has appeared, you can choose again without sending the data a second time.
 
 ---
 
