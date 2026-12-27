@@ -28,7 +28,7 @@
 #   Windows / Ubuntu の既存挙動には一切影響しない (本ファイルは参照されない)。
 
 fastapi==0.135.2
-uvicorn[standard]==0.42.0
+uvicorn[standard]==0.58.0
 websockets==16.0
 python-multipart==0.0.33
 joserfc==1.8.0
