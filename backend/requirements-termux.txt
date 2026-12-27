@@ -27,7 +27,7 @@
 #   バージョン番号は requirements.txt と同一に固定している。
 #   Windows / Ubuntu の既存挙動には一切影響しない (本ファイルは参照されない)。
 
-fastapi==0.135.2
+fastapi==0.168.4
 uvicorn[standard]==0.42.0
 websockets==16.0
 python-multipart==0.0.33
