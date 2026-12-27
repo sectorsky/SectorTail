@@ -30,6 +30,9 @@ export interface ImportSessionState {
   received_files: number
   next_chunk_index: number
   commit_requested: boolean
+  upload_complete: boolean
+  /** EN: Data kept on the server until it is imported or deleted. JA: 取り込むか削除するまで、サーバーに残るデータ。 */
+  kept: { bytes: number; until: string } | null
   progress: {
     overall_percent?: number
     phase?: string

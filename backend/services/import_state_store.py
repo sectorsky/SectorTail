@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 STATE_FILE_NAME = "state.db"
 PAYLOAD_DIR_NAME = "payload"
+ARCHIVE_FILE_NAME = "archive.bin"
 
 _PENDING = 0
 _DONE = 1
@@ -166,13 +167,15 @@ def _target_key(target: str) -> str:
 
 class ImportStateStore:
     """
-    EN: File list, received bytes, and received files of one folder import session.
-    JA: 1 つのフォルダ取り込みセッションの、ファイル一覧・受信済みバイト数・受信ファイル。
+    EN: File list, received bytes, and received files of one upload session. Received files go to the payload folder
+        unless another one is given.
+    JA: 1 つのアップロードセッションの、ファイル一覧・受信済みバイト数・受信ファイル。受信したファイルは、
+        別の場所を指定しない限り payload フォルダに置く。
     """
 
-    def __init__(self, staging: Path):
+    def __init__(self, staging: Path, payload: Path | None = None):
         self.staging = staging
-        self.payload = staging / PAYLOAD_DIR_NAME
+        self.payload = payload or staging / PAYLOAD_DIR_NAME
         self._db_path = staging / STATE_FILE_NAME
 
     def exists(self) -> bool:
@@ -437,6 +440,49 @@ class ImportStateStore:
                 skipped.append(row[0])
             self._recount(conn)
             return skipped, self._summary(conn)
+
+    def differing(self, parts: Sequence[BatchPart], body: memoryview, *, discard: bool) -> list[int]:
+        """
+        EN: Compare samples of the sender's files with what was received, and return the files that differ. A file of
+            the same name, size, and date can still have other contents, and continuing it would damage it.
+            With discard, the differing files are received from the start again.
+        JA: 送信側のファイルの一部を受信済みの内容と比べ、異なるファイルを返す。名前・サイズ・日時が同じでも中身が
+            違うことはあり、そのまま続きを受け取ると壊れたファイルになるため。
+            discard を指定すると、異なるファイルは最初から受信し直す。
+        """
+        with self._transaction() as conn:
+            rows = self._load_rows(conn, parts)
+            differing: set[int] = set()
+            position = 0
+            for part in parts:
+                sample = body[position : position + part.length]
+                position += part.length
+                try:
+                    with open(self._destination(rows[part.file_id][0]), "rb") as handle:
+                        handle.seek(part.offset)
+                        same = handle.read(part.length) == sample
+                except OSError:
+                    same = False
+                if not same:
+                    differing.add(part.file_id)
+            if discard and differing:
+                conn.executemany(
+                    "UPDATE files SET received = 0, state = 0 WHERE id = ?", [(file_id,) for file_id in differing]
+                )
+                self._recount(conn)
+            return sorted(differing)
+
+    def adopt_partial(self, path: str, received: int) -> None:
+        """
+        EN: Record how much of a listed file was received before this store existed.
+        JA: このストアができる前に受信していた、一覧のファイルのバイト数を記録する。
+        """
+        with self._transaction() as conn:
+            row = conn.execute("SELECT id, target, size FROM files WHERE path = ?", (path,)).fetchone()
+            if row is not None:
+                usable = min(received, row[2], max(0, self._size_on_disk(row[1])))
+                conn.execute("UPDATE files SET received = ?, state = ? WHERE id = ?", (usable, usable >= row[2], row[0]))
+            self._recount(conn)
 
     def adopt(self, paths: Iterable[str]) -> None:
         """

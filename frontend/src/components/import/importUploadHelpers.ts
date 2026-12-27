@@ -6,8 +6,6 @@
  * JA: アップロードインポートの既定フォーム状態およびエラー解析ヘルパー群。
  */
 
-import { getRecommendedJava } from '@/lib/serverTypes'
-
 export interface UploadImportFormState {
   name: string
   display_name: string
@@ -25,7 +23,7 @@ export const DEFAULT_UPLOAD_FORM: UploadImportFormState = {
   display_name: '',
   server_type: 'vanilla',
   mc_version: '',
-  java_version: String(getRecommendedJava('', 'vanilla')),
+  java_version: '',
   max_memory: '2G',
   min_memory: '1G',
   port: '',
@@ -38,20 +36,13 @@ export function mergeUploadFormFromSessionData(
 ): UploadImportFormState {
   const newName = data.suggested_name || data.target_server_name
   const newPort = data.suggested_port ?? data.assigned_port
-  const detectedType =
-    data.server_type || data.detected_type || data.config?.server_type || data.config?.detected_type
-  const detectedVersion =
-    data.mc_version || data.detected_version || data.config?.mc_version || data.config?.detected_version
-  const nextType = String(detectedType || prev.server_type || 'vanilla')
-  const nextVer = String(detectedVersion || prev.mc_version || '')
-  const cfgJava = data.config?.java_version || data.java_version
   return {
     ...prev,
     name: newName || prev.name,
     display_name: data.display_name || newName || prev.display_name,
-    server_type: nextType,
-    mc_version: nextVer,
-    java_version: cfgJava ? String(cfgJava) : String(getRecommendedJava(nextVer, nextType)),
+    server_type: String(data.config?.server_type || prev.server_type || 'vanilla'),
+    mc_version: String(data.config?.mc_version || ''),
+    java_version: String(data.config?.java_version || ''),
     port: newPort != null ? String(newPort) : prev.port,
     port_secondary: data.port_secondary != null ? String(data.port_secondary) : prev.port_secondary,
   }

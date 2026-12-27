@@ -78,7 +78,7 @@ async def world(db_session, tmp_path, monkeypatch):
     monkeypatch.setattr(app.state, "automation", service, raising=False)
     state = SimpleNamespace(calls=[], refuse={}, service=service)
 
-    async def start(_db, server_id, *, unattended=False):
+    async def start(_db, server_id, *, unattended=False, port_wait_seconds=0.0):
         assert unattended
         if server_id in state.refuse:
             return ServerControlResult(ok=False, message=state.refuse[server_id])

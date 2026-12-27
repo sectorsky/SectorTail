@@ -55,6 +55,21 @@ def is_staging_name(name: str) -> bool:
     return name.rstrip(" .").casefold() == STAGING_ROOT_NAME
 
 
+# EN: Working folder of uploads inside a server that is stored on another volume than SERVERS_DIR, where files could
+#     not be placed by renaming otherwise.
+# JA: SERVERS_DIR とは別のボリュームにあるサーバーの中に作る、アップロード用の作業フォルダ。同じボリュームでなければ、
+#     名前の変更だけで配置することができないため。
+UPLOAD_ROOT_NAME = ".sectortail-upload"
+
+
+def is_work_folder(name: str) -> bool:
+    """
+    EN: Return whether a top-level name belongs to SectorTail's own working folders, which users never see or change.
+    JA: 最上位の名前が、利用者には見せず変更もさせない、SectorTail 自身の作業フォルダかどうかを返す。
+    """
+    return is_staging_name(name) or name.rstrip(" .").casefold() == UPLOAD_ROOT_NAME
+
+
 class UnsafePathError(ValueError):
     """
     EN: Exception raised when a filesystem or archive path escapes its permitted boundary.

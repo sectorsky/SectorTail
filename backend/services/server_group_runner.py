@@ -72,11 +72,29 @@ _STEP_MESSAGES = {
     STARTING: "i18n:notifications.server_group_step_starting",
     PREPARING: "i18n:notifications.server_group_step_preparing",
 }
+# EN: Reasons that have their own text in server_groups.reason.
+# JA: server_groups.reason に専用の文がある理由。
+_TOLD_REASONS = frozenset(
+    {
+        "busy",
+        "not_ready",
+        "crashed",
+        "stopped_early",
+        "force_stopped",
+        "port_in_use",
+        "port_active_conflict",
+        "launch_file_not_found",
+        "crash_guard_open",
+    }
+)
 _POLL_SECONDS = 1.0
 # EN: Servers that do not listen for players count as ready once they have kept running this long.
 # JA: 接続を待ち受けない種別は、この時間動き続ければ準備完了とみなす。
 _SETTLE_SECONDS = 5.0
 _CANCEL_ALL_SECONDS = 120.0
+# EN: How long the ports of a stopped server may stay taken. A large server that had to be killed releases them late.
+# JA: 停止したサーバーのポートが空くまで待つ時間の上限。強制終了が必要だった大きなサーバーでは、解放が遅れるため。
+_PORT_WAIT_SECONDS = 30.0
 
 
 class GroupRunError(Exception):
@@ -381,6 +399,8 @@ async def _step(run: GroupRun, server: GroupRunServer, work: Any) -> None:
 
 async def _set_state(run: GroupRun, server: GroupRunServer, state: str, reason: str = "") -> None:
     server.state, server.reason = state, reason
+    if state == ERROR:
+        logger.warning("Group operation %s of '%s' failed for server %s: %s", run.action, run.group_name, server.id, reason)
     await _announce_progress(run, server)
 
 
@@ -418,7 +438,7 @@ async def _stop_one(run: GroupRun, server: GroupRunServer) -> None:
             if not result.ok or _status(server.id) in ("running", "starting", "stopping"):
                 await _set_state(run, server, ERROR, result.message if not result.ok else "stop_failed")
                 return
-            await _record(db, run, server, audit_service.AuditAction.SERVER_STOP, alert_events.EVT_SERVER_STOP)
+            await _record(run, server, audit_service.AuditAction.SERVER_STOP, alert_events.EVT_SERVER_STOP)
     await _set_state(run, server, STOPPED if run.action == RESTART else DONE)
 
 
@@ -435,13 +455,15 @@ async def _start_one(run: GroupRun, server: GroupRunServer) -> None:
         ):
             await _set_state(run, server, STARTING)
             async with database.AsyncSessionLocal() as db:
-                result = await perform_server_start(db, server.id, unattended=run.unattended)
+                result = await perform_server_start(
+                    db, server.id, unattended=run.unattended, port_wait_seconds=_PORT_WAIT_SECONDS if run.action == RESTART else 0.0
+                )
                 if not result.ok or result.message == crash_guard_service.RESULT_BLOCKED:
                     await _set_state(run, server, ERROR, result.message)
                     return
                 started_here = not result.skipped
                 if started_here:
-                    await _record(db, run, server, audit_service.AuditAction.SERVER_START, alert_events.EVT_SERVER_START)
+                    await _record(run, server, audit_service.AuditAction.SERVER_START, alert_events.EVT_SERVER_START)
     # EN: A server that was already up may still be loading, so it gets the rest of its time. One that has been up for
     #     longer than the limit is passed over, which lets "continue" move past a server that never answers.
     # JA: すでに動いているサーバーも読み込み中の場合があるため、残り時間の分だけ待つ。上限より長く動いている場合は
@@ -520,24 +542,35 @@ async def _accepts_tcp(host: str, port: int) -> bool:
 # ---------------------------------------------------------------------------
 
 
-async def _record(db: Any, run: GroupRun, server: GroupRunServer, action: str, event: str) -> None:
-    actor = await db.get(User, run.actor_id) if run.actor_id else None
-    audit_service.record(
-        db, action, actor=actor, target=server.name, detail={"server_group": run.group_name}, server_id=server.id
-    )
-    await db.commit()
-    await alert_events.emit_event(event, server_id=server.id, label=server.name)
+# EN: Records and notifications only describe the operation. When the database is busy for too long they are given up, and
+#     the servers are handled as planned.
+# JA: 記録と通知は操作の説明にすぎない。データベースが長く混んでいるときは記録や通知をあきらめ、サーバーの操作は
+#     予定どおり続ける。
+async def _record(run: GroupRun, server: GroupRunServer, action: str, event: str) -> None:
+    try:
+        async with database.AsyncSessionLocal() as db:
+            actor = await db.get(User, run.actor_id) if run.actor_id else None
+            audit_service.record(
+                db, action, actor=actor, target=server.name, detail={"server_group": run.group_name}, server_id=server.id
+            )
+            await db.commit()
+        await alert_events.emit_event(event, server_id=server.id, label=server.name)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Audit entry %s of server %s could not be stored: %s", action, server.id, str(exc))
 
 
 async def _announce_begin(run: GroupRun) -> None:
-    async with database.AsyncSessionLocal() as db:
-        notification = await NotificationService.create(
-            db,
-            type=NOTIFICATION_TYPE,
-            title=f"{_TITLES[run.action]}?group={_i18n_param(run.group_name)}",
-            member_ids=run.member_ids,
-        )
-        run.notification_id = notification.id
+    try:
+        async with database.AsyncSessionLocal() as db:
+            notification = await NotificationService.create(
+                db,
+                type=NOTIFICATION_TYPE,
+                title=f"{_TITLES[run.action]}?group={_i18n_param(run.group_name)}",
+                member_ids=run.member_ids,
+            )
+            run.notification_id = notification.id
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Group operation could not be announced: %s", str(exc))
 
 
 async def _announce_progress(run: GroupRun, server: GroupRunServer) -> None:
@@ -548,12 +581,15 @@ async def _announce_progress(run: GroupRun, server: GroupRunServer) -> None:
         finished += 0.5 * sum(item.state in (STOPPED, STARTING, PREPARING) for item in run.servers)
     if not run.notification_id or server.state not in _STEP_MESSAGES:
         return
-    await NotificationService.update(
-        None,
-        run.notification_id,
-        progress=int(100 * finished / len(run.servers)),
-        message=f"{_STEP_MESSAGES[server.state]}?server={_i18n_param(server.name)}",
-    )
+    try:
+        await NotificationService.update(
+            None,
+            run.notification_id,
+            progress=int(100 * finished / len(run.servers)),
+            message=f"{_STEP_MESSAGES[server.state]}?server={_i18n_param(server.name)}",
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Progress of a group operation could not be announced: %s", str(exc))
 
 
 async def _announce_end(run: GroupRun) -> None:
@@ -566,7 +602,11 @@ async def _announce_end(run: GroupRun) -> None:
         message = "i18n:notifications.server_group_cancelled"
     elif failed:
         names = ", ".join(server.name for server in failed)
-        message = f"i18n:notifications.server_group_failed?servers={_i18n_param(names)}"
+        reason = failed[0].reason if failed[0].reason in _TOLD_REASONS else "unexpected"
+        message = (
+            f"i18n:notifications.server_group_failed_because?servers={_i18n_param(names)}"
+            f"&reason={_i18n_param(f'i18n:server_groups.reason.{reason}')}"
+        )
     else:
         message = "i18n:notifications.server_group_stopped_by_force"
     await NotificationService.update(None, run.notification_id, status=run.status, progress=100, message=message)

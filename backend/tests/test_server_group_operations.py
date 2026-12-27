@@ -101,7 +101,7 @@ async def world(db_session, tmp_path, monkeypatch):
         monkeypatch.setattr(module, name, 0.01)
 
     @minecraft_control._exclusive(lifecycle_guard.STARTING)
-    async def start(_db, server_id, *, unattended=False):
+    async def start(_db, server_id, *, unattended=False, port_wait_seconds=0.0):
         state.unattended.append(unattended)
         if server_id in state.fail_start:
             message = state.fail_start[server_id]
@@ -493,3 +493,46 @@ async def test_an_operation_cut_off_by_a_restart_is_closed(db_session, world):
     await runner.close_interrupted_notifications()
     rows = (await db_session.execute(select(Notification.type, Notification.status))).all()
     assert sorted(map(tuple, rows)) == [("backup", "running"), ("server_group", "failed")]
+
+
+@pytest.mark.asyncio
+async def test_a_failure_is_told_with_its_reason(async_client, db_session, world):
+    world.fail_start = {"b": "port_in_use"}
+    await async_client.post(f"{URL}/start")
+    await _finish()
+    db_session.expire_all()
+    message = (await db_session.execute(select(Notification.message))).scalar_one()
+    assert message == "i18n:notifications.server_group_failed_because?servers=b&reason=i18n%3Aserver_groups.reason.port_in_use"
+
+
+@pytest.mark.asyncio
+async def test_servers_are_handled_even_when_nothing_can_be_recorded(async_client, world, monkeypatch):
+    for server_id in "ab":
+        world.put(server_id, "running")
+    refuse = AsyncMock(side_effect=RuntimeError("database is locked"))
+    monkeypatch.setattr(runner.NotificationService, "update", refuse)
+    monkeypatch.setattr(runner.alert_events, "emit_event", refuse)
+    await async_client.post(f"{URL}/restart")
+    run = await _finish()
+    assert (run.status, world.calls) == ("success", ["-b", "-a", "+a", "+b"])
+    assert refuse.called
+
+
+@pytest.mark.asyncio
+async def test_a_backup_does_not_begin_in_the_middle_of_a_group_operation(async_client, world):
+    world.silent = {"a"}
+    await async_client.post(f"{URL}/start")
+    await _until(lambda: world.running == "a")
+    waiting = asyncio.create_task(lifecycle_guard.wait_until_free("a"))
+    assert not await lifecycle_guard.wait_until_free("a", wait_seconds=0.05)
+    assert not waiting.done()
+    world.silent = set()
+    await _finish()
+    assert await asyncio.wait_for(waiting, timeout=2)
+
+
+@pytest.mark.asyncio
+async def test_an_operation_does_not_wait_for_itself(world):
+    with lifecycle_guard.hold_group("ab"):
+        async with lifecycle_guard.reserve("a", lifecycle_guard.STOPPING):
+            assert await lifecycle_guard.wait_until_free("a", wait_seconds=0)

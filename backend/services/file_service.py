@@ -23,6 +23,7 @@ from core.config import settings
 from services import sevenzip
 from services.path_safety import (
     UnsafePathError,
+    is_work_folder,
     resolve_within,
     safe_extract_tar,
     safe_extract_zip,
@@ -54,27 +55,42 @@ def safe_path(base: str, rel: str) -> str:
     EN: Resolve relative path safely within base directory delegating to path safety utilities.
     JA: パストラバーサル対策ユーティリティへ委譲し、ベースディレクトリ配下に安全にパスを解決する。
     """
-    return str(resolve_within(base, rel))
+    resolved = resolve_within(base, rel)
+    parts = resolved.relative_to(Path(base).resolve()).parts
+    if parts and is_work_folder(parts[0]):
+        raise UnsafePathError(f"Working folder is not accessible: {rel}")
+    return str(resolved)
 
 
 async def list_directory(base: str, rel_path: str = "") -> List[dict]:
     path = safe_path(base, rel_path)
     if not os.path.exists(path):
         return []
+    # EN: A folder can hold hundreds of thousands of files. Reading it must not keep every other request waiting.
+    # JA: フォルダには数十万のファイルが入ることがある。読み取りの間、ほかのリクエストをすべて待たせてはならない。
+    return await asyncio.to_thread(_list_directory, base, path)
 
+
+def _list_directory(base: str, path: str) -> List[dict]:
+    at_base = Path(path) == Path(base).resolve()
+    folder = os.path.relpath(path, base).replace("\\", "/")
+    prefix = "" if folder == "." else f"{folder}/"
     items = []
-    for entry in os.scandir(path):
-        st = entry.stat(follow_symlinks=False)
-        is_dir = entry.is_dir(follow_symlinks=False)
-        items.append(
-            {
-                "name": entry.name,
-                "path": os.path.relpath(entry.path, base).replace("\\", "/"),
-                "is_dir": is_dir,
-                "size": st.st_size if entry.is_file(follow_symlinks=False) else 0,
-                "modified": st.st_mtime,
-            }
-        )
+    with os.scandir(path) as entries:
+        for entry in entries:
+            if at_base and is_work_folder(entry.name):
+                continue
+            st = entry.stat(follow_symlinks=False)
+            is_dir = entry.is_dir(follow_symlinks=False)
+            items.append(
+                {
+                    "name": entry.name,
+                    "path": f"{prefix}{entry.name}",
+                    "is_dir": is_dir,
+                    "size": st.st_size if entry.is_file(follow_symlinks=False) else 0,
+                    "modified": st.st_mtime,
+                }
+            )
     items.sort(key=lambda x: (not x["is_dir"], x["name"].lower()))
     return items
 
@@ -171,6 +187,8 @@ async def search_files(
             except OSError:
                 continue
             for entry in entries:
+                if cur_dir == base_real and is_work_folder(entry.name):
+                    continue
                 try:
                     if entry.is_symlink():
                         target_real = os.path.realpath(entry.path)
@@ -489,7 +507,7 @@ async def extract_archive(
 
     max_bytes = int(getattr(settings, "IMPORT_MAX_EXTRACT_BYTES", 214748364800))
     max_ratio = int(getattr(settings, "IMPORT_MAX_COMPRESSION_RATIO", 100))
-    max_entries = int(getattr(settings, "IMPORT_MAX_ENTRIES", 200000))
+    max_entries = int(getattr(settings, "IMPORT_MAX_ENTRIES", 1000000))
 
     try:
         os.makedirs(dest_dir, exist_ok=True)

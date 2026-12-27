@@ -68,7 +68,7 @@ DOC_VERSION_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("AGENTS.md", "AGENTS.ja.md"), (rf"(?:version \(|バージョン（)`{_VER}`", _RELEASE_LINK)),
     (("docs/en/index.md", "docs/ja/index.md"), (rf"SectorTail v{_VER}", _INDEX_RELEASE_LINK)),
     (("docs/en/configuration.md", "docs/ja/configuration.md"), (rf"(?:version \(|バージョン（)`{_VER}`",)),
-    (("docs/en/user-guide.md", "docs/ja/user-guide.md"), (rf"SectorTail v{_VER}", rf"IMPORT_MAX_SESSIONS.*`v{_VER}`")),
+    (("docs/en/user-guide.md", "docs/ja/user-guide.md"), (rf"SectorTail v{_VER}",)),
     (("docs/en/updating-and-rollback.md",), (rf"\*\*Upgrading to `v{_VER}`",)),
     (("docs/ja/updating-and-rollback.md",), (rf"\*\*`v{_VER}` への更新について",)),
     ((".github/ISSUE_TEMPLATE/bug_report.yml",), (rf"e\.g\., v{_VER}",)),

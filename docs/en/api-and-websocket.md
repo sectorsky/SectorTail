@@ -2,11 +2,11 @@
 
 > **Language / 言語**: **English** | [日本語](../ja/api-and-websocket.md)
 
-SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **51 router modules** (`50` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **59 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
+SectorTail exposes REST APIs and real-time WebSockets (server consoles and application-wide event bus) via FastAPI across **52 router modules** (`51` files under `backend/routers/` plus `sftp_router` from `backend/services/sftp_service.py`, registered across **60 `include_router` mounts** in [backend/main.py](../../backend/main.py)).
 
 ---
 
-## 1. Router Mount Inventory (59 Mounts)
+## 1. Router Mount Inventory (60 Mounts)
 
 | Domain | Prefix(es) | Router Modules |
 |---|---|---|
@@ -14,7 +14,7 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 | **RBAC, Groups & Delegation** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
 | **Servers, Mods, Datapacks & Worlds** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **Network, UPnP & Tunneling** | `/api/network`, `/api/servers` | `network` (`network_router` + `server_network_router`) |
-| **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
+| **Console, Events, Files, Transfer & SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `file_uploads`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **Backups & Import** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **Players & Discord** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials` (2 mounts; CRUD + `POST .../credentials/{credential_id}/test`), `discord_templates` (2 mounts; `/placeholders` + global/server `/templates` CRUD) |
 | **Automation, Metrics, Reports & Alerts** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations` (includes `POST .../run-now` `bypass_conditions`), `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports` (2 mounts), `alerts` |
@@ -22,14 +22,25 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 
 **Server group API (`server_groups`)**: `GET /api/server-groups` lists the groups with at least one visible server. `POST /api/server-groups` and `PUT /api/server-groups/{id}` take `name`, `server_ids` in starting order, and `ready_timeout_seconds` (30–3600); `PUT` also needs the current `revision` and answers `409` when someone else has changed the group. `DELETE /api/server-groups/{id}` removes the group and keeps its servers. Every change needs `server.update` on each server of the group before and after it, and on each server of a group that a server is taken from. `POST /api/server-groups/{id}/{start|stop|restart}` begins an operation in the background and answers `202`; `/resume` starts the servers a failed or cancelled start left out, and `/cancel` ends it before the next server. Servers without `server.lifecycle.{start,stop,restart}` are left out. `run` in the group carries the progress, limited to visible servers. Starting or stopping a server that another operation has answers `409`. `automations` in the answer to `GET` counts the automations of the group (`null` when they may not be read). Because `DELETE` removes them too, it takes the confirmed number as `?automations=N` and answers `409` when the real number differs. Adding a server to a group with automations also needs `server.automation.write` on that server and the permissions of the actions in use. The list, creation, import, `/executions`, and `/confirmations` of `/api/automations` accept `group_id` instead of `server_id`.
 
-**Folder import API (`import_sessions`, `server.create` permission)**:
+**Import upload API (`import_sessions`, `server.create` permission)**:
 
-- Create a session with `POST /api/v1/import/sessions`, passing `import_type="folder"`, `folder_name`, `total_files`, and `total_bytes`. A name that is taken gets a number.
-- `POST /api/v1/import/sessions/{id}/files` registers up to 2,000 files at a time. The body has `scan` (any ID for this list), `files` (an array of `[path, size, modification time in seconds]`), `empty_dirs`, and `final`. The answer's `files` returns `[file ID, received bytes]` in the same order. Registering again with a new `scan` resumes the upload: files with the same size and time keep what was received.
+- Create a session with `POST /api/v1/import/sessions`, passing `import_type="folder"`, `folder_name`, `total_files`, and `total_bytes`. For an archive, pass `import_type="archive"`, `file_name`, and `total_bytes`. A name that is taken gets a number.
+- `POST /api/v1/import/sessions/{id}/files` registers up to 2,000 files at a time. The body has `scan` (any ID for this list), `files` (an array of `[path, size, modification time in seconds]`), `empty_dirs`, and `final`. The answer's `files` returns `[file ID, received bytes]` in the same order. Registering again with a new `scan` resumes the upload: files with the same size and time keep what was received. An archive is registered as a list of one file; another size answers `409` (`IMPORT_SOURCE_CHANGED`) and keeps what was received.
 - The body of `PUT /api/v1/import/sessions/{id}/batch` is a 4-byte big-endian header length, a JSON header `[[file ID, offset, length], ...]`, and the data in the same order, up to 500 parts and `IMPORT_CHUNK_SIZE_BYTES`. Sending the same content again is harmless. An offset beyond the received bytes answers `409` (`IMPORT_CHUNK_ORDER`, `params.expected`), and too little free space answers `507`. Files that this system cannot store are listed in `failed`.
 - `POST /api/v1/import/sessions/{id}/skip` leaves out files that were not received (`file_ids`).
-- `GET /api/v1/import/sessions/{id}` returns only counts and sizes, not the list. If `config.attention` is present, choose `jar_file` or `target_server_name` with `PATCH`, then `commit` again.
-- The earlier way, a complete list in `manifest` and one file per `PUT .../chunks`, still works.
+- `PUT /api/v1/import/sessions/{id}/compare` takes samples of files in the format of `batch` and returns the IDs of files that differ from what was received in `differing`. Use it before continuing an upload. With `?discard=true`, differing files are received from the start again.
+- `GET /api/v1/import/sessions/{id}` returns only counts and sizes, not the list. If `config.attention` is present, the import has stopped with everything received still there. Choose `jar_file` or `target_server_name` with `PATCH`, or remove the cause, then `commit` again. `kept` tells how much is stored and when it will be deleted.
+- Leave `mc_version` and `java_version` empty or out to use the values detected from the files.
+- The earlier way, sending a `manifest` or an archive in order with `PUT .../chunks`, still works.
+
+**File upload API (`file_uploads`, `server.file.write` permission)**:
+
+- Create an upload with `POST /api/files/{server_id}/uploads`, passing `path` (the destination folder), `total_files`, and `total_bytes`. `GET` lists your unfinished uploads.
+- Then use `POST .../files`, `PUT .../batch`, `PUT .../compare`, and `POST .../skip` below `/api/files/{server_id}/uploads/{id}` in the same format as the import. The files are placed as soon as everything has arrived. `upload.status` in the answer is `completed` once they are in place, and `processing` until then.
+- If names are taken or files cannot be sent, the answer to the last page of the list has `review` with the numbers and up to 100 names. Continue with `POST .../conflicts` and a `policy` (`overwrite`, `skip`, or `keep_both`). `left_out` in its answer holds the IDs of files that need not be sent.
+- If `upload.attention` is present, the files wait to be placed and everything received is kept. `POST .../place` tries again. For `UPLOAD_SERVER_RUNNING` (worlds of a running server would be replaced), pass `mode` as `stop` (needs `server.lifecycle.stop`) or `now`. For `UPLOAD_CONFLICT` (a file with the same name appeared while sending), use `POST .../conflicts`.
+- `DELETE` cancels the upload and leaves the destination unchanged.
+- `POST /api/files/{server_id}/upload` is the earlier way to send one file in one request (up to 2 GiB). A failure leaves the present file unchanged.
 
 **Crash analysis API (`servers`)**:
 
@@ -42,6 +53,7 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 
 - `GET /api/servers/{server_id}/world/reset-targets`: Dimensions and additional worlds an automated reset can select (`server.settings.read`).
 - `GET /api/servers/{server_id}/world/reset-jobs`: The reserved or running reset, upcoming ones, and recent results (`server.settings.read`; upcoming resets also need `server.automation.read`).
+- `DELETE /api/servers/{server_id}?delete_files=true`: Removes the registration and answers with `{"removing_files": true}`, while the folder is deleted in the background. The result is reported as a notification, and a deletion cut off by a restart goes on afterwards.
 - `DELETE /api/servers/{server_id}/world/reset-jobs/active`: Cancels the reservation (`server.settings.write`). Returns `409` while a reset is running and `404` without a reservation.
 - `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification.
 - Creating, updating, duplicating, importing, enabling, running, and approving an automation that contains `world_reset` requires `X-Reauth-Token`. Running it returns `{"status": "queued"}`.

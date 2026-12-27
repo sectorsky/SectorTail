@@ -137,21 +137,20 @@ def test_verify_import_tables_missing_columns_raise(tmp_path):
 
 
 # ──────────────────────────────────────────────
-# Settings (core/config.py) IMPORT_* 11 変数
+# Settings (core/config.py) IMPORT_* 変数
 # ──────────────────────────────────────────────
 
 _IMPORT_DEFAULTS = {
     "IMPORT_CHUNK_SIZE_BYTES": 8388608,
     "IMPORT_FOLDER_PARALLEL": 3,
-    "IMPORT_MAX_SESSIONS": 3,
     "IMPORT_MAX_EXTRACT_BYTES": 214748364800,
     "IMPORT_MAX_COMPRESSION_RATIO": 100,
+    "IMPORT_MAX_ENTRIES": 1000000,
     "IMPORT_DECLARE_TOLERANCE_PERCENT": 110,
     "IMPORT_INTERRUPT_MINUTES": 30,
     "IMPORT_COMPLETED_RETENTION_DAYS": 7,
     "IMPORT_GC_INTERVAL_SECONDS": 60,
     "IMPORT_PORT_SCAN_LIMIT": 200,
-    "IMPORT_UPLOAD_RATE_LIMIT_BYTES": 0,
 }
 
 
@@ -160,10 +159,12 @@ def test_settings_import_defaults():
     EN: Verify that default import settings match configuration specification.
     JA: インポート設定の既定値が仕様定義と一致することを検証する。
     """
-    from core.config import settings
+    from core.config import Settings
 
+    # EN: Read the declared defaults, because a developer's .env may override the loaded values.
+    # JA: 開発者の .env が読み込み後の値を上書きすることがあるため、宣言された既定値を調べる。
     for key, expected in _IMPORT_DEFAULTS.items():
-        assert getattr(settings, key) == expected, f"{key}: {getattr(settings, key)} != {expected}"
+        assert Settings.model_fields[key].default == expected, key
 
 
 def test_settings_import_env_override(monkeypatch):
@@ -173,6 +174,6 @@ def test_settings_import_env_override(monkeypatch):
     """
     from core.config import Settings
 
-    monkeypatch.setenv("IMPORT_MAX_SESSIONS", "5")
+    monkeypatch.setenv("IMPORT_FOLDER_PARALLEL", "5")
     overridden = Settings()
-    assert overridden.IMPORT_MAX_SESSIONS == 5
+    assert overridden.IMPORT_FOLDER_PARALLEL == 5

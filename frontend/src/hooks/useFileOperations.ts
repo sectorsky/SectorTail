@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Custom hook handling file operations including creation, protected deletion, archiving, chmod, and progress uploads.
- * JA: ファイル作成、保護ファイル警告付き削除、圧縮/解凍、chmod、進捗付きアップロードを統括するカスタムフック。
+ * EN: Custom hook handling file operations including creation, protected deletion, archiving, and chmod.
+ * JA: ファイル作成、保護ファイル警告付き削除、圧縮/解凍、chmod を統括するカスタムフック。
  */
 
 import { useState } from 'react'
@@ -13,12 +13,11 @@ import {
   type ClipboardState,
   isProtectedServerPath,
   triggerBlobDownload,
-  type UploadProgressState,
 } from '@/hooks/fileOperationHelpers'
 import { fileApi } from '@/lib/api'
 import { extractErrorMessage } from '@/lib/utils'
 
-export { type ClipboardState, isProtectedServerPath, type UploadProgressState }
+export { type ClipboardState, isProtectedServerPath }
 
 export function useFileOperations(
   serverId: string,
@@ -29,7 +28,6 @@ export function useFileOperations(
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [pendingDeletePaths, setPendingDeletePaths] = useState<string[] | null>(null)
-  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null)
 
   const handleBatchDelete = (paths: string[]) => {
     if (!paths.length) return
@@ -244,38 +242,12 @@ export function useFileOperations(
     }
   }
 
-  const handleUpload = async (files: FileList | File[], currentPath: string) => {
-    if (files.length === 0) return
-    const total = files.length
-    const tid = toast.loading(t('files.uploading').replace('{name}', `${total} items`))
-    try {
-      for (let i = 0; i < total; i++) {
-        const file = files[i]
-        const relativePath = file.webkitRelativePath || file.name
-        setUploadProgress({ current: i + 1, total, percent: 0, fileName: file.name })
-        await fileApi.upload(serverId, file, currentPath, {
-          relativePath,
-          onUploadProgress: (pct) => {
-            setUploadProgress({ current: i + 1, total, percent: pct, fileName: file.name })
-          },
-        })
-      }
-      toast.success(t('files.uploaded'), { id: tid })
-      refresh()
-    } catch {
-      toast.error(t('files.upload_error'), { id: tid })
-    } finally {
-      setUploadProgress(null)
-    }
-  }
-
   return {
     clipboard,
     setClipboard,
     isProcessing,
     pendingDeletePaths,
     setPendingDeletePaths,
-    uploadProgress,
     handleBatchDelete,
     executeConfirmDelete,
     handleDownload,
@@ -290,6 +262,5 @@ export function useFileOperations(
     executeCreateFile,
     executeCreateFolder,
     executeChmod,
-    handleUpload,
   }
 }

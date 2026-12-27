@@ -88,7 +88,7 @@ it('fits the suggested memory to the machine', () => {
 it('sends edited import settings under the names the import session uses', () => {
   expect(toSessionPatch({ name: 'world', port: '25570', port_secondary: '' }, false)).toEqual({ target_server_name: 'world', assigned_port: 25570, port_secondary: undefined })
   expect(toSessionPatch({ mc_version: '1.21', java_version: '21' }, false)).toEqual({ mc_version: '1.21', java_version: '21' })
-  expect(toSessionPatch({ server_type: 'bedrock', mc_version: '', java_version: '25' }, true)).toEqual({ server_type: 'bedrock', java_version: '' })
+  expect(toSessionPatch({ server_type: 'bedrock', mc_version: '', java_version: '25' }, true)).toEqual({ server_type: 'bedrock', mc_version: '', java_version: '' })
 })
 
 describe('invite addresses', () => {

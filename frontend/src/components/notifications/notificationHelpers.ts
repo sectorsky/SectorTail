@@ -147,6 +147,6 @@ export function getNotificationTone(notif: { type: string; status: string }, res
     return rest.severity === 'info' ? 'quiet' : 'warning'
   }
   if (notif.type === 'server_crash' || notif.status === 'failed') return 'bad'
-  if (notif.type === 'automation_skipped') return 'warning'
+  if (notif.type === 'automation_skipped' || notif.status === 'warning') return 'warning'
   return notif.status === 'success' ? 'good' : 'quiet'
 }

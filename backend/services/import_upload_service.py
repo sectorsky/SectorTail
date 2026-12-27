@@ -9,6 +9,7 @@ JA: アーカイブ分割チャンク、ディレクトリツリー、および�
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import json
 import logging
@@ -23,7 +24,7 @@ from models import ImportSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services import import_session_service as svc
-from services.import_state_store import ImportStateStore, SourceChanged, StorageFull, UnknownFile
+from services.import_state_store import ARCHIVE_FILE_NAME, ImportStateStore, SourceChanged, StorageFull, UnknownFile
 
 logger = logging.getLogger(__name__)
 
@@ -38,41 +39,28 @@ _STREAM_READ_BYTES: int = 8 * 1024 * 1024
 _STORAGE_RECHECK_INTERVAL_BYTES: int = 1 * 1024**3
 
 # ステージング内のファイル名
-_ARCHIVE_FILE_NAME = "archive.bin"
+_ARCHIVE_FILE_NAME = ARCHIVE_FILE_NAME
 
 # EN: Metadata of only the latest chunks is kept, because a sender repeats at most the chunk it was sending.
 # JA: 送信側が再送するのは送信中だったチャンクまでなので、直近のチャンクの情報だけを残す。
 _CHUNK_META_KEPT = 8
 
 # ──────────────────────────────────────────────
-# セッション単位の直列化ロック / 並列セマフォ (プロセス内)
+# セッション単位の直列化ロック (プロセス内)
 # ──────────────────────────────────────────────
 
-_ARCHIVE_LOCKS: dict[str, asyncio.Lock] = {}
-_FOLDER_LOCKS: dict[str, asyncio.Lock] = {}
+_SESSION_LOCKS: dict[str, asyncio.Lock] = {}
 
 
-def _archive_lock(session_id: str) -> asyncio.Lock:
+def session_lock(session_id: str) -> asyncio.Lock:
     """
-    EN: Return session-scoped mutex lock serializing concurrent archive chunk uploads.
-    JA: 並列アーカイブチャンクアップロードを直列化するセッション単位の排他ロックを返す。
+    EN: Return the lock that serializes everything that changes one session: receiving, settings, commit, and cancel.
+    JA: 1 つのセッションを変える処理（受信・設定・確定・取り消し）を直列化するロックを返す。
     """
-    lock = _ARCHIVE_LOCKS.get(session_id)
+    lock = _SESSION_LOCKS.get(session_id)
     if lock is None:
         lock = asyncio.Lock()
-        _ARCHIVE_LOCKS[session_id] = lock
-    return lock
-
-
-def _folder_lock(session_id: str) -> asyncio.Lock:
-    """
-    EN: Return session-scoped mutex lock serializing folder upload operations.
-    JA: フォルダアップロード操作を直列化するセッション単位の排他ロックを返す。
-    """
-    lock = _FOLDER_LOCKS.get(session_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _FOLDER_LOCKS[session_id] = lock
+        _SESSION_LOCKS[session_id] = lock
     return lock
 
 
@@ -210,7 +198,10 @@ async def handle_archive_chunk(
     received_size = len(body)
     actual_sha = await asyncio.to_thread(lambda: hashlib.sha256(body).hexdigest())
 
-    async with _archive_lock(session.id):
+    async with session_lock(session.id):
+        await db.refresh(session)
+        if session.status != "uploading":
+            raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
         # ── トランザクション内で next_chunk_index / received_bytes を読み書き ──
         expected_index = int(session.next_chunk_index)
         if chunk_index > expected_index:
@@ -267,12 +258,20 @@ async def handle_archive_chunk(
                 {"received_bytes": new_received, "limit_bytes": limit_bytes},
             )
 
+        # EN: Once the archive is received in batches, numbered chunks no longer know where they belong.
+        # JA: まとまり単位の受信に切り替わった後は、番号付きチャンクの位置を決められない。
+        if ImportStateStore(_staging_dir(session)).exists():
+            raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
+
         # ストレージ定期再確認 (1GiB ごと)〔C-23〕
         await _recheck_storage_if_needed(session, config, added_bytes=received_size)
 
-        # ステージングへ末尾追記 (to_thread で逃がす。中断しても残して再開可能)
-        archive_path = _archive_path(session)
-        await asyncio.to_thread(_append_bytes, archive_path, body)
+        try:
+            await asyncio.to_thread(_write_chunk, _archive_path(session), int(session.received_bytes), body)
+        except OSError as exc:
+            if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
+                raise
+            raise _storage_exhausted(await asyncio.to_thread(svc._free_disk_bytes)) from exc
 
         # 永続化 (トランザクション内)
         session.next_chunk_index = expected_index + 1
@@ -290,10 +289,18 @@ async def handle_archive_chunk(
     }
 
 
-def _append_bytes(path: Path, data: bytes) -> None:
+def _write_chunk(path: Path, offset: int, data: bytes) -> None:
+    """
+    EN: Write at the recorded position instead of the end of the file. A chunk that failed halfway leaves extra bytes,
+        and appending the repeated chunk after them would damage the archive.
+    JA: ファイルの末尾ではなく、記録済みの位置に書き込む。途中で失敗したチャンクは余分なデータを残すため、
+        その後ろに再送分を追記すると、圧縮ファイルが壊れる。
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "ab") as fh:
+    with open(path, "r+b" if path.exists() else "w+b") as fh:
+        fh.seek(offset)
         fh.write(data)
+        fh.truncate()
 
 
 def _record_chunk_meta(config: dict[str, Any], index: int, size: int, sha: str) -> None:
@@ -343,7 +350,7 @@ async def handle_folder_file(
     body = await _read_stream(body_stream)
     received_size = len(body)
 
-    async with _folder_lock(session.id):
+    async with session_lock(session.id):
         await db.refresh(session)
         if session.status != "uploading":
             raise _err(409, "IMPORT_INVALID_STATE", "api.import.invalid_state", {"status": session.status})
@@ -388,7 +395,7 @@ async def folder_upload_complete(session: ImportSession) -> bool:
     JA: 一覧のすべてのファイルが、受信済みか、利用者の判断で除外済みかを返す。
     """
     try:
-        summary = await asyncio.to_thread(ImportStateStore(_staging_dir(session)).summary)
+        summary = await asyncio.to_thread(ImportStateStore(svc.staging_for(session)).summary)
     except (OSError, sqlite3.DatabaseError):
         return False
     return summary.complete

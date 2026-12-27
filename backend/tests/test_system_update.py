@@ -1852,50 +1852,56 @@ def test_v011_to_v012_update_replaces_the_former_screens_and_rollback_restores_t
     assert update_service.get_current_version(proj) == "0.0.11"
 
 
-def test_v012_to_v013_update_keeps_unfinished_imports_and_rollback_restores_the_code(tmp_path: Path):
+def test_v013_to_v014_update_keeps_unfinished_uploads_and_rollback_restores_the_code(tmp_path: Path):
     """
-    EN: Verify that syncing the real archive over v0.0.12 adds the folder import modules and leaves servers and partly
-        received imports alone, whether they are kept beside the servers folder or inside it.
-    JA: 実際の配布物を v0.0.12 へ同期するとフォルダ取り込みのモジュールが追加され、サーバーと受信途中の取り込みは、
-        サーバーフォルダの隣と中のどちらにあっても変わらないことを検証する。
+    EN: Verify that syncing the real archive over v0.0.13 adds the file upload modules, removes the ones they replace,
+        and leaves servers, partly received data, and a .env with retired settings alone.
+    JA: 実際の配布物を v0.0.13 へ同期すると、アップロードのモジュールが追加され、置き換えられた古いものは削除される。
+        サーバー、受信途中のデータ、廃止した設定の残る .env は変わらないことを検証する。
     """
-    assert update_service.compare_versions("v0.0.13", "0.0.12") == 1
-    assert update_service.compare_versions("0.0.12", "0.0.13") == -1
+    assert update_service.compare_versions("v0.0.14", "0.0.13") == 1
+    assert update_service.compare_versions("0.0.13", "0.0.14") == -1
 
     repo_root = Path(__file__).resolve().parents[2]
-    out_zip = tmp_path / "SectorTail-v0.0.13.zip"
-    update_archive.build_release_archive(repo_root, out_zip, "0.0.13")
+    out_zip = tmp_path / "SectorTail-v0.0.14.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.14")
     added = (
-        "backend/services/import_batch_service.py",
-        "backend/services/import_state_store.py",
-        "frontend/src/components/import/FolderUploadStatus.tsx",
-        "frontend/src/lib/import/folderUpload.ts",
+        "backend/routers/file_uploads.py",
+        "backend/services/file_placement.py",
+        "backend/services/file_upload_service.py",
+        "frontend/src/lib/upload/uploadJob.ts",
     )
+    removed = {
+        "frontend/src/lib/import/folderUpload.ts": b"// v0.0.13",
+        "frontend/src/components/import/FolderUploadStatus.tsx": b"// v0.0.13",
+    }
     runtime = {
-        "servers/s1/world/level.dat": b"WORLD_V12",
+        "servers/s1/world/level.dat": b"WORLD_V13",
         "servers/.import-staging/new/payload/srv/a": b"PARTIAL_V13",
         ".import-staging/old/srv/a": b"PARTIAL_V12",
-        "backups/s1/b1.zip": b"BACKUP_V12",
-        ".env": b"SECRET_KEY=keep-me\nIMPORT_FOLDER_PARALLEL=6\n",
+        "backups/s1/b1.zip": b"BACKUP_V13",
+        ".env": b"SECRET_KEY=keep-me\nIMPORT_MAX_SESSIONS=3\nIMPORT_UPLOAD_RATE_LIMIT_BYTES=0\n",
         "data/lang/custom_XX.json": b'{"hello":"custom"}',
     }
     proj = tmp_path / "proj"
-    for rel, content in {**_base_archive_files("0.0.12"), **runtime}.items():
+    for rel, content in {**_base_archive_files("0.0.13"), **removed, **runtime}.items():
         target = proj / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
 
-    extracted = tmp_path / "extracted_v013"
+    extracted = tmp_path / "extracted_v014"
     update_archive.safe_extract_archive(out_zip, extracted)
-    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.12", keep_generations=2)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.13", keep_generations=2)
     update_archive.apply_clean_sync(extracted, proj)
     assert [rel for rel in added if not (proj / rel).is_file()] == []
+    assert [rel for rel in removed if (proj / rel).exists()] == []
     assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
 
     update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
     assert [rel for rel in added if (proj / rel).exists()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in removed} == removed
     assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
-    assert update_service.get_current_version(proj) == "0.0.12"
+    assert update_service.get_current_version(proj) == "0.0.13"
 
 
 @pytest.mark.asyncio

@@ -51,6 +51,7 @@ from routers import (  # noqa: E402
     discord_credentials,
     discord_templates,
     events,
+    file_uploads,
     files,
     groups,
     import_local,
@@ -253,6 +254,13 @@ async def lifespan(app: FastAPI):
 
     download_ticket_task = asyncio.create_task(download_ticket_service.cleanup_loop())
     ws_ticket_task = asyncio.create_task(ws_ticket_service.cleanup_loop())
+
+    try:
+        from services import server_removal
+
+        await server_removal.resume_on_boot()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Interrupted deletions of server files could not be resumed: %s", str(exc))
 
     # EN: Startup recovery and garbage collection loop for server import sessions.
     # JA: インポートセッションの起動時復旧と GC ループ。
@@ -634,6 +642,7 @@ app.include_router(network_router, prefix="/api/network", tags=["network"])
 app.include_router(server_groups.router, prefix="/api/server-groups", tags=["server-groups"])
 app.include_router(console.router, prefix="/api/console", tags=["console"])
 app.include_router(files.router, prefix="/api/files", tags=["files"])
+app.include_router(file_uploads.router, prefix="/api/files", tags=["files"])
 app.include_router(backup.router, prefix="/api/backup", tags=["backup"])
 app.include_router(players.router, prefix="/api/players", tags=["players"])
 # EN: Register player item icons, 3D render spec, and Write-Back cache endpoints.

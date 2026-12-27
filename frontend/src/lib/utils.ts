@@ -211,8 +211,10 @@ export function translateI18nText(
   if (qIndex >= 0) {
     try {
       const sp = new URLSearchParams(body.slice(qIndex + 1))
+      // EN: A parameter can be a translatable text itself, such as the reason in a sentence about a failure.
+      // JA: 失敗を伝える文の中の理由のように、パラメータ自体が翻訳できる文の場合がある。
       sp.forEach((value, name) => {
-        params[name] = value
+        params[name] = value.startsWith('i18n:') ? translateI18nText(value, t) : value
       })
     } catch {
       /* noop */

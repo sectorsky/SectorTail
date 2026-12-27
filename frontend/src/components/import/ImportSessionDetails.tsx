@@ -9,10 +9,11 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { serverApi } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { IMPORT_FIELD_CLASS, IMPORT_LABEL_CLASS } from './ImportServerFields'
-import { formatRemaining } from './importProgress'
+import { formatRemaining, KEPT_UNTIL_FORMAT } from '../upload/uploadProgress'
 
 export const IMPORT_ERROR_CLASS = 'rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-red-600 dark:bg-red-900/20 dark:text-red-300'
 
@@ -80,6 +81,18 @@ export function SessionNotes({ warnings, sanitized }: { warnings: any[]; sanitiz
         </ul>
       )}
     </div>
+  )
+}
+
+/** EN: Tells how much is kept on the server, and until when. JA: サーバーに残っている量と、その期限を伝える。 */
+export function KeptData({ session }: { session: any }) {
+  const { t } = useI18n()
+  const { formatDateTZ } = useAppSettings()
+  if (!session.kept) return null
+  return (
+    <p className="text-sm text-gray-600 dark:text-gray-300">
+      {t('import.kept', { size: formatBytes(session.kept.bytes), date: formatDateTZ(session.kept.until, KEPT_UNTIL_FORMAT) })}
+    </p>
   )
 }
 

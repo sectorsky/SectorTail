@@ -31,7 +31,7 @@ flowchart LR
 SectorTail/
 ├── backend/
 │   ├── core/          # 設定 SSOT、Argon2/joserfc 認証、CSRF ミドルウェア、レート制限、ロギング
-│   ├── routers/       # 50 個の HTTP/WS ルーター (+ sftp_router = 51 ルーター / 59 マウント)
+│   ├── routers/       # 51 個の HTTP/WS ルーター (+ sftp_router = 52 ルーター / 60 マウント)
 │   ├── services/      # 業務ロジック（MC 制御、Passkeys/SSO、UPnP/トンネル、イベントバス、SFTP、更新等）
 │   ├── tests/         # pytest 単体・統合テストスイート
 │   ├── main.py        # FastAPI エントリーポイント、ミドルウェア層、lifespan タスク管理
@@ -72,7 +72,7 @@ SectorTail/
 - 異常検知アラート評価ループ（`alert_service`）
 - 期限付き権限の自動失効ウォッチャー（`grant_expiry_loop`）
 - ダウンロード／WebSocket ワンタイムチケットのクリーンアップループ（`download_ticket_service`, `ws_ticket_service`）
-- インポートセッション起動時復旧と GC ループ（`import_session_service.gc_loop`）。フォルダ取り込みの一覧と受信状態は、セッションごとの SQLite（`import_state_store`）に保存
+- インポートセッション起動時復旧と GC ループ（`import_session_service.gc_loop`）。取り込みとファイルマネージャーのアップロードは同じ転送処理（`import_batch_service`、画面側は `frontend/src/lib/upload/`）を使い、一覧と受信状態はセッションごとの SQLite（`import_state_store`）に保存。ファイルマネージャーの分は、すべて届いてから `file_placement` がまとめて配置
 - `DiscordService` 自動起動および任意の AsyncSSH `SFTPService` デーモン
 - 3D アイテムアイコンキュー処理ワーカー（`ItemIconQueue`）
 - `PortMappingManager`（UPnP/NAT-PMP/PCP リース自動更新・パネル公開同期）、`TunnelManager`（`playit.gg`・`cloudflared`・`frpc` サブプロセス管理）、および `event_bus` 安全停止処理

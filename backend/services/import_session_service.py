@@ -15,7 +15,7 @@ import re
 import shutil
 import socket
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
+from services import server_removal
 from services.import_state_store import (
     PAYLOAD_DIR_NAME,
     ImportStateStore,
@@ -35,7 +36,7 @@ from services.import_state_store import (
     UnsafeListedPath,
     normalize_listed_path,
 )
-from services.path_safety import STAGING_ROOT_NAME, UnsafePathError, is_staging_name, resolve_within
+from services.path_safety import STAGING_ROOT_NAME, UPLOAD_ROOT_NAME, UnsafePathError, is_staging_name, resolve_within
 
 logger = logging.getLogger(__name__)
 
@@ -62,20 +63,24 @@ SESSION_STATUSES: frozenset[str] = frozenset(
 
 IMPORT_TYPES: frozenset[str] = frozenset({"archive", "folder", "directory", "orphan"})
 
+# EN: Session type of the file manager. Such sessions share the transfer and the cleanup, but not the import screens.
+# JA: ファイルマネージャーのセッションの種別。転送と後片づけは共通だが、取り込みの画面には現れない。
+FILE_UPLOAD = "files"
+
 # specification の状態機械を忠実に写した遷移表。
 #  - 正常系: created → uploading → commit_pending → extracting → processing
 #           → registering → completed
 #  - directory / orphan は created から直接 processing 相当へ (upload 系を
 #    スキップ)〔判断 H-01〕
-#  - EN: processing and registering return to commit_pending when the user has to choose something first.
-#    JA: 利用者が先に何かを選ぶ必要がある場合、processing と registering は commit_pending に戻る。
+#  - EN: The steps after the upload return to commit_pending when the user has to choose something or try again.
+#    JA: 利用者が何かを選ぶか、もう一度試す必要がある場合、アップロード後の各段階は commit_pending に戻る。
 #  - 異常系: いずれからも failed / cancelling→cancelled / interrupted / expired
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "created": frozenset({"uploading", "processing", "cancelling", "failed", "interrupted", "expired"}),
     "uploading": frozenset({"commit_pending", "extracting", "cancelling", "failed", "interrupted", "expired"}),
     "commit_pending": frozenset({"extracting", "processing", "cancelling", "failed", "interrupted", "expired"}),
-    "extracting": frozenset({"processing", "cancelling", "failed", "interrupted", "expired"}),
-    "processing": frozenset({"registering", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
+    "extracting": frozenset({"processing", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
+    "processing": frozenset({"registering", "completed", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
     "registering": frozenset({"completed", "commit_pending", "cancelling", "failed", "interrupted", "expired"}),
     "cancelling": frozenset({"cancelled", "failed"}),
     "completed": frozenset({"expired"}),
@@ -106,7 +111,7 @@ _MAX_MANIFEST_FILES: int = 2_000_000
 
 # EN: Marks files of cancelled imports that are waiting to be deleted.
 # JA: 取り消した取り込みの、削除待ちのファイルに付ける目印。
-_TRASH_PREFIX = ".trash-"
+_TRASH_PREFIX = server_removal.TRASH_PREFIX
 
 # EN: Maximum number of warnings kept per session.
 # JA: 1 セッションに保存する警告の上限件数。
@@ -146,6 +151,30 @@ def staging_dir_for(session_id: str) -> Path:
     # JA: v0.0.12 以前に始めたセッションのファイルは、SERVERS_DIR の隣にある。
     earlier = servers.parent / STAGING_ROOT_NAME / session_id
     return earlier if earlier.exists() and not current.exists() else current
+
+
+def staging_for(session: ImportSession) -> Path:
+    """
+    EN: Working folder of a session. File uploads record theirs, because it has to be on the volume of their destination.
+    JA: セッションの作業フォルダ。ファイルの送信では、送り先と同じボリュームに置く必要があるため、場所を記録している。
+    """
+    if session.import_type == FILE_UPLOAD:
+        recorded = json.loads(session.config_json or "{}").get("staging")
+        if recorded:
+            return Path(recorded)
+    return staging_dir_for(session.id)
+
+
+def free_bytes_for(session: ImportSession) -> int:
+    """
+    EN: Free space on the volume that holds the working folder.
+    JA: 作業フォルダがあるボリュームの空き容量。
+    """
+    if session.import_type == FILE_UPLOAD:
+        staging = staging_for(session)
+        if staging.parent.name == UPLOAD_ROOT_NAME:
+            return int(shutil.disk_usage(staging.parent.parent).free)
+    return _free_disk_bytes()
 
 
 def validate_server_name(name: str) -> str:
@@ -242,11 +271,15 @@ async def audit_import(db: AsyncSession, actor: User, action: str, session: Impo
     EN: Record structured audit log event for import session lifecycle operations.
     JA: インポートセッションの操作イベントを構造化監査ログへ記録する。
     """
+    target = session.target_server_name or ""
+    if session.import_type == FILE_UPLOAD:
+        action = action.replace("import.", "file.upload_", 1)
+        target = json.loads(session.config_json or "{}").get("path") or "/"
     db.add(
         AuditLog(
             user_id=actor.id,
             action=action,
-            target=session.target_server_name or "",
+            target=target,
             detail=f"session_id={session.id} {detail}".strip(),
             ip_address="",
             server_id=session.server_id,
@@ -561,6 +594,7 @@ async def get_session_for_user(db: AsyncSession, session_id: str, user: User) ->
         select(ImportSession).where(
             ImportSession.id == session_id,
             ImportSession.deleted_at.is_(None),
+            ImportSession.import_type != FILE_UPLOAD,
         )
     )
     session = result.scalar_one_or_none()
@@ -578,8 +612,9 @@ async def list_sessions(
     EN: List paginated import sessions filtered by user ownership and administrative privilege.
     JA: ユーザー所有権および管理者権限に応じてフィルタリングされたインポートセッション一覧を返す。
     """
-    query = select(ImportSession).where(ImportSession.deleted_at.is_(None))
-    count_query = select(func.count(ImportSession.id)).where(ImportSession.deleted_at.is_(None))
+    listed = (ImportSession.deleted_at.is_(None), ImportSession.import_type != FILE_UPLOAD)
+    query = select(ImportSession).where(*listed)
+    count_query = select(func.count(ImportSession.id)).where(*listed)
     if getattr(user, "role", "user") != "admin":
         query = query.where(ImportSession.user_id == user.id)
         count_query = count_query.where(ImportSession.user_id == user.id)
@@ -702,7 +737,7 @@ async def cancel_session(db: AsyncSession, session: ImportSession, actor: User) 
     try:
         if session.status != "cancelling":
             await transition(db, session, "cancelling")
-        discarded = await asyncio.to_thread(_set_aside_staging, staging_dir_for(session.id))
+        discarded = await asyncio.to_thread(_set_aside_staging, staging_for(session))
         # ポート予約解放
         await release_port_reservation(db, session)
         await transition(db, session, "cancelled")
@@ -747,7 +782,7 @@ def _start_removal(path: Path) -> None:
 
     async def _remove() -> None:
         try:
-            await asyncio.to_thread(_remove_staging_tree, path)
+            await server_removal.remove_tree_detached(path)
         except OSError:
             logger.warning("ステージングの削除に失敗しました: %s", path, exc_info=True)
 
@@ -1020,8 +1055,10 @@ def _remove_discarded_staging() -> None:
     servers = Path(settings.SERVERS_DIR).resolve()
     for root in (servers / STAGING_ROOT_NAME, servers.parent / STAGING_ROOT_NAME):
         for path in root.glob(f"{_TRASH_PREFIX}*"):
+            if server_removal.is_handled(path):
+                continue
             try:
-                _remove_staging_tree(path)
+                server_removal.remove_tree(path)
             except OSError:
                 logger.warning("ステージングの削除に失敗しました: %s", path, exc_info=True)
 
@@ -1093,18 +1130,24 @@ async def recover_sessions_on_startup() -> None:
     """
     from database import AsyncSessionLocal
 
-    from services import import_execution_worker
+    from services import file_upload_service, import_execution_worker
 
     await move_file_lists_out_of_database()
 
     resume: list[tuple[str, str]] = []  # (task_id, session_id)
+    placing: list[str] = []
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(ImportSession).where(ImportSession.deleted_at.is_(None)))
         sessions = list(result.scalars().all())
         interrupted = 0
         for session in sessions:
             try:
-                if session.status in _PHASE4_STATUSES:
+                if session.import_type == FILE_UPLOAD and session.status in ("commit_pending", "processing"):
+                    # EN: Everything has been received. Those with a question keep waiting for the user.
+                    # JA: すべて受信済み。質問が出ているものは、そのまま利用者の答えを待つ。
+                    if session.status == "processing" or not json.loads(session.config_json or "{}").get("attention"):
+                        placing.append(session.id)
+                elif session.status in _PHASE4_STATUSES:
                     task_result = await db.execute(
                         select(ImportTask.task_id)
                         .where(
@@ -1126,7 +1169,7 @@ async def recover_sessions_on_startup() -> None:
                     interrupted += 1
                 elif session.status == "cancelling":
                     # 停止中に中断されたキャンセルを完了させる (冪等)
-                    staging = staging_dir_for(session.id)
+                    staging = staging_for(session)
                     if staging.exists():
                         await asyncio.to_thread(_remove_staging_tree, staging)
                     await release_port_reservation(db, session)
@@ -1142,9 +1185,25 @@ async def recover_sessions_on_startup() -> None:
             logger.info("Import background worker を自動再開しました (session=%s, task=%s)", session_id, task_id)
         except Exception:  # noqa: BLE001
             logger.error("Import background worker の自動再開に失敗しました (session=%s)", session_id, exc_info=True)
+    for session_id in placing:
+        file_upload_service.start_placement(session_id)
     _progress_samples.clear()
     if resume or interrupted:
         logger.info("起動時復旧が完了しました (再開=%d, interrupted=%d)", len(resume), interrupted)
+
+
+def kept_data(session: ImportSession) -> Optional[dict[str, Any]]:
+    """
+    EN: Tell how much of an unfinished upload is on the disk, and when the periodic cleanup below will remove it.
+    JA: 終わっていないアップロードがディスクに残している量と、下の定期整理で削除される時期を返す。
+    """
+    waiting = session.status in _UPLOAD_PHASE_STATUSES or session.status == "interrupted"
+    used_at = _as_utc(session.last_heartbeat) or _as_utc(session.updated_at)
+    if not waiting or session.received_bytes <= 0 or used_at is None:
+        return None
+    config = json.loads(session.config_json or "{}")
+    days = timedelta(days=max(1, int(settings.IMPORT_COMPLETED_RETENTION_DAYS)))
+    return {"bytes": max(int(config.get("stored_bytes") or 0), int(session.received_bytes)), "until": used_at + days}
 
 
 async def gc_import_sessions() -> None:
@@ -1155,6 +1214,8 @@ async def gc_import_sessions() -> None:
     from datetime import timedelta as _td
 
     from database import AsyncSessionLocal
+
+    from services import file_upload_service
 
     now = _utcnow()
     interrupt_after = _td(minutes=max(1, int(settings.IMPORT_INTERRUPT_MINUTES)))
@@ -1180,9 +1241,12 @@ async def gc_import_sessions() -> None:
                 elif session.status == "interrupted":
                     base = _as_utc(session.updated_at) or _as_utc(session.last_heartbeat)
                     if base is not None and now - base > expire_after:
+                        await db.refresh(session, ["config_json"])
+                        if session.import_type == FILE_UPLOAD:
+                            await file_upload_service.put_back_originals(session)
                         await transition(db, session, "expired")
                         await release_port_reservation(db, session)
-                        staging = staging_dir_for(session.id)
+                        staging = staging_for(session)
                         if staging.exists():
                             await asyncio.to_thread(_remove_staging_tree, staging)
                         _progress_samples.pop(session.id, None)
@@ -1195,7 +1259,8 @@ async def gc_import_sessions() -> None:
                         _progress_samples.pop(session.id, None)
                         n_deleted += 1
                 elif session.status in ("failed", "cancelled"):
-                    staging = staging_dir_for(session.id)
+                    await db.refresh(session, ["config_json"])
+                    staging = staging_for(session)
                     if staging.exists():
                         await asyncio.to_thread(_remove_staging_tree, staging)
                         n_cleaned += 1

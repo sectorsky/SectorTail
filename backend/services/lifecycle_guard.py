@@ -145,6 +145,28 @@ async def reserve(server_id: str, operation: str, *, wait_seconds: float = 0.0) 
         yield slot
 
 
+def is_taken_by_others(server_id: str) -> bool:
+    """
+    EN: Return whether an operation other than the caller's own has the server.
+    JA: 呼び出し元自身の操作を除き、ほかの操作がサーバーを使用中かどうかを返す。
+    """
+    hold, slot = _holds.get(server_id), _slots.get(server_id)
+    return (hold is not None and hold is not _own_hold.get()) or (slot is not None and slot not in _own_slots.get())
+
+
+async def wait_until_free(server_id: str, *, wait_seconds: float = WAIT_SECONDS) -> bool:
+    """
+    EN: Wait for running operations on the server without taking it. False when that takes longer than `wait_seconds`.
+    JA: サーバーを確保せずに、実行中の操作が終わるのを待つ。`wait_seconds` を超えた場合は False を返す。
+    """
+    deadline = time.monotonic() + wait_seconds
+    while is_taken_by_others(server_id):
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(_POLL_SECONDS)
+    return True
+
+
 @contextmanager
 def hold_group(server_ids: Iterable[str]) -> Iterator[GroupHold]:
     """

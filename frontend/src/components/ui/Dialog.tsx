@@ -8,10 +8,11 @@
  * JA: 共通のダイアログ。中身だけがスクロールし、題名と操作ボタンは常に見える。キーボードの選択はダイアログの中に保ち、
  *     スマホでは親指でボタンに届くよう、画面の下から表示する。
  */
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import { OverlayRootContext } from '@/components/ui/overlayRoot'
 import { useI18n } from '@/contexts/I18nContext'
 import { cn } from '@/lib/utils'
 
@@ -36,6 +37,7 @@ interface DialogProps {
 
 export default function Dialog({ open, onClose, title, description, eyebrow, size = 'md', footer, closeOnBackdrop = true, fill = false, children }: DialogProps) {
   const { t } = useI18n()
+  const overlayRoot = useContext(OverlayRootContext)
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
@@ -124,6 +126,6 @@ export default function Dialog({ open, onClose, title, description, eyebrow, siz
         </motion.div>
       )}
     </AnimatePresence>,
-    document.body,
+    overlayRoot ?? document.body,
   )
 }

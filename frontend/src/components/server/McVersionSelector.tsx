@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Minecraft version selector fetching available versions and builds based on selected server type.
- * JA: 選択中のサーバーアプリケーション種別に応じて利用可能なバージョンやビルド一覧を取得・選択するセレクター。
+ * EN: Minecraft version selector listing the versions of the selected server type. It never picks one by itself, because
+ *     an unselected version means "use the detected one" to the import.
+ * JA: 選択中のサーバー種別で使えるバージョンの一覧から選ぶセレクター。未選択は「自動判定に任せる」を意味するため、
+ *     自分からバージョンを選ぶことはない。
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -21,14 +23,13 @@ interface Props {
   value: string
   onChange: (version: string) => void
   serverType?: string
-  allowEmpty?: boolean
-  emptyLabel?: string
+  /** EN: Text of the choice that leaves the version unselected. JA: バージョンを選ばない選択肢の文言。 */
+  emptyLabel: string
   selectClassName?: string
   label?: string
   disabled?: boolean
   showSnapshot?: boolean
   setShowSnapshot?: (next: boolean) => void
-  onLoadingChange?: (loading: boolean) => void
 }
 
 const DEFAULT_SELECT_CLS =
@@ -40,14 +41,12 @@ export default function McVersionSelector({
   value,
   onChange,
   serverType = 'vanilla',
-  allowEmpty = false,
   emptyLabel,
   selectClassName = DEFAULT_SELECT_CLS,
   label,
   disabled = false,
   showSnapshot,
   setShowSnapshot,
-  onLoadingChange,
 }: Props) {
   const { t } = useI18n()
   const normalizedType = (serverType || 'vanilla').trim().toLowerCase()
@@ -64,10 +63,6 @@ export default function McVersionSelector({
 
   const canSnapshot = SNAPSHOT_SUPPORTED_TYPES.has(normalizedType)
   const effectiveSnapshots = canSnapshot && includeSnapshots
-
-  useEffect(() => {
-    onLoadingChange?.(loading)
-  }, [loading, onLoadingChange])
 
   useEffect(() => {
     if (!canSnapshot && includeSnapshots) {
@@ -134,9 +129,6 @@ export default function McVersionSelector({
 
         if (cancelled) return
         setVersions(items)
-        if (!allowEmpty && !value && items.length > 0) {
-          onChange(items[0].id)
-        }
       } catch {
         if (!cancelled) setFailed(true)
       } finally {
@@ -148,7 +140,6 @@ export default function McVersionSelector({
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [normalizedType, effectiveSnapshots])
 
   const displayOptions = useMemo(() => {
@@ -187,7 +178,7 @@ export default function McVersionSelector({
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={emptyLabel || t('servers.bedrock_auto')}
+          placeholder={emptyLabel}
           className={selectClassName}
         />
       </div>
@@ -206,7 +197,7 @@ export default function McVersionSelector({
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="1.21.4"
+          placeholder={emptyLabel}
           className={selectClassName}
         />
       ) : (
@@ -216,7 +207,7 @@ export default function McVersionSelector({
           onChange={(e) => onChange(e.target.value)}
           className={selectClassName}
         >
-          {allowEmpty && <option value="">{emptyLabel ?? t('import.optional')}</option>}
+          <option value="">{emptyLabel}</option>
           {displayOptions.map((v) => (
             <option key={v.id} value={v.id}>
               {normalizedType === 'bungeecord'

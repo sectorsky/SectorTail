@@ -376,7 +376,7 @@ def test_archive_is_not_extracted_again_after_a_choice(ctx, tmp_path):
             if state["config"].get("attention"):
                 break
             await asyncio.sleep(0.05)
-        (svc.staging_dir_for(sid) / "archive.bin").write_bytes(b"not an archive any more")
+        assert not (svc.staging_dir_for(sid) / "archive.bin").exists()
         await client.patch(f"{_API}/{sid}", json={"jar_file": "b.jar"})
         await client.post(f"{_API}/{sid}/commit", json={"eula_accepted": True})
         assert (await _wait_for(client, sid, "completed", "failed"))["status"] == "completed"

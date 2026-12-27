@@ -2,11 +2,11 @@
 
 > **Language / 言語**: [English](../en/api-and-websocket.md) | **日本語**
 
-SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュール**（`backend/routers/` 配下の `50` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **59 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
+SectorTail のバックエンドは、FastAPI 製の **52 ルーターモジュール**（`backend/routers/` 配下の `51` ファイル＋`backend/services/sftp_service.py` の `sftp_router`。 [backend/main.py](../../backend/main.py) 上で計 **60 個の `include_router` マウント** として登録）で REST API と WebSocket（サーバーコンソールおよび共有イベントバス）を提供します。
 
 ---
 
-## 1. 登録ルーター構成一覧（59 マウント）
+## 1. 登録ルーター構成一覧（60 マウント）
 
 | 機能領域 | プレフィックス | ルーターモジュール |
 |---|---|---|
@@ -14,7 +14,7 @@ SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュ�
 | **RBAC・グループ・権限委任** | `/api/roles`, `/api/groups`, `/api/delegation`, `/api/server-scope` | `roles`, `groups`, `delegation`, `server_scope` |
 | **サーバー・Mod・データパック・ワールド** | `/api/servers`, `/api/server-groups` | `servers`, `server_groups`, `server_tags`, `server_mods`, `server_mods_search`, `server_mods_updates`, `datapacks`, `world_resets`, `player_item_icons` |
 | **ネットワーク・UPnP・トンネリング** | `/api/network`, `/api/servers` | `network`（`network_router` ＋ `server_network_router`） |
-| **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
+| **コンソール・イベント・ファイル・転送・SFTP** | `/api/console`, `/api/events`, `/api/files`, `/api/transfer`, `/api/sftp`, `/api/assets`, `/api/java` | `console`, `events`, `files`, `file_uploads`, `transfer`, `sftp_service.sftp_router`, `item_assets`, `java` |
 | **バックアップ・インポート** | `/api/backup`, `/api/v1/import` | `backup`, `import_sessions`, `import_local` |
 | **プレイヤー・Discord 連携** | `/api/players`, `/api/discord`, `/api/servers` | `players`, `discord_bot`, `discord_credentials`（2 マウント。CRUD ＋ `POST .../credentials/{credential_id}/test`）, `discord_templates`（2 マウント。`/placeholders` ＋ グローバル／サーバー別 `/templates` CRUD） |
 | **オートメーション・指標・レポート・アラート** | `/api/automations`, `/api/metrics`, `/api/metrics/views`, `/api/reports`, `/api/alerts` | `automations`（`POST .../run-now` `bypass_conditions` 対応）, `metrics`, `metrics_admin`, `metrics_export`, `metrics_views`, `reports`（2 マウント）, `alerts` |
@@ -22,14 +22,25 @@ SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュ�
 
 **サーバーグループ API（`server_groups`）**: `GET /api/server-groups` は、見られるサーバーが 1 台以上あるグループを返します。`POST /api/server-groups` と `PUT /api/server-groups/{id}` は、`name`、起動する順の `server_ids`、`ready_timeout_seconds`（30〜3600）を受け取ります。`PUT` には現在の `revision` も必要で、ほかの人が先に変更していた場合は `409` を返します。`DELETE /api/server-groups/{id}` はグループを削除し、サーバーは残します。変更には、変更前と変更後の全サーバー、および移動元のグループの全サーバーに対する `server.update` が必要です。`POST /api/server-groups/{id}/{start|stop|restart}` は操作をバックグラウンドで始め、`202` を返します。`/resume` は、失敗または中止した起動の残りを起動し、`/cancel` は次のサーバーへ進む前に終わらせます。`server.lifecycle.{start,stop,restart}` のないサーバーは対象から外れます。進み具合は、グループの `run` に見られるサーバーの分だけ含まれます。別の操作が使用中のサーバーを起動・停止しようとすると `409` を返します。`GET` の `automations` には、グループのオートメーションの件数が入ります（閲覧できない場合は `null`）。`DELETE` はそのオートメーションも削除するため、確認した件数を `?automations=N` で指定し、実際と異なる場合は `409` を返します。オートメーションのあるグループへサーバーを加えるには、そのサーバーに対する `server.automation.write` と、使われているアクションの権限も必要です。`/api/automations` の一覧・作成・取り込み・`/executions`・`/confirmations` は、`server_id` の代わりに `group_id` を受け取ります。
 
-**フォルダ取り込み API（`import_sessions`、`server.create` 権限）**:
+**取り込みのアップロード API（`import_sessions`、`server.create` 権限）**:
 
-- `POST /api/v1/import/sessions` に `import_type="folder"`、`folder_name`、`total_files`、`total_bytes` を渡して作成します。使用中の名前には番号が付きます。
-- `POST /api/v1/import/sessions/{id}/files` は、一覧を 1 回 2,000 件まで登録します。本文は `scan`（一覧ごとの任意の ID）、`files`（`[パス, サイズ, 更新日時（秒）]` の配列）、`empty_dirs`、`final` です。応答の `files` は `[ファイル ID, 受信済みバイト数]` を同じ順に返します。新しい `scan` で登録し直すと再開になり、サイズと更新日時が同じファイルは受信済みの内容を引き継ぎます。
+- `POST /api/v1/import/sessions` に `import_type="folder"`、`folder_name`、`total_files`、`total_bytes` を渡して作成します。圧縮ファイルでは `import_type="archive"`、`file_name`、`total_bytes` を渡します。使用中の名前には番号が付きます。
+- `POST /api/v1/import/sessions/{id}/files` は、一覧を 1 回 2,000 件まで登録します。本文は `scan`（一覧ごとの任意の ID）、`files`（`[パス, サイズ, 更新日時（秒）]` の配列）、`empty_dirs`、`final` です。応答の `files` は `[ファイル ID, 受信済みバイト数]` を同じ順に返します。新しい `scan` で登録し直すと再開になり、サイズと更新日時が同じファイルは受信済みの内容を引き継ぎます。圧縮ファイルは 1 件だけの一覧として登録し、サイズが違えば `409`（`IMPORT_SOURCE_CHANGED`）を返して受信済みの内容を残します。
 - `PUT /api/v1/import/sessions/{id}/batch` の本文は、4 バイトのヘッダー長（ビッグエンディアン）、JSON ヘッダー `[[ファイル ID, 位置, 長さ], ...]`、同じ順のデータです。1 回に 500 個・`IMPORT_CHUNK_SIZE_BYTES` までで、同じ内容を再送しても結果は変わりません。位置が受信済みより先なら `409`（`IMPORT_CHUNK_ORDER`、`params.expected`）、空き容量が足りなければ `507` を返します。この端末で保存できないファイルは `failed` に入ります。
 - `POST /api/v1/import/sessions/{id}/skip` は、受信できていないファイル（`file_ids`）を除外します。
-- `GET /api/v1/import/sessions/{id}` は件数と容量だけを返し、一覧は含みません。`config.attention` がある場合は、`PATCH` で `jar_file` や `target_server_name` を選んでから、もう一度 `commit` してください。
-- `manifest` で一覧をまとめて渡し、`PUT .../chunks` で 1 ファイルずつ送る従来の方法も使えます。
+- `PUT /api/v1/import/sessions/{id}/compare` は、`batch` と同じ形式でファイルの一部を受け取り、受信済みの内容と異なるファイルの ID を `differing` で返します。続きを送る前の確認に使います。`?discard=true` を付けると、異なるファイルを最初から受信し直します。
+- `GET /api/v1/import/sessions/{id}` は件数と容量だけを返し、一覧は含みません。`config.attention` がある場合は受信済みのデータを残したまま止まっています。`PATCH` で `jar_file` や `target_server_name` を選ぶか、原因を取り除いてから、もう一度 `commit` してください。`kept` は、残っているデータの量と削除予定の日時です。
+- `mc_version` と `java_version` は、空にするか省略すると、ファイルから判定した値を使います。
+- `manifest` や圧縮ファイルを `PUT .../chunks` で順に送る従来の方法も使えます。
+
+**ファイルのアップロード API（`file_uploads`、`server.file.write` 権限）**:
+
+- `POST /api/files/{server_id}/uploads` に `path`（送り先のフォルダ）、`total_files`、`total_bytes` を渡して作成します。`GET` は、自分の終わっていないアップロードの一覧を返します。
+- 以降は `/api/files/{server_id}/uploads/{id}` の下で、取り込みと同じ形式の `POST .../files`、`PUT .../batch`、`PUT .../compare`、`POST .../skip` を使います。すべて受信すると自動で配置します。応答の `upload.status` は、配置が終わると `completed`、まだなら `processing` です。
+- 一覧の最後のページを登録したときに、同じ名前のファイルや送れないファイルがあると、`review` に件数と名前（100 件まで）が入ります。`POST .../conflicts` に `policy`（`overwrite`・`skip`・`keep_both`）を渡すと続けられます。応答の `left_out` は、送る必要のないファイルの ID です。
+- `upload.attention` がある場合は、受信済みのデータを残したまま配置を待っています。`POST .../place` でもう一度配置します。`UPLOAD_SERVER_RUNNING`（稼働中のサーバーのワールドを置き換える）では `mode` に `stop`（`server.lifecycle.stop` 権限が必要）か `now`、`UPLOAD_CONFLICT`（送っている間に同じ名前のファイルができた）では `POST .../conflicts` を使います。
+- `DELETE` は取り消します。送り先は変わりません。
+- `POST /api/files/{server_id}/upload` は、1 ファイルを 1 回の通信で送る従来の方法です（2 GiB まで）。失敗しても、既存のファイルは変わりません。
 
 **クラッシュ解析 API（`servers`）**:
 
@@ -42,6 +53,7 @@ SectorTail のバックエンドは、FastAPI 製の **51 ルーターモジュ�
 
 - `GET /api/servers/{server_id}/world/reset-targets`: 自動リセットで選べる次元と追加ワールド（`server.settings.read`）。
 - `GET /api/servers/{server_id}/world/reset-jobs`: 予約中・実行中のリセット、次回の予定、最近の結果（`server.settings.read`。予定の表示には `server.automation.read` も必要）。
+- `DELETE /api/servers/{server_id}?delete_files=true`: 登録を外して `{"removing_files": true}` を返し、フォルダは裏で削除します。結果は通知で確認できます。再起動で途切れた削除は、起動後に続けます。
 - `DELETE /api/servers/{server_id}/world/reset-jobs/active`: 予約の取り消し（`server.settings.write`）。実行中は `409`、予約がなければ `404` を返します。
 - 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。
 - `world_reset` を含むオートメーションの作成、更新、複製、取り込み、有効化、即時実行、承認には `X-Reauth-Token` が必要です。即時実行は `{"status": "queued"}` を返します。

@@ -36,6 +36,7 @@ from models import (
 )
 from services import server_download as sd
 from services import server_download_jobs as sd_jobs
+from services import server_removal
 from services.task_manager import TaskManager
 from sqlalchemy import create_engine, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -963,7 +964,8 @@ async def test_delete_incomplete_server_when_idle_and_with_fk_constraints(
     try:
         del_resp = await async_client.delete("/api/servers/srv-idle-del?delete_files=true")
         assert del_resp.status_code == 200
-        assert del_resp.json()["message"] == "i18n:api.servers.deleted"
+        assert del_resp.json()["message"] == "i18n:api.servers.deleted_removing_files"
+        await server_removal.wait_for_all()
         assert not srv_dir.exists()
         assert TaskManager.get(stale_task.id) is None
         remaining = (

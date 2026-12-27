@@ -44,7 +44,7 @@ REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソー�
 
 | パス / パターン | 出力元サービス / プロセス | 出力元ロガー | 主な記録対象 |
 |---|---|---|---|
-| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, 統合済 `uvicorn.*` / `fastapi` | Web API リクエスト、起動・停止ライフサイクル、認証認可処理 |
+| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, 統合済 `uvicorn.*` / `fastapi` | Web API リクエスト（アップロードの一部を正常に受け取った記録を除く）、起動・停止ライフサイクル、認証認可処理 |
 | `logs/client/frontend_YYYY-MM-DD.log` | ブラウザ（クライアント）→ `sectortail-backend` | `client.*` (`POST /api/system/client-logs`) | ブラウザ側 `@/lib/logger` の `ERROR` / `FATAL` および React クラッシュ情報 |
 | `logs/tasks/automation_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.automation`, `tasks.metrics` | オートメーションの実行、リソース指標収集、日次ロールアップ・整理 |
 | `logs/tasks/backup_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.backup` | バックアップ実行、クラウド／リモート転送、リストア、世代削除 |

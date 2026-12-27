@@ -624,3 +624,24 @@ def test_admin_logs_download_auth_and_safe_delivery(_isolated_logging_and_overri
             client_ip=f"198.51.101.{idx + 1}",
         )
         assert bad_res.status_code == 400, f"Malicious filename was not rejected with 400: {malicious}"
+
+
+def test_received_parts_do_not_fill_the_access_log(_isolated_logging_and_overrides: Path, tmp_path: Path):
+    """
+    EN: Successful parts of an upload are left out, while failures and all other requests stay in the log.
+    JA: アップロードの一部を受け取った記録だけを除き、失敗とほかのリクエストは記録に残す。
+    """
+    setup_logging(log_dir=tmp_path)
+    requests = [
+        ("PUT", "/api/files/s1/uploads/u1/batch", 200, False),
+        ("PUT", "/api/files/s1/uploads/u1/compare?discard=1", 200, False),
+        ("PUT", "/api/v1/import/sessions/i1/batch", 200, False),
+        ("PUT", "/api/v1/import/sessions/i1/chunks?offset=0", 200, False),
+        ("PUT", "/api/files/s1/uploads/u2/batch", 507, True),
+        ("POST", "/api/files/s1/uploads/u1/place", 200, True),
+        ("PUT", "/api/servers/s1", 200, True),
+    ]
+    for method, path, status, _logged in requests:
+        logging.getLogger("uvicorn.access").info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:1", method, path, "1.1", status)
+    text = get_category_log_path("app", log_dir=tmp_path).read_text(encoding="utf-8")
+    assert [f'"{method} {path} HTTP/1.1" {status}' in text for method, path, status, _ in requests] == [r[3] for r in requests]

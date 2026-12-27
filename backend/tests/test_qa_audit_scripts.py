@@ -401,3 +401,13 @@ def test_check_design_component_size_ratchet(monkeypatch: pytest.MonkeyPatch):
     assert "exceeds the limit of 500" in (check_design.check_component_size("big.tsx", 501) or "")
     assert "lower its entry to 400" in (check_design.check_component_size("big.tsx", 400) or "")
     assert "remove its entry" in (check_design.check_component_size("big.tsx", 300) or "")
+
+
+def test_check_i18n_detects_texts_defined_twice():
+    """
+    EN: Verify that a text stored nested and under a dotted key is reported, wherever the dot is.
+    JA: 入れ子のキーとドット付きのキーの両方にある文言を、ドットの位置によらず検出することを検証する。
+    """
+    data = {"a": {"b": {"c": "new"}, "x": "1"}, "a.b.c": "old", "a.y": "2"}
+    assert check_i18n._find_keys_defined_twice(data) == ["a.b.c"]
+    assert check_i18n._find_keys_defined_twice({"a": {"b.c": "1", "b": {"c": "2"}}}) == ["a.b.c"]

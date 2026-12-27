@@ -10,11 +10,10 @@
  */
 import { useEffect, useState } from 'react'
 import { ArrowLeft, FileArchive, FolderUp, HardDrive } from 'lucide-react'
-import toast from 'react-hot-toast'
 import ChoiceCard from '@/components/ui/ChoiceCard'
 import Dialog from '@/components/ui/Dialog'
 import { useI18n } from '@/contexts/I18nContext'
-import { setImportDialogOpen } from '@/lib/import/folderUpload'
+import { importUpload } from '@/lib/upload/importUpload'
 import ImportLocalTab from './ImportLocalTab'
 import ImportUploadTab from './ImportUploadTab'
 import { useImportUpload } from './useImportUpload'
@@ -35,12 +34,12 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const { t } = useI18n()
   const [way, setWay] = useState<Way | null>(null)
   const uploadState = useImportUpload({ onClose, onImported })
-  const uploading = Boolean(uploadState.sessionId || uploadState.unfinished) || uploadState.folder.phase !== 'idle'
+  const uploading = Boolean(uploadState.sessionId || uploadState.unfinished) || uploadState.upload.phase !== 'idle'
   const current = uploading && way !== 'local' ? uploadState.kind : way
 
   useEffect(() => {
-    setImportDialogOpen(true)
-    return () => setImportDialogOpen(false)
+    importUpload.setDialogOpen(true)
+    return () => importUpload.setDialogOpen(false)
   }, [])
 
   const choose = (next: Way) => {
@@ -48,15 +47,10 @@ export default function ImportModal({ onClose, onImported }: Props) {
     setWay(next)
   }
 
-  const handleClose = () => {
-    if (uploadState.sendingArchive) toast.success(t('import.bg_continue_toast'))
-    onClose()
-  }
-
   return (
     <Dialog
       open
-      onClose={handleClose}
+      onClose={onClose}
       closeOnBackdrop={false}
       size="lg"
       title={current ? t(`import.way_${current}`) : t('import.question')}
@@ -81,7 +75,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
             </button>
           )}
           {current === 'local' ? <ImportLocalTab onClose={onClose} onImported={onImported} /> : (
-            <ImportUploadTab state={uploadState} onUseLocal={() => setWay('local')} onClose={handleClose} />
+            <ImportUploadTab state={uploadState} onUseLocal={() => setWay('local')} onClose={onClose} />
           )}
         </div>
       )}

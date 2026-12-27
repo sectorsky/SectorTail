@@ -16,6 +16,10 @@ Use this reference to diagnose common startup, reverse-proxy, Java, storage, Win
 - **Symptom**: First login asks for password for `admin`.
 - **Resolution**: Read `data/initial_admin_password.txt` (relative to `DATA_DIR`) created with `0600` permissions on initial DB bootstrap, or check container startup logs (`docker compose logs sectortail`). After signing in and updating the password at `/security`, the bootstrap file is automatically deleted.
 
+### "Cannot reach SectorTail" Covers the Screen
+
+SectorTail is stopped, restarting, or cannot be reached over the network. The screen underneath stays as it is, including open windows and what you had typed, and comes back as soon as the connection does. Uploads continue by themselves.
+
 ### A Server Is No Longer Started or Restarted Automatically
 
 Automatic starts and restarts stop when a server keeps crashing. Fix the probable cause shown on the server page, then start the server manually. See "Crash Analysis and Blocking of Automatic Starts" in [Automation & Monitoring](automation-and-monitoring.md) for the conditions and how to remove the block.
@@ -50,8 +54,9 @@ Automatic starts and restarts stop when a server keeps crashing. Fix the probabl
 - **Resolution**: Check Notifications for the cause. Fix it, for example by freeing disk space, and start the server again, or cancel the reservation in the World tab of the server settings.
 - **If the message says the world could not be put back**: The files are kept in `.sectortail-world-reset` in the server folder. Do not delete it. Check the disk and any process using the files, then start the server again. SectorTail retries putting the world back at every start.
 
-### Importing a Large Folder Stops Partway
-- **The connection was lost or the tab was closed**: Open the import screen and choose the same folder again. Only the rest is sent.
+### A Large Import or Upload Stops Partway
+- **The connection was lost or the tab was closed**: Open the import screen, or the files of the server, and choose the same folder or files again. Only the rest is sent.
+- **"... could not be replaced" appears**: Close the program or stop the server that uses the file, then press "Try again". The destination is still as it was before the upload.
 - **"A proxy on the way allows only very small uploads" appears**: Raise the limit of your reverse proxy (`client_max_body_size` in Nginx; the example in the [Deployment Guide](deployment.md) uses `1024M`).
 - **"There is not enough free space for servers" appears**: Free some space on the drive that holds the `servers` folder, then press "Continue".
 - **It takes very long**: You can also copy the folder to the SectorTail machine yourself and register it. See "Importing a Large Folder" in [Import & Backup](import-and-backup.md).

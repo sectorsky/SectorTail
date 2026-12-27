@@ -2607,6 +2607,35 @@ class ImportFilesSkip(BaseModel):
     file_ids: List[int] = Field(min_length=1, max_length=10000)
 
 
+class FileUploadCreate(BaseModel):
+    """
+    EN: Start of an upload of the file manager. An upload that only creates folders has no files.
+    JA: ファイルマネージャーのアップロードの開始。フォルダを作るだけのアップロードでは、ファイルは 0 件になる。
+    """
+
+    path: str = Field(default="", max_length=4096)
+    total_files: int = Field(ge=0)
+    total_bytes: int = Field(ge=0)
+
+
+class FileUploadAnswer(BaseModel):
+    """
+    EN: What to do with every file whose name is taken at the destination.
+    JA: 送り先で名前が使われているファイルすべての扱い。
+    """
+
+    policy: Literal["overwrite", "skip", "keep_both"]
+
+
+class FileUploadPlace(BaseModel):
+    """
+    EN: How to place world files while the server is running: stop it first, or go ahead.
+    JA: サーバーの稼働中にワールドのファイルを配置する方法。先に停止するか、そのまま進めるか。
+    """
+
+    mode: Optional[Literal["stop", "now"]] = None
+
+
 class ImportSessionPatch(BaseModel):
     """
     EN: Request payload for updating metadata or configuration on an active import session.
@@ -2673,6 +2702,16 @@ class ImportLocalDirectoriesOut(BaseModel):
     items: List[ImportLocalDirectoryItem]
 
 
+class ImportKeptData(BaseModel):
+    """
+    EN: Received data of an unfinished import, and when it is deleted if nobody continues.
+    JA: 終わっていない取り込みの受信済みデータと、続きを行わない場合に削除される日時。
+    """
+
+    bytes: int
+    until: datetime
+
+
 class ImportSessionOut(BaseModel):
     """
     EN: Detailed response payload representing the progress and state of an import session.
@@ -2700,6 +2739,7 @@ class ImportSessionOut(BaseModel):
     resume: Dict[str, Any] = {}
     upload_complete: bool = False
     warnings_count: int = 0
+    kept: Optional[ImportKeptData] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     last_heartbeat: Optional[datetime] = None

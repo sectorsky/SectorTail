@@ -38,6 +38,30 @@ def _flatten_dict(data: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     return flat
 
 
+def _find_keys_defined_twice(data: dict[str, Any]) -> list[str]:
+    """
+    EN: Find texts stored both nested and under a dotted key. Only one of the two is ever shown, so a correction made to
+        the other one has no effect.
+    JA: 入れ子のキーとドット付きのキーの両方に定義された文言を探す。画面に出るのは一方だけのため、もう一方を直しても
+        反映されない。
+    """
+    seen: set[str] = set()
+    twice: set[str] = set()
+
+    def walk(node: dict[str, Any], prefix: str) -> None:
+        for key, value in node.items():
+            dotted = f"{prefix}.{key}" if prefix else str(key)
+            if isinstance(value, dict):
+                walk(value, dotted)
+            elif dotted in seen:
+                twice.add(dotted)
+            else:
+                seen.add(dotted)
+
+    walk(data, "")
+    return sorted(twice)
+
+
 def _extract_placeholders(text: str) -> set[str]:
     """
     EN: Extract named format placeholders such as `{name}` or `{month:02d}` from a template string.
@@ -425,8 +449,14 @@ def run_checks(root: Path) -> tuple[list[str], dict[str, int]]:
     if errors:
         return errors, {"en_keys": 0, "ja_keys": 0, "fallback_keys": 0}
 
-    en_flat = _flatten_dict(json.loads(en_path.read_text(encoding="utf-8-sig")))
-    ja_flat = _flatten_dict(json.loads(ja_path.read_text(encoding="utf-8-sig")))
+    en_data = json.loads(en_path.read_text(encoding="utf-8-sig"))
+    ja_data = json.loads(ja_path.read_text(encoding="utf-8-sig"))
+    for lang_file, data in ((en_path, en_data), (ja_path, ja_data)):
+        for key in _find_keys_defined_twice(data):
+            errors.append(f"[dict duplicate] key {key!r} is defined twice in {lang_file.name}")
+
+    en_flat = _flatten_dict(en_data)
+    ja_flat = _flatten_dict(ja_data)
 
     en_keys = set(en_flat.keys())
     ja_keys = set(ja_flat.keys())

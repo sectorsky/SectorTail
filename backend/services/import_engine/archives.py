@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import lzma
 import os
 import stat
 import tarfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -86,7 +88,7 @@ class ExtractLimits(NamedTuple):
     max_extract_bytes: int
     max_ratio: float
     chunk_size: int
-    max_entries: int = 200_000
+    max_entries: int = 1_000_000
 
 
 class ExtractReport(NamedTuple):
@@ -550,12 +552,38 @@ async def extract_archive(
         raise ValueError("password-protected archives are not supported")
     archive_path = Path(archive_path)
     dest_dir = Path(dest_dir)
-    await asyncio.to_thread(dest_dir.mkdir, parents=True, exist_ok=True)
+    return await asyncio.to_thread(_extract, archive_path, dest_dir, limits, fmt)
 
-    if fmt == "zip":
-        return await asyncio.to_thread(_extract_zip_sync, archive_path, dest_dir, limits)
-    if fmt == "7z":
-        if is_termux():
-            return await asyncio.to_thread(_extract_7z_termux, archive_path, dest_dir, limits)
-        return await asyncio.to_thread(_extract_7z_py7zr, archive_path, dest_dir, limits)
-    return await asyncio.to_thread(_extract_tar_sync, archive_path, dest_dir, limits, fmt)
+
+# EN: Raised by the decompressors and by zipfile for damaged, encrypted, or unsupported contents.
+# JA: 壊れた内容、暗号化された内容、対応していない形式に対して、展開ライブラリと zipfile が送出する例外。
+_DAMAGED_CONTENT = (zlib.error, lzma.LZMAError, RuntimeError)
+
+
+def _extract(archive_path: Path, dest_dir: Path, limits: ExtractLimits, fmt: str) -> ExtractReport:
+    """
+    EN: Extract, and tell a damaged archive (ArchiveInvalid) from trouble with the storage (OSError), because only the
+        latter is worth trying again.
+    JA: 展開し、圧縮ファイルの破損（ArchiveInvalid）と保存先の問題（OSError）を区別する。やり直す意味があるのは
+        後者だけであるため。
+    """
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        if fmt == "zip":
+            return _extract_zip_sync(archive_path, dest_dir, limits)
+        if fmt == "7z":
+            extract_7z = _extract_7z_termux if is_termux() else _extract_7z_py7zr
+            return extract_7z(archive_path, dest_dir, limits)
+        return _extract_tar_sync(archive_path, dest_dir, limits, fmt)
+    except ArchiveInvalid as exc:
+        # EN: Decompressors report damaged data as an OSError without a number. Numbered ones come from the system.
+        # JA: 展開ライブラリは、壊れたデータを番号のない OSError で報告する。番号付きのものは OS によるもの。
+        if isinstance(exc.__cause__, OSError) and exc.__cause__.errno is not None:
+            raise exc.__cause__ from None
+        raise
+    except OSError as exc:
+        if exc.errno is not None:
+            raise
+        raise ArchiveInvalid(f"damaged archive data: {exc}") from exc
+    except _DAMAGED_CONTENT as exc:
+        raise ArchiveInvalid(f"damaged archive data: {exc}") from exc

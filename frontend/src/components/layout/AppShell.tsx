@@ -15,7 +15,7 @@ import NavigationProgress from '@/components/layout/NavigationProgress'
 import Sidebar from '@/components/layout/Sidebar'
 import AppVersionBadge from '@/components/layout/AppVersionBadge'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import ImportProgressPill from '@/components/import/ImportProgressPill'
+import UploadPills from '@/components/upload/UploadPills'
 import SetupGuide from '@/components/onboarding/SetupGuide'
 // EN: High-security re-authentication modal triggered by withReauth().
 // JA: withReauth() からのイベントで起動される高危険操作の再認証モーダル。
@@ -194,7 +194,7 @@ export default function AppShell({
           </footer>
         </div>
         <BottomNav />
-        <ImportProgressPill />
+        <UploadPills />
         {/* EN: Cmd+K / Ctrl+K quick navigation palette. JA: Cmd+K / Ctrl+K クイック移動コマンドパレット。 */}
         <CommandPaletteModal open={commandPaletteOpen} onClose={() => setCommandPaletteOpen(false)} />
         <UserSettingsModal open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
