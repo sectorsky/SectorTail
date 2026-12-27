@@ -669,8 +669,13 @@ async def test_phase4_archive_end_to_end(app_ctx):
     assert "query.port" not in content
     # EULA 同意済み → eula.txt 生成
     assert "eula=true" in (dest / "eula.txt").read_text(encoding="utf-8").lower()
-    # ステージングは回収済み
+    # EN: The working folder is removed right after the import is reported as completed.
+    # JA: 作業フォルダは、取り込みの完了が記録された直後に削除される。
     staging = svc.staging_dir_for(session.id)
+    for _ in range(200):
+        if not staging.exists():
+            break
+        await asyncio.sleep(0.05)
     assert not staging.exists()
 
     async with app_ctx["sf"]() as db:

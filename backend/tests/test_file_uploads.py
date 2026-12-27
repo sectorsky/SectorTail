@@ -31,6 +31,7 @@ from services import permission_service as perms
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from test_import_batch_upload import finish_background_work
 
 URL = "/api/files/srv/uploads"
 _SERVER_DEFAULTS = {"server_type": "paper", "mc_version": "1.21", "port": 25565, "max_memory": "2G", "min_memory": "1G"}
@@ -94,7 +95,9 @@ def ctx(tmp_path, monkeypatch):
 def _run(ctx, scenario):
     async def _main():
         async with AsyncClient(transport=ASGITransport(app=ctx.app), base_url="http://test", timeout=30) as client:
-            return await scenario(client)
+            result = await scenario(client)
+        await finish_background_work()
+        return result
 
     return asyncio.run(_main())
 
