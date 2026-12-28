@@ -250,16 +250,14 @@ class Settings(BaseSettings):
     # JA: サーバーインポート基盤の設定値および安全境界閾値。
     IMPORT_CHUNK_SIZE_BYTES: int = 8388608
     IMPORT_FOLDER_PARALLEL: int = 3
-    IMPORT_MAX_SESSIONS: int = 3
     IMPORT_MAX_EXTRACT_BYTES: int = 214748364800
     IMPORT_MAX_COMPRESSION_RATIO: int = 100
-    IMPORT_MAX_ENTRIES: int = 200000
+    IMPORT_MAX_ENTRIES: int = 1000000
     IMPORT_DECLARE_TOLERANCE_PERCENT: int = 110
     IMPORT_INTERRUPT_MINUTES: int = 30
     IMPORT_COMPLETED_RETENTION_DAYS: int = 7
     IMPORT_GC_INTERVAL_SECONDS: int = 60
     IMPORT_PORT_SCAN_LIMIT: int = 200
-    IMPORT_UPLOAD_RATE_LIMIT_BYTES: int = 0
 
     # EN: Server distribution download timeout thresholds (connect, chunk stall, and total execution).
     # JA: サーバーソフトウェアのダウンロードにおけるタイムアウト閾値（接続・無進捗ストール・全体上限）。
@@ -338,7 +336,6 @@ class Settings(BaseSettings):
         "METRICS_RETENTION_DAYS",
         "IMPORT_CHUNK_SIZE_BYTES",
         "IMPORT_FOLDER_PARALLEL",
-        "IMPORT_MAX_SESSIONS",
         "IMPORT_MAX_EXTRACT_BYTES",
         "IMPORT_MAX_COMPRESSION_RATIO",
         "IMPORT_MAX_ENTRIES",
@@ -363,13 +360,6 @@ class Settings(BaseSettings):
     def validate_backup_hook_timeout(cls, v: int) -> int:
         if not (1 <= v <= 3600):
             raise ValueError(f"BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS must be between 1 and 3600, got {v}")
-        return v
-
-    @field_validator("IMPORT_UPLOAD_RATE_LIMIT_BYTES", mode="after")
-    @classmethod
-    def validate_non_negative_rate_limit(cls, v: int) -> int:
-        if v < 0:
-            raise ValueError(f"Value must be non-negative (0 = unlimited), got {v}")
         return v
 
     _ALLOWED_JWT_ALGORITHMS: ClassVar[frozenset[str]] = frozenset({"HS256", "HS384", "HS512"})

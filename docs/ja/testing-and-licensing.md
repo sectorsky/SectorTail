@@ -22,7 +22,7 @@
 | **設定整合性検証** | `python3 scripts/check_config.py` | `.env.example`、`Settings`、`NEXT_PUBLIC_*` 機密隔離検査 |
 | **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
 | **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
-| **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合検査 |
+| **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合・二重定義の検査 |
 | **UI デザイン規約検査** | `python3 scripts/check_design.py` | 許可注釈外の生 HEX・任意色クラス混入、`text-xs`（13px）より小さい文字、および 300 行を超えるコンポーネントを検出 |
 | **日英文書同期検査** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | 対訳存在・先頭リンク・相対リンク実在・H1/H2/コードブロック対称性、およびコードから導出できる記載値の検証（`scripts/doc_facts.py`） |
 
@@ -41,7 +41,7 @@
 SectorTail 本体のライセンスは **GNU General Public License v3.0 以降 (`GPL-3.0-or-later`)** です（[LICENSE](../../LICENSE) および [NOTICE](../../NOTICE) 参照）。
 
 サードパーティ OSS のライセンス一覧は `data/license/` に格納され、管理画面内の [AboutAppModal.tsx](../../frontend/src/components/about/AboutAppModal.tsx) から閲覧できます:
-- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js 依存パッケージ帰属一覧（`557` パッケージ収録、`license-checker-rseidelsohn` で抽出）。
+- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js 依存パッケージ帰属一覧（`555` パッケージ収録、`license-checker-rseidelsohn` で抽出）。
 - [`data/license/python-licenses.json`](../../data/license/python-licenses.json): 標準＋Termux 要件を含む Python パッケージ帰属一覧（`127` パッケージ収録、ルート `.venv` 内の `pip-licenses` で抽出）。
 
 依存パッケージを追加・変更した際は、ローカル絶対パス等のホスト情報を自動除去しつつ両 JSON を再生成・検証してください:

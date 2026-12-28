@@ -16,9 +16,6 @@ import glob
 import os
 import platform
 import re
-import shutil
-import stat
-import sys
 import tempfile
 
 # EN: Used to record server last started timestamp.
@@ -85,7 +82,7 @@ from services import alert_events as alertevt
 
 # EN: Used for evaluating server-level scope in list filtering.
 # JA: 一覧フィルタリングにおけるサーバースコープ評価に使用。
-from services import crash_guard_service, lifecycle_guard
+from services import crash_guard_service, file_upload_service, lifecycle_guard, server_removal
 from services import permission_service as perms
 
 # EN: Administrative notifications for critical operations (server deletion / force kill).
@@ -495,26 +492,6 @@ def _normalize_bedrock_launch(launch_file: str) -> str:
     if not lf or lf == "server.jar":
         return _bedrock_default_exe()
     return lf
-
-
-def _force_remove_readonly(func, path, _exc):
-    try:
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"Force remove failed for {path}: {e}")
-
-
-def _safe_rmtree(path: str):
-    if platform.system().lower() == "windows":
-        # EN: shutil.rmtree introduced onexc in Python 3.12 while Python 3.11 requires onerror.
-        # JA: shutil.rmtree の onexc 引数は Python 3.12 以降専用のため、3.11 では onerror を使用する。
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(path, onexc=_force_remove_readonly)
-        else:
-            shutil.rmtree(path, onerror=_force_remove_readonly)
-    else:
-        shutil.rmtree(path)
 
 
 # ──────────────────────────────────────────────
@@ -2979,6 +2956,7 @@ async def delete_server(
     ):
         await cancel_server_download_job(db, server_id, wait_timeout=5.0)
     TaskManager.purge_server_tasks(server_id)
+    await file_upload_service.cancel_for_server(db, server_id, current_user)
 
     proc = MinecraftManager.get(server_id)
     if proc and proc.status == "running":
@@ -3104,8 +3082,13 @@ async def delete_server(
     player_presence.reset(server_id)
     await db.delete(server)
     await db.commit()
-    await announce_disabled(db, disabled_automations)
-    await reload_automations()
+    # EN: The server is gone from here on, so a failing follow-up step must not make the request look failed.
+    # JA: ここから先ではサーバーは削除済みのため、後続の処理に失敗しても、リクエストを失敗として返してはならない。
+    try:
+        await announce_disabled(db, disabled_automations)
+        await reload_automations()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Automations could not be refreshed after deleting server %s: %s", server_id, str(exc))
     try:
         from services.event_bus import event_bus
 
@@ -3136,13 +3119,9 @@ async def delete_server(
         actor=current_user.username,
     )
 
-    if delete_files and server_dir and os.path.isdir(server_dir):
-        try:
-            await asyncio.to_thread(_safe_rmtree, server_dir)
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"Failed to delete directory {server_dir}: {e}")
-            return {"message": "i18n:api.servers.delete_files_failed", "error": str(e)}
-
+    removing = delete_files and await server_removal.begin(server_dir, server_id, server_name, current_user.id)
+    if removing:
+        return {"message": "i18n:api.servers.deleted_removing_files", "removing_files": True}
     return {"message": "i18n:api.servers.deleted"}
 
 

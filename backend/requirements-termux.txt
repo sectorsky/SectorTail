@@ -47,7 +47,7 @@ pydantic>=2.12.5
 pydantic-settings==2.16.3
 requests==2.33.1
 packaging==26.0
-slowapi==0.1.9
+slowapi==0.1.10
 pytz==2026.1.post1
 cryptography==50.0.2
 h2==4.4.1
@@ -64,7 +64,7 @@ tzdata==2025.3
 
 # EN: Pure Python TOTP MFA helper guaranteeing consistent behavior on Termux.
 # JA: MFA (TOTP) 用の pure Python ライブラリ（Termux でもそのまま導入可能）。
-pyotp==2.9.0
+pyotp==2.12.5
 
 # EN: Item icon rendering dependency built against Termux image headers installed by setup-termux.sh.
 # JA: アイテムアイコン描画に必要な依存パッケージ（setup-termux.sh で導入するネイティブ画像ライブラリと併用）。

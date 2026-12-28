@@ -70,7 +70,9 @@ def _error_out(session: ImportSession) -> Optional[dict[str, Any]]:
 
 # EN: Bookkeeping of the transfer that no client needs.
 # JA: 転送の内部管理用で、クライアントには不要な項目。
-_INTERNAL_CONFIG_KEYS = frozenset({"chunk_meta", "storage_checked_received", "lists_received_files"})
+_INTERNAL_CONFIG_KEYS = frozenset(
+    {"chunk_meta", "storage_checked_received", "lists_received_files", "placing", "stored_bytes"}
+)
 
 
 def _upload_complete(session: ImportSession) -> bool:
@@ -125,6 +127,7 @@ async def _to_out(db: AsyncSession, session: ImportSession) -> ImportSessionOut:
         server_id=session.server_id,
         resume=await upload_svc.get_resume_state(session),
         upload_complete=_upload_complete(session),
+        kept=svc.kept_data(session),
         warnings_count=warnings_count,
         created_at=session.created_at,
         updated_at=session.updated_at,
@@ -187,7 +190,7 @@ async def patch_import_session(
     JA: インポートセッションの設定を更新し、セッションのハートビート更新日時を更新する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
-    async with upload_svc._folder_lock(session.id):
+    async with upload_svc.session_lock(session.id):
         await db.refresh(session)
         session = await svc.patch_session(db, session, payload.model_dump(exclude_none=True))
     return await _to_out(db, session)
@@ -251,7 +254,7 @@ async def delete_import_session(
     JA: インポートセッションを冪等にキャンセルし、予約ポートおよびステージング領域を解放する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
-    async with upload_svc._folder_lock(session.id):
+    async with upload_svc.session_lock(session.id):
         await db.refresh(session)
         session = await svc.cancel_session(db, session, current_user)
     return await _to_out(db, session)
@@ -363,8 +366,8 @@ async def register_import_files(
     current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
 ):
     """
-    EN: Register one page of a folder's file list. Repeating the list also resumes an earlier upload.
-    JA: フォルダのファイル一覧を 1 ページ登録する。もう一度登録すると、以前のアップロードの再開にもなる。
+    EN: Register one page of the file list, or the one archive. Repeating the list also resumes an earlier upload.
+    JA: ファイル一覧の 1 ページ、または 1 つの圧縮ファイルを登録する。もう一度登録すると、以前のアップロードの再開にもなる。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
     return await batch_svc.register_files(
@@ -386,6 +389,23 @@ async def upload_import_batch(
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
     return await batch_svc.receive_batch(db, session, request.stream())
+
+
+@router.put("/sessions/{session_id}/compare")
+async def compare_import_samples(
+    *,
+    session_id: str,
+    request: Request,
+    discard: Annotated[bool, Query()] = False,
+    db: DbSession,
+    current_user: Annotated[User, Depends(_REQUIRE_CREATE)],
+):
+    """
+    EN: Check, before continuing, that partly received files are still the same as the sender's.
+    JA: 続きを受信する前に、途中まで受信したファイルが送信側のものと同じかを確かめる。
+    """
+    session = await svc.get_session_for_user(db, session_id, current_user)
+    return await batch_svc.find_differing(db, session, request.stream(), discard=discard)
 
 
 @router.post("/sessions/{session_id}/skip")
@@ -423,7 +443,7 @@ async def commit_import_session(
     JA: EULA 承諾を保存してサーバー登録・展開パイプラインを起動し、インポートセッションを冪等に確定する。
     """
     session = await svc.get_session_for_user(db, session_id, current_user)
-    async with upload_svc._folder_lock(session.id):
+    async with upload_svc.session_lock(session.id):
         await db.refresh(session)
         return await _commit(db, session, current_user, eula_accepted=bool(payload.eula_accepted))
 

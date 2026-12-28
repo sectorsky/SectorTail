@@ -266,6 +266,9 @@ def mask_sensitive_text(text: str) -> str:
     return masked
 
 
+_RE_TRANSFER_PATH = re.compile(r"/api/(?:v1/)?(?:import/sessions|files/[^/?]+/uploads)/[^/?]+/(?:batch|compare|chunks)(?:\?|$)")
+
+
 class SensitiveDataFilter(logging.Filter):
     """
     EN: Logging filter that sanitizes sensitive secrets within log records prior to emission.
@@ -297,6 +300,23 @@ class CategoryFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return classify_logger_category(record.name) == self.category
+
+
+class TransferAccessFilter(logging.Filter):
+    """
+    EN: Leaves out access lines of received parts of an upload. There can be tens of thousands, they hide everything
+        else, and writing each of them makes all requests wait while the disk is busy with the upload itself.
+        Failed requests are still logged.
+    JA: アップロードの一部を受け取っただけのアクセス記録を除く。数万行になってほかの記録を埋もれさせるうえ、ディスクが
+        アップロードの書き込みで混んでいる間は、1 行書くたびにすべてのリクエストを待たせるため。
+        失敗したリクエストは今までどおり記録する。
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not isinstance(record.args, tuple) or len(record.args) != 5:
+            return True
+        _client, method, path, _version, status = record.args
+        return not (method == "PUT" and status == 200 and _RE_TRANSFER_PATH.match(str(path)))
 
 
 class MaskingFormatter(logging.Formatter):
@@ -759,6 +779,7 @@ def unify_uvicorn_loggers() -> None:
         uv_logger.filters.clear()
         uv_logger.propagate = True
         uv_logger.setLevel(logging.NOTSET)
+    logging.getLogger("uvicorn.access").addFilter(TransferAccessFilter())
 
     for noisy_name in _NOISY_THIRD_PARTY_LOGGERS:
         noisy_logger = logging.getLogger(noisy_name)

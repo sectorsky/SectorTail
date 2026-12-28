@@ -11,10 +11,15 @@ one-time download tickets with rate limiting, archiving/unarchiving, and batch o
 
 import asyncio
 import os
-from typing import Annotated, Optional
+import shutil
+import uuid
+from typing import Annotated, Any, Optional
 
+import database
 from core.config import settings
 from core.dependencies import CurrentUser, DbSession, OptionalOauthToken
+from core.i18n_helper import _i18n_param
+from core.logging import get_logger
 from core.rate_limiter import limiter
 from core.security import authenticate_token
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, UploadFile
@@ -34,6 +39,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+logger = get_logger("app.files")
 
 _MAX_WRITE_TEXT_BYTES = 10 * 1024 * 1024
 _MAX_UPLOAD_FILE_BYTES = 2 * 1024 * 1024 * 1024
@@ -112,31 +118,28 @@ async def _get_server_dir(server_id: str, db: AsyncSession) -> str:
     return server.directory
 
 
-async def _emit_file_notification(
-    db: AsyncSession,
-    *,
-    server_id: str,
-    user_id: str | None,
-    title: str,
-    message: str,
-    status: str = "success",
-) -> None:
+async def _notify_file_work(server_id: str, user_id: str | None, title: str, message: str, **params: Any) -> None:
     """
-    EN: Emit async UI notification for file operations without blocking API responses.
-    JA: API応答をブロックせずにファイル操作に関する非同期UI通知を発行する。
+    EN: Tell the person that a file operation is done. A session of its own keeps a failed notification from affecting the
+        request, whose work is finished by then.
+    JA: ファイル操作が終わったことを、操作した人に知らせる。操作自体はすでに終わっているため、通知に失敗しても
+        リクエストに影響しないよう、専用のセッションを使う。
     """
+    query = "&".join(f"{name}={_i18n_param(value)}" for name, value in params.items())
     try:
-        await NotificationService.emit(
-            db,
-            category="file",
-            title=title,
-            message=message,
-            status=status,
-            server_id=server_id if server_id != "global" else None,
-            user_id=user_id,
-        )
-    except Exception:  # noqa: BLE001
-        pass
+        async with database.AsyncSessionLocal() as db:
+            await NotificationService.create(
+                db,
+                type="file",
+                title=f"i18n:files.{title}",
+                message=f"i18n:files.{message}?{query}",
+                server_id=None if server_id == "global" else server_id,
+                user_id=user_id,
+                status="success",
+                progress=100,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("File operation on server %s could not be announced: %s", server_id, str(exc))
 
 
 @router.get("/{server_id}/list")
@@ -335,13 +338,7 @@ async def delete_file(
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.delete_failed")
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_delete_title",
-        message=f"i18n:files.notif_deleted?path={path}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_delete_title", "notif_deleted", path=path)
     audit_service.record(
         db,
         AuditAction.FILE_DELETE,
@@ -374,13 +371,7 @@ async def make_directory(
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.mkdir_failed")
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_mkdir_title",
-        message=f"i18n:files.notif_created_dir?path={rel}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_mkdir_title", "notif_created_dir", path=rel)
     audit_service.record(
         db,
         "file.mkdir",
@@ -420,32 +411,29 @@ async def upload_file(
             raise UnsafePathError("Cannot overwrite server root")
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    if os.path.isdir(safe):
+        raise HTTPException(400, detail="i18n:api.files.invalid_path")
     os.makedirs(os.path.dirname(safe), exist_ok=True)
-    # EN: Stream file chunks directly to disk enforcing upper upload limit to prevent RAM/disk exhaustion.
-    # JA: 大容量ファイル転送時のメモリ・ディスク枯渇を防止するため上限検証付きでチャンク書込を行う。
+    # EN: Receive into a temporary file next to the target. A failed upload must not damage or remove the present file.
+    # JA: 送り先の隣の一時ファイルで受信する。アップロードに失敗しても、今あるファイルを壊したり消したりしない。
+    partial = os.path.join(os.path.dirname(safe), f".{uuid.uuid4().hex}.part")
     written = 0
     try:
-        with open(safe, "wb") as f:
+        with open(partial, "wb") as f:
             while chunk := await file.read(1024 * 1024):
                 written += len(chunk)
                 if written > _MAX_UPLOAD_FILE_BYTES:
                     raise HTTPException(413, detail="i18n:api.files.file_too_large")
                 f.write(chunk)
-    except Exception:
         if os.path.exists(safe):
-            try:
-                os.remove(safe)
-            except OSError:
-                pass
+            shutil.copymode(safe, partial)
+        os.replace(partial, safe)
+    except BaseException:
+        if os.path.exists(partial):
+            os.remove(partial)
         raise
     rel_saved = os.path.relpath(safe, base).replace("\\", "/")
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_upload_title",
-        message=f"i18n:files.notif_uploaded?path={rel_saved}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_upload_title", "notif_uploaded", path=rel_saved)
     audit_service.record(
         db,
         "file.upload",
@@ -537,22 +525,10 @@ async def download_file(
     if os.path.isdir(full_path):
         temp_zip = await file_service.create_batch_download_zip(base, [path])
         background_tasks.add_task(os.remove, temp_zip)
-        await _emit_file_notification(
-            db,
-            server_id=server_id,
-            user_id=user_id,
-            title="i18n:files.notif_download_title",
-            message=f"i18n:files.notif_prepared_archive?path={path}",
-        )
+        await _notify_file_work(server_id, user_id, "notif_download_title", "notif_prepared_archive", path=path)
         return FileResponse(temp_zip, filename=f"{os.path.basename(full_path)}.zip")
 
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=user_id,
-        title="i18n:files.notif_download_title",
-        message=f"i18n:files.notif_prepared_file?path={path}",
-    )
+    await _notify_file_work(server_id, user_id, "notif_download_title", "notif_prepared_file", path=path)
     return FileResponse(full_path, filename=os.path.basename(full_path))
 
 
@@ -662,13 +638,7 @@ async def compress_files(
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     if not ok:
         raise HTTPException(400, detail="i18n:files.compress_failed")
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_archive_title",
-        message=f"i18n:files.notif_archive_created?name={dest_name}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_archive_title", "notif_archive_created", name=dest_name)
     audit_service.record(
         db,
         AuditAction.FILE_COMPRESS,
@@ -713,13 +683,7 @@ async def extract_file(
         raise HTTPException(422, detail=str(exc) or "i18n:files.rar_extractor_unavailable") from exc
     if not ok:
         raise HTTPException(400, detail="i18n:files.extract_error")
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_extract_title",
-        message=f"i18n:files.notif_extracted?path={body['path']}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_extract_title", "notif_extracted", path=body["path"])
     audit_service.record(
         db,
         AuditAction.FILE_EXTRACT,
@@ -752,6 +716,7 @@ async def batch_delete(
             await file_service.delete_path(base, p)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
+    await _notify_file_work(server_id, current_user.id, "notif_delete_title", "notif_deleted_many", count=len(paths))
     audit_service.record(
         db,
         AuditAction.FILE_BATCH_DELETE,
@@ -864,24 +829,12 @@ async def batch_download(
         if len(paths) == 1:
             candidate = file_service.safe_path(base, paths[0])
             if os.path.isfile(candidate):
-                await _emit_file_notification(
-                    db,
-                    server_id=server_id,
-                    user_id=getattr(current_user, "id", None),
-                    title="i18n:files.notif_batch_download_title",
-                    message=f"i18n:files.notif_prepared_file?path={paths[0]}",
-                )
+                await _notify_file_work(server_id, current_user.id, "notif_batch_download_title", "notif_prepared_file", path=paths[0])
                 return FileResponse(candidate, filename=os.path.basename(candidate))
 
         temp_zip = await file_service.create_batch_download_zip(base, paths)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:api.files.invalid_path") from None
     background_tasks.add_task(os.remove, temp_zip)
-    await _emit_file_notification(
-        db,
-        server_id=server_id,
-        user_id=getattr(current_user, "id", None),
-        title="i18n:files.notif_batch_download_title",
-        message=f"i18n:files.notif_prepared_items?count={len(paths)}",
-    )
+    await _notify_file_work(server_id, current_user.id, "notif_batch_download_title", "notif_prepared_items", count=len(paths))
     return FileResponse(temp_zip, filename="selected_files.zip")

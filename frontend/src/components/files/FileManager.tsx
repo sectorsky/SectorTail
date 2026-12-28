@@ -6,7 +6,7 @@
  * EN: File manager of one server. Row menus, right-click, and the selection bar all offer the same actions.
  * JA: サーバーのファイル管理。行のメニュー、右クリック、選択中の操作バーで、同じ操作を使える。
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeftRight, ClipboardPaste, Copy, Download, FileArchive, FolderOpen, MoveRight, PackageOpen, PencilLine, Shield, Trash2, Type } from 'lucide-react'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
@@ -20,6 +20,8 @@ import { useFileSelection } from '@/hooks/useFileSelection'
 import { areAllExtractable, isExtractableArchive } from '@/lib/archiveUtils'
 import { isEditableFile } from '@/lib/fileTypes'
 import { PERM } from '@/lib/permissions'
+import { fileUploads, type ServerUpload } from '@/lib/upload/fileUploads'
+import type { UploadSource } from '@/lib/upload/sourceFiles'
 import type { FileItem } from '@/types'
 import FileActionBar from './FileActionBar'
 import FileBreadcrumbs from './FileBreadcrumbs'
@@ -28,6 +30,7 @@ import FileInputModal, { type FileInputModalConfig } from './FileInputModal'
 import FileList from './FileList'
 import FileToolbar from './FileToolbar'
 import TransferModal from './TransferModal'
+import FileUploadList from './uploads/FileUploadList'
 
 interface Props {
   serverId: string
@@ -47,6 +50,18 @@ export default function FileManager({ serverId, serverName, t }: Props) {
   const { selectedPaths, toggleSelection, clearSelection, selectAll } = useFileSelection(items)
   const reload = () => void (activeSearch ? runSearch(activeSearch) : loadDir())
   const ops = useFileOperations(serverId, t, reload, clearSelection)
+
+  const [resuming, setResuming] = useState<ServerUpload | null>(null)
+  const send = (source: UploadSource) => {
+    void fileUploads.start(serverId, serverName, currentPath, source, resuming)
+    setResuming(null)
+  }
+  // EN: Show the new files as soon as they are in place. JA: 配置が終わったら、すぐに新しいファイルを表示する。
+  useSyncExternalStore(fileUploads.subscribe, fileUploads.getVersion, () => 0)
+  const placed = fileUploads.into(serverId).filter((upload) => upload.getState().phase === 'sent').map((upload) => upload.key).join()
+  const reloadRef = useRef(reload)
+  useEffect(() => { reloadRef.current = reload })
+  useEffect(() => { if (placed) reloadRef.current() }, [placed])
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: FileItem } | null>(null)
   const [transferPaths, setTransferPaths] = useState<string[] | null>(null)
@@ -122,7 +137,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         onSort={files.handleSort}
         onNewFile={() => setInput({ mode: 'new_file', currentPath })}
         onNewFolder={() => setInput({ mode: 'new_folder', currentPath })}
-        onUpload={(list) => void ops.handleUpload(list, currentPath)}
+        onUpload={send}
         onRefresh={reload}
         loading={loading || ops.isProcessing}
         clipboard={ops.clipboard}
@@ -130,9 +145,9 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         searchQuery={files.searchQuery}
         onSearchQueryChange={files.setSearchQuery}
         onSearchSubmit={(query) => void runSearch(query)}
-        uploadProgress={ops.uploadProgress}
         t={t}
       />
+      {canWrite && <FileUploadList serverId={serverId} serverName={serverName} resuming={resuming} onResume={setResuming} />}
       {activeSearch ? (
         <div className="flex flex-wrap items-center gap-x-4 text-sm font-bold text-gray-700 dark:text-gray-100">
           <p role="status">{t('files.search_results_banner', { query: activeSearch, count: items.length })}</p>
@@ -157,7 +172,7 @@ export default function FileManager({ serverId, serverName, t }: Props) {
         menuItemsFor={menuItemsFor}
         onContextMenu={(x, y, item) => setContextMenu({ x, y, item })}
         onOpen={openItem}
-        onDrop={canWrite ? (list) => void ops.handleUpload(list, currentPath) : undefined}
+        onDrop={canWrite ? send : undefined}
         formatDate={(ts) => formatDateTZ(new Date(ts * 1000).toISOString())}
         t={t}
       />

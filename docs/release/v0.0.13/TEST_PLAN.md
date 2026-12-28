@@ -16,7 +16,7 @@ Defines the automated gates and manual boundaries for `v0.0.13`. Observed result
 ## 2. Tests Added or Updated
 
 - **[`test_import_batch_upload.py`](../../../backend/tests/test_import_batch_upload.py)**: Batches, parts, resuming, changed and unreadable files, unsafe paths and names, free space, cancelling, Windows names, and imports started by earlier versions.
-- **[`folderUpload.test.ts`](../../../frontend/src/__tests__/folderUpload.test.ts)** and **[`StartupHealthGate.test.tsx`](../../../frontend/src/__tests__/StartupHealthGate.test.tsx)**: Counting, request size, retries, pausing, and the connection screen.
+- **[`folderUpload.test.ts`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/__tests__/folderUpload.test.ts)** and **[`StartupHealthGate.test.tsx`](../../../frontend/src/__tests__/StartupHealthGate.test.tsx)**: Counting, request size, retries, pausing, and the connection screen.
 - **[`test_system_update.py`](../../../backend/tests/test_system_update.py)**: `0.0.13` counts as newer than `0.0.12`, and the sync and its rollback leave servers and partly received imports alone.
 - **[`test_ci_workflows.py`](../../../backend/tests/test_ci_workflows.py)**: When CI may reuse a result, and that a release waits for the full CI.
 - **[`smoke.spec.ts`](../../../frontend/e2e/smoke.spec.ts)**: A folder import in a real browser, and room for the first button of the dialog.

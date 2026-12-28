@@ -16,8 +16,9 @@ import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import SectionCard from '@/components/ui/SectionCard'
 import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
-import { serverApi } from '@/lib/api'
 import { isReauthCancelled } from '@/lib/reauth'
+import { deleteServer } from '@/lib/serverDeletion'
+import { extractErrorMessage } from '@/lib/utils'
 import { MinecraftServer } from '@/types'
 
 interface Props {
@@ -40,12 +41,14 @@ export default function ServerDangerZoneCard({ server, canDeleteServer }: Props)
     }
     setDeleting(true)
     try {
-      await serverApi.delete(server.id, deleteFiles)
-      toast.success(t('server_settings.danger_delete_success'))
+      const result = await deleteServer(server.id, deleteFiles)
+      if (result === 'unconfirmed') toast.error(t('servers.delete_unconfirmed'))
+      else if (result === 'removing') toast.success(t('servers.delete_success_removing', { name: server.display_name || server.name }))
+      else toast.success(t('server_settings.danger_delete_success'))
       router.push('/servers')
     } catch (err: unknown) {
       if (isReauthCancelled(err)) return
-      toast.error(t('server_settings.danger_delete_error'))
+      toast.error(extractErrorMessage(err, t('server_settings.danger_delete_error'), t))
     } finally {
       setDeleting(false)
     }

@@ -592,24 +592,8 @@ test.describe('SectorTail phone navigation smoke flow', () => {
 })
 
 test.describe('SectorTail automation smoke flow', () => {
-  test('redirects the former scheduler URLs temporarily and keeps the query', async ({ page }) => {
-    const redirects = [
-      ['/admin/scheduler', '/admin/automation'],
-      ['/admin/scheduler/test', '/admin/automation/test'],
-      ['/servers/e2e-demo/scheduler', '/servers/e2e-demo/automation'],
-      ['/servers/e2e-demo/scheduler/test', '/servers/e2e-demo/automation/test'],
-    ]
-    for (const [source, destination] of redirects) {
-      const response = await page.request.get(`${source}?type=event&profileId=a%26b`, { maxRedirects: 0 })
-      expect(response.status(), `GET ${source}`).toBe(307)
-      const location = new URL(response.headers().location, 'http://localhost')
-      expect(location.pathname).toBe(destination)
-      expect(location.searchParams.get('type')).toBe('event')
-      expect(location.searchParams.get('profileId')).toBe('a&b')
-    }
-    // EN: These paths never existed, so they must stay unavailable instead of redirecting.
-    // JA: 元から存在しないパスのため、転送せず 404 のままであることを確認する。
-    for (const path of ['/scheduler', '/automation']) {
+  test('answers 404 for paths that are not part of the application', async ({ page }) => {
+    for (const path of ['/scheduler', '/automation', '/admin/scheduler', '/servers/e2e-demo/scheduler']) {
       expect((await page.request.get(path, { maxRedirects: 0 })).status(), `GET ${path}`).toBe(404)
     }
   })
@@ -620,11 +604,11 @@ test.describe('SectorTail automation smoke flow', () => {
     const tracker = trackBrowserErrors(page)
     await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
 
-    // EN: Follow the redirect with the real service worker in control of the page.
-    // JA: 実際の Service Worker がページを制御している状態で転送を確認する。
+    // EN: Open the page with the real service worker in control, as on every visit after the first.
+    // JA: 2 回目以降の訪問と同じく、実際の Service Worker がページを制御している状態で開く。
     await page.waitForFunction(() => navigator.serviceWorker?.controller != null, undefined, { timeout: 20_000 })
-    await page.goto('/admin/scheduler?type=event', { waitUntil: 'networkidle' })
-    await assertRenderedWithoutNext404(page, /\/admin\/automation\?type=event$/, 'redirect /admin/scheduler')
+    await page.goto('/admin/automation?type=event', { waitUntil: 'networkidle' })
+    await assertRenderedWithoutNext404(page, /\/admin\/automation\?type=event$/, '/admin/automation')
 
     const name = `E2E-webhook-${Date.now()}`
     await page.getByRole('button', { name: /^(Add|追加)$/ }).click()
@@ -700,7 +684,7 @@ test.describe('SectorTail automation smoke flow', () => {
   })
 })
 
-test.describe('SectorTail folder import smoke flow', () => {
+test.describe.serial('SectorTail folder import and file upload smoke flow', () => {
   test('imports a folder from the browser and lists the new server', async ({ page }) => {
     test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
     const tracker = trackBrowserErrors(page)
@@ -746,5 +730,54 @@ test.describe('SectorTail folder import smoke flow', () => {
 
     await assertNoRawI18nKeys(page)
     tracker.assertNoErrors()
+  })
+
+  test('sends files and a folder in the file manager, asks about equal names, and survives an outage', async ({ page }) => {
+    test.skip(!INITIAL_PASSWORD, 'Requires E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await page.addInitScript(() => {
+      Object.assign(window, {
+        showDirectoryPicker: async () => {
+          const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('e2e-mods', { create: true })
+          for (const name of ['a.jar', 'b.jar']) {
+            const file = await (await folder.getFileHandle(name, { create: true })).createWritable()
+            await file.write(name)
+            await file.close()
+          }
+          return folder
+        },
+      })
+    })
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+    const serverId = await page.evaluate(async () => {
+      const servers: { id: string; name: string }[] = await (await fetch('/api/servers')).json()
+      return servers.find((server) => server.name === 'e2e-import')!.id
+    })
+    await page.goto(`/servers/${serverId}/files`, { waitUntil: 'networkidle' })
+
+    const text = (name: string, content: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) })
+    await page.locator('input[type="file"]').first().setInputFiles([text('one.txt', '1'), text('two.txt', '2'), text('three.txt', '3')])
+    await expect(page.getByText(/Files sent: 3|3 個のファイルを送りました/)).toBeVisible({ timeout: 20_000 })
+    for (const name of ['one.txt', 'two.txt', 'three.txt']) await expect(page.getByText(name, { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: /^(Upload a folder|フォルダを送る)$/ }).click()
+    await expect(page.getByText('e2e-mods', { exact: true })).toBeVisible({ timeout: 20_000 })
+
+    await page.locator('input[type="file"]').first().setInputFiles([text('one.txt', 'changed')])
+    await page.getByRole('radio', { name: /Keep both|両方残す/ }).click()
+    await page.getByRole('button', { name: /^(Send|送る)$/ }).click()
+    await expect(page.getByText('one (2).txt', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await assertNoRawI18nKeys(page)
+    tracker.assertNoErrors()
+
+    // EN: Reloading the page when the network returns would end every upload of the tab.
+    // JA: ネットワークが戻ったときにページを再読み込みすると、このタブのアップロードがすべて失われる。
+    await page.evaluate(() => { document.documentElement.dataset.samePage = 'yes' })
+    await page.context().setOffline(true)
+    await page.waitForTimeout(1000)
+    await page.context().setOffline(false)
+    await expect(page.getByText('one (2).txt', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(1500)
+    expect(await page.evaluate(() => document.documentElement.dataset.samePage)).toBe('yes')
   })
 })

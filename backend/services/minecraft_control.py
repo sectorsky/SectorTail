@@ -127,6 +127,11 @@ def find_conflicting_port_number(server: Any, conflict: Any) -> int:
     return int(getattr(server, "port", 25565) or 25565)
 
 
+# EN: An automation often stops a server and starts it again in the next step.
+# JA: オートメーションでは、サーバーを停止し、次のアクションで起動することが多いため。
+_UNATTENDED_PORT_WAIT_SECONDS = 5.0
+
+
 def _dir_exists(server: MinecraftServer) -> bool:
     return bool(server.directory) and os.path.isdir(server.directory)
 
@@ -292,18 +297,38 @@ def validate_server_startable(server: MinecraftServer) -> Optional[str]:
     return None
 
 
+async def _save_status(db: Any, server: MinecraftServer, context: str, **values: Any) -> None:
+    """
+    EN: Store the new state of a server. A database that is busy for a moment must not undo or fail what has already been
+        done to the server, so this tries twice and never raises. The reload is needed because a failed commit expires the
+        row, and reading an expired one outside a query is an error.
+    JA: サーバーの新しい状態を保存する。データベースが一時的に混んでいても、すでに終えた起動や停止を失敗にしては
+        ならないため、2 回試し、例外は送出しない。保存に失敗すると行が失効し、そのまま参照するとエラーになるため
+        読み直す。
+    """
+    for _attempt in range(2):
+        try:
+            for name, value in values.items():
+                setattr(server, name, value)
+            await db.commit()
+            return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("%s: DB status update failed: %s", context, str(exc))
+        try:
+            await db.rollback()
+            await db.refresh(server)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("%s: server could not be reloaded: %s", context, str(exc))
+            return
+
+
 async def _persist_stopped_status(db: Any, server: Optional[MinecraftServer], context: str) -> None:
     """
     EN: Persist DB server status as stopped when a lifecycle stop succeeds or a restart fails mid-flight.
     JA: ライフサイクル停止後または再起動途中の失敗時に DB ステータスを stopped へ同期保存する。
     """
-    if server is None:
-        return
-    try:
-        server.status = "stopped"
-        await db.commit()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("%s: DB status update failed: %s", context, exc)
+    if server is not None:
+        await _save_status(db, server, context, status="stopped")
 
 
 async def ensure_minecraft_process(
@@ -313,6 +338,7 @@ async def ensure_minecraft_process(
     require_startable: bool = False,
     check_os_ports: bool = False,
     rebuild_inactive: bool = False,
+    port_wait_seconds: float = 0.0,
 ) -> tuple[Optional[MinecraftProcess], Optional[MinecraftServer], Optional[str]]:
     """
     EN: Resolve an existing MinecraftProcess for server_id or construct one after optional preflight checks.
@@ -345,7 +371,7 @@ async def ensure_minecraft_process(
         from services import server_lifecycle_service
 
         ports = server_lifecycle_service.get_server_listening_ports(server)
-        if server_lifecycle_service.find_first_busy_port(ports) is not None:
+        if await server_lifecycle_service.wait_for_ports_released(ports, timeout=port_wait_seconds) is not None:
             return None, server, "port_in_use"
 
     if server.directory:
@@ -410,12 +436,17 @@ def _start_failure_code(proc: Any) -> str:
 
 
 @_exclusive(lifecycle_guard.STARTING)
-async def perform_server_start(db: Any, server_id: str, *, unattended: bool = False) -> ServerControlResult:
+async def perform_server_start(
+    db: Any, server_id: str, *, unattended: bool = False, port_wait_seconds: float = 0.0
+) -> ServerControlResult:
     """
     EN: Execute server startup with managed-server and host OS port conflict verification.
-        Pass unattended=True for launches no person asked for, which the crash guard may block.
+        Pass unattended=True for launches no person asked for, which the crash guard may block. `port_wait_seconds` is
+        for starts that follow a stop, because the ports of the stopped server can stay taken for a moment.
     JA: 管理サーバー間およびホスト OS レベルのポート検証を伴うサーバー起動を実行する。
         人の操作によらない起動では unattended=True を指定し、クラッシュガードによる遮断の対象とする。
+        停止したサーバーのポートは少しの間ふさがっていることがあるため、停止に続く起動では `port_wait_seconds` を
+        指定して待つ。
     """
     await MinecraftManager.wait_crash_recorded(server_id)
     if unattended:
@@ -441,6 +472,7 @@ async def perform_server_start(db: Any, server_id: str, *, unattended: bool = Fa
         require_startable=True,
         check_os_ports=True,
         rebuild_inactive=True,
+        port_wait_seconds=max(port_wait_seconds, _UNATTENDED_PORT_WAIT_SECONDS if unattended else 0.0),
     )
     if not proc:
         msg = reason or "server_not_found"
@@ -458,14 +490,11 @@ async def perform_server_start(db: Any, server_id: str, *, unattended: bool = Fa
     if not ok and server is not None:
         await crash_guard_service.cancel_manual_start(db, server, was_open)
     if ok and server is not None:
-        try:
-            server.status = "running"
-            # EN: Persist last started timestamp when started via automation or control service.
-            # JA: オートメーションや制御サービス経由の起動でも最終起動日時を記録する。
-            server.last_started_at = datetime.now(timezone.utc)
-            await db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("server_start: DB status update failed: %s", exc)
+        # EN: Persist last started timestamp when started via automation or control service.
+        # JA: オートメーションや制御サービス経由の起動でも最終起動日時を記録する。
+        await _save_status(
+            db, server, "server_start", status="running", last_started_at=datetime.now(timezone.utc)
+        )
         if getattr(server, "upnp_enabled", False):
             from services import port_mapping_manager
 
@@ -477,7 +506,7 @@ async def perform_server_start(db: Any, server_id: str, *, unattended: bool = Fa
                 "server_status",
                 "server.status_changed",
                 server_id=str(server.id),
-                payload={"status": server.status, "name": server.name},
+                payload={"status": "running", "name": server.name},
             )
         except Exception:  # noqa: BLE001
             pass
@@ -653,14 +682,9 @@ async def _execute_restart_workflow(
         return ServerControlResult(ok=False, message="start_failed", detail=detail)
 
     if started:
-        try:
-            server.status = "running"
-            # EN: Update last started timestamp upon successful restart.
-            # JA: 再起動成功時も最終起動日時を更新する。
-            server.last_started_at = datetime.now(timezone.utc)
-            await db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("%s: DB status update failed: %s", action_label, exc)
+        # EN: Update last started timestamp upon successful restart.
+        # JA: 再起動成功時も最終起動日時を更新する。
+        await _save_status(db, server, action_label, status="running", last_started_at=datetime.now(timezone.utc))
         if getattr(server, "upnp_enabled", False):
             from services import port_mapping_manager
 
@@ -672,7 +696,7 @@ async def _execute_restart_workflow(
                 "server_status",
                 "server.status_changed",
                 server_id=str(server.id),
-                payload={"status": server.status, "name": server.name},
+                payload={"status": "running", "name": server.name},
             )
         except Exception:  # noqa: BLE001
             pass

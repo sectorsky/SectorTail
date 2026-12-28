@@ -100,6 +100,7 @@ Reset resource worlds and event servers on any schedule. Start from **Set up aut
 | **Permissions** | Reading takes `server.automation.read` on every member. Changing takes `server.automation.write` on every member and the permissions of the actions used. Running and approving also take `server.automation.execute` on every member |
 
 - When a group action fails and is retried, it carries on with the servers that are left.
+- When something does not finish, the notification names the servers and the reason. A restart waits up to 30 seconds for the ports of the stopped servers to be free.
 - When a server that an automation names leaves the group, the automation is turned off and a notification says why.
 - Removing the group deletes its automations. The confirmation names them, and they can be saved as JSON first. The history stays and is shown in the administrators' full history.
 
@@ -111,6 +112,7 @@ A server is started or stopped by one operation at a time, whether it comes from
 |---|---|
 | A manual start or stop, or a group operation | An automation that starts, stops, or restarts the server, and a world reset, wait up to 10 minutes. If the server is still busy, the automation is recorded as skipped and the world reset as failed |
 | A group operation | Starting or stopping a member by hand is refused. Only a forced stop is accepted, and it ends the group operation |
+| A start, stop, restart, or group operation | A backup waits up to 10 minutes before it begins, because its pre and post tasks can stop and start the server |
 | A backup or world reset of the server | A group operation waits up to 10 minutes. If it has not finished, that server counts as failed |
 
 A group operation begun by a person can start a server whose automatic starts are blocked after crashes, just like a manual start. Stopping cancels an automatic restart that is due after a crash. Before SectorTail updates itself, it cancels group operations and then stops the servers.

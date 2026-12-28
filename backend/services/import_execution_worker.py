@@ -9,6 +9,7 @@ JA: ステージングデータの展開、ディレクトリ平坦化、およ�
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import os
@@ -29,7 +30,7 @@ from services import import_session_service as svc
 from services import server_properties
 from services.backup_state import get_lock
 from services.import_engine import archives, flatten, minecraft_detect, os_fixups
-from services.import_state_store import PAYLOAD_DIR_NAME, ImportStateStore
+from services.import_state_store import ARCHIVE_FILE_NAME, PAYLOAD_DIR_NAME, ImportStateStore
 from services.java_manager import get_required_java
 from services.minecraft_control import NON_EULA_TYPES
 from services.notification_service import NotificationService
@@ -42,6 +43,19 @@ logger = logging.getLogger(__name__)
 # JA: 各処理ステージの親タスク進捗配分 (archive: extract 60-80 / process 80-92 / register 92-100、local: scan 0-10 / process 10-60 / register 60-100)。
 _PHASE_PROGRESS_ARCHIVE = {"extracting": 70, "processing": 86, "registering": 96}
 _PHASE_PROGRESS_LOCAL = {"scanning": 5, "processing": 35, "registering": 80}
+
+
+_STAGES = ("extracting", "processing", "registering")
+
+# EN: Failures that trying again with the same files cannot fix.
+# JA: 同じファイルでもう一度試しても解決しない失敗。
+_FINAL_FAILURES = frozenset({"IMPORT_ARCHIVE_UNSUPPORTED", "IMPORT_ARCHIVE_INVALID"})
+
+_LIMIT_SETTINGS = {
+    "max_entries": "IMPORT_MAX_ENTRIES",
+    "max_extract_bytes": "IMPORT_MAX_EXTRACT_BYTES",
+    "max_ratio": "IMPORT_MAX_COMPRESSION_RATIO",
+}
 
 
 class _ImportExecutionFailure(Exception):
@@ -125,6 +139,37 @@ async def _notify_import_failed(db, session: ImportSession, code: str, i18n_key:
     )
 
 
+async def _notify_import_waiting(db, session: ImportSession, code: str, i18n_key: str, params: dict[str, Any]) -> None:
+    """
+    EN: Tell the owner that the import stopped and can go on, because the import screen may be closed by now.
+    JA: 取り込みの画面を閉じていても気付けるよう、止まっていて続きができることを所有者に知らせる。
+    """
+    from core.i18n_helper import _i18n_param
+
+    detail = {"error_code": code, "i18n_key": i18n_key, "params": params, "session_id": session.id}
+    await NotificationService.create(
+        db,
+        type="import",
+        title=f"i18n:notif.import_waiting?name={_i18n_param(session.target_server_name)}",
+        message=_message(i18n_key, params),
+        detail=json.dumps(detail, ensure_ascii=False),
+        user_id=session.user_id,
+        status="warning",
+        progress=100,
+    )
+
+
+def _message(i18n_key: str, params: dict[str, Any]) -> str:
+    """
+    EN: Return the translatable form of a message with the parameters that fit into one line.
+    JA: 翻訳できる形のメッセージを、1 行に収まるパラメータとともに返す。
+    """
+    from core.i18n_helper import _i18n_param
+
+    query = "&".join(f"{key}={_i18n_param(value)}" for key, value in params.items() if isinstance(value, (str, int)))
+    return f"i18n:{i18n_key}?{query}" if query else f"i18n:{i18n_key}"
+
+
 def _load_config(session: ImportSession) -> dict[str, Any]:
     try:
         value = json.loads(session.config_json or "{}")
@@ -165,6 +210,39 @@ def _remove_tree(path: Path) -> None:
             shutil.rmtree(path, onerror=_force_remove_readonly)
     else:
         shutil.rmtree(path)
+
+
+def _take_back(placed: Path, work_root: Path) -> None:
+    """
+    EN: Undo the placement of an import that was not registered. The files may have been placed or not, depending on
+        when it stopped; an empty working folder means that they were.
+    JA: 登録されなかった取り込みの配置を元に戻す。止まった時点によって、ファイルは配置済みの場合とそうでない場合が
+        ある。作業フォルダが空なら配置済みと分かる。
+    """
+    if not placed.is_dir() or (work_root.is_dir() and any(work_root.iterdir())):
+        return
+    if work_root.is_dir():
+        work_root.rmdir()
+    os.replace(placed, work_root)
+
+
+def _place(source: Path, dest: Path) -> None:
+    """
+    EN: Move the server to its final folder. Received files are normally on the same volume, where this is one rename.
+    JA: サーバーを最終的なフォルダへ移す。受信したファイルは通常同じボリュームにあり、名前の変更 1 回で済む。
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(source, dest)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        try:
+            shutil.copytree(source, dest)
+        except OSError:
+            _remove_tree(dest)
+            raise
+        _remove_tree(source)
 
 
 def _eula_file_accepted(eula_path: Path) -> bool:
@@ -226,9 +304,10 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
         config = _load_config(session)
         is_local = session.import_type in ("directory", "orphan")
         move = not is_local
+        servers_root = Path(settings.SERVERS_DIR).resolve()
         staging = svc.staging_dir_for(session.id)
         if session.import_type == "archive":
-            work_root = staging / "payload"
+            work_root = staging / PAYLOAD_DIR_NAME
         elif session.import_type == "folder":
             # EN: A finalization started by v0.0.12 or earlier has its files directly in the staging folder.
             # JA: v0.0.12 以前が開始した確定処理では、ファイルが作業フォルダの直下にある。
@@ -236,18 +315,20 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             work_root = payload if payload.is_dir() else staging
         else:
             work_root = Path(str(config.get("source_path") or ""))
-        dest = Path(settings.SERVERS_DIR).resolve() / session.target_server_name if move else work_root
+        dest = servers_root / session.target_server_name if move else work_root
 
         async def _fail(code: str, i18n_key: str, params: dict[str, Any]) -> None:
             """
-            EN: Record import failure state, logging stable error code, auditing event, and releasing ports.
-            JA: 安定エラーコードを記録し、監査ログ出力およびポート解放を行ってインポート失敗状態を記録する。
+            EN: End the import with an error. Received files are kept unless trying again cannot succeed.
+            JA: 取り込みをエラーで終える。もう一度試しても成功しない場合を除き、受信したファイルは残す。
             """
             # EN: Cancelling removes the files, which makes the running step fail. Keep the cancelled state.
             # JA: キャンセルするとファイルが消え、実行中の処理は失敗する。その場合はキャンセルの状態を保つ。
             current = await db.scalar(select(ImportSession.status).where(ImportSession.id == session_id))
             if current in ("cancelling", "cancelled"):
                 raise _ImportExecutionAborted()
+            if move and code not in _FINAL_FAILURES:
+                await _wait_for_user(code, i18n_key, params)
             session.error_code = code
             session.error_detail = i18n_key
             if itask is not None:
@@ -265,7 +346,7 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 await _notify_import_failed(db, session, code, i18n_key, params)
             except Exception:  # noqa: BLE001
                 logger.warning("失敗通知の送信に失敗しました (session=%s)", session_id, exc_info=True)
-            TaskManager.error(bg.id, detail=f"i18n:{i18n_key}")
+            TaskManager.error(bg.id, detail=_message(i18n_key, params))
             if move:
                 try:
                     await asyncio.to_thread(_remove_tree, staging)
@@ -273,10 +354,12 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                     logger.warning("ステージングの回収に失敗しました: %s", staging, exc_info=True)
             raise _ImportExecutionFailure(code)
 
-        async def _ask_user(code: str, i18n_key: str, params: dict[str, Any]) -> None:
+        async def _wait_for_user(code: str, i18n_key: str, params: dict[str, Any]) -> None:
             """
-            EN: Return to the state before finalization and keep the received files, so that nothing is sent again.
-            JA: 受信したファイルを残したまま確定前の状態に戻し、送り直しを不要にする。
+            EN: Return to the state before finalization and keep the received files, so that nothing is sent again
+                after the user has chosen something or removed the cause.
+            JA: 受信したファイルを残したまま確定前の状態に戻す。利用者が選び直すか原因を取り除いた後に、送り直しを
+                不要にするため。
             """
             config["attention"] = {"code": code, "i18n_key": i18n_key, "params": params}
             config["phase4_dispatched"] = False
@@ -288,8 +371,13 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 itask.error_code = code
                 itask.completed_at = svc._utcnow()
             session.last_heartbeat = svc._utcnow()
+            await svc.audit_import(db, owner, "import.wait", session, f"code={code}")
             await db.commit()
-            TaskManager.error(bg.id, detail=f"i18n:{i18n_key}")
+            try:
+                await _notify_import_waiting(db, session, code, i18n_key, params)
+            except Exception:  # noqa: BLE001
+                logger.warning("Import: could not notify about the waiting session %s", session_id, exc_info=True)
+            TaskManager.error(bg.id, detail=_message(i18n_key, params))
             raise _ImportNeedsChoice(code)
 
         async def _set_phase(new_status: str, phase_label: str) -> None:
@@ -300,7 +388,9 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             await db.refresh(session)
             if session.status in ("cancelling", "cancelled"):
                 raise _ImportExecutionAborted()
-            if session.status != new_status:
+            # EN: A finalization resumed after a restart repeats earlier steps while its status is already further on.
+            # JA: 再起動後に再開した確定処理は、状態が先へ進んでいても、それより前の段階からやり直す。
+            if session.status not in _STAGES or _STAGES.index(session.status) < _STAGES.index(new_status):
                 await svc.transition(db, session, new_status)
             progress = (_PHASE_PROGRESS_LOCAL if is_local else _PHASE_PROGRESS_ARCHIVE).get(phase_label, 0)
             if itask is not None:
@@ -311,13 +401,17 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             TaskManager.update(bg.id, progress, detail=f"i18n:tasks.import_phase_{phase_label}")
 
         try:
+            if move and config.get("placing"):
+                await asyncio.to_thread(_take_back, servers_root / str(config.pop("placing")), work_root)
+
             # ── ① 展開 (archive のみ) / スキャン (local) ──
-            if session.import_type == "archive" and config.get("extracted"):
+            if is_local:
+                await _set_phase("processing", "scanning")
+            else:
                 await _set_phase("extracting", "extracting")
-            elif session.import_type == "archive":
-                await _set_phase("extracting", "extracting")
-                archive_file = staging / "archive.bin"
-                source_name = str(config.get("source_name") or "archive.bin")
+            if session.import_type == "archive" and not config.get("extracted"):
+                archive_file = staging / ARCHIVE_FILE_NAME
+                source_name = str(config.get("source_name") or ARCHIVE_FILE_NAME)
                 try:
                     fmt = archives.detect_archive_format(archive_file, source_name)
                 except ValueError:
@@ -325,19 +419,31 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                         "IMPORT_ARCHIVE_UNSUPPORTED", "api.import.archive_unsupported", {"file_name": source_name}
                     )
                     return
+                # EN: Start from an empty folder, because an earlier attempt may have stopped halfway.
+                # JA: 以前の試行が途中で止まっている場合があるため、空のフォルダから始める。
+                await asyncio.to_thread(_remove_tree, work_root)
+                limits = archives.default_limits()
+                room = max(0, await asyncio.to_thread(svc._free_disk_bytes) - svc._STORAGE_SAFETY_MARGIN_BYTES)
                 try:
                     report = await archives.extract_archive(
                         archive_file,
                         work_root,
                         fmt=fmt,
-                        limits=archives.default_limits(),
+                        limits=limits._replace(max_extract_bytes=min(limits.max_extract_bytes, room)),
                     )
                 except archives.ExtractTooLarge as exc:
-                    await _fail("IMPORT_TOO_LARGE", "api.import.too_large", {"reason": exc.reason, "limit": exc.limit})
+                    await asyncio.to_thread(_remove_tree, work_root)
+                    if exc.reason == "max_extract_bytes" and exc.limit < limits.max_extract_bytes:
+                        raise OSError(errno.ENOSPC, "not enough space to extract") from exc
+                    params = {"setting": _LIMIT_SETTINGS.get(exc.reason, exc.reason), "limit": exc.limit}
+                    await _fail("IMPORT_TOO_LARGE", "api.import.extract_limit", params)
                     return
                 except archives.ArchiveInvalid as exc:
                     await _fail("IMPORT_ARCHIVE_INVALID", "api.import.archive_invalid", {"reason": str(exc)})
                     return
+                except OSError:
+                    await asyncio.to_thread(_remove_tree, work_root)
+                    raise
                 for warning in report.warnings:
                     await svc.append_warning(
                         db,
@@ -351,27 +457,20 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 config = _load_config(session)
                 config["skipped_entries_count"] = len(report.skipped)
                 config["extracted"] = True
-            elif is_local:
-                await _set_phase("processing", "scanning")
+                config["stored_bytes"] = report.extracted_bytes
+                _save_config(session, config)
+                await db.commit()
+                # EN: The extracted files replace the archive from here on, so do not keep both on the disk.
+                # JA: 以後は展開したファイルだけを使うため、圧縮ファイルとの両方をディスクに残さない。
+                await asyncio.to_thread(archive_file.unlink, missing_ok=True)
 
-            # ── ② 平坦化 (upload 系のみ) ──
+            # ── ② サーバー本体のフォルダを特定 (upload 系のみ) ──
             if move:
-                if session.import_type != "archive":
-                    await _set_phase("extracting", "extracting")
-                flatten_applied = await asyncio.to_thread(flatten.maybe_flatten, work_root)
-                config["flatten_applied"] = bool(flatten_applied)
-                # 平坦化 (一段除去) 後は work_root の内容が root 直下へ移動済みのため、
-                # 参照先は work_root のまま (内容が移動したのはパスではなくエントリ)。
-                # ただし一部環境で work_root 自体が削除される場合に備え、存在しない
-                # 場合は parent (root) を使う。
-                if not work_root.exists() and work_root.parent.exists():
-                    work_root = work_root.parent
+                received_root, work_root = work_root, await asyncio.to_thread(flatten.server_root, work_root)
+                config["flatten_applied"] = work_root != received_root
 
             # ── Minecraft server detection ──
-            if not is_local:
-                await _set_phase("processing", "processing")
-            elif session.status != "processing":
-                await _set_phase("processing", "processing")
+            await _set_phase("processing", "processing")
             detected = await asyncio.to_thread(minecraft_detect.detect_server, work_root)
             config["detected"] = {
                 "server_type": detected.server_type,
@@ -395,7 +494,7 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             if detected.ambiguous and not config.get("jar_file"):
                 params = {"reason": "ambiguous_server", "candidates": detected.candidates}
                 if move:
-                    await _ask_user("IMPORT_JAR_AMBIGUOUS", "api.import.jar_ambiguous", params)
+                    await _fail("IMPORT_JAR_AMBIGUOUS", "api.import.jar_ambiguous", params)
                 await _fail("IMPORT_VALIDATION", "api.import.invalid_request", params)
                 return
             jar_file = str(
@@ -416,6 +515,8 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             store = ImportStateStore(staging)
             if session.import_type == "folder" and store.exists():
                 renamed = await asyncio.to_thread(store.renamed) + renamed
+            earlier = [item for item in config.get("sanitized") or [] if item not in renamed]
+            renamed = earlier + renamed
             config["sanitized"] = renamed
             if renamed:
                 await svc.audit_import(db, owner, "import.sanitize", session, f"renamed={len(renamed)}")
@@ -459,21 +560,18 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
                 select(MinecraftServer.id).where(MinecraftServer.name == session.target_server_name).limit(1)
             )
             if result.first() is not None or (move and dest.exists()):
-                params = {"name": session.target_server_name}
-                if move:
-                    await _ask_user("IMPORT_NAME_IN_USE", "api.import.name_in_use", params)
-                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use", params)
+                await _fail("IMPORT_NAME_IN_USE", "api.import.name_in_use", {"name": session.target_server_name})
                 return
 
             # ── Atomic placement into server directory ──
             if move:
-                await asyncio.to_thread(dest.parent.mkdir, parents=True, exist_ok=True)
-                try:
-                    await asyncio.to_thread(os.replace, work_root, dest)
-                except OSError:
-                    # ファイルシステム跨ぎ等: コピー + 元削除へフォールバック
-                    await asyncio.to_thread(shutil.copytree, work_root, dest)
-                    await asyncio.to_thread(_remove_tree, work_root)
+                # EN: Remember the destination first. A restart before the server is registered leaves the files there.
+                # JA: 先に配置先を記録する。サーバーを登録する前に再起動すると、ファイルが配置先に残るため。
+                config["placing"] = dest.name
+                _save_config(session, config)
+                await db.commit()
+                await asyncio.to_thread(_place, work_root, dest)
+                config.pop("placing")
 
             # ── Database registration ──
             _save_config(session, config)
@@ -565,12 +663,28 @@ async def run_import_execution(task_id: str, session_id: str) -> None:
             return
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             logger.error("Import Worker が想定外の例外で失敗しました (session=%s)", session_id, exc_info=True)
             try:
+                await db.rollback()
+                # EN: The rollback expires every loaded row, and reading an expired one outside a query is an error.
+                # JA: ロールバックすると読み込み済みの行はすべて失効し、そのまま参照するとエラーになる。
+                for row in (session, itask, owner):
+                    if row is not None and row in db:
+                        await db.refresh(row)
+                config = _load_config(session)
+                if session.status == "completed":
+                    TaskManager.done(bg.id)
+                    return
+                if move and config.get("placing"):
+                    await asyncio.to_thread(_take_back, servers_root / str(config.pop("placing")), work_root)
+                if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                    await _fail("IMPORT_STORAGE_EXHAUSTED", "api.import.storage_exhausted", {})
                 await _fail("IMPORT_INTERNAL", "api.import.internal_error", {})
-            except _ImportExecutionFailure:
+            except (_ImportExecutionFailure, _ImportNeedsChoice):
                 pass
+            except _ImportExecutionAborted:
+                TaskManager.error(bg.id, detail="cancelled")
             except Exception:  # noqa: BLE001
                 logger.error("failed への遷移自体に失敗しました (session=%s)", session_id, exc_info=True)
             return

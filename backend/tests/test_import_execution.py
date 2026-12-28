@@ -285,29 +285,21 @@ def test_sanitize_windows_name():
     assert safety.sanitize_windows_name("normal.txt") == ("normal.txt", False)
 
 
-def test_maybe_flatten(tmp_path):
-    # 適用: 直下が単一ディレクトリ + server.properties
-    root = tmp_path / "case1"
-    (root / "srv").mkdir(parents=True)
-    (root / "srv" / "server.properties").write_bytes(_PROPS)
-    assert flatten.maybe_flatten(root) is True
-    assert (root / "server.properties").is_file()
-    assert not (root / "srv").exists()
+def test_server_root_skips_one_enclosing_folder(tmp_path):
+    wrapped = tmp_path / "wrapped"
+    (wrapped / "srv").mkdir(parents=True)
+    (wrapped / "srv" / "server.properties").write_bytes(_PROPS)
+    assert flatten.server_root(wrapped) == wrapped / "srv"
 
-    # 非適用: マーカー不在
-    root2 = tmp_path / "case2"
-    (root2 / "srv").mkdir(parents=True)
-    (root2 / "srv" / "readme.txt").write_bytes(b"x")
-    assert flatten.maybe_flatten(root2) is False
-    assert (root2 / "srv" / "readme.txt").is_file()
+    no_server = tmp_path / "no_server"
+    (no_server / "srv").mkdir(parents=True)
+    (no_server / "srv" / "readme.txt").write_bytes(b"x")
+    assert flatten.server_root(no_server) == no_server
 
-    # 非適用: 複数エントリ
-    root3 = tmp_path / "case3"
-    (root3 / "a").mkdir(parents=True)
-    (root3 / "b").mkdir()
-    (root3 / "a" / "server.properties").write_bytes(_PROPS)
-    assert flatten.maybe_flatten(root3) is False
-    assert (root3 / "a" / "server.properties").is_file()
+    direct = tmp_path / "direct"
+    (direct / "world").mkdir(parents=True)
+    (direct / "server.properties").write_bytes(_PROPS)
+    assert flatten.server_root(direct) == direct
 
 
 def test_apply_import_properties(tmp_path):
@@ -677,8 +669,13 @@ async def test_phase4_archive_end_to_end(app_ctx):
     assert "query.port" not in content
     # EULA 同意済み → eula.txt 生成
     assert "eula=true" in (dest / "eula.txt").read_text(encoding="utf-8").lower()
-    # ステージングは回収済み
+    # EN: The working folder is removed right after the import is reported as completed.
+    # JA: 作業フォルダは、取り込みの完了が記録された直後に削除される。
     staging = svc.staging_dir_for(session.id)
+    for _ in range(200):
+        if not staging.exists():
+            break
+        await asyncio.sleep(0.05)
     assert not staging.exists()
 
     async with app_ctx["sf"]() as db:
@@ -904,3 +901,31 @@ async def test_local_name_in_use_rejected(app_ctx):
             assert resp.json()["detail"]["code"] == "IMPORT_NAME_IN_USE"
     finally:
         app_ctx["app"].dependency_overrides[import_local._REQUIRE_CREATE] = prev
+
+
+@pytest.mark.anyio
+async def test_empty_version_and_java_return_to_detection(app_ctx):
+    """
+    EN: An empty value withdraws an earlier choice, so the version in the files and its Java are used.
+    JA: 空の値は以前の選択の取り消しを表し、ファイルから判定したバージョンと、それに合う Java を使う。
+    """
+    payload = _make_zip({"server.properties": (_PROPS, None), "paper-1.20.1.jar": (_JAR, None)})
+    async with _client(app_ctx["app"]) as client:
+        created = await client.post(
+            "/api/v1/import/sessions",
+            json={"import_type": "archive", "file_name": "srv.zip", "total_bytes": len(payload)},
+        )
+        url = f"/api/v1/import/sessions/{created.json()['id']}"
+        await client.patch(url, json={"mc_version": "26.4.1", "java_version": "25"})
+        await client.patch(url, json={"mc_version": "", "java_version": ""})
+        headers = {"X-Chunk-Index": "0", "X-Chunk-Size": str(len(payload)), "X-Chunk-SHA256": ""}
+        await client.put(f"{url}/chunks", content=payload, headers=headers)
+        await client.post(f"{url}/commit", json={"eula_accepted": True})
+        for _ in range(100):
+            state = (await client.get(url)).json()
+            if state["status"] in ("completed", "failed"):
+                break
+            await asyncio.sleep(0.05)
+    async with app_ctx["sf"]() as db:
+        server = await db.get(MinecraftServer, state["server_id"])
+    assert (server.server_type, server.mc_version, server.java_version) == ("paper", "1.20.1", "17")

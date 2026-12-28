@@ -10,30 +10,29 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { AlertTriangle, HardDriveDownload, Loader2 } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import { startFolderUpload } from '@/lib/import/folderUpload'
+import { importUpload } from '@/lib/upload/importUpload'
 import { formatBytes } from '@/lib/utils'
-import FolderUploadStatus from './FolderUploadStatus'
+import UploadStatus from '../upload/UploadStatus'
 import ImportServerFields, { type ImportServerValues } from './ImportServerFields'
-import { CompletedMessage, IMPORT_ERROR_CLASS, SessionNotes, SessionProgress, SessionQuestion } from './ImportSessionDetails'
+import { CompletedMessage, IMPORT_ERROR_CLASS, KeptData, SessionNotes, SessionProgress, SessionQuestion } from './ImportSessionDetails'
 import ImportSourceStep from './ImportSourceStep'
 import { TERMINAL_IMPORT_STATES, type useImportUpload } from './useImportUpload'
 
 const optionalPort = (value: string) => (value ? Number(value) : undefined)
 
 /**
- * EN: Translate edited fields into the names used by the import session. Choosing another type clears the version on
- *     screen only, so the detected version is kept until a new one is picked.
- * JA: 編集した項目を、インポートセッションで使う名前に置き換える。種別を変えたときのバージョンの消去は画面だけに
- *     とどめ、新しいバージョンが選ばれるまでは自動判定の結果を残す。
+ * EN: Translate edited fields into the names used by the import session. An empty version or Java is sent as well,
+ *     because it withdraws an earlier choice in favour of detection.
+ * JA: 編集した項目を、インポートセッションで使う名前に置き換える。空のバージョンや Java も送る。以前の選択を
+ *     取り消し、自動判定に戻すことを表すため。
  */
 export function toSessionPatch(patch: Partial<ImportServerValues>, bedrock: boolean): Record<string, unknown> {
-  const { name, port, port_secondary, mc_version, java_version, ...rest } = patch
+  const { name, port, port_secondary, java_version, ...rest } = patch
   return {
     ...rest,
     ...(name !== undefined && { target_server_name: name }),
     ...(port !== undefined && { assigned_port: optionalPort(port) }),
     ...(port_secondary !== undefined && { port_secondary: optionalPort(port_secondary) }),
-    ...(mc_version !== undefined && patch.server_type === undefined && { mc_version }),
     ...(java_version !== undefined && { java_version: bedrock ? '' : java_version }),
   }
 }
@@ -46,30 +45,30 @@ interface Props {
 
 export default function ImportUploadTab({ state, onUseLocal, onClose }: Props) {
   const { t } = useI18n()
-  const { kind, folder, storage, form, session, busy, patchError, isProxy, status, eulaKnown, eulaChecked } = state
+  const { upload, storage, form, session, busy, patchError, isProxy, status, eulaKnown, eulaChecked } = state
   const [showSnapshot, setShowSnapshot] = useState(false)
-  const choosing = kind === 'folder' && ['scanning', 'confirm'].includes(folder.phase)
-  const sending = kind === 'folder' ? ['preparing', 'sending', 'paused', 'unsent'].includes(folder.phase) : state.sendingArchive
+  const choosing = ['scanning', 'confirm', 'different'].includes(upload.phase)
+  const sending = ['preparing', 'sending', 'paused', 'unsent'].includes(upload.phase)
   const editable = ['created', 'uploading', 'commit_pending', 'interrupted'].includes(status)
-  const failed = folder.phase === 'failed' ? folder.error : null
-  const problem = failed ?? folder.error ?? state.error
-  const jarMissing = session?.config?.attention?.code === 'IMPORT_JAR_AMBIGUOUS' && !session.config.jar_file
+  const failed = upload.phase === 'failed' ? upload.error : null
+  const problem = failed ?? upload.error ?? state.error
+  const attention = session?.config?.attention
+  const jarMissing = attention?.code === 'IMPORT_JAR_AMBIGUOUS' && !session?.config.jar_file
 
   const changeSettings = (patch: Partial<ImportServerValues>) => {
-    if (patch.server_type !== undefined) state.userTouchedServerType.current = true
     state.setForm((current) => ({ ...current, ...patch }))
     state.patchField(toSessionPatch(patch, (patch.server_type ?? form.server_type) === 'bedrock'))
   }
 
   return (
     <div className="space-y-4">
-      {(!session || kind === 'archive' || choosing) && <ImportSourceStep state={state} onUseLocal={onUseLocal} />}
-      {kind === 'archive' && storage && (
+      {(!session || choosing) && <ImportSourceStep state={state} onUseLocal={onUseLocal} />}
+      {upload.kind === 'archive' && sending && storage && (
         <p className="surface-inset rounded-2xl px-4 py-3 text-sm font-medium text-gray-600 dark:text-gray-300">
           {t('import.storage_line', { required: formatBytes(storage.required_bytes), free: formatBytes(storage.free_bytes), margin: formatBytes(64 * 1024 * 1024) })}
         </p>
       )}
-      {kind === 'folder' && sending && <FolderUploadStatus folder={folder} />}
+      {sending && <UploadStatus job={importUpload} state={upload} skipLabel={t('import.unsent_skip')} />}
       {problem && (
         <div role="alert" className={IMPORT_ERROR_CLASS}>
           <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" /> {t(problem.i18nKey, problem.params)} ({problem.code})
@@ -77,8 +76,8 @@ export default function ImportUploadTab({ state, onUseLocal, onClose }: Props) {
       )}
       {failed && (
         <div className="flex flex-wrap gap-3">
-          {folder.session && failed.code !== 'IMPORT_INVALID_STATE' && (
-            <button type="button" onClick={() => { void startFolderUpload() }} className="btn-puffy min-h-11 px-4 text-sm">{t('common.retry')}</button>
+          {upload.session && failed.code !== 'IMPORT_INVALID_STATE' && (
+            <button type="button" onClick={() => { void importUpload.start() }} className="btn-puffy min-h-11 px-4 text-sm">{t('common.retry')}</button>
           )}
           <button type="button" onClick={() => { void state.discard() }} className="btn-plain min-h-11 px-4 text-sm">{t('import.choose_again')}</button>
         </div>
@@ -86,10 +85,10 @@ export default function ImportUploadTab({ state, onUseLocal, onClose }: Props) {
 
       {session && !choosing && !failed && (
         <div className="space-y-4">
-          {!sending && status === 'commit_pending' && !session.config?.attention && (
+          {!sending && session.upload_complete && editable && !attention && !session.commit_requested && (
             <p role="status" className="rounded-2xl bg-pastel-green/30 px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">{t('import.commit_pending')}</p>
           )}
-          {(!editable || state.sendingArchive) && status !== 'completed' && status !== 'failed' && <SessionProgress session={session} />}
+          {!editable && status !== 'completed' && status !== 'failed' && <SessionProgress session={session} />}
           <SessionQuestion session={session} onChooseJar={(jar_file) => state.patchField({ jar_file })} />
           {editable && (
             <ImportServerFields
@@ -97,7 +96,7 @@ export default function ImportUploadTab({ state, onUseLocal, onClose }: Props) {
               onChange={changeSettings}
               showSnapshot={showSnapshot}
               setShowSnapshot={setShowSnapshot}
-              onVersionsLoading={state.setVersionsLoading}
+              detectedVersion={session.config?.detected?.mc_version}
             />
           )}
           {patchError && <p role="alert" className={IMPORT_ERROR_CLASS}>{t(patchError.i18nKey, patchError.params)} ({patchError.code})</p>}
@@ -119,14 +118,15 @@ export default function ImportUploadTab({ state, onUseLocal, onClose }: Props) {
             <motion.button
               type="button"
               whileTap={{ scale: 0.98 }}
-              disabled={busy || state.versionsLoading || jarMissing || (!isProxy && !eulaKnown && !eulaChecked)}
+              disabled={busy || jarMissing || (!isProxy && !eulaKnown && !eulaChecked)}
               onClick={() => { void state.commit() }}
               className="btn-puffy flex min-h-12 w-full items-center justify-center gap-2 text-base disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? <Loader2 size={17} className="animate-spin" /> : <HardDriveDownload size={17} />}
-              {t(sending ? 'import.commit_uploading' : 'import.commit_button')}
+              {t(sending ? 'import.commit_uploading' : attention && !jarMissing ? 'import.commit_again' : 'import.commit_button')}
             </motion.button>
           )}
+          {editable && !sending && <KeptData session={session} />}
           <div className="flex flex-wrap gap-3">
             {!TERMINAL_IMPORT_STATES.includes(status) && (
               <button type="button" onClick={onClose} className="btn-plain min-h-11 flex-1 px-4 text-sm">{t('import.close_background')}</button>

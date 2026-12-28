@@ -13,6 +13,49 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 
 ---
 
+## [0.0.14] - 2026-12-28
+
+### Upgrade Notice
+- **From `v0.0.8`–`v0.0.13`**: Update directly from `/admin/update`. Python and Node.js packages were updated, so offline hosts must prepare the pip and npm caches first. The database structure is the same as in `v0.0.12` and `v0.0.13`.
+- **During an upload or import**: An update cannot start while files are being sent or processed. An import that stopped partway continues after the update when you choose the same files again.
+- **Returning to `v0.0.13` or earlier**: Finish or cancel uploads and imports first. See [Updating & Rollback](docs/en/updating-and-rollback.md).
+- **Former scheduler URLs**: The redirects from `/admin/scheduler` and `/servers/[id]/scheduler` (each with `/test`) are removed, earlier than the announced `v0.1.0`. Change bookmarks saved in `v0.0.9` or earlier to `/admin/automation` and `/servers/[id]/automation`.
+- **Retired environment variables**: `IMPORT_MAX_SESSIONS` and `IMPORT_UPLOAD_RATE_LIMIT_BYTES` never had an effect and are gone. If they remain in `.env`, they are ignored and do not affect startup.
+
+### Added
+- **Large uploads in the file manager (`file_upload_service.py`, `file_placement.py`, `fileUploads.ts`)**: Send hundreds of thousands of files or hundreds of GB, as single files or whole folders. The screen shows the number of files, size, speed, and remaining time. Uploads can be paused, continue by themselves after an outage or a restart, continue after the tab was closed, keep running while you use other screens, and run alongside a server import.
+- **One question about files with the same name**: Before sending, choose whether to replace them, keep the present files, or keep both. They used to be replaced without asking.
+- **Files are placed together**: Uploaded files appear at the destination once all have arrived. If you stop or something fails, the destination stays as it was. Before worlds of a running server are replaced, SectorTail asks whether to stop it first.
+- **Archive imports can be continued**: As with folders, they can be paused, continue after the tab was closed, and show their progress on other screens. Choosing a different file to continue is noticed and stopped.
+- **Failed imports can be tried again (`import_execution_worker.py`)**: What was sent is kept for 7 days after a full disk or an unexpected error, so it need not be sent twice. The screen shows how much is kept and until when, and a notification tells you.
+
+### Changed
+- **Uploading a folder (`FileToolbar.tsx`)**: The button moved out of the "New" menu and is next to "Upload".
+- **Notifications and audit log of uploads**: One entry for each upload.
+- **Memory use of the browser (`sourceFiles.ts`)**: Files are opened right before they are sent, which saves memory with many files. Server imports benefit too.
+- **Entry limit of archives (`IMPORT_MAX_ENTRIES`)**: The default rises from `200000` to `1000000`. A value in `.env` still takes precedence. The size and compression ratio limits are unchanged.
+- **Dependency updates**: `axios` 1.22.0, `framer-motion` 15.0.3, `date-fns` 4.4.0, `tailwind-merge` 3.7.3, `@playwright/test` 1.65.2, `pyotp` 2.12.5, and `pytest-asyncio` 1.5 or later. The unused `cross-env` is removed.
+- **Access log during uploads (`core/logging.py`)**: Parts of an upload that were received normally are no longer logged one by one. There were tens of thousands of lines, and writing them made other screens wait while the disk was busy. Failures are still logged.
+- **Rate limiting on Python 3.16 (`rate_limiter.py`)**: `slowapi` is updated to `0.1.10`, and the function that Python 3.16 removes is no longer used.
+
+### Fixed
+- **Deleting a large server was reported as failed although it worked (`server_removal.py`, `serverDeletion.ts`)**: The answer came only after every file had been deleted, but the browser and the built-in proxy wait 30 seconds. The server now disappears at once, the files are deleted in the background, and a notification tells the result. Long file operations in the file manager get more time as well.
+- **Restarting a server group failed for one of its servers now and then (`server_group_runner.py`, `minecraft_control.py`)**: The ports of a server that has just stopped can stay taken for a moment, and only the restart of a group did not wait for them. A busy database or a backup beginning at the same time no longer makes a server fail either. The notification now states the reason.
+- **An outage closed open windows and discarded what had been typed (`StartupHealthGate.tsx`)**: The waiting screen now covers the page instead of replacing it.
+- **File operations never appeared in the notifications (`files.py`)**: Creating a folder, deleting, compressing, extracting, and downloading are now reported to the person who did it.
+- **Outdated wording was shown in the settings and for player actions (`data/lang/`)**: 20 texts were defined twice, and the older one was shown. `check_i18n.py` now detects this.
+- **Several files or a folder could not be uploaded (`FileToolbar.tsx`, `FileList.tsx`)**: Everything after the first file failed, and so did dropping a folder onto the list.
+- **Uploads longer than 30 seconds always failed (`api.ts`)**: They had the same time limit as other requests.
+- **Uploads were lost when the network returned (`next.config.js`)**: After a short outage the whole page reloaded by itself, which ended running imports and discarded unsaved input.
+- **Opening a folder with very many files froze the page (`FileList.tsx`, `file_service.py`)**: The list shows 500 rows at a time, and reading it no longer holds up other requests.
+- **A failed upload removed the present file (`files.py`)**: It is now replaced only after everything has been received.
+- **Archives could be damaged (`import_upload_service.py`)**: Sending a part again after a write had failed halfway left extra data in the archive.
+- **Imports interrupted by a restart failed (`import_execution_worker.py`)**: They could not resume from a later step, and their data was deleted.
+- **Imported servers registered as the newest version (`McVersionSelector.tsx`, `ImportServerFields.tsx`)**: The newest version and its Java were set even when the user had not picked a version. Only a value picked by the user is used now; otherwise the version is read from the files, and the screen says so.
+- **Administrators could not use SFTP on Windows (`sftp_service.py`)**: Paths with a drive letter were converted incorrectly, so every operation was refused. Reading the target of a link is fixed too.
+
+---
+
 ## [0.0.13] - 2026-12-26
 
 ### Upgrade Notice

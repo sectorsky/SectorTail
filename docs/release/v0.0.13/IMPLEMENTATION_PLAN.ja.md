@@ -20,8 +20,8 @@ SectorTail **`v0.0.13`** では、10 万ファイル規模のサーバーフォ�
 ## 2. 実装した変更
 
 - **フォルダの受信 ([`import_state_store.py`](../../../backend/services/import_state_store.py)、[`import_batch_service.py`](../../../backend/services/import_batch_service.py))**: ファイル一覧と受信済みの位置を、主データベースから取り込みごとの小さなデータベースへ移しました。小さなファイルはまとめて、大きなファイルは分割して受け取ります。
-- **フォルダの送信 ([`folderUpload.ts`](../../../frontend/src/lib/import/folderUpload.ts)、[`batchSender.ts`](../../../frontend/src/lib/import/batchSender.ts))**: 画面の部品の外で動き、ファイル全体をメモリに読み込みません。自動で再試行し、一時停止と再開ができます。
-- **画面 ([`FolderUploadStatus.tsx`](../../../frontend/src/components/import/FolderUploadStatus.tsx)、[`LargeFolderNotice.tsx`](../../../frontend/src/components/import/LargeFolderNotice.tsx))**: 件数・容量・速度・残り時間の表示、大きなフォルダを送る前の案内、読めなかったファイルの扱いの選択を追加しました。
+- **フォルダの送信 ([`folderUpload.ts`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/lib/import/folderUpload.ts)、[`batchSender.ts`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/lib/import/batchSender.ts))**: 画面の部品の外で動き、ファイル全体をメモリに読み込みません。自動で再試行し、一時停止と再開ができます。
+- **画面 ([`FolderUploadStatus.tsx`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/components/import/FolderUploadStatus.tsx)、[`LargeFolderNotice.tsx`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/components/import/LargeFolderNotice.tsx))**: 件数・容量・速度・残り時間の表示、大きなフォルダを送る前の案内、読めなかったファイルの扱いの選択を追加しました。
 - **取り込みの仕上げ ([`import_execution_worker.py`](../../../backend/services/import_execution_worker.py))**: JAR が複数ある場合や名前が使用中の場合に、受信したデータを削除せず、利用者に尋ねます。
 - **接続の確認画面 ([`StartupHealthGate.tsx`](../../../frontend/src/components/StartupHealthGate.tsx))**: 1 件の通信の失敗では、画面全体を切り替えません。
 - **セキュリティ ([`import_session_service.py`](../../../backend/services/import_session_service.py))**: 取り込むサーバーの名前で、`servers` フォルダの外を指定できないようにしました。

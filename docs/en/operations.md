@@ -44,7 +44,7 @@ To isolate high-frequency output cleanly and accelerate incident triage, [backen
 
 | Subdirectory / Path Pattern | Service / Process | Logger / Producer | Purpose |
 |---|---|---|---|
-| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, unified `uvicorn.*` / `fastapi` | Web API requests, startup/shutdown lifecycle, auth flows |
+| `logs/app/api_YYYY-MM-DD.log` | `sectortail-backend` | `app.*`, `__name__`, unified `uvicorn.*` / `fastapi` | Web API requests (except parts of an upload that were received normally), startup/shutdown lifecycle, auth flows |
 | `logs/client/frontend_YYYY-MM-DD.log` | Browser (Client) -> `sectortail-backend` | `client.*` (`POST /api/system/client-logs`) | Browser `@/lib/logger` `ERROR`/`FATAL` events & React crashes |
 | `logs/tasks/automation_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.automation`, `tasks.metrics` | Automation runs, metric polling, rollups, cleanup |
 | `logs/tasks/backup_YYYY-MM-DD.log` | `sectortail-backend` | `tasks.backup` | Backup execution, storage adapters, restores, retention |

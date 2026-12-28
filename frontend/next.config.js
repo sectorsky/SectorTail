@@ -41,7 +41,11 @@ const nextConfig = {
       (process.env.NEXT_PUBLIC_LOG_LEVEL || '').trim().toUpperCase() || 'INFO',
   },
   experimental: {
-    middlewareClientMaxBodySize: '1024mb',
+    proxyClientMaxBodySize: '1024mb',
+    // EN: The proxy gives up after 30 seconds by default and answers with an error, although the work goes on. This matches
+    //     the longest limit of the API client.
+    // JA: 中継は既定では 30 秒であきらめ、処理が続いていてもエラーを返す。API クライアントの最長の制限時間に合わせる。
+    proxyTimeout: 600_000,
   },
 
   /**
@@ -146,21 +150,6 @@ const nextConfig = {
   },
 
   /**
-   * EN: Temporarily redirect the scheduler URLs used up to v0.0.9 so existing bookmarks keep working.
-   *     Uses 307 because browsers cache permanent redirects. Planned for removal in v0.1.0.
-   * JA: v0.0.9 以前のスケジューラー画面のブックマークを維持するための一時的なリダイレクト。
-   *     恒久リダイレクトはブラウザに残り続けるため 307 を使う。v0.1.0 で削除予定。
-   */
-  async redirects() {
-    return [
-      { source: '/admin/scheduler', destination: '/admin/automation', permanent: false },
-      { source: '/admin/scheduler/test', destination: '/admin/automation/test', permanent: false },
-      { source: '/servers/:id/scheduler', destination: '/servers/:id/automation', permanent: false },
-      { source: '/servers/:id/scheduler/test', destination: '/servers/:id/automation/test', permanent: false },
-    ]
-  },
-
-  /**
    * EN: Rewrite /api/* requests to the configured backend server (NEXT_PUBLIC_API_URL > APP_PORT > 11443).
    *     Never read process.env.PORT here because frontend/scripts/run-next.js sets PORT to FRONTEND_PORT.
    * JA: 同一オリジン通信を実現するため、/api/* リクエストを指定バックエンド (NEXT_PUBLIC_API_URL > APP_PORT > 11443) へ転送する。
@@ -212,6 +201,11 @@ module.exports = async () => {
     swSrc: 'src/app/sw.ts',
     swDest: 'public/sw.js',
     disable: process.env.NODE_ENV !== 'production',
+    // EN: Do not reload the page when the network returns. That would end running uploads and discard unsaved input,
+    //     and StartupHealthGate already notices when the server can be reached again.
+    // JA: ネットワークが戻っても、ページを再読み込みしない。実行中のアップロードと入力中の内容が失われるため。
+    //     サーバーに再びつながったことは、StartupHealthGate が検知する。
+    reloadOnOnline: false,
     // EN: Leave the rarely used half of the Japanese font out of the install-time download. The browser fetches it
     //     when a character needs it, and runtime caching keeps it afterwards.
     // JA: 使用頻度の低い和文フォントは、Service Worker 導入時の一括取得から除く。必要な文字が現れたときに

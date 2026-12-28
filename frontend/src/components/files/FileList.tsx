@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: Files and folders of the current directory. Files dropped here are uploaded into it.
- * JA: 表示中のフォルダの中身。ここにファイルを落とすと、そのフォルダへ送る。
+ * EN: Files and folders of the current directory. Files and folders dropped here are uploaded into it.
+ * JA: 表示中のフォルダの中身。ここにファイルやフォルダを落とすと、そのフォルダへ送る。
  */
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -13,6 +13,7 @@ import LoadingSpinner from '@/components/LoadingSpinner'
 import type { ActionMenuItem } from '@/components/ui/ActionMenu'
 import type { SortDirection, SortKey, ViewMode } from '@/hooks/useFileManager'
 import { cn } from '@/lib/utils'
+import { readDroppedEntries, type UploadSource } from '@/lib/upload/sourceFiles'
 import type { FileItem } from '@/types'
 import FileRow from './FileRow'
 
@@ -32,10 +33,13 @@ interface Props {
   onContextMenu: (x: number, y: number, item: FileItem) => void
   onOpen: (item: FileItem) => void
   /** EN: Omitted when the user may not write. JA: 書き込みの権限がない場合は渡さない。 */
-  onDrop?: (files: FileList) => void
+  onDrop?: (source: UploadSource) => void
   formatDate: (ts: number) => string
   t: (key: string, params?: Record<string, string | number>) => string
 }
+
+/** EN: Rows drawn at first, and with each press of the button. Drawing hundreds of thousands at once freezes the page. JA: 最初に描画する行数と、ボタンを押すたびに増やす行数。数十万行を一度に描画すると、画面が固まる。 */
+const ROWS_AT_ONCE = 500
 
 const LAYOUTS: Record<ViewMode, string> = {
   table: 'space-y-0.5',
@@ -56,6 +60,9 @@ export default function FileList({
 }: Props) {
   const [dragging, setDragging] = useState(false)
   const depthRef = useRef(0)
+  const folder = items[0]?.path.split('/').slice(0, -1).join('/') ?? ''
+  const [shown, setShown] = useState({ folder, rows: ROWS_AT_ONCE })
+  const rows = shown.folder === folder ? shown.rows : ROWS_AT_ONCE
   const SortArrow = sortDirection === 'asc' ? ArrowUp : ArrowDown
   const allSelected = items.length > 0 && selectedPaths.size === items.length
 
@@ -75,7 +82,9 @@ export default function FileList({
       event.preventDefault()
       depthRef.current = 0
       setDragging(false)
-      if (event.dataTransfer.files?.length) onDrop(event.dataTransfer.files)
+      const entries = readDroppedEntries(event.dataTransfer)
+      if (entries.length > 0) onDrop({ kind: 'drop', entries })
+      else if (event.dataTransfer.files.length > 0) onDrop({ kind: 'picker', files: Array.from(event.dataTransfer.files) })
     },
   }
 
@@ -117,7 +126,7 @@ export default function FileList({
             )}
           </div>
           <ul className={cn(LAYOUTS[viewMode], loading && 'opacity-60')}>
-            {items.map((item, index) => (
+            {items.slice(0, rows).map((item, index) => (
               <FileRow
                 key={item.path}
                 item={item}
@@ -132,6 +141,12 @@ export default function FileList({
               />
             ))}
           </ul>
+          {items.length > rows && (
+            <div className="flex flex-wrap items-center justify-center gap-3 py-4">
+              <p className="text-sm font-medium tabular-nums text-gray-600 dark:text-gray-300">{t('files.rows_shown', { shown: rows.toLocaleString(), total: items.length.toLocaleString() })}</p>
+              <button type="button" onClick={() => setShown({ folder, rows: rows + ROWS_AT_ONCE })} className="btn-plain min-h-11 px-4 text-sm">{t('files.show_more_rows')}</button>
+            </div>
+          )}
         </>
       )}
     </div>

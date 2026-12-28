@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 # EN: Unified timezone resolver falling back across zoneinfo, pytz (for Android/Termux without tzdata), and UTC.
 # JA: 共通タイムゾーン解決ヘルパー。Termux 等システム tzdata が無い環境でも動作するよう zoneinfo → pytz → UTC で解決する。
+from services import lifecycle_guard
 from services.automation_engine.timezone_resolver import resolve_tz
 from services.backup_archiver import (
     calculate_hashes,
@@ -703,6 +704,13 @@ async def execute_profile_backup(db, profile, server, notif_id: str) -> bool:
 
     staging_dir: Optional[str] = None
     archive_path: Optional[str] = None
+
+    # EN: Pre and post tasks may stop and start the server. Beginning in the middle of a restart, above all one of a
+    #     whole group, would stop a server that is just coming up. Operations that begin later wait for the lock instead.
+    # JA: 事前・事後タスクはサーバーを停止・起動することがある。再起動（特にグループ全体の再起動）の途中で始めると、
+    #     起動中のサーバーを止めてしまう。後から始まる操作は、逆にこのロックが空くのを待つ。
+    if not await lifecycle_guard.wait_until_free(server.id):
+        logger.warning("Backup of server %s starts although another operation is still running", server.id)
 
     async with hold_lock(server.id):
         proc = MinecraftManager.get(server.id)

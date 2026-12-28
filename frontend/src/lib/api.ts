@@ -208,6 +208,15 @@ export function buildCsrfHeaders(
   return headers
 }
 
+/**
+ * EN: Limits for requests that rightly take longer than the usual 30 seconds. A server gets up to a minute to stop before it
+ *     is deleted, and folders can hold hundreds of thousands of files. next.config.js allows the proxy the same time.
+ * JA: 通常の 30 秒より長くかかって当然のリクエストの制限時間。サーバーは削除の前に停止まで最大 1 分待ち、フォルダには
+ *     数十万のファイルが入ることがある。next.config.js では、中継にも同じ時間を認めている。
+ */
+const SERVER_DELETE_TIMEOUT_MS = 180_000
+const FILE_WORK_TIMEOUT_MS = 600_000
+
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   timeout: 30000,
@@ -410,7 +419,7 @@ export const serverApi = {
   clone: (id: string | number, payload: ServerClonePayload) => cloneServer(id, payload),
   update: (id: string, data: any) => api.patch(`/servers/${id}`, data),
   //  サーバー削除は高危険操作のため再認証 (withReauth) を必須化。
-  delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles } })),
+  delete: (id: string, deleteFiles = false) => withReauth(() => api.delete(`/servers/${id}`, { params: { delete_files: deleteFiles }, timeout: SERVER_DELETE_TIMEOUT_MS })),
   start: (id: string) => api.post<ServerLaunchResponse>(`/servers/${id}/start`),
   stop: (id: string) => api.post(`/servers/${id}/stop`),
   restart: (id: string) => api.post<ServerLaunchResponse>(`/servers/${id}/restart`),
@@ -485,15 +494,8 @@ export const serverApi = {
   importPatchSession: (id: string, data: any) => api.patch(`/v1/import/sessions/${id}`, data),
   importGetSession: (id: string) => api.get(`/v1/import/sessions/${id}`),
   importListSessions: (params: any = {}) => api.get('/v1/import/sessions', { params }),
-  // チャンク/ファイル受信 (archive= X-Chunk-* ヘッダ / folder= X-File-* ヘッダ)。
-  // 大容量アップロードに備え本 API のみタイムアウト無制限 (グローバル 30 秒は変更しない)。
-  importUploadChunk: (id: string, data: ArrayBuffer, headers: Record<string, string>) =>
-    api.put(`/v1/import/sessions/${id}/chunks`, data, {
-      headers: { 'Content-Type': 'application/octet-stream', ...headers },
-      timeout: 0,
-    }),
-  // EN: Register one page of a folder's file list; registering it again resumes an earlier upload.
-  // JA: フォルダのファイル一覧を 1 ページ登録する。もう一度登録すると、以前のアップロードを再開できる。
+  // EN: Register one page of the file list, or one archive; registering it again resumes an earlier upload.
+  // JA: ファイル一覧の 1 ページ、または 1 つの圧縮ファイルを登録する。もう一度登録すると、以前のアップロードを再開できる。
   importRegisterFiles: (id: string, data: { scan: string; files: [string, number, number][]; empty_dirs: string[]; final: boolean }) =>
     api.post(`/v1/import/sessions/${id}/files`, data, { timeout: 120000 }),
   importSkipFiles: (id: string, fileIds: number[]) =>
@@ -605,31 +607,26 @@ export const fileApi = {
   // JA: ファイル内容を書き込む（encoding 省略時は UTF-8 として保存）。
   write: (serverId: string, path: string, content: string, encoding?: string) =>
     api.post(`/files/${serverId}/write`, encoding ? { path, content, encoding } : { path, content }),
-  delete: (serverId: string, path: string) => api.delete(`/files/${serverId}/delete`, { params: { path } }),
-  move: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/move`, { src, dst }),
-  copy: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/copy`, { src, dst }),
+  delete: (serverId: string, path: string) => api.delete(`/files/${serverId}/delete`, { params: { path }, timeout: FILE_WORK_TIMEOUT_MS }),
+  move: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/move`, { src, dst }, { timeout: FILE_WORK_TIMEOUT_MS }),
+  copy: (serverId: string, src: string, dst: string) => api.post(`/files/${serverId}/copy`, { src, dst }, { timeout: FILE_WORK_TIMEOUT_MS }),
   mkdir: (serverId: string, path: string) => api.post(`/files/${serverId}/mkdir`, { path }),
   chmod: (serverId: string, path: string, mode: string) => api.post(`/files/${serverId}/chmod`, { path, mode }),
-  upload: (
-    serverId: string,
-    file: File,
-    path = '',
-    options: { relativePath?: string; onUploadProgress?: (pct: number) => void } = {},
-  ) => {
-    const form = new FormData()
-    form.append('file', file)
-    if (options.relativePath) {
-      form.append('relative_path', options.relativePath)
-    }
-    return api.post(`/files/${serverId}/upload`, form, {
-      params: { path },
-      onUploadProgress: options.onUploadProgress
-        ? (ev) => {
-            if (ev.total) options.onUploadProgress?.(Math.min(100, Math.round((ev.loaded / ev.total) * 100)))
-          }
-        : undefined,
-    })
-  },
+  // EN: Resumable uploads. The contents are sent by lib/upload, which reports progress and retries.
+  // JA: 再開できるアップロード。中身の送信は、進み具合の表示と再試行を行う lib/upload が担当する。
+  createUpload: (serverId: string, data: { path: string; total_files: number; total_bytes: number }) =>
+    api.post(`/files/${serverId}/uploads`, data),
+  listUploads: (serverId: string) => api.get(`/files/${serverId}/uploads`),
+  getUpload: (serverId: string, id: string) => api.get(`/files/${serverId}/uploads/${id}`),
+  registerUpload: (serverId: string, id: string, page: { scan: string; files: [string, number, number][]; empty_dirs: string[]; final: boolean }) =>
+    api.post(`/files/${serverId}/uploads/${id}/files`, page, { timeout: 120000 }),
+  answerUpload: (serverId: string, id: string, policy: 'overwrite' | 'skip' | 'keep_both') =>
+    api.post(`/files/${serverId}/uploads/${id}/conflicts`, { policy }, { timeout: 120000 }),
+  skipUpload: (serverId: string, id: string, fileIds: number[]) =>
+    api.post(`/files/${serverId}/uploads/${id}/skip`, { file_ids: fileIds }, { timeout: 120000 }),
+  placeUpload: (serverId: string, id: string, mode?: 'stop' | 'now') =>
+    api.post(`/files/${serverId}/uploads/${id}/place`, { mode }),
+  cancelUpload: (serverId: string, id: string) => api.delete(`/files/${serverId}/uploads/${id}`),
   // EN: Issue short-lived one-time download tickets so raw JWTs never appear in download URLs.
   // JA: 生の JWT を URL クエリへ露出させないための短命ワンタイムダウンロードチケットを発行する。
   requestDownloadTicket: async (serverId: string, path: string) => {
@@ -640,12 +637,12 @@ export const fileApi = {
     `${getApiBase()}/api/files/${serverId}/download?ticket=${encodeURIComponent(ticket)}`,
   rename: (serverId: string, oldPath: string, newName: string) => api.post(`/files/${serverId}/rename`, { old_path: oldPath, new_name: newName }),
   compress: (serverId: string, paths: string[], destName: string, format: 'zip' | 'tar.gz' = 'zip') =>
-    api.post(`/files/${serverId}/compress`, { paths, dest_name: destName, format }),
+    api.post(`/files/${serverId}/compress`, { paths, dest_name: destName, format }, { timeout: FILE_WORK_TIMEOUT_MS }),
   extract: (serverId: string, path: string, destDir?: string) =>
-    api.post(`/files/${serverId}/extract`, destDir ? { path, dest_dir: destDir } : { path }),
-  batchDelete: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-delete`, { paths }),
-  batchMove: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }),
-  batchCopy: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }),
+    api.post(`/files/${serverId}/extract`, destDir ? { path, dest_dir: destDir } : { path }, { timeout: FILE_WORK_TIMEOUT_MS }),
+  batchDelete: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-delete`, { paths }, { timeout: FILE_WORK_TIMEOUT_MS }),
+  batchMove: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-move`, { paths, dst_dir: dstDir }, { timeout: FILE_WORK_TIMEOUT_MS }),
+  batchCopy: (serverId: string, paths: string[], dstDir: string) => api.post(`/files/${serverId}/batch-copy`, { paths, dst_dir: dstDir }, { timeout: FILE_WORK_TIMEOUT_MS }),
   batchDownload: (serverId: string, paths: string[]) => api.post(`/files/${serverId}/batch-download`, { paths }, { responseType: 'blob' }),
 }
 

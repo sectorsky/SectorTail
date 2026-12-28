@@ -23,7 +23,7 @@ from core.config import settings
 from core.dependencies import AdminUser
 from fastapi import APIRouter, Request
 
-from services.path_safety import is_protected_launch_file, is_staging_name, iter_protected_launch_files
+from services.path_safety import is_protected_launch_file, is_staging_name, is_work_folder, iter_protected_launch_files
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,43 @@ def _is_within_real_root(candidate_real: str, root_real: str) -> bool:
     return cand_norm == root_norm or cand_norm.startswith(root_norm + os.sep)
 
 
+def _local_from_sftp(path: bytes) -> str:
+    """
+    EN: Turn a path from asyncssh into one for the operating system. On Windows asyncssh writes the drive as "/C:/...",
+        which Python would read as a folder named "C:" on the current drive.
+    JA: asyncssh のパスを、OS で使える形に直す。Windows の asyncssh はドライブを「/C:/...」と書くが、Python はこれを
+        現在のドライブにある「C:」という名前のフォルダと解釈してしまう。
+    """
+    local = os.fsdecode(path)
+    if os.name == "nt":
+        if local[:1] == "/" and local[2:3] == ":":
+            local = local[1:]
+        local = local.replace("/", "\\")
+    return local
+
+
+def _sftp_from_local(local: str) -> bytes:
+    """
+    EN: Reverse of _local_from_sftp.
+    JA: _local_from_sftp の逆変換。
+    """
+    path = os.fsencode(local)
+    if os.name == "nt":
+        path = path.replace(b"\\", b"/")
+        if path[1:2] == b":":
+            path = b"/" + path
+    return path
+
+
+def _read_link(path: str) -> str:
+    """
+    EN: Return the target of a link without the "\\\\?\\" prefix of Windows, which hides that it is inside a folder.
+    JA: リンク先を返す。Windows が付ける「\\\\?\\」があると、フォルダの中にあると判定できないため取り除く。
+    """
+    target = os.readlink(path)
+    return target[4:] if os.name == "nt" and target.startswith("\\\\?\\") else target
+
+
 def _virtual_root_attrs() -> asyncssh.SFTPAttrs:
     """
     EN: Build synthetic read-only directory attributes for the non-admin virtual SFTP root (`/`).
@@ -197,7 +234,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
         EN: Map an admin virtual path under SERVERS_DIR and verify realpath does not escape via symlinks.
         JA: 管理者向け仮想パスを SERVERS_DIR 配下へ解決し、symlink 経由の脱出を realpath で検証する。
         """
-        mapped = os.fsdecode(super().map_path(path))
+        mapped = _local_from_sftp(super().map_path(path))
         parent_real = os.path.realpath(os.path.dirname(mapped))
         if not _is_within_real_root(parent_real, self._servers_real):
             raise asyncssh.SFTPPermissionDenied("Access outside servers root denied")
@@ -417,7 +454,10 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
                     entries.append(s.virtual_name.encode("utf-8"))
             return entries
         assert local_path is not None
-        return [b".", b".."] + [os.fsencode(n) for n in os.listdir(local_path)]
+        names = os.listdir(local_path)
+        if local_path == scope.root_real_path:
+            names = [name for name in names if not is_work_folder(name)]
+        return [b".", b".."] + [os.fsencode(n) for n in names]
 
     def mkdir(self, path: bytes, attrs: asyncssh.SFTPAttrs) -> None:
         if self.is_admin:
@@ -486,7 +526,7 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
     def realpath(self, path: bytes) -> bytes:
         if self.is_admin:
             local_real = self._resolve_admin_local(path, follow_leaf=True)
-            return super().reverse_map_path(os.fsencode(local_real))
+            return super().reverse_map_path(_sftp_from_local(local_real))
         scope, local_real = self._resolve_scoped(
             path,
             action="read",
@@ -502,14 +542,14 @@ class SectorTailSFTPServer(asyncssh.SFTPServer):
     def readlink(self, path: bytes) -> bytes:
         if self.is_admin:
             local_link = self._resolve_admin_local(path, follow_leaf=False)
-            raw_target = os.readlink(local_link)
+            raw_target = _read_link(local_link)
             joined = os.path.realpath(os.path.join(os.path.dirname(local_link), raw_target))
             if not _is_within_real_root(joined, self._servers_real):
                 raise asyncssh.SFTPPermissionDenied("Symlink points outside servers root")
-            return super().reverse_map_path(os.fsencode(joined))
+            return super().reverse_map_path(_sftp_from_local(joined))
         scope, local_link = self._resolve_scoped(path, action="read", follow_leaf=False)
         assert scope is not None and local_link is not None
-        raw_target = os.readlink(local_link)
+        raw_target = _read_link(local_link)
         joined = os.path.realpath(os.path.join(os.path.dirname(local_link), raw_target))
         if not _is_within_real_root(joined, scope.root_real_path):
             raise asyncssh.SFTPPermissionDenied("Symlink points outside server directory")

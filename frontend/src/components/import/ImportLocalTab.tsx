@@ -15,11 +15,11 @@ import { serverApi } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
-import { getRecommendedJava, isProxyServerType } from '@/lib/serverTypes'
+import { isProxyServerType } from '@/lib/serverTypes'
 import { extractErrorMessage } from '@/lib/utils'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import SegmentedTabs from '@/components/ui/SegmentedTabs'
-import ImportServerFields, { IMPORT_FIELD_CLASS, IMPORT_LABEL_CLASS, type ImportServerValues } from './ImportServerFields'
+import ImportServerFields, { AUTO_DETECTED, IMPORT_FIELD_CLASS, IMPORT_LABEL_CLASS, type ImportServerValues } from './ImportServerFields'
 import LocalServerDirectoryPicker from './LocalServerDirectoryPicker'
 
 interface Props {
@@ -38,8 +38,8 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
     name: '',
     display_name: '',
     server_type: 'vanilla',
-    mc_version: '',
-    java_version: String(getRecommendedJava('', 'vanilla')),
+    mc_version: AUTO_DETECTED,
+    java_version: AUTO_DETECTED,
     max_memory: '2G',
     min_memory: '1G',
     port: '',
@@ -47,7 +47,6 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
   }))
   const [eulaChecked, setEulaChecked] = useState(false)
   const [showSnapshot, setShowSnapshot] = useState(false)
-  const [versionsLoading, setVersionsLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
   const isBedrock = form.server_type === 'bedrock'
@@ -134,7 +133,6 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
         onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
         showSnapshot={showSnapshot}
         setShowSnapshot={setShowSnapshot}
-        onVersionsLoading={setVersionsLoading}
       />
 
       {!isProxy && (
@@ -152,7 +150,7 @@ export default function ImportLocalTab({ onClose, onImported }: Props) {
         type="button"
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
-        disabled={!effectivePath || versionsLoading || submitting}
+        disabled={!effectivePath || submitting}
         onClick={() => { void handleLocalSubmit() }}
         className="w-full btn-puffy py-3 font-extrabold text-gray-700 disabled:opacity-50 flex items-center justify-center gap-2"
       >

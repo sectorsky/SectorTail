@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from services import sevenzip
-from services.path_safety import UnsafePathError, resolve_within
+from services.path_safety import UPLOAD_ROOT_NAME, UnsafePathError, resolve_within
 
 # EN: Progress callback signature: (done_bytes: int, total_bytes: int) -> None.
 # JA: 進捗コールバック型: (done_bytes: int, total_bytes: int) -> None。
@@ -113,7 +113,7 @@ def resolve_recommended_backup_targets(server_dir: str) -> List[str]:
         with os.scandir(base_path) as it:
             for entry in it:
                 name = entry.name
-                if name == "backups" or _is_always_skipped_basename(name):
+                if name in ("backups", UPLOAD_ROOT_NAME) or _is_always_skipped_basename(name):
                     continue
                 try:
                     # EN: Ensure top-level symlinks do not resolve outside the server root directory.
@@ -233,7 +233,7 @@ def collect_backup_items(server_dir: str, includes: List[str], excludes: List[st
             continue
         for current_root, dirs, files in os.walk(root):
             rel_root = os.path.relpath(current_root, base_dir).replace("\\", "/")
-            dirs[:] = [d for d in dirs if d != "backups"]
+            dirs[:] = [d for d in dirs if d not in ("backups", UPLOAD_ROOT_NAME)]
             dirs[:] = [d for d in dirs if not _is_excluded(f"{rel_root}/{d}".strip("./"), excludes)]
             for file_name in files:
                 if _is_always_skipped_basename(file_name):

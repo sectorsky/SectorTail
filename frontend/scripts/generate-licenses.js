@@ -809,6 +809,7 @@ function main() {
       // JA: セキュリティ要件: ローカル絶対パスは本文読み取り後に必ず削除する。
       delete out.path;
       delete out.licenseFile;
+      delete out.noticeFile;
 
       // EN: When license text is absent, store language-neutral null with flag.
       // JA: 本文欠落時は言語中立 (null + フラグ) で保持し、表示は i18n 側で解決する。

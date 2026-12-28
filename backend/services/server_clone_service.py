@@ -27,7 +27,7 @@ from services import audit_service
 from services import permission_service as perms
 from services.minecraft import MinecraftManager
 from services.minecraft_save_control import freeze_world_writes
-from services.path_safety import ensure_no_symlink_ancestors, is_staging_name, safe_join
+from services.path_safety import UPLOAD_ROOT_NAME, ensure_no_symlink_ancestors, is_staging_name, safe_join
 from services.server_order_service import next_server_sort_order
 from services.server_properties import sync_server_properties
 
@@ -68,7 +68,9 @@ def _copy_tree_safe(src: str, dst: str) -> None:
         dirs[:] = [
             d
             for d in dirs
-            if not d.endswith(".lck") and not os.path.islink(os.path.join(root, d))
+            if not d.endswith(".lck")
+            and not os.path.islink(os.path.join(root, d))
+            and not (root == src and d == UPLOAD_ROOT_NAME)
         ]
         rel_dir = os.path.relpath(root, src)
         if rel_dir == ".":

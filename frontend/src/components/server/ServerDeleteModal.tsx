@@ -12,8 +12,8 @@ import { motion } from 'framer-motion'
 import { Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
-import { serverApi } from '@/lib/api'
 import { isReauthCancelled } from '@/lib/reauth'
+import { deleteServer } from '@/lib/serverDeletion'
 import { MinecraftServer } from '@/types'
 import { useI18n } from '@/contexts/I18nContext'
 import { extractErrorMessage } from '@/lib/utils'
@@ -54,8 +54,9 @@ export default function ServerDeleteModal({
     if (!canSubmit) return
     setLoading(true)
     try {
-      await serverApi.delete(server.id, deleteFiles)
-      toast.success(t('servers.delete_success', { name: targetName }))
+      const result = await deleteServer(server.id, deleteFiles)
+      if (result === 'unconfirmed') toast.error(t('servers.delete_unconfirmed'))
+      else toast.success(t(result === 'removing' ? 'servers.delete_success_removing' : 'servers.delete_success', { name: targetName }))
       onDeleted()
       onClose()
     } catch (e: any) {

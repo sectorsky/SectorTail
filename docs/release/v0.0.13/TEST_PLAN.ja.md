@@ -16,7 +16,7 @@
 ## 2. 追加・更新したテスト
 
 - **[`test_import_batch_upload.py`](../../../backend/tests/test_import_batch_upload.py)**: まとめ送り、分割、再開、変更されたファイルと読めないファイル、安全でないパスと名前、空き容量、取り消し、Windows の名前、以前の版で始めた取り込み。
-- **[`folderUpload.test.ts`](../../../frontend/src/__tests__/folderUpload.test.ts)**・**[`StartupHealthGate.test.tsx`](../../../frontend/src/__tests__/StartupHealthGate.test.tsx)**: 集計、1 回の量、再試行、一時停止、接続の確認画面。
+- **[`folderUpload.test.ts`](https://github.com/sectorsky/SectorTail/blob/v0.0.13/frontend/src/__tests__/folderUpload.test.ts)**・**[`StartupHealthGate.test.tsx`](../../../frontend/src/__tests__/StartupHealthGate.test.tsx)**: 集計、1 回の量、再試行、一時停止、接続の確認画面。
 - **[`test_system_update.py`](../../../backend/tests/test_system_update.py)**: `0.0.13` が `0.0.12` より新しいと判定されること、同期とロールバックでサーバーと受信途中の取り込みに触れないこと。
 - **[`test_ci_workflows.py`](../../../backend/tests/test_ci_workflows.py)**: CI が結果を再利用する条件、リリースが全件 CI を待つこと。
 - **[`smoke.spec.ts`](../../../frontend/e2e/smoke.spec.ts)**: 実際のブラウザでのフォルダの取り込み、ダイアログの先頭のボタンの余白。

@@ -6,14 +6,18 @@
  * EN: Root application gate monitoring backend startup readiness and connectivity failures with backoff polling.
  * JA: バックエンドの起動待機および通信エラーをバックオフポーリングで監視し待機画面を切り替えるゲート。
  */
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import SystemStatusScreen, { type SystemStatusMode } from '@/components/SystemStatusScreen'
+import { OverlayRootContext } from '@/components/ui/overlayRoot'
 import { checkSystemHealth, getIsSystemRestarting } from '@/lib/api'
 
 const MIN_POLL_MS = 2500
 const MAX_POLL_MS = 10000
 const LAST_PATH_STORAGE_KEY = 'sectortail-last-path'
+// EN: A page opened this shortly before an outage may have failed to load, so it is loaded again afterwards.
+// JA: 接続が切れる直前のこの時間内に開いたページは、読み込みに失敗している場合があるため、復旧後に読み込み直す。
+const PAGE_LOAD_MS = 5000
 
 interface GateState {
   mode: 'ready' | SystemStatusMode
@@ -44,6 +48,13 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
   const probeInFlightRef = useRef(false)
   const waitStartedAtRef = useRef<number | null>(null)
   const nextDelayMsRef = useRef<number>(MIN_POLL_MS)
+  const pageOpenedAtRef = useRef(0)
+  const [pageKey, setPageKey] = useState(0)
+  const [reached, setReached] = useState(false)
+
+  useEffect(() => {
+    pageOpenedAtRef.current = Date.now()
+  }, [pathname, pageKey])
 
   useEffect(() => {
     gateModeRef.current = gate.mode
@@ -70,10 +81,15 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
 
       if (data.status === 'ok' && data.ready !== false) {
         const wasWaiting = gateModeRef.current !== 'ready'
+        const waitedSince = waitStartedAtRef.current
         waitStartedAtRef.current = null
         nextDelayMsRef.current = MIN_POLL_MS
         setElapsedSec(0)
         setGate(READY_STATE)
+        setReached(true)
+        if (wasWaiting && waitedSince !== null && waitedSince - pageOpenedAtRef.current < PAGE_LOAD_MS) {
+          setPageKey((key) => key + 1)
+        }
         if (wasWaiting && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('sectortail:server-recovered'))
         }
@@ -109,10 +125,8 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     if (isOfflineRoute) return
     void runHealthProbe(false)
 
-    // EN: One slow or failed request does not mean the server is down. Replacing the screen also discards unsaved input,
-    //     so leave the decision to the health probe.
-    // JA: 1 件の遅延や失敗だけでは、サーバーが止まったとは限らない。画面を切り替えると入力中の内容も失われるため、
-    //     判断はヘルスチェックに任せる。
+    // EN: One slow or failed request does not mean the server is down, so leave the decision to the health probe.
+    // JA: 1 件の遅延や失敗だけでは、サーバーが止まったとは限らないため、判断はヘルスチェックに任せる。
     const onUnreachable = () => {
       if (getIsSystemRestarting()) return
       nextDelayMsRef.current = MIN_POLL_MS
@@ -174,22 +188,79 @@ export default function StartupHealthGate({ children }: { children: ReactNode })
     }
   }, [isOfflineRoute, gate.mode, runHealthProbe])
 
-  if (isOfflineRoute || gate.mode === 'ready' || getIsSystemRestarting()) {
-    return <>{children}</>
-  }
+  const waitingFor = isOfflineRoute || gate.mode === 'ready' || getIsSystemRestarting() ? null : gate.mode
 
+  // EN: The page stays in place under the waiting screen, so open dialogs and unsaved input are still there afterwards.
+  //     A page that has never reached the server has nothing to keep, and would take the missing answers for a sign-out.
+  // JA: ページは待機画面の下にそのまま残す。開いていたダイアログや入力中の内容は、復旧後もそのまま使える。
+  //     一度もサーバーに接続できていないページは残すものがなく、応答がないことをログアウトと誤解するため、表示しない。
   return (
-    <SystemStatusScreen
-      mode={gate.mode}
-      phase={gate.phase}
-      diagnostic={gate.diagnostic}
-      retryCount={gate.retryCount}
-      elapsedSec={elapsedSec}
-      checking={checking}
-      onRetryNow={() => {
-        nextDelayMsRef.current = MIN_POLL_MS
-        void runHealthProbe(false)
-      }}
-    />
+    <>
+      {(reached || !waitingFor) && <Fragment key={pageKey}>{children}</Fragment>}
+      {waitingFor && (
+        <Cover>
+          <SystemStatusScreen
+            mode={waitingFor}
+            phase={gate.phase}
+            diagnostic={gate.diagnostic}
+            retryCount={gate.retryCount}
+            elapsedSec={elapsedSec}
+            checking={checking}
+            onRetryNow={() => {
+              nextDelayMsRef.current = MIN_POLL_MS
+              void runHealthProbe(false)
+            }}
+          />
+        </Cover>
+      )}
+    </>
+  )
+}
+
+/**
+ * EN: Covers everything, including dialogs, and keeps the keyboard away from what lies underneath. Only a native modal
+ *     dialog does both without knowing how the page is built.
+ * JA: ダイアログも含めて全体を覆い、下にある画面をキーボードでも操作できないようにする。ページの作りに関係なく両方を
+ *     満たせるのは、ブラウザ標準のモーダルダイアログだけである。
+ */
+function Cover({ children }: { children: ReactNode }) {
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
+  useEffect(() => {
+    if (!dialog) return
+    const focused = document.activeElement
+    // EN: Browsers close a modal dialog on the second Escape even when the first one was refused.
+    // JA: ブラウザは、1 回目の Escape を無効にしても、2 回目でモーダルダイアログを閉じる。
+    const reopen = () => dialog.showModal()
+    // EN: Dialogs of the page underneath listen for Escape on the document or the window. Keys pressed here end at the
+    //     document, and those pressed while nothing is focused do not get anywhere.
+    // JA: 下にあるページのダイアログは、document や window で Escape を待ち受けている。ここで押したキーは document で
+    //     止め、何も選択されていないときに押したキーは、どこにも届かないようにする。
+    const keepKeys = (event: KeyboardEvent) => event.stopPropagation()
+    const dropKeys = (event: KeyboardEvent) => {
+      if (dialog.contains(event.target as Node)) return
+      event.stopPropagation()
+      if (event.key === 'Escape') event.preventDefault()
+    }
+    dialog.showModal()
+    dialog.addEventListener('close', reopen)
+    document.addEventListener('keydown', keepKeys)
+    window.addEventListener('keydown', dropKeys, true)
+    return () => {
+      dialog.removeEventListener('close', reopen)
+      document.removeEventListener('keydown', keepKeys)
+      window.removeEventListener('keydown', dropKeys, true)
+      dialog.close()
+      if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true })
+    }
+  }, [dialog])
+  return (
+    <dialog
+      ref={setDialog}
+      tabIndex={-1}
+      onCancel={(event) => event.preventDefault()}
+      className="m-0 h-full max-h-none w-full max-w-none overflow-y-auto border-0 bg-transparent p-0 outline-none"
+    >
+      <OverlayRootContext.Provider value={dialog}>{children}</OverlayRootContext.Provider>
+    </dialog>
   )
 }

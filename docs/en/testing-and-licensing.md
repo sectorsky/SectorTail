@@ -22,7 +22,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 | **Config Parity Check** | `python3 scripts/check_config.py` | Verifies `.env.example`, `Settings`, `NEXT_PUBLIC_*` hygiene |
 | **Bilingual Comments** | `python3 scripts/check_comments.py --strict` | Verifies `EN:`/`JA:` docstrings and blocks forbidden phase/history comments |
 | **SPDX Header Check** | `python3 scripts/check_spdx.py` | Enforces `Copyright (C) 2026 SectorSky` + `SPDX-License-Identifier: GPL-3.0-or-later` |
-| **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders |
+| **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders, and finds texts defined twice |
 | **UI Design Token Check** | `python3 scripts/check_design.py` | Rejects raw HEX/arbitrary color classes outside annotated external brand lines, text smaller than `text-xs` (13px), and component files over 300 lines |
 | **Bilingual Docs Check** | `python3 scripts/check_docs_sync.py --strict --require-full-tree` | Enforces EN/JA pair parity, switchers, relative links, H1/H2/fence counts, and code-derived facts in docs (`scripts/doc_facts.py`) |
 
@@ -41,7 +41,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 SectorTail itself is licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE).
 
 Third-party dependency attributions are maintained inside `data/license/` and rendered in-app via [AboutAppModal.tsx](../../frontend/src/components/about/AboutAppModal.tsx):
-- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js dependency attributions (`557` recorded packages, extracted via `license-checker-rseidelsohn`).
+- [`data/license/node-licenses.json`](../../data/license/node-licenses.json): Node.js dependency attributions (`555` recorded packages, extracted via `license-checker-rseidelsohn`).
 - [`data/license/python-licenses.json`](../../data/license/python-licenses.json): Python dependency attributions covering standard + Termux manifests (`127` recorded packages, extracted via `pip-licenses` from unified `.venv`).
 
 When updating any Python or npm dependency, regenerate and validate both attribution files cleanly without embedding absolute filesystem paths (`path` / `LicenseFile` are stripped for host privacy):

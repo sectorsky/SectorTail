@@ -11,7 +11,7 @@
 import { useSyncExternalStore, useState, type DragEvent } from 'react'
 import { FolderUp } from 'lucide-react'
 import { useI18n } from '@/contexts/I18nContext'
-import { readDroppedEntries, type DirectoryHandle, type FolderSource } from '@/lib/import/folderScan'
+import { readDroppedEntries, type DirectoryHandle, type UploadSource } from '@/lib/upload/sourceFiles'
 import { cn } from '@/lib/utils'
 
 const noChanges = () => () => undefined
@@ -20,7 +20,7 @@ const directoryPicker = supports(() => 'showDirectoryPicker' in window)
 const folderInput = supports(() => 'webkitdirectory' in HTMLInputElement.prototype)
 const finePointer = supports(() => window.matchMedia?.('(pointer: fine)').matches ?? false)
 
-export default function FolderSourcePicker({ onSelect }: { onSelect: (source: FolderSource) => void }) {
+export default function FolderSourcePicker({ onSelect }: { onSelect: (source: UploadSource) => void }) {
   const { t } = useI18n()
   const hasDirectoryPicker = useSyncExternalStore(noChanges, directoryPicker.now, directoryPicker.server)
   const hasFolderInput = useSyncExternalStore(noChanges, folderInput.now, folderInput.server)

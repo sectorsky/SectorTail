@@ -304,3 +304,71 @@ async def test_sftp_ssh_server_kbdint_recovery_code_binds_connection_identity(tm
     assert conn._is_admin is False
     assert conn._server_scopes == [scope]
     assert mfa_service.count_remaining_recovery_codes(state["codes_json"]) == 9
+
+
+@pytest.mark.asyncio
+async def test_admin_session_supports_every_operation_and_stays_inside_servers_dir(tmp_path: Path):
+    """
+    EN: Drive a real admin session through each operation. On Windows asyncssh passes drive paths as "/C:/...", which
+        only shows when the paths come from asyncssh itself.
+    JA: 実際の管理者セッションで各操作を確かめる。Windows の asyncssh はドライブを「/C:/...」の形で渡すため、
+        asyncssh 自身が作るパスを通さないと違いが現れない。
+    """
+    servers_dir, srv_a, _, outside = _setup_server_fs(tmp_path)
+    (servers_dir / ".import-staging").mkdir()
+
+    class _OpenServer(asyncssh.SSHServer):
+        def begin_auth(self, username):
+            return False
+
+    listener = await asyncssh.listen(
+        "127.0.0.1",
+        0,
+        server_factory=_OpenServer,
+        server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
+        sftp_factory=lambda chan: SectorTailSFTPServer(chan, str(servers_dir), "admin", True),
+    )
+    port = listener.sockets[0].getsockname()[1]
+    try:
+        async with asyncssh.connect("127.0.0.1", port, known_hosts=None, client_keys=None, config=None, username="a") as c:
+            async with c.start_sftp_client() as sftp:
+                assert await sftp.realpath("/alpha/../alpha/notes.txt") == "/alpha/notes.txt"
+                assert await sftp.realpath("/") == "/"
+                assert set(await sftp.listdir("/")) == {".", "..", "alpha", "beta"}
+                assert await sftp.isdir("/alpha") and await sftp.isfile("/alpha/notes.txt")
+                assert (await sftp.lstat("/alpha/notes.txt")).size == len("alpha-notes")
+                await sftp.mkdir("/alpha/new")
+                async with sftp.open("/alpha/new/a.txt", "w") as handle:
+                    await handle.write("one")
+                async with sftp.open("/alpha/new/a.txt") as handle:
+                    assert await handle.read() == "one"
+                await sftp.utime("/alpha/new/a.txt", (1000, 1000))
+                assert (srv_a / "new" / "a.txt").stat().st_mtime == 1000
+                await sftp.rename("/alpha/new/a.txt", "/alpha/new/b.txt")
+                await sftp.posix_rename("/alpha/new/b.txt", "/alpha/new/c.txt")
+                await sftp.remove("/alpha/new/c.txt")
+                await sftp.rmdir("/alpha/new")
+                assert not (srv_a / "new").exists()
+
+                for escape in ("/../outside_secret", f"/{outside}", str(outside)):
+                    with pytest.raises(asyncssh.SFTPError):
+                        await sftp.listdir(escape)
+                try:
+                    os.symlink(outside, srv_a / "link_out", target_is_directory=True)
+                    os.symlink(srv_a / "notes.txt", srv_a / "link_in")
+                except OSError:
+                    return  # EN: Windows needs a privilege for symlinks. JA: Windows では symlink の作成に権限が必要。
+                assert await sftp.readlink("/alpha/link_in") == "/alpha/notes.txt"
+                for operation in (
+                    sftp.listdir("/alpha/link_out"),
+                    sftp.stat("/alpha/link_out/host.key"),
+                    sftp.remove("/alpha/link_out/host.key"),
+                    sftp.readlink("/alpha/link_out"),
+                    sftp.rename("/alpha/notes.txt", "/alpha/link_out/stolen.txt"),
+                ):
+                    with pytest.raises(asyncssh.SFTPPermissionDenied):
+                        await operation
+                assert (outside / "host.key").exists()
+    finally:
+        listener.close()
+        await listener.wait_closed()

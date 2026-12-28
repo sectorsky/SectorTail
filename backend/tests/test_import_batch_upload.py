@@ -83,10 +83,24 @@ def ctx(tmp_path, monkeypatch):
         asyncio.run(engine.dispose())
 
 
+async def finish_background_work() -> None:
+    """
+    EN: A finished job still sends its notification and removes its working folder in the background. Ending the event loop
+        before that would cancel both, so wait for them, including those that start another one.
+    JA: ジョブが完了した後も、通知の送信と作業フォルダの削除は裏で続く。先にイベントループを終えるとどちらも
+        取り消されるため、そこからさらに始まる処理も含めて、終わるのを待つ。
+    """
+    while others := asyncio.all_tasks() - {asyncio.current_task()}:
+        _, unfinished = await asyncio.wait(others, timeout=20)
+        assert not unfinished, unfinished
+
+
 def _run(ctx, scenario):
     async def _main():
         async with AsyncClient(transport=ASGITransport(app=ctx["app"]), base_url="http://test") as client:
-            return await scenario(client)
+            result = await scenario(client)
+        await finish_background_work()
+        return result
 
     return asyncio.run(_main())
 
@@ -376,7 +390,7 @@ def test_archive_is_not_extracted_again_after_a_choice(ctx, tmp_path):
             if state["config"].get("attention"):
                 break
             await asyncio.sleep(0.05)
-        (svc.staging_dir_for(sid) / "archive.bin").write_bytes(b"not an archive any more")
+        assert not (svc.staging_dir_for(sid) / "archive.bin").exists()
         await client.patch(f"{_API}/{sid}", json={"jar_file": "b.jar"})
         await client.post(f"{_API}/{sid}/commit", json={"eula_accepted": True})
         assert (await _wait_for(client, sid, "completed", "failed"))["status"] == "completed"

@@ -11,13 +11,6 @@ export interface ClipboardState {
   type: 'copy' | 'move'
 }
 
-export interface UploadProgressState {
-  current: number
-  total: number
-  percent: number
-  fileName: string
-}
-
 const PROTECTED_BASENAMES = new Set([
   'server.properties',
   'eula.txt',

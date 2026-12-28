@@ -76,7 +76,7 @@ def test_settings_positive_integers_validation():
     EN: Verify that zero or negative values in positive-integer fields trigger ValidationError.
     JA: 正の整数が要求されるフィールドに0や負数を指定した場合にValidationErrorとなることを検証する。
     """
-    for field in ("JWT_EXPIRE_MINUTES", "BACKUP_MAX_COUNT", "METRICS_INTERVAL_SECONDS", "IMPORT_MAX_SESSIONS"):
+    for field in ("JWT_EXPIRE_MINUTES", "BACKUP_MAX_COUNT", "METRICS_INTERVAL_SECONDS", "IMPORT_FOLDER_PARALLEL"):
         with pytest.raises(ValidationError):
             Settings(**{field: 0})
 
@@ -84,19 +84,16 @@ def test_settings_positive_integers_validation():
             Settings(**{field: -10})
 
 
-def test_settings_rate_limit_non_negative_validation():
+def test_settings_ignores_retired_import_variables(monkeypatch):
     """
-    EN: Verify that rate limit accepts 0 for unlimited and rejects negative numbers.
-    JA: レート制限設定が0（無制限）を許容し負数を拒否することを検証する。
+    EN: An existing .env may still hold variables that no longer exist, whatever their value. They must not stop startup.
+    JA: 既存の .env には、廃止した変数が残っていることがある。値が何であっても、起動を妨げてはならない。
     """
-    s0 = Settings(IMPORT_UPLOAD_RATE_LIMIT_BYTES=0)
-    assert s0.IMPORT_UPLOAD_RATE_LIMIT_BYTES == 0
-
-    s_pos = Settings(IMPORT_UPLOAD_RATE_LIMIT_BYTES=1048576)
-    assert s_pos.IMPORT_UPLOAD_RATE_LIMIT_BYTES == 1048576
-
-    with pytest.raises(ValidationError):
-        Settings(IMPORT_UPLOAD_RATE_LIMIT_BYTES=-1)
+    monkeypatch.setenv("IMPORT_MAX_SESSIONS", "not-a-number")
+    monkeypatch.setenv("IMPORT_UPLOAD_RATE_LIMIT_BYTES", "-1")
+    loaded = Settings()
+    assert not hasattr(loaded, "IMPORT_MAX_SESSIONS")
+    assert not hasattr(loaded, "IMPORT_UPLOAD_RATE_LIMIT_BYTES")
 
 
 def test_settings_proxy_trusted_hosts_normalization():
