@@ -146,13 +146,14 @@
 - **既存データ保持バージョン／サーバーコア更新 (`/servers/[id]/settings`)**: 停止中のサーバーに対して安全なインプレース更新を実行できます。Bedrock Dedicated Server では Mojang 公式 API から取得した**安定版**／**プレビュー版**の自動選択または**手動 URL 指定**に対応し、既存の `server.properties`・`allowlist.json`・`permissions.json` を保護しつつ実行バイナリを `.bak` へ退避します（ダウンロード元を確認できるまで実行ボタンは無効化されます）。すでに選択中・最新バージョンが導入済みの場合はその旨の案内バナーを表示し、設定ファイルを残したままサーバー本体だけを入れ直す**入れ直す**ボタンに変わります。
 - **プレイヤー管理 (`/servers/[id]/players`)**: 参加中の人を先頭に表示し、人ごとの操作は「…」にあります。オンライン一覧確認、Kick、ホワイトリスト／Allowlist、OP 権限、BAN/解除を管理します。自動更新はコンソールログを汚さない共有キャッシュ（Ping＋入退室ログ）を参照し、手動の**更新**ボタン押下時のみ対応ゲームサーバーに対してライブ `list` 同期を行います。停止中の設定変更も JSON ファイルへ原子的に反映されます。
 - **3D アイテム・インベントリ描画**: 対応するプレイヤー詳細画面では `/api/assets` およびプレイヤーアイコン API 経由でブロック／アイテムを 3D 描画します。
-- **Mod・プラグイン・Modpack (`/servers/[id]/mods`)**: 「探して追加」で項目を選び、「おすすめのバージョンを入れる」を押すと、サーバーに合う正式版を導入できます。オン・オフの切り替え、設定ファイル、削除は各行の「…」にあります。検索元を切り替えて、**Modrinth**、**CurseForge**（`CURSEFORGE_API_KEY` 設定時）、**Hangar**（PaperMC / Velocity / Waterfall プラグイン）、および **SpigotMC**（Spiget リソース）を検索し、種別に応じた `mods/` または `plugins/` へ自動配置、SSRF 許可リスト・容量上限・ZipSlip/Symlink・起動スクリプト保護を適用した Modpack 導入、および更新チェック・適用（Modrinth 更新照合時は SHA-1 ハッシュ照合）を行えます。
+- **Mod・プラグイン・Modpack (`/servers/[id]/mods`)**: 「探して追加」で項目を選び、「おすすめのバージョンを入れる」を押すと、サーバーに合う正式版を導入できます。オン・オフの切り替え、設定ファイル、削除は各行の「…」にあります。検索元を切り替えて、**Modrinth**、**CurseForge**（API キーの登録時）、**Hangar**（PaperMC / Velocity / Waterfall プラグイン）、および **SpigotMC**（Spiget リソース）を検索し、種別に応じた `mods/` または `plugins/` へ自動配置、SSRF 許可リスト・容量上限・ZipSlip/Symlink・起動スクリプト保護を適用した Modpack 導入、および更新チェック・適用（Modrinth 更新照合時は SHA-1 ハッシュ照合）を行えます。
 - **専用データパック管理 (`/servers/[id]/mods` -> データパックタブ)**: `<world_dir>/datapacks/` 配下を対象に、`pack.mcmeta` メタ情報・対応フォーマット表示、`.zip` アップロード、Modrinth からのデータパック検索・導入、`.disabled` 切替・削除、および稼働中サーバーへの確認モーダル付きオンライン `/reload` 適用を提供します。
 
 ---
 
 ## 5. 個人セキュリティ・Passkeys・SSO・外観テーマ・PWA / 多言語
 
+- **全体の設定 (`/admin/settings`)**: バックアップを残す数、記録を残す日数、SFTP、CurseForge のキー、取り込みの上限など、`.env` を初期値とする設定の多くを、再起動せずに変えられます。検索欄に言葉か `.env` での名前を入れると、ログインの安全やログの画面にある項目も含めて、その設定へ移動します。変えた設定には「変更済み」の印が付き、初期値に戻せます。`.env` でだけ変えられる設定とその理由は、「詳細」タブにあります。くわしくは [環境変数と設定リファレンス](configuration.md) を参照してください。
 - **自分のログインと安全 (`/security`)・全員のログインと安全 (`/admin/security`)**: パスワード変更に加え、**Passkeys / WebAuthn** 登録によるパスワードレスログイン・MFA 検証・再認証、外部 **OIDC / OAuth2 SSO** アカウント紐付け（管理者は `/admin/security` で OIDC Discovery・PKCE S256 付きプロバイダを登録可能、バックアップ用 OAuth 資格情報とは完全分離）、TOTP 認証アプリを用いた MFA 設定（`otpauth://`）、リカバリーコードの確認・再発行、アクティブセッション確認・失効を実行できます。
 - **ライト／ダークテーマ**: ヘッダーのトグルで「白昼の夢（Light）」と「トワイライト（Dark）」を即時切替でき、OS の `prefers-reduced-motion` 設定も尊重します。
 - **PWA（Progressive Web App）導入**: `localhost` または HTTPS 配信環境でブラウザからアプリとしてホーム画面・デスクトップに追加できます（`@serwist/next` ＋ `~offline` フォールバック対応）。
@@ -163,10 +164,10 @@
 <a id="既知の制約とロードマップ"></a>
 ## 6. 既知の制約とロードマップ
 
-**SectorTail v0.0.14** における環境・運用上の主な制約は以下のとおりです:
+**SectorTail v0.0.15** における環境・運用上の主な制約は以下のとおりです:
 
 - **Passkeys / WebAuthn の実行要件**: ブラウザ標準の WebAuthn API は HTTPS（または `localhost` / `127.0.0.1`）でのみ動作します。リバースプロキシ配下で公開する場合は `WEBAUTHN_RP_ID` と `WEBAUTHN_ORIGINS`（または `/admin/security`）を公開ドメインと一致させてください。
 - **UPnP / NAT-PMP / PCP のネットワーク要件**: ルーター側で UPnP IGD または NAT-PMP/PCP が有効であり CGNAT や二重ルーター配下でない環境が必要です（Docker コンテナから SSDP マルチキャスト探索を行う場合は `--network host` が必要）。利用できない環境では `/admin/network` の内蔵 **トンネリング**（`playit.gg`・`cloudflared`・`frpc`）をご利用ください。
-- **CurseForge API キー**: CurseForge 検索・導入には任意の `CURSEFORGE_API_KEY` 設定が必要です（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
+- **CurseForge API キー**: CurseForge の検索・導入には API キーが必要です。「全体の設定」の「外部サービス」で登録するか、`.env` の `CURSEFORGE_API_KEY` に設定してください（Modrinth・Hangar・SpigotMC はキー不要で利用できます）。
 - **Android Termux（実験的対応）の制限**: Mojang Bedrock Dedicated Server および Eclipse Adoptium 自動取得は非対応であり（`pkg` OpenJDK を使用）、Android SELinux 制約により一部プロセス CPU 指標が制限されます。
 - **大きなフォルダの取り込み**: ブラウザから送る場合、時間は回線の速さで決まり、送り終わるまでタブを開いておく必要があります。HTTP で開いた画面で「フォルダを選択」を使うと、ブラウザが全ファイルを数え終えるまで画面が変わりません。ドラッグするか、[別の方法](import-and-backup.md) をご利用ください。

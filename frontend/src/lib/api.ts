@@ -1463,8 +1463,12 @@ export const settingsApi = {
   get: () => api.get('/settings'),
   update: (data: any) => api.patch('/settings', data),
   timezones: () => api.get('/settings/timezones'),
-  // 環境変数表示: .env 由来の実効値 (機密値はマスク済み) を取得する。
+  /** EN: Settings that only .env can change, with the reason. JA: .env でだけ変えられる設定と、その理由。 */
   getEnv: () => api.get('/settings/env'),
+  /** EN: Settings that start from .env and can be changed here. JA: .env を初期値とし、ここから変えられる設定。 */
+  getRuntime: () => api.get('/settings/runtime'),
+  updateRuntime: (data: { values: Record<string, string | number | boolean>; reset: string[] }) =>
+    withReauth(() => api.patch('/settings/runtime', data)),
   //  OAuth クライアント設定 (client_secret のバックエンド金庫)
   listOauthClients: () => api.get('/settings/oauth-clients'),
   saveOauthClient: (data: { provider: string; client_id: string; client_secret?: string }) =>

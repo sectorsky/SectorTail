@@ -3,43 +3,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * EN: System settings administration page (/admin/settings) organized into 3 clean tabs with dirty-key saving.
- * JA: 基本・外部連携・詳細の3タブ構成と差分保存・確認モーダルを備えたシステム設定画面 (/admin/settings)。
+ * EN: Shared settings (/admin/settings) in three tabs, with a search box and one save bar for all of them.
+ * JA: 全体の設定 (/admin/settings)。3 つのタブに分け、検索欄と、全タブ共通の保存バーを備える。
  */
 
 import { useState } from 'react'
-import { Link2, Save, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
+import { Link2, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
 
 import ConfirmActionModal from '@/components/ConfirmActionModal'
 import LoadingSpinner from '@/components/LoadingSpinner'
 import AdminAdvancedSettingsTab from '@/components/admin/settings/AdminAdvancedSettingsTab'
 import AdminGeneralSettingsTab from '@/components/admin/settings/AdminGeneralSettingsTab'
 import AdminIntegrationsSettingsTab from '@/components/admin/settings/AdminIntegrationsSettingsTab'
+import AdminSettingsSearch from '@/components/admin/settings/AdminSettingsSearch'
+import SettingsSaveBar from '@/components/admin/settings/SettingsSaveBar'
 import AppLayout from '@/components/layout/AppLayout'
+import { SettingFocusProvider } from '@/components/server/settings/SettingFocus'
 import TabNav from '@/components/ui/TabNav'
 import { useI18n } from '@/contexts/I18nContext'
+import { useAppSettings } from '@/contexts/SettingsContext'
 import { useAdminSettings } from '@/hooks/useAdminSettings'
-
-type SettingsTab = 'general' | 'integrations' | 'advanced'
+import { RuntimeSettingsProvider, useRuntimeSettings } from '@/hooks/useRuntimeSettings'
+import { TAB_LABEL_KEYS, type AdminSettingsTab } from '@/lib/adminSettingsIndex'
 
 const TABS = [
-  { key: 'general', labelKey: 'settings.tab_general', icon: SettingsIcon },
-  { key: 'integrations', labelKey: 'settings.tab_integrations', icon: Link2 },
-  { key: 'advanced', labelKey: 'settings.tab_advanced', icon: SlidersHorizontal },
+  { key: 'general', labelKey: TAB_LABEL_KEYS.general, icon: SettingsIcon },
+  { key: 'integrations', labelKey: TAB_LABEL_KEYS.integrations, icon: Link2 },
+  { key: 'advanced', labelKey: TAB_LABEL_KEYS.advanced, icon: SlidersHorizontal },
 ] as const
 
-export default function AdminSettingsPage() {
+function AdminSettings() {
   const { t } = useI18n()
   const state = useAdminSettings()
-  const [tab, setTab] = useState<SettingsTab>('general')
+  const runtime = useRuntimeSettings()
+  const { reload } = useAppSettings()
+  const [tab, setTab] = useState<AdminSettingsTab>('general')
+
+  const saveAll = async () => {
+    const both = runtime.dirty && state.hasUnsavedChanges
+    if (!(await runtime.save({ quiet: both }))) return
+    if (state.hasUnsavedChanges) await state.save()
+    else await reload()
+    await state.refreshSftpStatus()
+  }
 
   return (
-    <AppLayout requiredPermission="menu.settings.read" title={t('settings.title')} maxWidth="form">
-      {state.loading ? (
+    <>
+      {state.loading || runtime.loading ? (
         <LoadingSpinner className="py-20" />
       ) : (
         <div className="space-y-5">
-          <TabNav label={t('settings.title')} active={tab} onSelect={(key) => setTab(key as SettingsTab)} items={TABS.map((item) => ({ key: item.key, label: t(item.labelKey), icon: item.icon }))} />
+          <AdminSettingsSearch onOpenTab={setTab} />
+          <TabNav label={t('settings.title')} active={tab} onSelect={(key) => setTab(key as AdminSettingsTab)} items={TABS.map((item) => ({ key: item.key, label: t(item.labelKey), icon: item.icon }))} />
+
+          <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.source_note')}</p>
 
           {tab === 'general' && (
             <AdminGeneralSettingsTab
@@ -84,14 +101,7 @@ export default function AdminSettingsPage() {
             />
           )}
 
-          {state.canWriteSettings && state.hasUnsavedChanges && (
-            <div className="sticky bottom-tabbar z-20 flex flex-wrap items-center justify-end gap-3 rounded-3xl border border-line bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:bg-dream-surface lg:bottom-4">
-              <span role="status" className="text-sm font-bold text-gray-700 dark:text-gray-200">{t('server_settings.tab_unsaved_badge')}</span>
-              <button type="button" onClick={() => void state.save()} disabled={state.saving} className="btn-puffy inline-flex min-h-11 items-center justify-center gap-2 px-6 text-sm disabled:opacity-50">
-                <Save size={17} aria-hidden="true" /> {state.saving ? t('settings.saving_button') : t('settings.save_button')}
-              </button>
-            </div>
-          )}
+          {(runtime.dirty || (state.canWriteSettings && state.hasUnsavedChanges)) && <SettingsSaveBar saving={runtime.saving || state.saving} onSave={() => void saveAll()} />}
         </div>
       )}
 
@@ -127,6 +137,19 @@ export default function AdminSettingsPage() {
         onCancel={() => state.setConfirmSftpRestart(false)}
         onConfirm={state.confirmRestartSftp}
       />
+    </>
+  )
+}
+
+export default function AdminSettingsPage() {
+  const { t } = useI18n()
+  return (
+    <AppLayout requiredPermission="menu.settings.read" title={t('settings.title')} maxWidth="form">
+      <RuntimeSettingsProvider>
+        <SettingFocusProvider>
+          <AdminSettings />
+        </SettingFocusProvider>
+      </RuntimeSettingsProvider>
     </AppLayout>
   )
 }

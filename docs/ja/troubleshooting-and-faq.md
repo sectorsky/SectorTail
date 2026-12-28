@@ -45,7 +45,7 @@ SectorTail が停止しているか、再起動中か、ネットワークがつ
 - **対処**: 外部ストレージや追加マウント先を使う場合は `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に許可ディレクトリを追加して再起動してください。
 
 ### LAN 内 NAS 等へのリモートバックアップ接続が拒否される (`private network`)
-- **対処**: ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域は SSRF 防止のため**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 帯も遮断されるため、信頼済み LAN 内 NAS や自前 S3/MinIO へ接続する場合のみ `BACKUP_ALLOW_PRIVATE_NETWORK=true` を明示設定してください。
+- **対処**: ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域は SSRF 防止のため**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 帯も遮断されるため、信頼済み LAN 内 NAS や自前 S3/MinIO へ接続する場合のみ、「全体の設定」の「基本」で許可するか、`BACKUP_ALLOW_PRIVATE_NETWORK=true` を設定してください。
 
 ### Windows 環境でのポート・ファイルロック注意
 - Windows ファイアウォールで `3000/tcp`（直結バックエンド利用時は `11443/tcp`）を許可し、書込中ログファイルを排他ロックするテキストエディタで開かないでください。閲覧には `/api/admin/logs/tail`（管理画面ログビューア）または PowerShell `Get-Content -Wait` を推奨します。

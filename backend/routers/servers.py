@@ -2313,7 +2313,7 @@ async def import_world_endpoint(
     if not server:
         raise HTTPException(404, detail="i18n:api.servers.not_found")
 
-    max_bytes = int(settings.IMPORT_MAX_ARCHIVE_BYTES)
+    max_bytes = int(settings.IMPORT_MAX_EXTRACT_BYTES)
     tmp_fd, tmp_path = tempfile.mkstemp(prefix="sectortail-world-import-", suffix=".zip")
     os.close(tmp_fd)
     total_size = 0

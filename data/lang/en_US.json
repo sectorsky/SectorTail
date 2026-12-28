@@ -1379,26 +1379,18 @@
     "timezone_current": "Current timezone:",
     "timezone_common": "Common Timezones",
     "timezone_others": "Others",
-    "backup_max_count": "Backups to keep",
-    "metrics_interval": "Record every (seconds)",
     "auto_restart": "Restart automatically after a crash",
     "sftp_section": "File access by SFTP",
     "sftp_desc": "Work with server files directly from apps such as FileZilla.",
     "sftp_protocol": "Protocol: SFTP",
     "sftp_auth": "Same as SectorTail",
-    "env_section": "Values in .env",
-    "env_desc": "Settings read at startup, such as ports. To change them, edit the .env file and restart SectorTail.",
+    "env_section": "Settings only .env can change",
+    "env_desc": "These affect startup or safety, so this page cannot change them. Edit the .env file and restart SectorTail instead.",
     "save_button": "Save settings",
     "saving_button": "Saving…",
     "load_error": "Couldn't load the settings",
     "save_success": "Settings saved",
     "save_error": "Couldn't save",
-    "env_keys": {
-      "APP_PORT": "Backend Port",
-      "SFTP_PORT": "SFTP Port",
-      "CURSEFORGE_API_KEY": "CurseForge API Key",
-      "DISCORD_BOT_TOKEN": "Global Discord Bot Token"
-    },
     "language_auto_detect": "Auto-detect system language",
     "language_preview": "Preview active",
     "apply_lang_btn": "Use this language",
@@ -1408,8 +1400,7 @@
     "tz_search_hint": "e.g. Tokyo, +9, America",
     "tz_no_results": "Nothing found",
     "sftp_mfa_note": "People with two-step sign-in also need their code.",
-    "env_not_set": "Not set",
-    "env_unavailable": "Couldn't read .env.",
+    "env_unavailable": "The list could not be loaded.",
     "oauth_section": {
       "title": "Cloud storage",
       "description": "Needed to save backups to Google Drive, OneDrive, or Dropbox. Create an app on their developer page and enter its ID and secret here.",
@@ -1445,12 +1436,12 @@
     "privacy_section": "How long records are kept",
     "privacy_player_names": "Older records are deleted automatically. Change the days for each server in its settings. Player names are not recorded.",
     "privacy_hash_policy": "To count players, only codes that can't be turned back (SHA-256) are used. The way they are made changes every 90 days, and they are deleted within 30 days.",
-    "retention_zero_days": "0 days keeps records forever. The default is 30 days. Summaries are kept for 90 days (5 minutes), 366 days (hourly), and 1825 days (daily).",
+    "retention_zero_days": "A server without its own number uses \"Days to keep records\" under Basics. 0 days keeps records forever. Summaries are kept for 90 days (5 minutes), 366 days (hourly), and 1825 days (daily).",
     "retention_keep_forever_short": "Forever",
     "invalid_jmx_url": "Use a URL on this computer (127.0.0.1)",
     "tab_general": "Basics",
     "tab_integrations": "Outside services",
-    "tab_advanced": "Records & environment",
+    "tab_advanced": "Advanced",
     "sftp_restart_confirm": "People who are connected will be disconnected for a moment.",
     "jmx_enabled_label": "Record from JMX",
     "jmx_loopback_hint": "For security, only this computer (127.0.0.1) is allowed.",
@@ -1461,9 +1452,6 @@
     "retention_run_confirm": "Records past their period will be deleted. This can't be undone.",
     "retention_run_success": "Deleted {count} old record(s)",
     "sftp_disabled_badge": "Off",
-    "sftp_disabled_hint": "To use it, set SFTP_ENABLED=true in .env and restart SectorTail.",
-    "tip_backup_max_count": "Used when a backup setting has no number of its own. The oldest are deleted first.",
-    "tip_metrics_interval": "For CPU, memory, and so on. Shorter gives more detail but adds load and data (5–3600).",
     "tip_auto_restart": "Can be changed for each server.",
     "jmx_guide_toggle": "How to set up JMX Exporter",
     "jmx_guide_desc": "Replace /path/to/ with where you put the files.",
@@ -1488,7 +1476,210 @@
     "retention_days": "{days} days (older than {date} is deleted)",
     "retention_summary_of": "Summary ({step})",
     "retention_run_confirm_title": "Delete old records?",
-    "jmx_guide_label": "Add this to the server's Java options"
+    "jmx_guide_label": "Add this to the server's Java options",
+    "env_list_title": "Show them and why",
+    "source_note": "Settings not marked \"Changed\" use the value from .env or the default.",
+    "discord_search": "Discord connections",
+    "api_keys_section": "Keys for outside services",
+    "api_keys_desc": "Stored encrypted. Once saved, only the last 4 characters are shown.",
+    "limits_section": "Limits and waiting times",
+    "limits_desc": "You normally never need to change these. Adjust them if large files or a slow connection cause trouble.",
+    "limits_transfer": "Imports and uploads",
+    "limits_download": "Downloads and updates",
+    "limits_more": "more",
+    "env_reasons": {
+      "startup": {
+        "title": "Decided at startup",
+        "desc": "A mistake would make this page unreachable."
+      },
+      "frontend": {
+        "title": "Screen service",
+        "desc": "A separate program reads these when it starts or is built."
+      },
+      "storage": {
+        "title": "Where data is stored",
+        "desc": "Changing these while running would lose track of the existing data."
+      },
+      "security": {
+        "title": "Safety",
+        "desc": "Loosening these invites attacks, and a mistake can lock everyone out."
+      },
+      "update_source": {
+        "title": "Where updates come from",
+        "desc": "If altered, a fake update could be installed."
+      },
+      "recovery": {
+        "title": "Emergency recovery for administrators",
+        "desc": "Used when nobody can log in, so it must work without this page."
+      }
+    },
+    "search_placeholder": "Search settings (e.g. backup, SFTP, login)"
+  },
+  "runtime_settings": {
+    "changed": "Changed",
+    "range": " ({min}–{max})",
+    "initial_env": "{value} in .env",
+    "initial_default": "Default: {value}",
+    "initial_none": "Not set in .env",
+    "reset": "Return to the initial value",
+    "remove_secret": "Remove",
+    "secret_registered": "Saved ({value})",
+    "secret_missing": "Not saved",
+    "on": "On",
+    "off": "Off",
+    "units": {
+      "seconds": "seconds",
+      "minutes": "minutes",
+      "days": "days",
+      "backups": "backups",
+      "megabytes": "MB",
+      "gigabytes": "GB",
+      "times": "times",
+      "files": "files",
+      "percent": "%",
+      "ports": "ports"
+    },
+    "amounts": {
+      "seconds": "{count} seconds",
+      "minutes": "{count} minutes",
+      "days": "{count} days",
+      "backups": "{count} backups",
+      "megabytes": "{count} MB",
+      "gigabytes": "{count} GB",
+      "times": "{count} times",
+      "files": "{count} files",
+      "percent": "{count}%",
+      "ports": "{count} ports"
+    },
+    "durations": {
+      "hour_1": "1 hour",
+      "hours_8": "8 hours",
+      "day_1": "1 day",
+      "days_7": "7 days",
+      "days_30": "30 days",
+      "year_1": "1 year",
+      "years_2": "2 years",
+      "forget": "Clear what browsers remember"
+    },
+    "fields": {
+      "BACKUP_MAX_COUNT": {
+        "label": "Backups to keep",
+        "hint": "Used when a backup setting has no number of its own. The oldest are deleted first."
+      },
+      "METRICS_INTERVAL_SECONDS": {
+        "label": "Record every",
+        "hint": "For CPU, memory, and so on. Shorter gives more detail but adds load and data."
+      },
+      "METRICS_RETENTION_DAYS": {
+        "label": "Days to keep records",
+        "hint": "Used when a server has no number of its own. 0 keeps records forever. If you lower it, older records are deleted for good."
+      },
+      "BACKUP_ALLOW_PRIVATE_NETWORK": {
+        "label": "Allow backups to devices on your own network",
+        "hint": "Turn this on to save to a NAS or similar. While on, SectorTail can also connect to other devices on the same network."
+      },
+      "BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS": {
+        "label": "Wait for commands run before and after a backup",
+        "hint": "A command that takes longer is stopped."
+      },
+      "CURSEFORGE_API_KEY": {
+        "label": "CurseForge API key",
+        "hint": "Needed to find and install mods and modpacks from CurseForge. You can get one from CurseForge for Studios."
+      },
+      "GITHUB_TOKEN": {
+        "label": "GitHub access token",
+        "hint": "Only needed if GitHub refuses update checks because of its request limit. A token without any permissions is enough."
+      },
+      "SFTP_ENABLED": {
+        "label": "Use SFTP"
+      },
+      "SFTP_HOST": {
+        "label": "Who can connect",
+        "hint": "With \"Other devices too\", people on the internet can also connect if your router forwards the port.",
+        "option_127_0_0_1": "Only this computer",
+        "option_0_0_0_0": "Other devices too"
+      },
+      "SFTP_PORT": {
+        "label": "SFTP port",
+        "hint": "With Docker, publish the same port in docker-compose.yml as well."
+      },
+      "IMPORT_CHUNK_SIZE_BYTES": {
+        "label": "Amount sent at a time",
+        "hint": "Lower this if a proxy in between rejects uploads as too large. Applies to the next upload."
+      },
+      "IMPORT_FOLDER_PARALLEL": {
+        "label": "Uploads at the same time",
+        "hint": "More can be faster, but may slow down other screens."
+      },
+      "IMPORT_MAX_EXTRACT_BYTES": {
+        "label": "Largest size to import",
+        "hint": "The total after extraction. Anything larger is refused."
+      },
+      "IMPORT_MAX_ENTRIES": {
+        "label": "Most files to import"
+      },
+      "IMPORT_MAX_COMPRESSION_RATIO": {
+        "label": "Highest compression ratio",
+        "hint": "Blocks files that are compressed abnormally in order to fill the disk. Raise it only if a safe file is refused."
+      },
+      "IMPORT_DECLARE_TOLERANCE_PERCENT": {
+        "label": "Allowed excess over the announced size",
+        "hint": "The size announced before an upload counts as 100%."
+      },
+      "IMPORT_INTERRUPT_MINUTES": {
+        "label": "Treat a stalled upload as interrupted after",
+        "hint": "An interrupted upload can be continued later."
+      },
+      "IMPORT_COMPLETED_RETENTION_DAYS": {
+        "label": "Days to keep import history and unfinished data"
+      },
+      "IMPORT_GC_INTERVAL_SECONDS": {
+        "label": "Clean up old imports every"
+      },
+      "IMPORT_PORT_SCAN_LIMIT": {
+        "label": "Ports to try for a free one",
+        "hint": "If the port of an imported server is taken, this many following numbers are tried."
+      },
+      "SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS": {
+        "label": "Wait to connect to a download source"
+      },
+      "SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS": {
+        "label": "Wait when no data arrives"
+      },
+      "SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS": {
+        "label": "Time for the whole server setup",
+        "hint": "Download and installation together. Make it longer if a slow connection keeps cutting it off."
+      },
+      "UPDATE_CHECK_CACHE_TTL": {
+        "label": "Check again for SectorTail updates after",
+        "hint": "0 asks GitHub every time the page is opened."
+      },
+      "UPDATE_MAX_ZIP_SIZE_MB": {
+        "label": "Largest update ZIP"
+      },
+      "JWT_EXPIRE_MINUTES": {
+        "label": "Stay logged in for",
+        "hint": "After this, people have to log in again. Applies from the next login. The longer it is, the greater the risk if a device is lost."
+      },
+      "HSTS_ENABLED": {
+        "label": "Make browsers use HTTPS only (HSTS)",
+        "hint": "Only works when opened over HTTPS. If you plan to give up HTTPS, first save the period below as \"Clear what browsers remember\" and have everyone open SectorTail once."
+      },
+      "HSTS_MAX_AGE": {
+        "label": "How long browsers remember to use HTTPS"
+      },
+      "MFA_ISSUER_NAME": {
+        "label": "Name shown in authenticator apps",
+        "hint": "Used for people who set up two-step login from now on. Colons (:) are not allowed."
+      },
+      "GRANT_EXPIRY_NOTIFY_MINUTES": {
+        "label": "Notify before a temporary permission ends"
+      },
+      "GRANT_EXPIRY_CHECK_INTERVAL_SECONDS": {
+        "label": "Check temporary permissions every",
+        "hint": "A longer interval delays the removal of permissions that have ended."
+      }
+    }
   },
   "login": {
     "title": "Welcome back!",
@@ -1924,7 +2115,7 @@
     "error_local_path_admin_only": "Non-administrators can only use local paths inside this server's own backup folder. Ask an administrator to configure any other location",
     "error_upload_name_exists": "A file with the same name already exists. Rename the file and upload it again",
     "error_password_query_forbidden": "Passing decryption password in URL query parameters is not allowed; request a download ticket instead",
-    "error_private_network_blocked": "Connecting to private network storage hosts is disabled by server configuration",
+    "error_private_network_blocked": "Connecting to devices on your own network is not allowed. An administrator can allow it under Shared settings > Basics",
     "error_storage_host_unresolvable": "Could not resolve storage hostname",
     "retention_presets_title": "Common choices",
     "retention_preset_7": "Newest 7",
@@ -5212,7 +5403,7 @@
     },
     "not_initialised": "SFTP service is not initialised",
     "auth_callback_not_configured": "SFTP authentication callback is not configured",
-    "disabled": "SFTP is turned off in .env",
+    "disabled": "SFTP is turned off",
     "tip_strict_host_key": "Verifies the remote SSH host fingerprint against the configured host key to prevent MITM attacks.",
     "tip_host_key": "Expected OpenSSH public host key (e.g., ssh-ed25519 AAAA...) when strict host key verification is enabled."
   },
@@ -5458,7 +5649,7 @@
     },
     "mods": {
       "file_url_required": "file_url and filename are required",
-      "curseforge_key_missing": "CURSEFORGE_API_KEY is not configured",
+      "curseforge_key_missing": "No CurseForge API key is saved. An administrator can add one under Shared settings > Outside services",
       "download_started": "Started downloading {key}",
       "invalid_download_url": "Download URL is not from an allowed domain",
       "unknown_provider": "Unknown provider",
@@ -5602,7 +5793,8 @@
       "invalid_language": "Invalid language code: {key}",
       "saved": "Settings saved",
       "invalid_webhook_url": "The webhook URL is invalid or not allowed ({reason})",
-      "invalid_range": "Value for \"{key}\" is out of range (must be an integer between {min} and {max})."
+      "invalid_range": "Value for \"{key}\" is out of range (must be an integer between {min} and {max}).",
+      "invalid_value": "The value of \"{key}\" is not valid."
     },
     "oauth": {
       "invalid_provider": "Unknown OAuth provider",
@@ -6306,7 +6498,9 @@
     "admin_desc": "Settings that apply to everyone who signs in.",
     "mfa_required_waiting": "{count} still need to set it up.",
     "mfa_policy_for": "Two-step sign-in for {name}",
-    "open_personal": "Two-step sign-in, passkeys, and devices"
+    "open_personal": "Two-step sign-in, passkeys, and devices",
+    "login_rules_title": "Login rules",
+    "login_rules_desc": "Used for everyone. Some changes ask you to confirm your identity."
   },
   "players_api.ban_not_supported_bedrock": "The standard BAN command is not supported on Bedrock Edition. Please edit permissions.json or use an external tool.",
   "java": {

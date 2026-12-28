@@ -787,6 +787,24 @@ def unify_uvicorn_loggers() -> None:
             noisy_logger.setLevel(logging.WARNING)
 
 
+def apply_runtime_log_settings(log_level: str, retention_days: int, max_bytes: int) -> None:
+    """
+    EN: Apply updated log settings to the live root logger handlers.
+    JA: 更新後のログ設定を稼働中のルートハンドラへ即時反映する。
+    """
+    resolved_level = resolve_log_level(log_level)
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.DEBUG if resolved_level == logging.DEBUG else logging.INFO)
+
+    for handler in root_logger.handlers:
+        if isinstance(handler, DailyCategoryFileHandler):
+            handler.retention_days = retention_days
+            handler.maxBytes = max_bytes
+            handler.setLevel(logging.DEBUG if resolved_level == logging.DEBUG else logging.INFO)
+        elif isinstance(handler, logging.StreamHandler):
+            handler.setLevel(resolved_level)
+
+
 def setup_logging(
     *,
     log_level: Optional[Union[str, int]] = None,

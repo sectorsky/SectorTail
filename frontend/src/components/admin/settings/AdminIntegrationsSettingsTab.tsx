@@ -8,7 +8,10 @@
  */
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { RefreshCw } from 'lucide-react'
+import ApiKeysCard from '@/components/admin/settings/ApiKeysCard'
+import RuntimeSettingField from '@/components/admin/settings/RuntimeSettingField'
 import DiscordCredentialsPanel from '@/components/discord/DiscordCredentialsPanel'
+import { Setting } from '@/components/server/settings/SettingFocus'
 import AdvancedSection from '@/components/ui/AdvancedSection'
 import CopyField from '@/components/ui/CopyField'
 import Field, { INPUT_CLASS } from '@/components/ui/Field'
@@ -64,36 +67,42 @@ export default function AdminIntegrationsSettingsTab({
 
   return (
     <div className="space-y-5">
-      <section className="card-puffy p-5 sm:p-6"><DiscordCredentialsPanel scope="global" /></section>
+      <Setting id="discord">
+        <section className="card-puffy p-5 sm:p-6"><DiscordCredentialsPanel scope="global" /></section>
+      </Setting>
 
-      <SectionCard title={t('settings.oauth_section.title')} description={t('settings.oauth_section.description')}>
-        <CopyField label={t('settings.oauth_section.redirect_uri_label')} value={`${origin}/oauth/callback`} />
-        <div className="space-y-3">
-          {OAUTH_PROVIDERS.map(({ key, label, guideKey }) => {
-            const registered = oauthClients.find((client) => client.provider === key)
-            const draft = oauthDrafts[key] || { client_id: '', client_secret: '' }
-            const edit = (patch: Partial<typeof draft>) => setOauthDrafts((current) => ({ ...current, [key]: { ...draft, ...patch } }))
-            const locked = oauthBusy === key || !canWriteSettings
-            return (
-              <AdvancedSection key={key} title={label} contents={[registered?.has_client_secret ? t('settings.oauth_section.registered') : t('settings.oauth_section.not_registered')]}>
-                <p className="text-sm text-gray-600 dark:text-gray-300">{t(guideKey)}</p>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field label={t('settings.oauth_section.client_id')}>
-                    <input type="text" value={draft.client_id} disabled={!canWriteSettings} onChange={(event) => edit({ client_id: event.target.value })} className={INPUT_CLASS} />
-                  </Field>
-                  <Field label={t('settings.oauth_section.client_secret')} hint={registered ? t('settings.oauth_section.client_secret_keep') : undefined}>
-                    <input type="password" autoComplete="new-password" value={draft.client_secret} disabled={!canWriteSettings} onChange={(event) => edit({ client_secret: event.target.value })} className={INPUT_CLASS} />
-                  </Field>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
-                  <button type="button" disabled={locked} onClick={() => void onSaveOauthClient(key)} className="btn-puffy min-h-11 px-6 text-sm disabled:opacity-50">{t('settings.oauth_section.save')}</button>
-                  {registered && <button type="button" disabled={locked} onClick={() => onRequestDeleteOauthClient(key)} className="btn-plain min-h-11 px-5 text-sm text-red-600 disabled:opacity-50 dark:text-red-300">{t('settings.oauth_section.delete')}</button>}
-                </div>
-              </AdvancedSection>
-            )
-          })}
-        </div>
-      </SectionCard>
+      <ApiKeysCard />
+
+      <Setting id="oauth">
+        <SectionCard title={t('settings.oauth_section.title')} description={t('settings.oauth_section.description')}>
+          <CopyField label={t('settings.oauth_section.redirect_uri_label')} value={`${origin}/oauth/callback`} />
+          <div className="space-y-3">
+            {OAUTH_PROVIDERS.map(({ key, label, guideKey }) => {
+              const registered = oauthClients.find((client) => client.provider === key)
+              const draft = oauthDrafts[key] || { client_id: '', client_secret: '' }
+              const edit = (patch: Partial<typeof draft>) => setOauthDrafts((current) => ({ ...current, [key]: { ...draft, ...patch } }))
+              const locked = oauthBusy === key || !canWriteSettings
+              return (
+                <AdvancedSection key={key} title={label} contents={[registered?.has_client_secret ? t('settings.oauth_section.registered') : t('settings.oauth_section.not_registered')]}>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{t(guideKey)}</p>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Field label={t('settings.oauth_section.client_id')}>
+                      <input type="text" value={draft.client_id} disabled={!canWriteSettings} onChange={(event) => edit({ client_id: event.target.value })} className={INPUT_CLASS} />
+                    </Field>
+                    <Field label={t('settings.oauth_section.client_secret')} hint={registered ? t('settings.oauth_section.client_secret_keep') : undefined}>
+                      <input type="password" autoComplete="new-password" value={draft.client_secret} disabled={!canWriteSettings} onChange={(event) => edit({ client_secret: event.target.value })} className={INPUT_CLASS} />
+                    </Field>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <button type="button" disabled={locked} onClick={() => void onSaveOauthClient(key)} className="btn-puffy min-h-11 px-6 text-sm disabled:opacity-50">{t('settings.oauth_section.save')}</button>
+                    {registered && <button type="button" disabled={locked} onClick={() => onRequestDeleteOauthClient(key)} className="btn-plain min-h-11 px-5 text-sm text-red-600 disabled:opacity-50 dark:text-red-300">{t('settings.oauth_section.delete')}</button>}
+                  </div>
+                </AdvancedSection>
+              )
+            })}
+          </div>
+        </SectionCard>
+      </Setting>
 
       <SectionCard
         title={t('settings.sftp_section')}
@@ -108,8 +117,12 @@ export default function AdminIntegrationsSettingsTab({
           <span aria-hidden="true" className={cn('h-3 w-3 rounded-full', sftpState === 'running' ? 'bg-green-500' : sftpState === 'stopped' ? 'bg-red-500' : 'bg-gray-400')} />
           {t(`settings.sftp_${sftpState}`)}
         </p>
-        {sftpDisabled && <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.sftp_disabled_hint')}</p>}
+        <RuntimeSettingField name="SFTP_ENABLED" />
         {sftpError && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-bold text-red-700 dark:bg-red-900/30 dark:text-red-200">{t('settings.sftp_last_error')}: {translateI18nText(sftpError, t)}</p>}
+        <div className="grid gap-5 md:grid-cols-2">
+          <RuntimeSettingField name="SFTP_HOST" />
+          <RuntimeSettingField name="SFTP_PORT" />
+        </div>
         {!sftpDisabled && (
           <>
             <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">

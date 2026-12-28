@@ -149,14 +149,19 @@ async def lifespan(app: FastAPI):
         logger.warning("SECRET_KEY is weak or using default placeholder. Allowed only in debug mode.")
     await init_db()
     await migrate_metrics_retention_days()
+    from database import AsyncSessionLocal as _ASL
+    from services import permission_service as _perm_svc
+    from services import runtime_settings
+
+    # EN: Settings changed in the app must be in effect before any service reads them.
+    # JA: アプリで変更した設定は、どのサービスが読むよりも前に反映しておく。
+    async with _ASL() as _db:
+        await runtime_settings.load(_db)
     set_startup_phase("seeding", database="ok", services="starting")
     await create_default_admin()
     # EN: Seed initial permissions and system roles; associate system admin role to admin user.
     # JA: 初期 permission と system role をシード投入し、既存 admin ユーザーに system admin ロールを紐付ける。
     await create_default_roles_and_permissions()
-    from database import AsyncSessionLocal as _ASL
-    from services import permission_service as _perm_svc
-
     async with _ASL() as _db:
         await _perm_svc.seed_metrics_read_compatibility(_db)
         await _perm_svc.seed_alert_permissions_compatibility(_db)

@@ -399,7 +399,7 @@ async def sync_panel_upnp(db: Optional[AsyncSession] = None) -> None:
     """
     async def _run(session: AsyncSession) -> None:
         cfg = await get_network_settings(session)
-        panel_port = int(getattr(settings, "BACKEND_PORT", 11443) or 11443)
+        panel_port = int(settings.APP_PORT)
         if not cfg["panel_upnp_enabled"]:
             gateway = await upnp_service.discover_upnp_gateway(timeout=1.0)
             if gateway is not None:

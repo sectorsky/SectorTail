@@ -92,3 +92,52 @@ Before committing code or documentation, verify these portability invariants so 
 python3 scripts/check_comments.py --strict
 python3 scripts/check_docs_sync.py --strict --require-full-tree
 ```
+
+---
+
+<a id="adding-an-env-setting"></a>
+## 7. Adding or Changing an `.env` Setting
+
+Most settings that start from `.env` can also be changed in the app. [setting_registry.py](../../backend/core/setting_registry.py) decides which ones, and [runtime_settings.py](../../backend/services/runtime_settings.py) puts saved changes into effect on top of the values from `.env`.
+
+### Choose where it can be changed
+
+- **Changeable in the app (`APP_SETTINGS`)**: A wrong value can be corrected on the same screen, and the new value can take effect without a restart. Set `protected=True` for secrets and for anything that widens exposure, which then requires an administrator and re-authentication.
+- **`.env` only (`ENV_ONLY_SETTINGS`)**: A wrong value could stop startup, lock users out, weaken a security boundary, or redirect updates. Choose the reason shown on the settings screen.
+
+### Steps
+
+1. Define the setting with its default and validation in [config.py](../../backend/core/config.py). For a variable read only by the frontend, add it to `FRONTEND_KNOWN_ENV_VARS` in [check_config.py](../../scripts/check_config.py) instead.
+2. Add it to [`.env.example`](../../.env.example) with `EN:` / `JA:` comments. If the app can change it, put `# [app: <screen> / <画面>]` directly above.
+3. Classify it in `setting_registry.py`. The range there applies to changes made in the app only, and it must include the default.
+4. If the app can change it, also add:
+   - the label and hint under `runtime_settings.fields.<NAME>` in both language files
+   - the unit in [runtimeSettings.ts](../../frontend/src/lib/runtimeSettings.ts), if the number has one
+   - `<RuntimeSettingField name="<NAME>" />` on the screen where people would look for it
+   - an entry in [adminSettingsIndex.ts](../../frontend/src/lib/adminSettingsIndex.ts), so the search finds it
+5. Read `settings.<NAME>` at the moment it is needed. A copy kept in a module constant or taken before a loop does not follow changes made in the app. If a running service has to be restarted, do so in `update_runtime_settings` ([settings.py](../../backend/routers/settings.py)), as SFTP does.
+6. Describe it in [Configuration](configuration.md) in both languages: once with its default in Section 2 or 3, and once in the tables of what can be changed where, including the range.
+
+To remove a setting, delete it from all of these places. A line left in a user's `.env` is ignored and does not affect startup.
+
+### Checks
+
+```bash
+python3 scripts/check_config.py
+python3 scripts/check_i18n.py
+.venv/bin/python -m pytest -W default backend/tests/test_runtime_settings.py backend/tests/test_config.py
+(cd frontend && npm run test:unit -- src/__tests__/runtimeSettings.test.tsx)
+```
+
+Together they cover every step above:
+
+| Forgotten or left over | Reported by |
+|---|---|
+| Entry in `.env.example`, its `[app: ...]` mark, or the classification | `check_config.py` |
+| Label, name of a choice, or text of a reason in either language | `check_config.py` |
+| Description, table row, or range in either configuration reference | `check_config.py` |
+| Code that reads a setting that does not exist | `check_config.py` |
+| Default outside the range offered in the app | `test_runtime_settings.py` |
+| Search entry, input on a page, or unit of a number | `runtimeSettings.test.tsx` |
+
+They cannot judge whether the wording is clear or the place is the right one, so look at the screen as well.

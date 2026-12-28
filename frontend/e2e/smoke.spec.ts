@@ -179,6 +179,28 @@ test.describe.serial('SectorTail critical browser smoke flow', () => {
     await expect(sftpRestartBtn).toBeDisabled({ timeout: 10_000 })
     await assertNoRawI18nKeys(page)
 
+    // EN: Verify the search leads to a setting from .env, and that a change to it can be saved and undone.
+    // JA: 検索から .env の設定へ移動でき、変更の保存と取り消しができることを検証する。
+    await page.getByRole('combobox', { name: /Search settings|設定を検索/ }).fill('IMPORT_MAX_ENTRIES')
+    await page.keyboard.press('Enter')
+    const entryLimit = page.locator('[data-setting="IMPORT_MAX_ENTRIES"]')
+    const saveSettings = page.getByRole('button', { name: /Save settings|設定を保存/ })
+    await expect(entryLimit.locator('input')).toBeFocused({ timeout: 10_000 })
+    await expect(entryLimit.locator('input')).toHaveValue('1000000')
+    await entryLimit.locator('input').fill('5000')
+    await saveSettings.click()
+    await expect(saveSettings).toHaveCount(0)
+    await expect(entryLimit).toContainText(/Changed|変更済み/)
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('combobox', { name: /Search settings|設定を検索/ }).fill('IMPORT_MAX_ENTRIES')
+    await page.keyboard.press('Enter')
+    await expect(entryLimit.locator('input')).toHaveValue('5000')
+    await entryLimit.getByRole('button', { name: /Return to the initial value|初期値に戻す/ }).click()
+    await saveSettings.click()
+    await expect(saveSettings).toHaveCount(0)
+    await expect(entryLimit.locator('input')).toHaveValue('1000000')
+    await assertNoRawI18nKeys(page)
+
     // EN: Verify /admin/logs offers translated kinds of logs and says which part of SectorTail wrote each file.
     // JA: /admin/logs で、ログの種類が翻訳されて選べ、各ファイルを書いた部分が示されることを検証する。
     await page.goto('/admin/logs', { waitUntil: 'networkidle' })

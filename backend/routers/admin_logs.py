@@ -27,24 +27,20 @@ from core import config as _config_mod
 from core.dependencies import AdminUser, DbSession
 from core.logging import (
     LOG_LEVEL_MAP,
-    DailyCategoryFileHandler,
     get_category_log_path,
     get_logger,
-    resolve_log_level,
 )
 from core.rate_limiter import limiter
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from models import AppSetting
 from pydantic import BaseModel, Field, field_validator
-from services import audit_service
+from services import audit_service, runtime_settings
 from services.admin_log_archive_service import (
     list_archive_log_entries_sync,
     read_archive_entry_tail_sync,
     snapshot_archive_entry_sync,
 )
 from services.audit_service import AuditAction
-from sqlalchemy import select
 
 router = APIRouter()
 logger = get_logger("app.admin_logs")
@@ -286,6 +282,19 @@ class AdminLogSettingsUpdate(BaseModel):
         return v
 
 
+def _current_log_settings() -> dict[str, str | int]:
+    """
+    EN: Log level, retention, and file size currently in effect.
+    JA: 現在有効なログレベル、保持日数、ファイルサイズの上限を返す。
+    """
+    current = _config_mod.settings
+    return {
+        "log_level": current.LOG_LEVEL,
+        "log_retention_days": current.LOG_RETENTION_DAYS,
+        "log_max_bytes": current.LOG_MAX_BYTES,
+    }
+
+
 def _read_log_tail_sync(target: Path, max_lines: int) -> tuple[list[str], int]:
     """
     EN: Read up to the last max_lines UTF-8 lines and byte size from a verified log file.
@@ -294,28 +303,6 @@ def _read_log_tail_sync(target: Path, max_lines: int) -> tuple[list[str], int]:
     with target.open("r", encoding="utf-8", errors="replace") as handle:
         tail = [line.rstrip("\r\n") for line in deque(handle, maxlen=max_lines)]
     return tail, target.stat().st_size
-
-
-def _apply_runtime_log_settings(log_level: str, retention_days: int, max_bytes: int) -> None:
-    """
-    EN: Synchronize in-memory configuration and live root logger handlers with updated settings.
-    JA: 更新後のログ設定をメモリ上コンフィグと稼働中ルートハンドラへ即時反映する。
-    """
-    _config_mod.settings.LOG_LEVEL = log_level
-    _config_mod.settings.LOG_RETENTION_DAYS = retention_days
-    _config_mod.settings.LOG_MAX_BYTES = max_bytes
-
-    resolved_level = resolve_log_level(log_level)
-    root_logger = logging.getLogger()
-    root_logger.setLevel(logging.DEBUG if resolved_level == logging.DEBUG else logging.INFO)
-
-    for handler in root_logger.handlers:
-        if isinstance(handler, DailyCategoryFileHandler):
-            handler.retention_days = retention_days
-            handler.maxBytes = max_bytes
-            handler.setLevel(logging.DEBUG if resolved_level == logging.DEBUG else logging.INFO)
-        elif isinstance(handler, logging.StreamHandler):
-            handler.setLevel(resolved_level)
 
 
 @router.get("")
@@ -510,27 +497,7 @@ async def get_admin_log_settings(
     EN: Return effective system log level and file rotation/retention policy settings.
     JA: 現在有効なシステムログレベルおよびファイルローテーション・保持期間設定を返却する。
     """
-    keys = ("log_level", "log_retention_days", "log_max_bytes")
-    rows = (await db.execute(select(AppSetting).where(AppSetting.key.in_(keys)))).scalars().all()
-    stored = {row.key: row.value for row in rows}
-
-    level = str(stored.get("log_level") or _config_mod.settings.LOG_LEVEL).strip().upper()
-    if level not in LOG_LEVEL_MAP:
-        level = _config_mod.settings.LOG_LEVEL
-    try:
-        retention_days = int(stored["log_retention_days"]) if "log_retention_days" in stored else int(_config_mod.settings.LOG_RETENTION_DAYS)
-    except (TypeError, ValueError):
-        retention_days = int(_config_mod.settings.LOG_RETENTION_DAYS)
-    try:
-        max_bytes = int(stored["log_max_bytes"]) if "log_max_bytes" in stored else int(_config_mod.settings.LOG_MAX_BYTES)
-    except (TypeError, ValueError):
-        max_bytes = int(_config_mod.settings.LOG_MAX_BYTES)
-
-    return {
-        "log_level": level,
-        "log_retention_days": retention_days,
-        "log_max_bytes": max_bytes,
-    }
+    return _current_log_settings()
 
 
 @router.patch("/settings")
@@ -545,64 +512,20 @@ async def update_admin_log_settings(
     EN: Update persisted and active system log level and rotation settings with audit logging.
     JA: システムログレベルおよびローテーション設定を永続化・即時反映し、監査ログへ記録する。
     """
-    updates: dict[str, str] = {}
-    if body.log_level is not None:
-        updates["log_level"] = body.log_level
-    if body.log_retention_days is not None:
-        updates["log_retention_days"] = str(body.log_retention_days)
-    if body.log_max_bytes is not None:
-        updates["log_max_bytes"] = str(body.log_max_bytes)
-
-    if updates:
-        existing_rows = (
-            await db.execute(select(AppSetting).where(AppSetting.key.in_(tuple(updates.keys()))))
-        ).scalars().all()
-        existing_map = {row.key: row for row in existing_rows}
-        for key, value in updates.items():
-            row = existing_map.get(key)
-            if row is not None:
-                row.value = value
-            else:
-                db.add(AppSetting(key=key, value=value))
-
-    all_keys = ("log_level", "log_retention_days", "log_max_bytes")
-    rows = (await db.execute(select(AppSetting).where(AppSetting.key.in_(all_keys)))).scalars().all()
-    stored = {row.key: row.value for row in rows}
-    stored.update(updates)
-
-    eff_level = str(stored.get("log_level") or _config_mod.settings.LOG_LEVEL).strip().upper()
-    if eff_level not in LOG_LEVEL_MAP:
-        eff_level = _config_mod.settings.LOG_LEVEL
-    try:
-        eff_retention = int(stored["log_retention_days"]) if "log_retention_days" in stored else int(_config_mod.settings.LOG_RETENTION_DAYS)
-    except (TypeError, ValueError):
-        eff_retention = int(_config_mod.settings.LOG_RETENTION_DAYS)
-    try:
-        eff_max_bytes = int(stored["log_max_bytes"]) if "log_max_bytes" in stored else int(_config_mod.settings.LOG_MAX_BYTES)
-    except (TypeError, ValueError):
-        eff_max_bytes = int(_config_mod.settings.LOG_MAX_BYTES)
-
-    _apply_runtime_log_settings(eff_level, eff_retention, eff_max_bytes)
-
+    values = {name.upper(): value for name, value in body.model_dump(exclude_none=True).items()}
+    changes = await runtime_settings.stage(db, values)
+    submitted = _current_log_settings() | {change.spec.key: change.value for change in changes}
     audit_service.record(
         db,
         AuditAction.ADMIN_LOGS_SETTINGS_UPDATE,
         actor=admin,
         target="admin_logs_settings",
-        detail={
-            "log_level": eff_level,
-            "log_retention_days": eff_retention,
-            "log_max_bytes": eff_max_bytes,
-        },
+        detail=submitted,
         request=request,
     )
     await db.commit()
-
-    return {
-        "log_level": eff_level,
-        "log_retention_days": eff_retention,
-        "log_max_bytes": eff_max_bytes,
-    }
+    runtime_settings.apply(changes)
+    return _current_log_settings()
 
 
 @router.get("/download")

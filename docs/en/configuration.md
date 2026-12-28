@@ -8,14 +8,42 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 
 ## 1. Configuration Principles & Evaluation Precedence
 
-1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.14`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
+1. **Application Metadata SSOT ([data/app-info.json](../../data/app-info.json))**: Product name (`SectorTail`), version (`0.0.15`), copyright, and license live solely in `data/app-info.json` and sync to frontend artifacts via `node frontend/scripts/sync-app-info.js`. Defining `APP_NAME` or `APP_VERSION` in `.env.example` is prohibited.
 2. **Template vs Runtime Separation**: [`.env.example`](../../.env.example) is tracked in Git; setup/startup launchers invoke `scripts/init_env.py` to generate `.env` with a 64-char random `SECRET_KEY` on first run while preserving existing `.env` files untouched.
 3. **Precedence Order (Highest Priority First)**:
    1. Process / container environment variables (`export KEY=...`)
    2. Root `.env` file (`_PROJECT_ROOT / ".env"`, loaded regardless of working directory)
    3. Defaults declared in `Settings` ([backend/core/config.py](../../backend/core/config.py))
    4. `data/app-info.json` defaults for identity fields
-   *(Selected runtime operational settings stored in `AppSetting`, such as admin log levels, override static settings once configured via UI/API.)*
+
+   Settings changed in the app are stored in the `app_settings` table and take priority over all of the above. See the next section for which ones and how.
+
+### Settings You Can Change in the App
+
+Settings from `.env` that cannot break startup or safety when set wrongly can be changed on screen without a restart. The `.env` file is never rewritten.
+
+- **Storage & priority**: Only changed settings are stored in `app_settings`. The screen marks them as "Changed" and shows the original value. "Return to the initial value" deletes the stored row, so the value again comes from the environment, `.env`, or the default, in that order.
+- **Unusable stored values**: A value out of range, or one that can no longer be decrypted after `SECRET_KEY` changed, is ignored with a warning in the log. It never prevents startup.
+- **Permissions**: `menu.settings.write` is required. Settings marked ※ also require an administrator who confirms their identity (re-authentication). The audit log keeps the old and new values (for secrets, only the fact that they changed).
+- **Source of truth**: [backend/core/setting_registry.py](../../backend/core/setting_registry.py). Every new `.env` setting must be classified there.
+
+| Screen | Settings (range offered in the app) |
+|---|---|
+| Shared settings > Basics | `BACKUP_MAX_COUNT` (1–1000), `METRICS_INTERVAL_SECONDS` (5–3600), `METRICS_RETENTION_DAYS` (0–3650, 0 keeps forever), `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS` (1–3600), `BACKUP_ALLOW_PRIVATE_NETWORK` ※ |
+| Shared settings > Outside services | `CURSEFORGE_API_KEY` ※, `GITHUB_TOKEN` ※ (both stored encrypted), `SFTP_ENABLED` ※, `SFTP_PORT` ※ (1024–65535), `SFTP_HOST` ※ (`127.0.0.1` / `0.0.0.0`). SFTP restarts by itself when a value changes |
+| Shared settings > Advanced | `IMPORT_CHUNK_SIZE_BYTES` (1–64 MiB), `IMPORT_FOLDER_PARALLEL` (1–4), `IMPORT_MAX_EXTRACT_BYTES` (1 GiB–10 TiB), `IMPORT_MAX_COMPRESSION_RATIO` (10–10000), `IMPORT_MAX_ENTRIES` (1000–10000000), `IMPORT_DECLARE_TOLERANCE_PERCENT` (100–200), `IMPORT_INTERRUPT_MINUTES` (5–1440), `IMPORT_COMPLETED_RETENTION_DAYS` (1–365), `IMPORT_GC_INTERVAL_SECONDS` (10–3600), `IMPORT_PORT_SCAN_LIMIT` (10–10000), `SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS` (5–300), `SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS` (10–1800), `SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS` (60–86400), `UPDATE_CHECK_CACHE_TTL` (0–86400), `UPDATE_MAX_ZIP_SIZE_MB` (50–2048) |
+| Sign-in security for everyone | `JWT_EXPIRE_MINUTES` ※ (15–43200, from the next login), `HSTS_ENABLED` ※, `HSTS_MAX_AGE` ※ (0–63072000), `MFA_ISSUER_NAME` (up to 64 characters), `GRANT_EXPIRY_NOTIFY_MINUTES` (5–10080), `GRANT_EXPIRY_CHECK_INTERVAL_SECONDS` (10–3600), `WEBAUTHN_RP_ID` ※ / `WEBAUTHN_RP_NAME` ※ / `WEBAUTHN_ORIGINS` ※ |
+| System logs | `LOG_LEVEL`, `LOG_RETENTION_DAYS` (0–3650), `LOG_MAX_BYTES` (0–1 GiB). Administrators only |
+
+The ranges apply to changes made in the app only. Values in `.env` follow the constraints in Section 2. The following settings can be changed in `.env` only. The "Advanced" tab lists them with the reasons under "Settings only .env can change".
+
+| Reason | Settings |
+|---|---|
+| Decided at startup, and a mistake would make the screens unreachable | `APP_HOST`, `APP_PORT`, `APP_DEBUG`, `SSL_CERTFILE`, `SSL_KEYFILE`, `SECTOR_TAIL_CONTAINER`, and the variables in Section 3 |
+| Where data is stored | `DATABASE_URL`, `SERVERS_DIR`, `BACKUP_DIR`, `JAVA_DIR`, `DATA_DIR`, `LOG_DIR` |
+| Would weaken protection or lock everyone out | `SECRET_KEY`, `JWT_ALGORITHM`, `COOKIE_SECURE_MODE`, `CORS_ORIGINS`, `PROXY_TRUSTED_HOSTS`, `MFA_PENDING_TOKEN_TTL_MINUTES`, `REAUTH_TOKEN_TTL_MINUTES`, `BACKUP_ALLOWED_LOCAL_ROOTS` |
+| Could redirect updates to another source | `GITHUB_REPO`, `GITHUB_API_BASE_URL` |
+| Emergency recovery that must work without the screens | `ADMIN_RECOVERY_TRIGGER_ENABLED`, `ADMIN_RECOVERY_TEMP_PASSWORD_TTL_MINUTES` |
 
 ---
 
@@ -40,7 +68,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 | `SERVERS_DIR` / `BACKUP_DIR` / `JAVA_DIR` / `DATA_DIR` | `./servers`, `./backups`, `./java_runtimes`, `./data` | Persistent storage roots |
 | `SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS` / `SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS` / `SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS` | `30` / `60` / `900` | Server JAR/Bedrock/installer HTTP connect timeout, stalled read timeout, and total download/setup ceiling (all `> 0` seconds) |
 | `BACKUP_MAX_COUNT` / `BACKUP_ALLOWED_LOCAL_ROOTS` / `BACKUP_ALLOW_PRIVATE_NETWORK` / `BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS` | `10` / `""` / `false` / `300` | Retention cap (`> 0`), extra permitted local backup roots, RFC1918/ULA LAN opt-in (loopback/metadata always blocked), hook timeout (`1–3600`) |
-| `METRICS_INTERVAL_SECONDS` / `METRICS_RETENTION_DAYS` | `10` / `30` | Live sampling interval (`> 0`) & retention config value (`> 0`; note raw DB cleanup uses `AppSetting["metrics_retention_days_default"]`, default `30`) |
+| `METRICS_INTERVAL_SECONDS` / `METRICS_RETENTION_DAYS` | `10` / `30` | Live sampling interval (`> 0`) & retention config value (`> 0`; used for servers without a number of their own, and older records are deleted daily) |
 | `metrics_player_probe_mode` *(AppSetting)* | `auto` | Admin UI monitoring mode: `auto` (SLP/RakNet + log tracking, 5m-cooldown drift sync), `log_only` (zero Ping/list), or `console_list` (legacy `list` on supported game servers only) |
 | `metrics_console_probe_interval_seconds` *(AppSetting)* | `60` | Admin UI minimum interval (`10–3600`s) between stdin TPS/MSPT commands when RCON is disabled |
 | `LOG_LEVEL` / `LOG_DIR` / `LOG_RETENTION_DAYS` / `LOG_MAX_BYTES` | `INFO` / `logs` / `14` / `10485760` | Level name/numeric (`DEBUG`..`CRITICAL`, `FATAL`->`CRITICAL`, `WARN`->`WARNING`, `10–50`), root log dir, retention days (`>= 0`), rotation bytes (`>= 0`) |
@@ -50,7 +78,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 | `IMPORT_GC_INTERVAL_SECONDS` / `IMPORT_PORT_SCAN_LIMIT` | `60` / `200` | Import GC interval (`> 0`), port scan limit (`> 0`) |
 | `GITHUB_REPO` / `GITHUB_API_BASE_URL` / `GITHUB_TOKEN` / `UPDATE_CHECK_CACHE_TTL` / `UPDATE_MAX_ZIP_SIZE_MB` | `sectorsky/SectorTail`, `https://api.github.com`, `""`, `7200`, `250` | Upstream release source, optional API token, cache TTL (`>= 0`), manual ZIP cap MB (`>= 1`) |
 | `SECTOR_TAIL_CONTAINER` | `false` (`1` in Docker) | Blocks in-place ZIP updates with HTTP `409` inside OCI containers (also auto-detects `/.dockerenv`) |
-| `DISCORD_BOT_TOKEN` / `DISCORD_GUILD_ID` / `CURSEFORGE_API_KEY` | `""` | Optional startup Discord bot fallback and CurseForge search API key |
+| `CURSEFORGE_API_KEY` | `""` | CurseForge search API key. Discord bots are set up in the app only |
 | `SSL_CERTFILE` / `SSL_KEYFILE` | `""` | Optional TLS certificate & key paths when terminating TLS directly |
 
 ---
@@ -71,7 +99,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 |---|---|---|---|
 | `PUID` / `PGID` | `docker-compose.yml` / `docker-entrypoint.sh` | `1000` / `1000` | Host volume UID/GID remapping when container starts as `root` (`user: "0:0"`) before `gosu sectortail` |
 | `TZ` | `docker-compose.yml` | `UTC` | Container timezone configuration |
-| `SECTOR_TAIL_HOME` | `backend/core/config.py` | `""` | Optional explicit root override for runtime path discovery |
+| `SECTOR_TAIL_HOME` | `docker-entrypoint.sh` / `recover_admin.py` / launchers | `/app` (in the container) | Directory where SectorTail is installed |
 | `HOST` / `PORT` | `startup_supervisor.py` / launchers | *(unset)* (`APP_HOST` / `APP_PORT` default) | Optional process-level uvicorn host/port override taking precedence over `.env` `APP_HOST`/`APP_PORT` when explicitly set by caller |
 | `SECTOR_TAIL_NEXT_LOG_FILE` / `SECTOR_TAIL_NEXT_LOG_REDIRECTED` | `frontend/scripts/run-next.js` | internal | Runtime log file coordination flags managed by the Next.js launcher wrapper |
 
@@ -82,7 +110,7 @@ This reference defines SectorTail's configuration hierarchy, Single Source of Tr
 
 ## 4. Automated Config Verification (`scripts/check_config.py`)
 
-Run [scripts/check_config.py](../../scripts/check_config.py) to verify every setting defined in `backend/core/config.py` matches `.env.example`, no secret names leak into `NEXT_PUBLIC_*`, and SSOT keys stay clean:
+Run [scripts/check_config.py](../../scripts/check_config.py) to verify every setting defined in `backend/core/config.py` matches `.env.example`, no secret names leak into `NEXT_PUBLIC_*`, SSOT keys stay clean, every setting is classified as changeable in the app or `.env` only, the on-screen texts and the tables in this guide cover the same settings and ranges, and no code reads a setting that does not exist:
 
 ```bash
 python3 scripts/check_config.py
