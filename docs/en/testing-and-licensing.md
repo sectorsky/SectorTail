@@ -19,7 +19,7 @@ Run backend and repository-wide audits from the project root, and frontend check
 | **Frontend Production Build** | `cd frontend && npm run build` | App Router compilation, CSS bundle, `@serwist/next` SW bundling |
 | **Playwright E2E Smoke** | `cd frontend && npm run test:e2e` | Chromium headless boot, redirect/login smoke flow |
 | **Metadata SSOT Check** | `python3 scripts/check_app_info_sync.py` | Verifies `data/app-info.json` matches 10 metadata targets plus every version string and latest-release link in the docs |
-| **Config Parity Check** | `python3 scripts/check_config.py` | Verifies `.env.example`, `Settings`, `NEXT_PUBLIC_*` hygiene |
+| **Config Parity Check** | `python3 scripts/check_config.py` | Verifies `.env.example`, `Settings`, `NEXT_PUBLIC_*` hygiene, and that every setting is classified, labelled, and documented |
 | **Bilingual Comments** | `python3 scripts/check_comments.py --strict` | Verifies `EN:`/`JA:` docstrings and blocks forbidden phase/history comments |
 | **SPDX Header Check** | `python3 scripts/check_spdx.py` | Enforces `Copyright (C) 2026 SectorSky` + `SPDX-License-Identifier: GPL-3.0-or-later` |
 | **i18n Parity Check** | `python3 scripts/check_i18n.py` | Enforces symmetric `en_US.json` / `ja_JP.json` keys and placeholders, and finds texts defined twice |

@@ -67,6 +67,24 @@ def decrypt_str(token: str) -> str:
         return token
 
 
+class DecryptionError(ValueError):
+    """
+    EN: A stored value cannot be decrypted with the current SECRET_KEY.
+    JA: 保存済みの値を現在の SECRET_KEY で復号できないことを表す。
+    """
+
+
+def decrypt_strict(token: str) -> str:
+    """
+    EN: Decrypt a Fernet token, raising DecryptionError instead of returning the ciphertext on failure.
+    JA: Fernetトークンを復号する。失敗した場合は暗号文を返さず、DecryptionError を送出する。
+    """
+    try:
+        return _fernet().decrypt(token.encode("utf-8")).decode("utf-8")
+    except (InvalidToken, UnicodeDecodeError):
+        raise DecryptionError("Stored value cannot be decrypted") from None
+
+
 def encrypt_dict(data: dict[str, Any]) -> str:
     """
     EN: Serialize a dictionary to JSON and encrypt it into a Fernet ciphertext token.
@@ -95,4 +113,4 @@ def decrypt_dict(token: str) -> dict[str, Any]:
         return {}
 
 
-__all__ = ["encrypt_str", "decrypt_str", "encrypt_dict", "decrypt_dict"]
+__all__ = ["DecryptionError", "decrypt_dict", "decrypt_str", "decrypt_strict", "encrypt_dict", "encrypt_str"]

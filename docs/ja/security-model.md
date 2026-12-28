@@ -48,6 +48,7 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 | **自宅の IP アドレスの取得と表示 (`public_ip_service.py`)** | 管理者がポート開放の案内を開き、ルーターから分からない場合だけ問い合わせる（`POST /api/network/public-address`）。宛先は固定の HTTPS 2 件で、リダイレクトと環境変数のプロキシを使わず、4 秒・64 バイトで打ち切り、グローバル IPv4 アドレス 1 つだけの応答を受け付ける。結果はメモリに 10 分だけ保持し、データベース・ログ・監査ログに残さない。画面では求められるまで伏せる。管理者はオフにできる |
 | **`server.properties` の改ざん (`server_properties.py`)** | 設定 API では `rcon.password` を返さず、変更も受け付けない（再生成には `X-Reauth-Token` が必要）。キー名は前後の空白を除いて判定し、Java が別のキーとして解釈し得る文字（空白・`=`・`:`・`\`・制御文字、先頭の `#`・`!`）を拒否。値の改行と NULL 文字を除去し、Java 版では行継続になる末尾の `\` をエスケープ |
 | **コマンド・JVM インジェクション** | カスタム JVM 引数に対する禁止フラグ検査（`FORBIDDEN_JVM_ARG_PREFIXES` および `@argfile` 拒否）と管理者限定の保護起動ファイル制御を実施し、インポート時の Unix `0755` 実行権限付与は `data/config/executable_allowlist.default.json` に従い管理（ユーザー入力のシェル展開なし） |
+| **アプリ上で変更する設定** | 画面で変更できるのは、`core/setting_registry.py` で分類した設定だけ。秘密の値、SFTP の公開、プライベートネットワークへのバックアップ、ログインの維持時間、HSTS は、管理者と `X-Reauth-Token` が必要。キーは暗号化して保存し、応答では伏せ、監査ログにも残さない。起動・保存先・オリジン・プロキシ・Cookie・更新の入手元は `.env` に残し、セッションを盗まれても変更できないようにする |
 | **内蔵 SFTP (`SFTP_ENABLED=false`)** | 既定では無効化かつ `127.0.0.1` バインドで自動生成の `0600` `ssh-ed25519` ホスト鍵（`data/sftp_host_key`）を使用。`must_change_password` 遮断、DB ロックアウト、TOTP MFA、サーバー単位ファイルスコープ（`build_sftp_server_scopes`）を強制 |
 | **Web セキュリティヘッダー・WS 認可・ログ保護** | セキュリティヘッダー（Next.js 側 `nosniff`・`X-Frame-Options: DENY`・CSP・`Cache-Control: no-store, must-revalidate`、FastAPI 側 条件付き `HSTS`・`Permissions-Policy`）、ワンタイムチケット（DL 60 秒／WS 30 秒）、`Origin` 検証、正規表現マスク（`***MASKED***`）を適用。コンソール WS および共有イベントバス `/api/events/ws` はチャネル単位 RBAC・サーバースコープ強制と、失効／無効化セッションのハートビート時即時遮断（`4001`）を実行 |
 
@@ -58,6 +59,6 @@ SectorTail はホスト上の Minecraft サーバープロセス、アーカイ�
 1. `.env` の `SECRET_KEY` に 32 文字以上の強固な乱数を設定し、`APP_DEBUG=false` で稼働させること。
 2. 初回ログイン直後に `/security` で管理者パスワードを変更し、TOTP MFA を有効化すること。
 3. Nginx / Caddy 等の HTTPS（WebSocket Upgrade 対応）リバースプロキシ背後に配置し、`PROXY_TRUSTED_HOSTS`・`COOKIE_SECURE_MODE=auto`（または `true`）・正確な `CORS_ORIGINS`（`*` 禁止）を設定すること。
-4. 不要時は `SFTP_ENABLED=false` と `BACKUP_ALLOW_PRIVATE_NETWORK=false` を維持し、`BACKUP_ALLOWED_LOCAL_ROOTS` は必要最小限に留めること。
+4. 不要時は、SFTP と家庭や社内のネットワークへのバックアップ（`SFTP_ENABLED`、`BACKUP_ALLOW_PRIVATE_NETWORK`。`.env` と画面の両方）をオフのまま維持し、`BACKUP_ALLOWED_LOCAL_ROOTS` は必要最小限に留めること。
 5. Ubuntu 等の POSIX 本番環境では専用非特権ユーザー分離（`install-ubuntu-service.sh` による `sectortail` アカウント、`UMask=0027`、`.env`・`data/initial_admin_password.txt`・`data/sftp_host_key`・`data/sector_tail.db*` の `0600` 徹底、`ProtectHome=yes` による `/home` 遮断）を維持すること。
 6. 定期的に SQLite `.backup` 検証を行い、脆弱性発見時の連絡窓口は [SECURITY.ja.md](../../SECURITY.ja.md) に従うこと。

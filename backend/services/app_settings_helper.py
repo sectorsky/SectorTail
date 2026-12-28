@@ -13,6 +13,7 @@ import time
 from typing import TYPE_CHECKING, Optional
 
 from core.config import settings as _env_settings
+from core.setting_registry import SPEC_BY_KEY
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,31 +26,12 @@ _CACHE_TTL_SECONDS = 30.0
 # key -> (value_str, fetched_at_monotonic)
 _cache: dict[str, tuple[str, float]] = {}
 
-# キーごとの既定値。
-#   - env_attr があれば core.config.settings の同名属性を優先フォールバックとし、
-#     無ければ fallback を使う。値は全て文字列で保持する (DB の AppSetting.value が
-#     文字列型のため)。
-_DEFAULTS: dict[str, dict[str, str]] = {
-    "metrics_interval_seconds": {
-        "env_attr": "METRICS_INTERVAL_SECONDS",
-        "fallback": "10",
-    },
-    "metrics_console_probe_interval_seconds": {
-        "env_attr": "",
-        "fallback": "60",
-    },
-    "metrics_player_probe_mode": {
-        "env_attr": "",
-        "fallback": "auto",
-    },
-    "backup_max_count": {
-        "env_attr": "BACKUP_MAX_COUNT",
-        "fallback": "10",
-    },
-    "auto_restart_on_crash": {
-        "env_attr": "",  # .env に対応する設定は無い
-        "fallback": "true",
-    },
+# EN: Defaults of settings that have no counterpart in .env. The others are defined in core/setting_registry.py.
+# JA: .env に対応する項目がない設定の既定値。それ以外の設定は core/setting_registry.py で定義する。
+_DEFAULTS: dict[str, str] = {
+    "metrics_console_probe_interval_seconds": "60",
+    "metrics_player_probe_mode": "auto",
+    "auto_restart_on_crash": "true",
 }
 
 
@@ -88,13 +70,10 @@ async def _fetch_from_db(key: str, db: Optional[AsyncSession] = None) -> Optiona
 
 
 def _fallback_value(key: str) -> str:
-    spec = _DEFAULTS.get(key) or {}
-    env_attr = spec.get("env_attr") or ""
-    if env_attr:
-        env_val = getattr(_env_settings, env_attr, None)
-        if env_val is not None:
-            return str(env_val)
-    return spec.get("fallback", "")
+    spec = SPEC_BY_KEY.get(key)
+    if spec is not None:
+        return spec.serialize(getattr(_env_settings, spec.name))
+    return _DEFAULTS.get(key, "")
 
 
 async def get_app_setting(key: str, db: Optional[AsyncSession] = None) -> str:

@@ -36,6 +36,7 @@ from services.import_state_store import (
     UnknownFile,
     UnsafeListedPath,
 )
+from services.runtime_settings import highest_value
 
 MAX_BATCH_PARTS = 500
 _MAX_HEADER_BYTES = 64 * 1024
@@ -168,6 +169,12 @@ async def _raise_if_full(session: ImportSession, exc: Exception) -> None:
         raise _storage_exhausted(free_bytes, svc._STORAGE_SAFETY_MARGIN_BYTES) from exc
 
 
+def _batch_limit() -> int:
+    # EN: A sender keeps the size it was told at the beginning, even when the setting is lowered meanwhile.
+    # JA: 途中で設定を下げても、送信側は開始時に伝えられたサイズで送り続ける。
+    return highest_value("IMPORT_CHUNK_SIZE_BYTES") + _MAX_HEADER_BYTES + _HEADER_LENGTH.size
+
+
 async def _read_limited(body: AsyncIterator[bytes], limit: int) -> bytes:
     received = bytearray()
     try:
@@ -217,7 +224,7 @@ async def receive_batch(db: AsyncSession, session: ImportSession, body: AsyncIte
     # EN: Return the database connection to the pool while the body arrives.
     # JA: 本文が届くまでの間、データベース接続をプールへ返しておく。
     await db.commit()
-    raw = await _read_limited(body, settings.IMPORT_CHUNK_SIZE_BYTES + _MAX_HEADER_BYTES + _HEADER_LENGTH.size)
+    raw = await _read_limited(body, _batch_limit())
     parts, data = _parse_batch(raw)
 
     async with upload_svc.session_lock(session.id):
@@ -256,7 +263,7 @@ async def find_differing(
     JA: 途中まで受信したファイルのうち、送信側が今持っているファイルと異なるものを返す。
     """
     await db.commit()
-    raw = await _read_limited(body, settings.IMPORT_CHUNK_SIZE_BYTES + _MAX_HEADER_BYTES + _HEADER_LENGTH.size)
+    raw = await _read_limited(body, _batch_limit())
     parts, data = _parse_batch(raw)
     async with upload_svc.session_lock(session.id):
         store = await _accept_upload(db, session)

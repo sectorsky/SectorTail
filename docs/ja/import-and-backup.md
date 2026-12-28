@@ -78,7 +78,7 @@ SectorTail は、既存 Minecraft サーバーを安全に取り込むレジュ�
 
 > [!CAUTION]
 > **SSRF 防御とローカルパス制限境界**
-> ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域への接続は設定にかかわらず**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 宛ても遮断されるため、信頼済み LAN 内の NAS や MinIO へ保存する場合のみ `BACKUP_ALLOW_PRIVATE_NETWORK=true` を有効化してください。また `./backups` 以外のローカルパスを利用する場合は、必ず `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示登録してください（詳細は [環境変数と設定リファレンス](configuration.md)）。
+> ループバック（`127.0.0.0/8`, `::1`, `localhost`）、リンクローカル／クラウドメタデータ（`169.254.0.0/16`）、および CGNAT 帯域への接続は設定にかかわらず**常時遮断**されます。既定の `BACKUP_ALLOW_PRIVATE_NETWORK=false` では RFC1918/ULA プライベート LAN 宛ても遮断されるため、信頼済み LAN 内の NAS や MinIO へ保存する場合のみ、「全体の設定」の「基本」で許可するか、`BACKUP_ALLOW_PRIVATE_NETWORK=true` を設定してください。また `./backups` 以外のローカルパスを利用する場合は、必ず `.env` の `BACKUP_ALLOWED_LOCAL_ROOTS` に明示登録してください（詳細は [環境変数と設定リファレンス](configuration.md)）。
 
 ### ローカル保存先と権限
 

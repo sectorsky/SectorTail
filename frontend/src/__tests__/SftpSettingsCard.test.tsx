@@ -31,6 +31,10 @@ vi.mock('@/components/discord/DiscordCredentialsPanel', () => ({
   default: () => null,
 }))
 
+vi.mock('@/hooks/useRuntimeSettings', () => ({
+  useRuntimeSettings: () => ({ find: () => undefined, draftOf: () => undefined }),
+}))
+
 import AdminIntegrationsSettingsTab from '@/components/admin/settings/AdminIntegrationsSettingsTab'
 
 describe('AdminIntegrationsSettingsTab Embedded SFTP card', () => {
@@ -81,7 +85,6 @@ describe('AdminIntegrationsSettingsTab Embedded SFTP card', () => {
     const text = container.textContent ?? ''
     expect(text).not.toContain('i18n:')
     expect(text).toContain(lookupEn('settings.sftp_disabled_badge'))
-    expect(text).toContain(lookupEn('settings.sftp_disabled_hint'))
 
     const restartBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes(lookupEn('settings.sftp_restart')),

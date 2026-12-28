@@ -9,8 +9,6 @@
 export interface AdminSettingsValues {
   timezone: string
   language: string
-  backup_max_count: string
-  metrics_interval_seconds: string
   metrics_console_probe_interval_seconds: string
   metrics_player_probe_mode: string
   auto_restart_on_crash: string
@@ -23,6 +21,7 @@ export interface EnvEntry {
   value: string
   is_set: boolean
   masked: boolean
+  reason: string
 }
 
 export interface SftpStatusInfo {
@@ -45,8 +44,6 @@ export interface OAuthClientInfo {
 export const DEFAULT_ADMIN_SETTINGS: AdminSettingsValues = {
   timezone: 'UTC',
   language: 'ja_JP',
-  backup_max_count: '10',
-  metrics_interval_seconds: '10',
   metrics_console_probe_interval_seconds: '60',
   metrics_player_probe_mode: 'auto',
   auto_restart_on_crash: 'true',

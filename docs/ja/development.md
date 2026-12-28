@@ -92,3 +92,52 @@ python3 scripts/check_i18n.py
 python3 scripts/check_comments.py --strict
 python3 scripts/check_docs_sync.py --strict --require-full-tree
 ```
+
+---
+
+<a id="adding-an-env-setting"></a>
+## 7. `.env` の設定を追加・変更する手順
+
+`.env` を初期値とする設定の多くは、アプリ上でも変更できます。対象は [setting_registry.py](../../backend/core/setting_registry.py) で決まり、保存した変更は [runtime_settings.py](../../backend/services/runtime_settings.py) が `.env` の値の上に適用します。
+
+### 変更できる場所を決める
+
+- **アプリ上で変更可能 (`APP_SETTINGS`)**: 間違えても同じ画面で直せて、再起動なしで反映できる設定です。秘密の値と、公開範囲を広げる設定には `protected=True` を付けます。変更には、管理者であることと再認証が必要になります。
+- **`.env` のみ (`ENV_ONLY_SETTINGS`)**: 間違えると、起動できない、利用者がログインできない、防御が弱まる、更新の入手元が変わる、のいずれかになる設定です。設定画面に表示する理由を選びます。
+
+### 手順
+
+1. [config.py](../../backend/core/config.py) に、既定値と検証を含めて設定を定義します。フロントエンドだけが読む変数は、代わりに [check_config.py](../../scripts/check_config.py) の `FRONTEND_KNOWN_ENV_VARS` に追加します。
+2. [`.env.example`](../../.env.example) に、`EN:` / `JA:` のコメントを付けて追加します。アプリ上で変更可能な場合は、直前に `# [app: <screen> / <画面>]` を書きます。
+3. `setting_registry.py` で分類します。ここで決める範囲はアプリでの変更だけに適用され、既定値を含む必要があります。
+4. アプリ上で変更可能な場合は、次も追加します。
+   - 両言語ファイルの `runtime_settings.fields.<NAME>` に、見出しと説明
+   - 数値に単位がある場合は、[runtimeSettings.ts](../../frontend/src/lib/runtimeSettings.ts) に単位
+   - 利用者が探しそうな画面に、`<RuntimeSettingField name="<NAME>" />`
+   - 検索で見つかるように、[adminSettingsIndex.ts](../../frontend/src/lib/adminSettingsIndex.ts) に項目
+5. `settings.<NAME>` は、必要になった時点で読みます。モジュールの定数やループの前で控えた値には、アプリでの変更が反映されません。動作中のサービスの再起動が必要な場合は、SFTP と同じように `update_runtime_settings`（[settings.py](../../backend/routers/settings.py)）で行います。
+6. [環境変数と設定リファレンス](configuration.md) に、両言語とも記載します。第 2 節か第 3 節に既定値と説明を、変更できる場所の表に設定名と範囲を書きます。
+
+設定を削除するときは、上のすべての場所から取り除きます。利用者の `.env` に残った行は無視され、起動に影響しません。
+
+### 検証
+
+```bash
+python3 scripts/check_config.py
+python3 scripts/check_i18n.py
+.venv/bin/python -m pytest -W default backend/tests/test_runtime_settings.py backend/tests/test_config.py
+(cd frontend && npm run test:unit -- src/__tests__/runtimeSettings.test.tsx)
+```
+
+上のすべての手順を、次のように検査します。
+
+| 漏れや消し忘れ | 報告する検査 |
+|---|---|
+| `.env.example` の項目、`[app: ...]` の印、分類 | `check_config.py` |
+| 両言語の見出し、選択肢の名前、理由の説明 | `check_config.py` |
+| 両言語の設定リファレンスの説明、表の行、範囲 | `check_config.py` |
+| 存在しない設定の参照 | `check_config.py` |
+| アプリで選べる範囲から外れた既定値 | `test_runtime_settings.py` |
+| 検索の項目、画面の入力欄、数値の単位 | `runtimeSettings.test.tsx` |
+
+文言の分かりやすさや置き場所が適切かどうかは判定できないため、画面も確かめてください。

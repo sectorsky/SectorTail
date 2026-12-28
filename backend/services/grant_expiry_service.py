@@ -167,8 +167,7 @@ async def grant_expiry_loop() -> None:
     EN: Background daemon loop periodically checking and processing expiring permission grants.
     JA: 期限付き権限の失効状態を定期的に検査・処理するバックグラウンド常駐ループ。
     """
-    interval = max(10, int(settings.GRANT_EXPIRY_CHECK_INTERVAL_SECONDS))
-    logger.info("Grant expiry watcher started (interval=%ss)", interval)
+    logger.info("Grant expiry watcher started (interval=%ss)", settings.GRANT_EXPIRY_CHECK_INTERVAL_SECONDS)
     while True:
         try:
             await process_expiring_grants()
@@ -176,4 +175,4 @@ async def grant_expiry_loop() -> None:
             raise
         except Exception as exc:  # noqa: BLE001
             logger.warning("Grant expiry cycle failed: %s", exc)
-        await asyncio.sleep(interval)
+        await asyncio.sleep(max(10, int(settings.GRANT_EXPIRY_CHECK_INTERVAL_SECONDS)))

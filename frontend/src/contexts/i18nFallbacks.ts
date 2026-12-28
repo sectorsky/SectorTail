@@ -362,7 +362,6 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     sftp_running: '使えます',
     sftp_stopped: '止まっています',
     sftp_disabled_badge: 'オフ',
-    sftp_disabled_hint: '使うには、.env で SFTP_ENABLED=true にして、SectorTail を再起動してください。',
     sftp_loading: '確認しています…',
     sftp_restart: 'SFTP を再起動',
     sftp_restart_success: 'SFTP を再起動しました',
@@ -372,7 +371,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     invalid_jmx_url: 'このパソコンの中 (127.0.0.1) の URL を指定してください',
     tab_general: '基本',
     tab_integrations: '外部サービス',
-    tab_advanced: '記録と環境',
+    tab_advanced: '詳細',
     sftp_restart_confirm: '接続している人は、いったん切断されます。',
   },
   login: {
@@ -1367,7 +1366,7 @@ export const BUILTIN_FALLBACK_JA: LangData = {
     },
   },
   sftp: {
-    disabled: 'SFTP は .env の設定でオフになっています',
+    disabled: 'SFTP はオフになっています',
     auth_callback_not_configured: 'SFTP の認証コールバックが設定されていません',
     not_initialised: 'SFTP サービスが初期化されていません',
   },
@@ -1729,7 +1728,6 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     sftp_running: 'Available',
     sftp_stopped: 'Stopped',
     sftp_disabled_badge: 'Off',
-    sftp_disabled_hint: 'To use it, set SFTP_ENABLED=true in .env and restart SectorTail.',
     sftp_loading: 'Checking…',
     sftp_restart: 'Restart SFTP',
     sftp_restart_success: 'SFTP was restarted',
@@ -1739,7 +1737,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     invalid_jmx_url: 'Use a URL on this computer (127.0.0.1)',
     tab_general: 'Basics',
     tab_integrations: 'Outside services',
-    tab_advanced: 'Records & environment',
+    tab_advanced: 'Advanced',
     sftp_restart_confirm: 'People who are connected will be disconnected for a moment.',
   },
   login: {
@@ -2734,7 +2732,7 @@ export const BUILTIN_FALLBACK_EN: LangData = {
     },
   },
   sftp: {
-    disabled: 'SFTP is turned off in .env',
+    disabled: 'SFTP is turned off',
     auth_callback_not_configured: 'SFTP authentication callback is not configured',
     not_initialised: 'SFTP service is not initialised',
   },

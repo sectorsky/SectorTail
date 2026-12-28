@@ -19,7 +19,7 @@
 | **本番ビルド検証** | `cd frontend && npm run build` | Next.js App Router ビルド、CSS、Service Worker バンドル生成 |
 | **ブラウザ E2E スモーク** | `cd frontend && npm run test:e2e` | Playwright Chromium による起動・リダイレクト・ログイン検証 |
 | **SSOT 同期検証** | `python3 scripts/check_app_info_sync.py` | `data/app-info.json` と 10 件のメタデータ対象、および文書内の全バージョン表記・最新リリースリンクの一致検査 |
-| **設定整合性検証** | `python3 scripts/check_config.py` | `.env.example`、`Settings`、`NEXT_PUBLIC_*` 機密隔離検査 |
+| **設定整合性検証** | `python3 scripts/check_config.py` | `.env.example`、`Settings`、`NEXT_PUBLIC_*` 機密隔離、全設定の分類・見出し・文書の検査 |
 | **コメント規約検査** | `python3 scripts/check_comments.py --strict` | `EN:`/`JA:` バイリンガルコメントおよび禁止表現・死にコード検出 |
 | **SPDX ヘッダー検査** | `python3 scripts/check_spdx.py` | `Copyright (C) 2026 SectorSky` ＋ `SPDX-License-Identifier: GPL-3.0-or-later` 検査 |
 | **i18n 対称性検査** | `python3 scripts/check_i18n.py` | `en_US.json` / `ja_JP.json` キー一致・プレースホルダー整合・二重定義の検査 |

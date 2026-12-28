@@ -8,12 +8,13 @@ JA: グローバル設定、環境変数実効値、OAuthクライアント、�
 
 import re as _re
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import pytz
 
 # EN: Reference to runtime application configuration loaded from environment variables.
 # JA: 環境変数から読み込まれた実行時設定値への参照。
+from core.config import NAMES_FROM_ENV
 from core.config import settings as _config
 
 # EN: Helper to encrypt secret settings (e.g. SMTP password, alert webhook URL).
@@ -21,11 +22,15 @@ from core.config import settings as _config
 from core.crypto import encrypt_str
 from core.dependencies import CurrentUser, DbSession, ReauthDep
 from core.security import (
+    require_admin,
     require_permission,
+    require_reauth,
 )
-from fastapi import APIRouter, Depends, HTTPException, Request
+from core.setting_registry import APP_SETTINGS, ENV_ONLY_SETTINGS, SPEC_BY_KEY, SPEC_BY_NAME, AppSettingSpec
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from models import AppSetting, User
-from services import audit_service
+from pydantic import BaseModel, Field
+from services import audit_service, runtime_settings
 
 # EN: Invalidate runtime configuration cache so background services pick up changed settings immediately.
 # JA: 設定保存直後に実行時キャッシュを破棄し、各サービスが即座に最新値を読めるようにする。
@@ -38,8 +43,6 @@ router = APIRouter()
 _DEFAULTS = {
     "timezone": "Asia/Tokyo",
     "language": "ja_JP",
-    "backup_max_count": "10",
-    "metrics_interval_seconds": "10",
     "metrics_console_probe_interval_seconds": "60",
     "metrics_player_probe_mode": "auto",
     "auto_restart_on_crash": "true",
@@ -61,6 +64,10 @@ _DEFAULTS = {
     "metrics_jmx_url": "",
 }
 
+# EN: Settings with a counterpart in .env that this API has always offered as well.
+# JA: .env にも対応する項目があり、以前からこの API でも扱っている設定。
+_ENV_BACKED_KEYS = ("backup_max_count", "metrics_interval_seconds")
+
 # EN: Secret setting keys to encrypt at rest; masked in read responses ("********" when configured, "" when unset).
 # JA: 暗号化して保存する秘密設定キー（GETレスポンスでは設定済みの場合 "********"、未設定の場合 "" でマスク返却）。
 _SECRET_SETTING_KEYS = {"alert_smtp_password", "alert_webhook_url"}
@@ -72,8 +79,6 @@ _VALID_LANG_RE = _re.compile(r"^[a-z]{2,3}_[A-Z]{2,4}$")
 # EN: Server-side inclusive integer range bounds enforced on numeric application settings.
 # JA: 数値系アプリケーション設定に対するサーバー側上下限バリデーション定義。
 _NUMERIC_RANGE_RULES: dict[str, tuple[int, int, bool]] = {
-    "backup_max_count": (1, 1000, False),
-    "metrics_interval_seconds": (5, 3600, False),
     "metrics_console_probe_interval_seconds": (10, 3600, False),
     "alert_eval_interval_seconds": (10, 3600, False),
     "alert_smtp_port": (1, 65535, True),
@@ -81,22 +86,10 @@ _NUMERIC_RANGE_RULES: dict[str, tuple[int, int, bool]] = {
 _VALID_PLAYER_PROBE_MODES = frozenset({"auto", "log_only", "console_list"})
 
 
-async def _get_setting(db: AsyncSession, key: str) -> str:
-    """
-    EN: Retrieve single setting value by key or fallback to defaults.
-    JA: キーで単一設定値を取得し、未設定の場合はデフォルト値を返す。
-    """
-    result = await db.execute(select(AppSetting).where(AppSetting.key == key))
-    row = result.scalar_one_or_none()
-    if row:
-        return row.value
-    return _DEFAULTS.get(key, "")
-
-
 async def _set_setting(db: AsyncSession, key: str, value: str):
     """
-    EN: Upsert single setting key-value pair and commit to database.
-    JA: 単一設定のキー・値ペアを挿入または更新してコミットする。
+    EN: Upsert a single setting without committing, so that a request is saved as a whole.
+    JA: 単一設定を挿入または更新する。リクエスト全体をまとめて保存できるよう、コミットはしない。
     """
     result = await db.execute(select(AppSetting).where(AppSetting.key == key))
     row = result.scalar_one_or_none()
@@ -104,7 +97,10 @@ async def _set_setting(db: AsyncSession, key: str, value: str):
         row.value = value
     else:
         db.add(AppSetting(key=key, value=value))
-    await db.commit()
+
+
+def _invalid_range(key: str, minimum: int, maximum: int) -> HTTPException:
+    return HTTPException(400, detail=f"i18n:api.settings.invalid_range?key={key}&min={minimum}&max={maximum}")
 
 
 # EN: Route both trailing and non-trailing slash patterns to avoid FastAPI 307 redirects.
@@ -132,6 +128,9 @@ async def get_all_settings(
         if key in _SECRET_SETTING_KEYS:
             value = "********" if value else ""
         settings_out[key] = value
+    for key in _ENV_BACKED_KEYS:
+        spec = SPEC_BY_KEY[key]
+        settings_out[key] = spec.serialize(getattr(_config, spec.name))
     return settings_out
 
 
@@ -153,7 +152,11 @@ async def update_settings(
     JA: 入力検証を行った上で更新されたアプリケーション設定を永続化する。
     """
     allowed = set(_DEFAULTS.keys())
+    env_backed = {key: value for key, value in body.items() if key in _ENV_BACKED_KEYS}
+    updates: dict[str, str] = {}
     for key, value in body.items():
+        if key in env_backed:
+            continue
         if key not in allowed:
             # EN: Return structured i18n key for client-side localized message rendering.
             # JA: クライアント側でローカライズ表示できるよう構造化 i18n キーを返却する。
@@ -171,16 +174,10 @@ async def update_settings(
                 value = ""
             else:
                 if isinstance(value, bool) or not _re.fullmatch(r"[+-]?\d+", raw_num):
-                    raise HTTPException(
-                        400,
-                        detail=f"i18n:api.settings.invalid_range?key={key}&min={lo}&max={hi}",
-                    )
+                    raise _invalid_range(key, lo, hi)
                 parsed_num = int(raw_num)
                 if parsed_num < lo or parsed_num > hi:
-                    raise HTTPException(
-                        400,
-                        detail=f"i18n:api.settings.invalid_range?key={key}&min={lo}&max={hi}",
-                    )
+                    raise _invalid_range(key, lo, hi)
                 value = str(parsed_num)
         if key == "metrics_player_probe_mode":
             mode_val = str(value or "").strip().lower()
@@ -225,19 +222,23 @@ async def update_settings(
                         detail=f"i18n:api.settings.invalid_webhook_url?reason={reason}",
                     )
             value = encrypt_str(str(value)) if value else ""
-        await _set_setting(db, key, str(value))
-    # EN: Invalidate runtime configuration cache to apply changes immediately across services.
-    # JA: 保存した設定を実行時参照側へ即時反映させるためキャッシュを破棄する。
-    invalidate_app_settings_cache()
+        updates[key] = str(value)
+    changes = await _stage_changes(db, {SPEC_BY_KEY[key].name: value for key, value in env_backed.items()})
+    for key, value in updates.items():
+        await _set_setting(db, key, value)
     audit_service.record(
         db,
         audit_service.AuditAction.SETTINGS_UPDATE,
         actor=current_user,
         target="app_settings",
-        detail={"keys": sorted(str(k) for k in body.keys())},
+        detail={"keys": sorted(str(k) for k in body.keys()), "changes": [change.describe() for change in changes]},
         request=request,
     )
     await db.commit()
+    # EN: Apply only what has been committed, and drop the cache so every service reads the new values.
+    # JA: コミット済みの内容だけを反映し、各サービスが新しい値を読むようキャッシュを破棄する。
+    runtime_settings.apply(changes)
+    invalidate_app_settings_cache()
     # EN: Return localized success message identifier.
     # JA: ローカライズ成功メッセージ識別子を返却する。
     return {"message": "i18n:api.settings.saved"}
@@ -328,18 +329,25 @@ async def delete_oauth_client(
     return {"message": "i18n:api.oauth.client_deleted"}
 
 
-# ── Environment Variable Settings API ─────────────────────────────────
-# EN: Provide masked effective values from environment settings for administrative visibility.
-# JA: 管理画面表示向けに環境変数設定の実効値（機密値はマスク済み）を提供する。
+# ── Settings Shared with .env ─────────────────────────────────────────
+# EN: Settings whose initial value comes from .env and which can be changed here without a restart.
+# JA: 初期値を .env から読み込み、再起動なしでここで変更できる設定。
 
-# EN: Permitted environment variable keys and sensitivity flag for masking.
-# JA: 公開を許可する環境変数キーとマスキング要否フラグの定義リスト。
-_ENV_PUBLIC_KEYS: list[tuple[str, bool]] = [
-    ("APP_PORT", False),
-    ("SFTP_PORT", False),
-    ("CURSEFORGE_API_KEY", True),
-    ("DISCORD_BOT_TOKEN", True),
-]
+_SFTP_SETTINGS = frozenset({"SFTP_ENABLED", "SFTP_PORT", "SFTP_HOST"})
+
+# EN: Values of .env-only settings that help the reader and reveal nothing sensitive.
+# JA: .env でだけ変更できる設定のうち、確認に役立ち、機密に当たらない値を表示するもの。
+_ENV_VISIBLE_KEYS = frozenset({"APP_HOST", "APP_PORT", "APP_DEBUG", "COOKIE_SECURE_MODE", "GITHUB_REPO"})
+
+
+class RuntimeSettingsUpdate(BaseModel):
+    """
+    EN: New values by .env name, and names whose change is to be removed.
+    JA: .env での名前ごとの新しい値と、変更を取り消して初期値に戻す設定の名前。
+    """
+
+    values: dict[str, Any] = Field(default_factory=dict)
+    reset: list[str] = Field(default_factory=list)
 
 
 def _mask_secret(value: str) -> str:
@@ -349,9 +357,99 @@ def _mask_secret(value: str) -> str:
     """
     if not value:
         return ""
-    if len(value) <= 4:
+    if len(value) <= 8:
         return "****"
     return "******" + value[-4:]
+
+
+async def _stage_changes(
+    db: AsyncSession, values: dict[str, Any], reset: list[str] | None = None
+) -> list[runtime_settings.SettingChange]:
+    try:
+        return await runtime_settings.stage(db, values, reset or [])
+    except runtime_settings.InvalidSetting as exc:
+        if exc.spec.kind == "int":
+            raise _invalid_range(exc.spec.key, exc.spec.minimum, exc.spec.maximum) from None
+        raise HTTPException(400, detail=f"i18n:api.settings.invalid_value?key={exc.spec.key}") from None
+
+
+def _describe_setting(spec: AppSettingSpec) -> dict[str, Any]:
+    value, initial = getattr(_config, spec.name), runtime_settings.initial_value(spec)
+    if spec.kind == "secret":
+        value, initial = _mask_secret(value), _mask_secret(initial)
+    return {
+        "name": spec.name,
+        "kind": spec.kind,
+        "value": value,
+        "initial": initial,
+        "initial_from_env": spec.name in NAMES_FROM_ENV,
+        "changed": runtime_settings.is_changed(spec),
+        "protected": spec.protected,
+        "minimum": spec.minimum if spec.kind == "int" else None,
+        "maximum": spec.maximum if spec.kind == "int" else None,
+        "choices": list(spec.choices),
+    }
+
+
+def _list_runtime_settings() -> list[dict[str, Any]]:
+    return [_describe_setting(spec) for spec in APP_SETTINGS if not spec.own_api]
+
+
+@router.get("/runtime")
+async def get_runtime_settings(
+    *,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
+):
+    """
+    EN: Return each setting with its effective value, its initial value, and whether it was changed in the app.
+    JA: 各設定について、現在の値、初期値、アプリで変更したかどうかを返す。
+    """
+    return {"settings": _list_runtime_settings()}
+
+
+@router.patch("/runtime")
+async def update_runtime_settings(
+    *,
+    body: RuntimeSettingsUpdate,
+    request: Request,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_permission("menu.settings.write"))],
+    x_reauth_token: Annotated[str | None, Header(alias="X-Reauth-Token")] = None,
+):
+    """
+    EN: Save or remove changes as a whole and put them into effect at once. Protected settings also need an
+        administrator and a fresh confirmation of identity.
+    JA: 変更の保存と取り消しをまとめて行い、すぐに反映する。保護された設定には、管理者であることと、直前の本人確認も
+        必要とする。
+    """
+    names = [*body.values, *body.reset]
+    for name in names:
+        spec = SPEC_BY_NAME.get(name)
+        if spec is None or spec.own_api:
+            raise HTTPException(400, detail=f"i18n:api.settings.unknown_key?key={name[:64]}")
+    if any(SPEC_BY_NAME[name].protected for name in names):
+        await require_admin(current_user)
+        await require_reauth(current_user, x_reauth_token)
+
+    changes = await _stage_changes(db, body.values, body.reset)
+    # EN: One record per setting, because a record has a length limit and must keep the old and new values.
+    # JA: 記録には長さの上限があり、変更前後の値を欠かせないため、設定ごとに 1 件ずつ記録する。
+    for change in changes:
+        audit_service.record(
+            db,
+            audit_service.AuditAction.SETTINGS_UPDATE,
+            actor=current_user,
+            target=change.spec.name,
+            detail=change.describe(),
+            request=request,
+        )
+    await db.commit()
+    changed_names = runtime_settings.apply(changes)
+
+    sftp = getattr(request.app.state, "sftp", None)
+    if sftp is not None and not _SFTP_SETTINGS.isdisjoint(changed_names):
+        await sftp.restart()
+    return {"message": "i18n:api.settings.saved", "settings": _list_runtime_settings()}
 
 
 @router.get("/env")
@@ -360,20 +458,20 @@ async def get_env_settings(
     current_user: Annotated[User, Depends(require_permission("menu.settings.read"))],
 ):
     """
-    EN: Return list of effective environment settings with sensitive values safely masked.
-    JA: 機密値をマスクした上で、環境変数から読み込まれた実効設定値一覧を返す。
+    EN: List the settings that only .env can change, with the reason. Most values are withheld.
+    JA: .env でだけ変更できる設定を理由とともに返す。大半の値は伏せる。
     """
     env = []
-    for key, is_secret in _ENV_PUBLIC_KEYS:
+    for key, reason in ENV_ONLY_SETTINGS.items():
         raw = getattr(_config, key, "")
-        value = "" if raw is None else str(raw)
-        is_set = bool(value)
+        visible = key in _ENV_VISIBLE_KEYS
         env.append(
             {
                 "key": key,
-                "value": _mask_secret(value) if is_secret else value,
-                "is_set": is_set,
-                "masked": is_secret,
+                "value": (str(raw).lower() if isinstance(raw, bool) else str(raw)) if visible else "",
+                "is_set": bool(str(raw)),
+                "masked": not visible,
+                "reason": reason,
             }
         )
     return {"env": env}

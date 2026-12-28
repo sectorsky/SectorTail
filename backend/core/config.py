@@ -207,11 +207,6 @@ class Settings(BaseSettings):
     SFTP_PORT: int = 2222
     SFTP_HOST: str = "127.0.0.1"
 
-    # EN: Optional Discord bot and webhook integration settings.
-    # JA: 任意のDiscord Bot・Webhook連携設定。
-    DISCORD_BOT_TOKEN: str = ""
-    DISCORD_GUILD_ID: str = ""
-
     # EN: Optional CurseForge Core API key for mod search.
     # JA: MOD検索用CurseForge Core APIキー (任意)。
     CURSEFORGE_API_KEY: str = ""
@@ -582,3 +577,7 @@ def is_container_environment(dockerenv_path: Optional[Path] = None) -> bool:
 
 
 settings = Settings()
+
+# EN: Settings given by the process environment or .env. Recorded now, because later changes also count as "set".
+# JA: プロセス環境変数または .env で指定された設定。後からの変更も「指定済み」に数えられるため、この時点で記録する。
+NAMES_FROM_ENV: frozenset[str] = frozenset(settings.model_fields_set)

@@ -1379,26 +1379,18 @@
     "timezone_current": "現在のタイムゾーン:",
     "timezone_common": "よく使われるタイムゾーン",
     "timezone_others": "その他",
-    "backup_max_count": "バックアップを残す数",
-    "metrics_interval": "記録をとる間隔（秒）",
     "auto_restart": "エラーで止まったら、自動で起動し直す",
     "sftp_section": "SFTP でファイルを操作",
     "sftp_desc": "FileZilla などのアプリから、サーバーのファイルを直接操作できます。",
     "sftp_protocol": "Protocol: SFTP",
     "sftp_auth": "SectorTail と同じもの",
-    "env_section": ".env の内容",
-    "env_desc": "ポートなど、起動のときに読み込む設定です。変えるには .env ファイルを編集して、SectorTail を再起動してください。",
+    "env_section": ".env でだけ変えられる設定",
+    "env_desc": "起動や安全に関わるため、この画面では変えられません。変えるには .env ファイルを編集して、SectorTail を再起動してください。",
     "save_button": "設定を保存",
     "saving_button": "保存しています…",
     "load_error": "設定を読み込めませんでした",
     "save_success": "設定を保存しました",
     "save_error": "保存できませんでした",
-    "env_keys": {
-      "APP_PORT": "バックエンドポート",
-      "SFTP_PORT": "SFTPポート",
-      "CURSEFORGE_API_KEY": "CurseForge APIキー",
-      "DISCORD_BOT_TOKEN": "グローバルDiscord Bot Token"
-    },
     "language_auto_detect": "システム言語を自動検知",
     "language_preview": "プレビュー中",
     "apply_lang_btn": "この言語に変える",
@@ -1408,8 +1400,7 @@
     "tz_search_hint": "例: Tokyo、+9、America",
     "tz_no_results": "見つかりませんでした",
     "sftp_mfa_note": "2 段階認証を使っている人は、接続するときに認証コードも必要です。",
-    "env_not_set": "未設定",
-    "env_unavailable": ".env の内容を読み込めませんでした。",
+    "env_unavailable": "一覧を読み込めませんでした。",
     "oauth_section": {
       "title": "クラウドへの接続",
       "description": "バックアップを Google Drive・OneDrive・Dropbox に保存する場合に設定します。それぞれの開発者ページでアプリを作り、発行された ID とシークレットを登録してください。",
@@ -1445,12 +1436,12 @@
     "privacy_section": "記録を残す期間",
     "privacy_player_names": "期間を過ぎた記録は、自動で削除します。サーバーごとの日数は、サーバーの設定で変えられます。プレイヤーの名前は記録しません。",
     "privacy_hash_policy": "遊んだ人の数を数えるときは、元に戻せない符号 (SHA-256) だけを使います。符号の作り方は 90 日ごとに変わり、記録は 30 日以内に削除します。",
-    "retention_zero_days": "0 日にすると、ずっと残します。サーバーごとの日数を決めていない場合は 30 日です。集計した記録は、5 分ごとが 90 日、1 時間ごとが 366 日、1 日ごとが 1825 日残ります。",
+    "retention_zero_days": "サーバーごとの日数を決めていない場合は、「基本」の「記録を残す日数」を使います。0 日なら、ずっと残します。集計した記録は、5 分ごとが 90 日、1 時間ごとが 366 日、1 日ごとが 1825 日残ります。",
     "retention_keep_forever_short": "ずっと残す",
     "invalid_jmx_url": "このパソコンの中 (127.0.0.1) の URL を指定してください",
     "tab_general": "基本",
     "tab_integrations": "外部サービス",
-    "tab_advanced": "記録と環境",
+    "tab_advanced": "詳細",
     "sftp_restart_confirm": "接続している人は、いったん切断されます。",
     "jmx_enabled_label": "JMX から記録する",
     "jmx_loopback_hint": "安全のため、このパソコンの中 (127.0.0.1) だけを指定できます。",
@@ -1461,9 +1452,6 @@
     "retention_run_confirm": "期間を過ぎた記録を削除します。元には戻せません。",
     "retention_run_success": "{count} 件の古い記録を削除しました",
     "sftp_disabled_badge": "オフ",
-    "sftp_disabled_hint": "使うには、.env で SFTP_ENABLED=true にして、SectorTail を再起動してください。",
-    "tip_backup_max_count": "バックアップの設定で数を決めていない場合に使います。古いものから削除します。",
-    "tip_metrics_interval": "CPU やメモリなどの記録です。短くすると細かく分かりますが、負荷とデータが増えます（5〜3600）。",
     "tip_auto_restart": "サーバーごとに変えることもできます。",
     "jmx_guide_toggle": "JMX Exporter の設定方法",
     "jmx_guide_desc": "「/path/to/」は、ファイルを置いた場所に変えてください。",
@@ -1488,7 +1476,210 @@
     "retention_days": "{days} 日（{date} より前を削除）",
     "retention_summary_of": "集計（{step}）",
     "retention_run_confirm_title": "古い記録を削除しますか？",
-    "jmx_guide_label": "サーバーの Java 起動設定に追加する内容"
+    "jmx_guide_label": "サーバーの Java 起動設定に追加する内容",
+    "env_list_title": "項目と理由を見る",
+    "source_note": "「変更済み」の印がない項目は、.env の値か標準の値で動いています。",
+    "discord_search": "Discord との接続",
+    "api_keys_section": "外部サービスのキー",
+    "api_keys_desc": "暗号化して保存します。登録した後は、末尾の 4 文字だけを表示します。",
+    "limits_section": "上限と待ち時間",
+    "limits_desc": "ふだんは変える必要はありません。大きなファイルや遅い回線で困ったときに調整してください。",
+    "limits_transfer": "ファイルの取り込みと送信",
+    "limits_download": "ダウンロードと更新",
+    "limits_more": "ほか",
+    "env_reasons": {
+      "startup": {
+        "title": "起動するときに決まるもの",
+        "desc": "間違えると、この画面を開けなくなります。"
+      },
+      "frontend": {
+        "title": "画面を表示するしくみ",
+        "desc": "別のプログラムが、起動やビルドのときに読み込みます。"
+      },
+      "storage": {
+        "title": "データの保存場所",
+        "desc": "動いている間に変えると、今のデータが見つからなくなります。"
+      },
+      "security": {
+        "title": "安全を守るしくみ",
+        "desc": "緩めると攻撃を受けやすくなり、間違えると全員がログインできなくなることがあります。"
+      },
+      "update_source": {
+        "title": "更新の入手元",
+        "desc": "書き換えられると、偽の更新を入れられるおそれがあります。"
+      },
+      "recovery": {
+        "title": "管理者の緊急回復",
+        "desc": "ログインできないときに使うため、画面に頼らずに働く必要があります。"
+      }
+    },
+    "search_placeholder": "設定を検索（例: バックアップ、SFTP、ログイン）"
+  },
+  "runtime_settings": {
+    "changed": "変更済み",
+    "range": "（{min}〜{max}）",
+    "initial_env": ".env では {value}",
+    "initial_default": "標準は {value}",
+    "initial_none": ".env には登録されていません",
+    "reset": "初期値に戻す",
+    "remove_secret": "登録を消す",
+    "secret_registered": "登録済み（{value}）",
+    "secret_missing": "未登録",
+    "on": "オン",
+    "off": "オフ",
+    "units": {
+      "seconds": "秒",
+      "minutes": "分",
+      "days": "日",
+      "backups": "個",
+      "megabytes": "MB",
+      "gigabytes": "GB",
+      "times": "倍",
+      "files": "個",
+      "percent": "%",
+      "ports": "個"
+    },
+    "amounts": {
+      "seconds": "{count} 秒",
+      "minutes": "{count} 分",
+      "days": "{count} 日",
+      "backups": "{count} 個",
+      "megabytes": "{count} MB",
+      "gigabytes": "{count} GB",
+      "times": "{count} 倍",
+      "files": "{count} 個",
+      "percent": "{count}%",
+      "ports": "{count} 個"
+    },
+    "durations": {
+      "hour_1": "1 時間",
+      "hours_8": "8 時間",
+      "day_1": "1 日",
+      "days_7": "7 日",
+      "days_30": "30 日",
+      "year_1": "1 年",
+      "years_2": "2 年",
+      "forget": "記憶を消す"
+    },
+    "fields": {
+      "BACKUP_MAX_COUNT": {
+        "label": "バックアップを残す数",
+        "hint": "バックアップの設定で数を決めていない場合に使います。古いものから削除します。"
+      },
+      "METRICS_INTERVAL_SECONDS": {
+        "label": "記録をとる間隔",
+        "hint": "CPU やメモリなどの記録です。短くすると細かく分かりますが、負荷とデータが増えます。"
+      },
+      "METRICS_RETENTION_DAYS": {
+        "label": "記録を残す日数",
+        "hint": "サーバーごとに日数を決めていない場合に使います。0 にすると、ずっと残します。短くすると、古い記録は削除されて元に戻せません。"
+      },
+      "BACKUP_ALLOW_PRIVATE_NETWORK": {
+        "label": "家庭や社内のネットワークにバックアップを保存できるようにする",
+        "hint": "NAS などを保存先にする場合にオンにします。オンの間は、同じネットワークのほかの機器にも接続できるようになります。"
+      },
+      "BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS": {
+        "label": "バックアップの前後に動かすコマンドを待つ時間",
+        "hint": "この時間を過ぎると、コマンドを止めます。"
+      },
+      "CURSEFORGE_API_KEY": {
+        "label": "CurseForge の API キー",
+        "hint": "CurseForge から Mod や Modpack を探して入れるときに必要です。CurseForge for Studios で発行できます。"
+      },
+      "GITHUB_TOKEN": {
+        "label": "GitHub のアクセストークン",
+        "hint": "更新の確認などで、GitHub に「回数の上限を超えた」と断られる場合だけ必要です。権限を何も付けていないトークンで使えます。"
+      },
+      "SFTP_ENABLED": {
+        "label": "SFTP を使う"
+      },
+      "SFTP_HOST": {
+        "label": "接続できる場所",
+        "hint": "「ほかの機器からも」を選ぶと、ルーターでポートを開けた場合に、インターネットからも接続できます。",
+        "option_127_0_0_1": "このパソコンの中だけ",
+        "option_0_0_0_0": "ほかの機器からも"
+      },
+      "SFTP_PORT": {
+        "label": "SFTP のポート",
+        "hint": "Docker で使う場合は、docker-compose.yml でも同じポートを公開してください。"
+      },
+      "IMPORT_CHUNK_SIZE_BYTES": {
+        "label": "1 回に送る量",
+        "hint": "途中の中継サーバーに「大きすぎる」と断られる場合は、小さくします。次に始める送信から変わります。"
+      },
+      "IMPORT_FOLDER_PARALLEL": {
+        "label": "同時に送る数",
+        "hint": "増やすと速くなることがありますが、ほかの画面の表示が遅くなることもあります。"
+      },
+      "IMPORT_MAX_EXTRACT_BYTES": {
+        "label": "取り込める容量の上限",
+        "hint": "展開した後の合計です。これより大きいものは取り込みません。"
+      },
+      "IMPORT_MAX_ENTRIES": {
+        "label": "取り込めるファイル数の上限"
+      },
+      "IMPORT_MAX_COMPRESSION_RATIO": {
+        "label": "圧縮率の上限",
+        "hint": "異常に小さく圧縮されたファイルでディスクを埋める攻撃を防ぎます。安全なファイルが断られる場合だけ上げてください。"
+      },
+      "IMPORT_DECLARE_TOLERANCE_PERCENT": {
+        "label": "予告した容量からの超過を許す割合",
+        "hint": "送る前に伝えた容量を 100% として、ここまでの超過を許します。"
+      },
+      "IMPORT_INTERRUPT_MINUTES": {
+        "label": "止まった送信を「中断」とみなすまで",
+        "hint": "中断した送信は、後から続きを送れます。"
+      },
+      "IMPORT_COMPLETED_RETENTION_DAYS": {
+        "label": "取り込みの履歴と、途中のデータを残す日数"
+      },
+      "IMPORT_GC_INTERVAL_SECONDS": {
+        "label": "古い取り込みを片付ける間隔"
+      },
+      "IMPORT_PORT_SCAN_LIMIT": {
+        "label": "空いているポートを探す範囲",
+        "hint": "取り込んだサーバーのポートが使われているとき、この数だけ次の番号を調べます。"
+      },
+      "SERVER_DOWNLOAD_CONNECT_TIMEOUT_SECONDS": {
+        "label": "ダウンロード元につながるまで待つ時間"
+      },
+      "SERVER_DOWNLOAD_STALL_TIMEOUT_SECONDS": {
+        "label": "データが届かないときに待つ時間"
+      },
+      "SERVER_DOWNLOAD_TOTAL_TIMEOUT_SECONDS": {
+        "label": "サーバーの準備全体にかけられる時間",
+        "hint": "ダウンロードとインストールの合計です。回線が遅くて途中で止まる場合は、長くします。"
+      },
+      "UPDATE_CHECK_CACHE_TTL": {
+        "label": "SectorTail の更新を確かめ直すまで",
+        "hint": "0 にすると、画面を開くたびに GitHub へ確かめます。"
+      },
+      "UPDATE_MAX_ZIP_SIZE_MB": {
+        "label": "更新用 ZIP の大きさの上限"
+      },
+      "JWT_EXPIRE_MINUTES": {
+        "label": "ログインを保つ時間",
+        "hint": "過ぎると、もう一度ログインが必要です。次にログインした人から変わります。長くするほど、端末をなくしたときの危険が増えます。"
+      },
+      "HSTS_ENABLED": {
+        "label": "ブラウザに HTTPS だけを使わせる（HSTS）",
+        "hint": "HTTPS で開いたときだけ働きます。HTTPS をやめる予定がある場合は、先に下の期間を「記憶を消す」にして保存し、使っている人に一度開いてもらってください。"
+      },
+      "HSTS_MAX_AGE": {
+        "label": "HTTPS だけを使うことをブラウザが覚えている期間"
+      },
+      "MFA_ISSUER_NAME": {
+        "label": "認証アプリに表示する名前",
+        "hint": "2 段階認証をこれから設定する人に使います。コロン (:) は使えません。"
+      },
+      "GRANT_EXPIRY_NOTIFY_MINUTES": {
+        "label": "期限付きの権限が切れる前に知らせる時間"
+      },
+      "GRANT_EXPIRY_CHECK_INTERVAL_SECONDS": {
+        "label": "期限付きの権限を確かめる間隔",
+        "hint": "長くすると、期限を過ぎてから取り消されるまでが遅くなります。"
+      }
+    }
   },
   "login": {
     "title": "おかえりなさい！",
@@ -1924,7 +2115,7 @@
     "error_local_path_admin_only": "管理者以外が指定できるローカル保存先は、このサーバー専用のバックアップフォルダ内だけです。別の場所を使う場合は管理者に設定を依頼してください",
     "error_upload_name_exists": "同じ名前のファイルが既に存在します。ファイル名を変えてからアップロードしてください",
     "error_password_query_forbidden": "復号パスワードを URL クエリパラメータで送信することはできません。ダウンロードチケット経由で取得してください",
-    "error_private_network_blocked": "プライベートネットワーク上のストレージホストへの接続はサーバー設定により無効化されています",
+    "error_private_network_blocked": "家庭や社内のネットワークへの接続は許可されていません。管理者が「全体の設定」の「基本」で許可できます",
     "error_storage_host_unresolvable": "ストレージのホスト名を名前解決できませんでした",
     "retention_presets_title": "よく使う設定",
     "retention_preset_7": "新しいもの 7 回分",
@@ -5212,7 +5403,7 @@
     },
     "not_initialised": "SFTP サービスが初期化されていません",
     "auth_callback_not_configured": "SFTP の認証コールバックが設定されていません",
-    "disabled": "SFTP は .env の設定でオフになっています",
+    "disabled": "SFTP はオフになっています",
     "tip_strict_host_key": "中間者攻撃防止のため、接続先 SSH ホスト鍵の指紋を登録済みホスト鍵と照合します。",
     "tip_host_key": "厳密ホスト鍵検証を有効にする際の期待公開鍵（例: ssh-ed25519 AAAA...）。"
   },
@@ -5458,7 +5649,7 @@
     },
     "mods": {
       "file_url_required": "file_url と filename が必要です",
-      "curseforge_key_missing": "CURSEFORGE_API_KEY が設定されていません",
+      "curseforge_key_missing": "CurseForge の API キーが登録されていません。管理者が「全体の設定」の「外部サービス」で登録できます",
       "download_started": "{key} のダウンロードを開始しました",
       "invalid_download_url": "許可されていないダウンロード元 URL です",
       "unknown_provider": "不明なプロバイダです",
@@ -5625,7 +5816,8 @@
       "invalid_language": "無効な言語コードです: {key}",
       "saved": "設定を保存しました",
       "invalid_webhook_url": "Webhook URL が無効または許可されていません ({reason})",
-      "invalid_range": "「{key}」の値が許可範囲外です（{min} 〜 {max} の整数を指定してください）。"
+      "invalid_range": "「{key}」の値が許可範囲外です（{min} 〜 {max} の整数を指定してください）。",
+      "invalid_value": "「{key}」の値が正しくありません。"
     },
     "import": {
       "not_found": "インポートセッションが見つかりません",
@@ -6306,7 +6498,9 @@
     "admin_desc": "全員のログインに関わる設定です。",
     "mfa_required_waiting": "必須なのに設定していない人が {count} 人います。",
     "mfa_policy_for": "{name} の 2 段階認証",
-    "open_personal": "2 段階認証・パスキー・ログイン中の端末"
+    "open_personal": "2 段階認証・パスキー・ログイン中の端末",
+    "login_rules_title": "ログインの決まり",
+    "login_rules_desc": "全員に使います。変えるときは、本人確認が必要なものがあります。"
   },
   "players_api.ban_not_supported_bedrock": "統合版 (Bedrock) では標準の BAN コマンドをサポートしていないため実行できません。permissions.json の編集や外部ツールをご利用ください。",
   "java": {

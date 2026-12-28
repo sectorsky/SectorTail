@@ -58,6 +58,19 @@ export function Setting({ id, children, className }: { id: string; children: Rea
   )
 }
 
+/**
+ * EN: Leads to the setting named in the address, for links from other pages. Place it where the settings are loaded.
+ * JA: 別の画面からのリンクのために、アドレスで指定された設定へ移動する。設定を読み込んだ後の位置に置く。
+ */
+export function FocusFromHash() {
+  const { focusSetting } = useSettingFocus()
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id) focusSetting(id)
+  }, [focusSetting])
+  return null
+}
+
 interface AdvancedSettingsProps {
   /** EN: IDs of the settings inside, which open this area when searched for. JA: 中にある設定の ID。検索で選ばれると、この部分を開く。 */
   ids: string[]

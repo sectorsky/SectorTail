@@ -10,12 +10,16 @@
 import { Check, Download, RefreshCw, Trash2, Upload } from 'lucide-react'
 import LanguageSelector from '@/components/LanguageSelector'
 import TimezonePicker from '@/components/TimezonePicker'
+import RuntimeSettingField from '@/components/admin/settings/RuntimeSettingField'
+import { AdvancedSettings, Setting } from '@/components/server/settings/SettingFocus'
 import AdvancedSection from '@/components/ui/AdvancedSection'
 import Field, { INPUT_CLASS } from '@/components/ui/Field'
 import SectionCard from '@/components/ui/SectionCard'
 import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import type { AdminSettingsValues } from '@/hooks/useAdminSettings'
+
+const ADVANCED_NAMES = ['BACKUP_ALLOW_PRIVATE_NETWORK', 'BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS']
 
 interface Props {
   canWriteSettings: boolean
@@ -40,15 +44,12 @@ export default function AdminGeneralSettingsTab({
   const { t } = useI18n()
   const selectedLang = pendingLang ?? settings.language
   const canApply = canWriteSettings && selectedLang !== appliedLang
-  const number = (key: keyof AdminSettingsValues, min: number, max: number) => (
-    <input type="number" min={min} max={max} disabled={!canWriteSettings} value={settings[key]} onChange={(event) => onChangeField(key, event.target.value)} className={INPUT_CLASS} />
-  )
 
   return (
     <div className="space-y-5">
       <SectionCard title={t('settings.language_time_section')}>
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="space-y-2.5">
+          <Setting id="language" className="space-y-2.5">
             <p className="text-sm font-bold text-gray-700 dark:text-gray-100">{t('settings.language_label')}</p>
             <LanguageSelector value={selectedLang} onChange={onSelectLang} fullWidth disabled={!canWriteSettings} />
             <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings.language_desc')}</p>
@@ -58,15 +59,17 @@ export default function AdminGeneralSettingsTab({
                 {langApplying ? t('settings.applying_lang_btn') : t('settings.apply_lang_btn')}
               </button>
             )}
-          </div>
-          <TimezonePicker
-            label={t('settings.timezone_section')}
-            helperText={t('settings.timezone_desc')}
-            value={settings.timezone}
-            onChange={(iana) => onChangeField('timezone', iana)}
-            showFollowsGlobalHint={false}
-            disabled={!canWriteSettings}
-          />
+          </Setting>
+          <Setting id="timezone">
+            <TimezonePicker
+              label={t('settings.timezone_section')}
+              helperText={t('settings.timezone_desc')}
+              value={settings.timezone}
+              onChange={(iana) => onChangeField('timezone', iana)}
+              showFollowsGlobalHint={false}
+              disabled={!canWriteSettings}
+            />
+          </Setting>
         </div>
         <AdvancedSection title={t('common.language_file')} contents={languageFiles.map((file) => file.label || file.code)}>
           <p className="text-sm text-gray-600 dark:text-gray-300">{t('common.language_file_desc')}</p>
@@ -95,25 +98,31 @@ export default function AdminGeneralSettingsTab({
       </SectionCard>
 
       <SectionCard title={t('settings.care_section')} description={t('settings.care_desc')}>
-        <Switch
-          checked={settings.auto_restart_on_crash === 'true'}
-          disabled={!canWriteSettings}
-          onChange={(checked) => onChangeField('auto_restart_on_crash', String(checked))}
-          label={t('settings.auto_restart')}
-          description={t('settings.tip_auto_restart')}
-        />
+        <Setting id="auto_restart">
+          <Switch
+            checked={settings.auto_restart_on_crash === 'true'}
+            disabled={!canWriteSettings}
+            onChange={(checked) => onChangeField('auto_restart_on_crash', String(checked))}
+            label={t('settings.auto_restart')}
+            description={t('settings.tip_auto_restart')}
+          />
+        </Setting>
         <div className="grid gap-5 md:grid-cols-2">
-          <Field label={t('settings.backup_max_count')} hint={t('settings.tip_backup_max_count')}>{number('backup_max_count', 1, 1000)}</Field>
-          <Field label={t('settings.metrics_interval')} hint={t('settings.tip_metrics_interval')}>{number('metrics_interval_seconds', 5, 3600)}</Field>
+          {['BACKUP_MAX_COUNT', 'METRICS_INTERVAL_SECONDS', 'METRICS_RETENTION_DAYS'].map((name) => <RuntimeSettingField key={name} name={name} />)}
         </div>
-        <AdvancedSection contents={[t('settings.metrics_player_probe_mode'), t('settings.metrics_console_probe_interval')]}>
-          <Field label={t('settings.metrics_player_probe_mode')} hint={t('settings.metrics_player_probe_mode_hint')}>
-            <select value={settings.metrics_player_probe_mode} disabled={!canWriteSettings} onChange={(event) => onChangeField('metrics_player_probe_mode', event.target.value)} className={INPUT_CLASS}>
-              {['auto', 'log_only', 'console_list'].map((mode) => <option key={mode} value={mode}>{t(`settings.metrics_player_probe_mode_${mode}`)}</option>)}
-            </select>
+        <AdvancedSettings ids={['player_probe', ...ADVANCED_NAMES]} contents={[t('settings.metrics_player_probe_mode'), t('settings.metrics_console_probe_interval'), ...ADVANCED_NAMES.map((name) => t(`runtime_settings.fields.${name}.label`))]}>
+          <Setting id="player_probe">
+            <Field label={t('settings.metrics_player_probe_mode')} hint={t('settings.metrics_player_probe_mode_hint')}>
+              <select value={settings.metrics_player_probe_mode} disabled={!canWriteSettings} onChange={(event) => onChangeField('metrics_player_probe_mode', event.target.value)} className={INPUT_CLASS}>
+                {['auto', 'log_only', 'console_list'].map((mode) => <option key={mode} value={mode}>{t(`settings.metrics_player_probe_mode_${mode}`)}</option>)}
+              </select>
+            </Field>
+          </Setting>
+          <Field label={t('settings.metrics_console_probe_interval')} hint={t('settings.metrics_console_probe_interval_hint')}>
+            <input type="number" min={10} max={3600} disabled={!canWriteSettings} value={settings.metrics_console_probe_interval_seconds} onChange={(event) => onChangeField('metrics_console_probe_interval_seconds', event.target.value)} className={INPUT_CLASS} />
           </Field>
-          <Field label={t('settings.metrics_console_probe_interval')} hint={t('settings.metrics_console_probe_interval_hint')}>{number('metrics_console_probe_interval_seconds', 10, 3600)}</Field>
-        </AdvancedSection>
+          {ADVANCED_NAMES.map((name) => <RuntimeSettingField key={name} name={name} />)}
+        </AdvancedSettings>
       </SectionCard>
     </div>
   )

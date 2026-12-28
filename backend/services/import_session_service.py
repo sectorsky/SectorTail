@@ -1287,7 +1287,6 @@ async def gc_loop() -> None:
     同じパターン)、asyncio.CancelledError は再送出して graceful shutdown に
     従う (§11)。
     """
-    interval = max(1, int(settings.IMPORT_GC_INTERVAL_SECONDS))
     while True:
         try:
             await gc_import_sessions()
@@ -1296,4 +1295,4 @@ async def gc_loop() -> None:
         except Exception:  # noqa: BLE001
             # GC ループ全体の失敗でバックエンドを止めない (記録して継続)。
             logger.error("インポート GC ループで例外が発生しました", exc_info=True)
-        await asyncio.sleep(interval)
+        await asyncio.sleep(max(1, int(settings.IMPORT_GC_INTERVAL_SECONDS)))

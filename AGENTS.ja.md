@@ -25,7 +25,7 @@
 | **バックアップ・インポート・スケジューラ／監視・更新** | [`import-and-backup.md`](docs/ja/import-and-backup.md)、[`automation-and-monitoring.md`](docs/ja/automation-and-monitoring.md)、[`updating-and-rollback.md`](docs/ja/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **画面表示文言・言語パック追加** | [`開発ガイド — i18n`](docs/ja/development.md#internationalization-i18n)、[`data/lang/ja_JP.json`](data/lang/ja_JP.json) | `check_i18n.py` |
 | **ドキュメント・ガバナンス編集** | [`ドキュメント総合案内`](docs/ja/index.md)、[`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.14/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **依存追加・バージョン・リリース作業** | [`data/app-info.json`](data/app-info.json)、[`リリース作業ガイド`](docs/ja/release-guide.md)、[`testing-and-licensing.md`](docs/ja/testing-and-licensing.md)、[`FINAL_RELEASE_AUDIT.ja.md`](docs/release/v0.0.15/FINAL_RELEASE_AUDIT.ja.md)、[`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### ドメイン別ナビゲーション（必須 13 領域）
 
@@ -50,7 +50,7 @@
 ## 2. 絶対に遵守すべき技術・品質ルール
 
 1. **アプリケーション情報の Single Source of Truth (`data/app-info.json`)**:
-   - アプリケーション名称・バージョン（`0.0.14`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
+   - アプリケーション名称・バージョン（`0.0.15`）・著作権・ライセンス定義の正本は [data/app-info.json](data/app-info.json) のみです。
    - `frontend/package.json` や `frontend/src/lib/appInfo.generated.json` を直接手編集しないでください。`data/app-info.json` を変更した場合は必ず `node frontend/scripts/sync-app-info.js` を実行し、`python3 scripts/check_app_info_sync.py` で整合性を検証します。
 2. **UI デザインガイドライン準拠 (`DESIGN.ja.md`)**:
    - UI を変更する前に必ず [DESIGN.ja.md](DESIGN.ja.md) と [frontend/src/app/globals.css](frontend/src/app/globals.css) を確認してください。
@@ -64,6 +64,7 @@
    - バックエンドでは Pydantic v2、`joserfc` (JWT)、`argon2-cffi` (Argon2id) を使用します（`python-jose`・`passlib` は使用禁止）。
    - パス隔離（`resolve_within`）、アーカイブ展開・Symlink・展開容量制限、SSRF IP/ホスト検証、CSRF（`X-CSRF-Token`）＋ `HttpOnly` Cookie、高権限再認証（`X-Reauth-Token`）、機密情報のログ非出力を厳守します。
    - バックエンドの生 `print()` とフロントエンドの生 `console.*`（`@/lib/logger` 内部を除く）は禁止です。また Minecraft プロセス標準出力・標準エラー出力はシステムロガーへ混入させず `logs/instances/<server_id>.log` へ分離します。
+   - `.env` の設定は、すべて [setting_registry.py](backend/core/setting_registry.py) で「アプリ上で変更可能」か「`.env` のみ（理由付き）」に分類し、`python3 scripts/check_config.py` で検証します。値を間違えると、起動できない、利用者がログインできない、防御が弱まる、更新の入手元が変わる、のいずれかになる設定は `.env` に残します。秘密の値と公開範囲を広げる設定には `protected=True` を付けます。アプリから `.env` を書き換えてはいけません。
 5. **日英 2 言語ソースコメント・SPDX ヘッダー・初期リリース基準**:
    - 新規作成・編集したソース／スクリプト先頭には `Copyright (C) 2026 SectorSky` と `SPDX-License-Identifier: GPL-3.0-or-later` ヘッダーを付与します（`python3 scripts/check_spdx.py`）。
    - モジュール先頭・クラス・主要関数・重要インラインコメントは英語（`EN:`）と日本語（`JA:`）を併記し、処理の理由（Why）を現在形で記述します。作業時の仮番号、過去比較表現、コメントアウトされた死にコードは一切残しません（`python3 scripts/check_comments.py --strict`）。
@@ -102,6 +103,7 @@
 | **バージョン更新**（`data/app-info.json`） | [リリース作業ガイド](docs/ja/release-guide.md) 第 2 節の全項目。`README`・`AGENTS`・`docs/{en,ja}/{index,configuration,user-guide,updating-and-rollback}.md`・`bug_report.yml` のバージョン表記と最新リリースへのリンクを含む | `check_app_info_sync.py` |
 | **ORM モデル・ルーター／マウント・画面・フック・画像アセット・常設ガイド・必須アーカイブファイル・ライセンス収録数の増減** | `README`・`backend/AGENTS`・`DESIGN` 第 8 節・`docs/{en,ja}/{architecture,api-and-websocket,database,index,release-guide,testing-and-licensing}.md` の件数 | `check_docs_sync.py --require-full-tree`（`scripts/doc_facts.py`） |
 | **CI マトリックス・Docker ベースイメージ・対応 Node.js／Python** | `pyproject.toml` の classifiers、`setup-ubuntu.sh`・`install-ubuntu-service.sh` の NodeSource 版、前掲ルール 10、`README` の動作要件、`getting-started.md` 第 1 節、`development.md` 第 6 節、`testing-and-licensing.md` 第 2 節 | `check_docs_sync.py --require-full-tree` |
+| **`.env` の設定の追加・名前の変更・削除** | `backend/core/config.py`・`.env.example`・`backend/core/setting_registry.py`・`docs/{en,ja}/configuration.md`。アプリ上で変更可能な設定は、見出し・入力欄・検索の項目も含む。手順は [開発ガイド](docs/ja/development.md#adding-an-env-setting) | `check_config.py`（両言語の見出しと、設定リファレンスの表の設定名・範囲を含む）。検索の項目・入力欄・単位は `runtimeSettings.test.tsx` |
 | **`pip-audit` の除外指定**（`ci.yml` の `--ignore-vuln`） | 文書内のすべての `pip-audit` コマンド。修正版の公開後は全箇所から削除する | `check_docs_sync.py --require-full-tree` |
 | **対訳文書の編集** | `docs/{en,ja}/index.md` 双方の対応表の行と最終確認日 | 行の有無と日英の日付一致は自動検査。日付が最新かどうかは手動で確認 |
 

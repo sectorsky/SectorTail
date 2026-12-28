@@ -57,7 +57,7 @@ To isolate high-frequency output cleanly and accelerate incident triage, [backen
 
 ### Log Levels, Runtime Updates & Secret Masking
 - **5 Standard Uppercase Levels**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (default), and `DEBUG`.
-- **Dual Handler Levels**: At startup (`setup_logging`), `StreamHandler` uses `LOG_LEVEL` while `DailyCategoryFileHandler` starts at `DEBUG` and rotates intraday when exceeding `LOG_MAX_BYTES` (`10485760` = 10 MiB). Updating settings via `PATCH /api/admin/logs/settings` stores values in `AppSetting` and immediately calls `_apply_runtime_log_settings`, syncing `StreamHandler` to the selected level and setting `DailyCategoryFileHandler` to `DEBUG` (when `LOG_LEVEL=DEBUG`) or `INFO` (suppressing noisy debug records in normal runtime logs while keeping `INFO`+ intact).
+- **Dual Handler Levels**: At startup (`setup_logging`), `StreamHandler` uses `LOG_LEVEL` while `DailyCategoryFileHandler` starts at `DEBUG` and rotates intraday when exceeding `LOG_MAX_BYTES` (`10485760` = 10 MiB). Updating settings via `PATCH /api/admin/logs/settings` stores values in `AppSetting` and immediately calls `apply_runtime_log_settings`, which also runs at every later start while a stored value exists, syncing `StreamHandler` to the selected level and setting `DailyCategoryFileHandler` to `DEBUG` (when `LOG_LEVEL=DEBUG`) or `INFO` (suppressing noisy debug records in normal runtime logs while keeping `INFO`+ intact).
 - **Secret Masking**: `SensitiveDataFilter` and `MaskingFormatter` sanitize passwords, tokens, JWTs, secrets, cookies, `Authorization` headers, URL userinfo/query tokens, and Argon2 hashes to `***MASKED***` (including formatted stack traces). Even with masking active, code must avoid logging secrets directly.
 
 ---
@@ -99,11 +99,12 @@ Get-Content ".\logs\app\api_$today.log" -Encoding UTF8 -Tail 50 -Wait
 
 ## 4. Embedded SFTP Operations (`SFTP_ENABLED`)
 
-SectorTail includes an optional AsyncSSH SFTP daemon ([backend/services/sftp_service.py](../../backend/services/sftp_service.py)) controlled via `.env`:
+SectorTail includes an optional AsyncSSH SFTP daemon ([backend/services/sftp_service.py](../../backend/services/sftp_service.py)). Turn it on and choose the port and who can connect under Shared settings > Outside services (administrator and re-authentication), or in `.env`:
 
 - **Safe Defaults**: `SFTP_ENABLED=false`, `SFTP_HOST=127.0.0.1`, `SFTP_PORT=2222`.
 - **Host Key Persistence**: Automatically generates and stores its Ed25519 host key in `data/sftp_host_key` (protected across software updates).
 - **Access & MFA Enforcement**: Authenticates against active DB accounts using the same Argon2id verification, `must_change_password` block, DB login lockout (`LoginLockout`), TOTP MFA/recovery challenge when enabled on the user account, and per-server RBAC file scopes (`build_sftp_server_scopes`).
+- **Applying changes**: Saving a changed value restarts only the SFTP server, which disconnects open sessions. If the port cannot be opened, the card shows the reason. With Docker, publish the same port in `docker-compose.yml` as well.
 - Expose `SFTP_PORT` (`2222`) externally only when required and restrict ingress via host firewall rules.
 
 ---
@@ -117,4 +118,4 @@ sqlite3 data/sector_tail.db ".backup '/tmp/sectortail-manual-backup.db'"
 sqlite3 /tmp/sectortail-manual-backup.db "PRAGMA integrity_check;"
 ```
 
-- **`SECRET_KEY` Rotation Impact**: Changing `SECRET_KEY` in `.env` immediately invalidates all active browser JWT sessions (`st_access_token` cookies) and makes encrypted values bound to the old key (remote backup `OAuthClientSecret` / storage secrets, `DiscordCredentialSet` tokens, `MinecraftServer.rcon_password`, `MinecraftServer.discord_bot_token`, `AppSetting` `alert_smtp_password` & `alert_webhook_url`, saved backup encryption passwords, and stored TOTP `mfa_secret` fields) undecryptable until re-entered or cleared. Schedule downtime, notify users, and re-enroll MFA/external credentials whenever rotating `SECRET_KEY`.
+- **`SECRET_KEY` Rotation Impact**: Changing `SECRET_KEY` in `.env` immediately invalidates all active browser JWT sessions (`st_access_token` cookies) and makes encrypted values bound to the old key (remote backup `OAuthClientSecret` / storage secrets, `DiscordCredentialSet` tokens, `MinecraftServer.rcon_password`, `MinecraftServer.discord_bot_token`, `AppSetting` `alert_smtp_password`, `alert_webhook_url`, `curseforge_api_key` & `github_token`, saved backup encryption passwords, and stored TOTP `mfa_secret` fields) undecryptable until re-entered or cleared. Schedule downtime, notify users, and re-enroll MFA/external credentials whenever rotating `SECRET_KEY`.

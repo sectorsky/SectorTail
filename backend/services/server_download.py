@@ -2977,7 +2977,7 @@ async def _download_jar_for_server(
                 )
                 reporter = _ProgressReporter(task_id, detail=dl_url)
                 max_dl_bytes = min(
-                    int(getattr(settings, "IMPORT_MAX_ARCHIVE_BYTES", settings.IMPORT_MAX_EXTRACT_BYTES)),
+                    int(settings.IMPORT_MAX_EXTRACT_BYTES),
                     2 * 1024 * 1024 * 1024,
                 )
                 tmp_zip_fd, tmp_zip_path = tempfile.mkstemp(prefix="sectortail-bedrock-", suffix=".zip")

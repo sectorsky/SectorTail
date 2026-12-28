@@ -13,6 +13,32 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 
 ---
 
+## [0.0.15] - 2026-12-28
+
+### Upgrade Notice
+- **From `v0.0.8`–`v0.0.14`**: Update directly from `/admin/update`. Python and Node.js packages are the same as in `v0.0.14`. When you update from `v0.0.13` or earlier, they change, so offline hosts must prepare the pip and npm caches first. The database structure is the same as in `v0.0.12`–`v0.0.14`.
+- **Days to keep records**: `METRICS_RETENTION_DAYS` in `.env` now takes effect; until now it was ignored and 30 days applied. If you wrote a smaller number there, older records of servers without a number of their own are deleted within a day of the update. To keep them, raise the number in `.env` before you update.
+- **Log settings**: The log level, retention, and file size saved on the System logs page now stay in effect after a restart. Until now they silently returned to the values in `.env`. If you saved something there long ago, check it after the update.
+- **Returning to `v0.0.14` or earlier**: Most settings changed in the app go back to the values in `.env`. See [Updating & Rollback](docs/en/updating-and-rollback.md).
+- **Removed environment variables**: `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` had no effect and are gone. Discord bots are set up in the app. If they remain in `.env`, they are ignored and do not affect startup.
+
+### Added
+- **Settings from `.env` in the app (`setting_registry.py`, `runtime_settings.py`)**: 29 more settings can be changed on screen without a restart, including SFTP, the CurseForge key, how long a login lasts, backups to your own network, and the limits for imports and downloads. `.env` itself is never rewritten. A changed setting is marked, shows its original value, and can return to it.
+- **Search in Shared settings**: Find a setting by its name, by everyday words, or by its name in `.env`, including settings on the sign-in security and log pages.
+- **List of settings only `.env` can change**: Shows each of them with the reason it stays there.
+- **Protection for sensitive settings**: Keys, SFTP, backups to your own network, login duration, and HTTPS enforcement need an administrator who confirms their identity. Keys are stored encrypted. The audit log keeps the old and new values, but never the content of a key.
+- **Checks for settings (`check_config.py`)**: Every setting must be classified as changeable in the app or `.env` only, its texts and documentation must match in both languages, and code can no longer read a setting that does not exist.
+
+### Changed
+- **Shared settings**: The number of backups and the recording interval show the value from `.env` when nothing was saved in the app, instead of always 10. The third tab is now called "Advanced".
+- **`PATCH /api/settings`**: A request with one invalid value no longer saves the values before it.
+
+### Fixed
+- **World import (`servers.py`)**: Importing a world ZIP from the server settings always failed, because the code read a setting that did not exist.
+- **Port forwarding for the management screen (`port_mapping_manager.py`)**: It always opened port `11443`, even when `APP_PORT` was different.
+
+---
+
 ## [0.0.14] - 2026-12-28
 
 ### Upgrade Notice

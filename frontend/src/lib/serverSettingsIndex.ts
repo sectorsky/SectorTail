@@ -7,15 +7,12 @@
  */
 import type { ServerSettingsTabId } from '@/lib/serverSettings'
 import { isProxyServerType } from '@/lib/serverTypes'
+import { rankSettings, type SearchableSetting } from '@/lib/settingsSearch'
 
 type Edition = 'java' | 'bedrock' | 'proxy'
 
-export interface SettingEntry {
-  id: string
+export interface SettingEntry extends SearchableSetting {
   tab: ServerSettingsTabId
-  labelKey: string
-  /** EN: Words people may type instead of the label, including the technical name. JA: 見出しのほかに入力されそうな言葉。技術的な名前も含む。 */
-  words: string
   editions: Edition[]
 }
 
@@ -92,23 +89,7 @@ export function editionOf(serverType: string): Edition {
   return isProxyServerType(serverType) ? 'proxy' : 'java'
 }
 
-const normalize = (text: string) => text.normalize('NFKC').toLowerCase()
-
 export function searchSettings(query: string, serverType: string, t: (key: string) => string, limit = 8): SettingEntry[] {
-  const terms = normalize(query).split(/\s+/).filter(Boolean)
-  if (terms.length === 0) return []
   const edition = editionOf(serverType)
-  const score = (entry: SettingEntry): number => {
-    const label = normalize(t(entry.labelKey))
-    const text = `${label} ${normalize(entry.words)}`
-    if (!terms.every((term) => text.includes(term))) return 0
-    return label.startsWith(terms[0]) ? 3 : label.includes(terms[0]) ? 2 : 1
-  }
-  return SETTING_ENTRIES
-    .filter((entry) => entry.editions.includes(edition))
-    .map((entry) => ({ entry, rank: score(entry) }))
-    .filter(({ rank }) => rank > 0)
-    .sort((a, b) => b.rank - a.rank)
-    .slice(0, limit)
-    .map(({ entry }) => entry)
+  return rankSettings(SETTING_ENTRIES.filter((entry) => entry.editions.includes(edition)), query, t, limit)
 }

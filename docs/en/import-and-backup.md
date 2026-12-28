@@ -78,7 +78,7 @@ Archives can also be paused, continue after the tab was closed, and show their p
 
 > [!CAUTION]
 > **SSRF & Local Path Boundaries**
-> Loopback (`127.0.0.0/8`, `::1`, `localhost`), link-local/cloud metadata (`169.254.0.0/16`), and CGNAT targets are **always blocked** regardless of configuration. By default `BACKUP_ALLOW_PRIVATE_NETWORK=false` also blocks RFC1918/ULA private LAN targets; enable `BACKUP_ALLOW_PRIVATE_NETWORK=true` only when intentionally targeting a trusted internal NAS or MinIO server. For local backups outside `./backups`, configure `BACKUP_ALLOWED_LOCAL_ROOTS` explicitly in `.env` — see [Configuration](configuration.md).
+> Loopback (`127.0.0.0/8`, `::1`, `localhost`), link-local/cloud metadata (`169.254.0.0/16`), and CGNAT targets are **always blocked** regardless of configuration. By default `BACKUP_ALLOW_PRIVATE_NETWORK=false` also blocks RFC1918/ULA private LAN targets; allow it under Shared settings > Basics, or set `BACKUP_ALLOW_PRIVATE_NETWORK=true`, only when intentionally targeting a trusted internal NAS or MinIO server. For local backups outside `./backups`, configure `BACKUP_ALLOWED_LOCAL_ROOTS` explicitly in `.env` — see [Configuration](configuration.md).
 
 ### Local Destinations & Permissions
 

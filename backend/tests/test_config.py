@@ -6,6 +6,7 @@ EN: Unit tests for application settings configuration, environment parsing, and 
 JA: アプリケーション設定管理、環境変数パース、およびバリデーションの単体テスト。
 """
 
+import json
 from pathlib import Path
 
 import pytest
@@ -221,3 +222,102 @@ def test_check_config_detects_sensitive_public_var(tmp_path: Path, monkeypatch):
 
     errors = check_config.check_configuration()
     assert any("[Security Risk]" in err and "NEXT_PUBLIC_ADMIN_SECRET_TOKEN" in err for err in errors)
+
+
+def test_app_mark_must_belong_to_the_setting():
+    """
+    EN: A mark counts for the settings right below it or for its whole section, not for later settings.
+    JA: 印は、直後に並ぶ設定か節全体に対して有効で、その後の別の設定には及ばない。
+    """
+    text = (
+        "# ---- One ----\n# [app: Here]\nFIRST=1\n# SECOND=2\n# EN: Another\nTHIRD=3\n\n"
+        "# ---- Two ----\n# [app: There] (all settings of this section)\nFOURTH=4\n# EN: More\nFIFTH=5\n"
+    )
+    marked = [name for name in ("FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH") if check_config._has_app_mark(text, name)]
+    assert marked == ["FIRST", "SECOND", "FOURTH", "FIFTH"]
+
+
+def test_check_config_requires_classification():
+    """
+    EN: A new setting without a classification, and a classified name that no longer exists, are both reported.
+    JA: 分類のない新しい設定と、存在しなくなった設定の分類を、どちらも報告する。
+    """
+    text = check_config.ENV_EXAMPLE_PATH.read_text(encoding="utf-8-sig")
+    active, commented = check_config._load_env_example_keys()
+    fields = {**Settings.model_fields, "BRAND_NEW_SETTING": None}
+    del fields["JAVA_DIR"]
+    errors = check_config._check_classification(fields, (set(active) | set(commented)) - {"JAVA_DIR"}, text)
+    assert len(errors) == 2
+    assert "'BRAND_NEW_SETTING' is missing" in errors[0]
+    assert "'JAVA_DIR'" in errors[1]
+
+
+def test_check_config_detects_reads_of_unknown_settings(tmp_path: Path, monkeypatch):
+    """
+    EN: Reading a setting that does not exist is reported, whether written as an attribute or through getattr.
+    JA: 存在しない設定の参照を、属性と getattr のどちらの書き方でも報告する。
+    """
+    backend = tmp_path / "backend"
+    backend.mkdir()
+    (backend / "sample.py").write_text(
+        "a = settings.APP_PORT\nb = settings.NO_SUCH_LIMIT\nc = getattr(settings, 'NO_SUCH_PORT', 1)\nd = other.UNRELATED\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(check_config, "ROOT", tmp_path)
+    errors = check_config._check_setting_references(Settings.model_fields, Settings)
+    assert [error.split(" reads ")[0] for error in errors] == [
+        "[Unknown setting] backend/sample.py:2",
+        "[Unknown setting] backend/sample.py:3",
+    ]
+
+
+def test_check_config_compares_screen_texts(tmp_path: Path):
+    """
+    EN: A missing label, choice, or reason and a leftover label are each reported for the language concerned.
+    JA: 見出し・選択肢・理由の漏れと、消し忘れた見出しを、該当する言語について報告する。
+    """
+    for code in check_config.LANGUAGE_CODES:
+        texts = json.loads((check_config.ROOT / "data" / "lang" / f"{code}.json").read_text(encoding="utf-8"))
+        if code == "ja_JP":
+            fields = texts["runtime_settings"]["fields"]
+            del fields["SFTP_PORT"]
+            del fields["SFTP_HOST"]["option_0_0_0_0"]
+            fields["REMOVED_SETTING"] = {"label": "x"}
+            texts["settings"]["env_reasons"]["storage"]["desc"] = ""
+        (tmp_path / f"{code}.json").write_text(json.dumps(texts), encoding="utf-8")
+    errors = check_config._check_screen_texts(tmp_path)
+    assert len(errors) == 4
+    assert all("ja_JP.json" in error for error in errors)
+    for part in ("'SFTP_PORT' is missing", "'REMOVED_SETTING' does not", "'SFTP_HOST.option_0_0_0_0'", "'storage' needs"):
+        assert any(part in error for error in errors), part
+
+
+def test_check_config_compares_reference_tables(tmp_path: Path):
+    """
+    EN: A name missing from a table, a wrong range, a setting in the wrong table, and a missing description are reported.
+    JA: 表からの漏れ、範囲の誤り、別の表への記載、説明の漏れを報告する。
+    """
+    pages = {}
+    for lang in check_config.CLASSIFICATION_HEADINGS:
+        source = check_config.ROOT / "docs" / lang / "configuration.md"
+        pages[lang] = source.read_text(encoding="utf-8")
+        (tmp_path / lang).mkdir()
+    changed = pages["en"]
+    for old, new in (
+        ("`GITHUB_TOKEN` ※", "the token"),
+        ("`BACKUP_MAX_COUNT` (1–1000)", "`BACKUP_MAX_COUNT` (1–100)"),
+        ("`GITHUB_REPO`, `GITHUB_API_BASE_URL` |", "`GITHUB_REPO`, `GITHUB_API_BASE_URL`, `SFTP_PORT` |"),
+        ("| `CURSEFORGE_API_KEY` |", "| the key |"),
+    ):
+        assert changed.count(old) == 1, old
+        changed = changed.replace(old, new)
+    (tmp_path / "ja" / "configuration.md").write_text(pages["ja"], encoding="utf-8")
+    (tmp_path / "en" / "configuration.md").write_text(changed, encoding="utf-8")
+    errors = check_config._check_reference_tables(tmp_path)
+    assert len(errors) == 4
+    assert all("docs/en/configuration.md" in error for error in errors)
+    for part in ("'GITHUB_TOKEN' is missing", "'BACKUP_MAX_COUNT' must be written as 1–1000", "'SFTP_PORT' does not", "'CURSEFORGE_API_KEY' has no"):
+        assert any(part in error for error in errors), part
+
+    (tmp_path / "en" / "configuration.md").write_text("# Empty\n", encoding="utf-8")
+    assert any("Expected two tables" in error for error in check_config._check_reference_tables(tmp_path))

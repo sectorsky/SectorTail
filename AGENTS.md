@@ -25,7 +25,7 @@ This document is the primary repository-wide specification for contributors and 
 | **Backup, Import, Scheduler & Monitoring, Update** | [`import-and-backup.md`](docs/en/import-and-backup.md), [`automation-and-monitoring.md`](docs/en/automation-and-monitoring.md), [`updating-and-rollback.md`](docs/en/updating-and-rollback.md) | `pytest`, `check_config.py` |
 | **UI Strings & Lang Packs** | [`Development Guide — i18n`](docs/en/development.md#internationalization-i18n), [`data/lang/en_US.json`](data/lang/en_US.json) | `check_i18n.py` |
 | **Docs & Governance** | [`Documentation Index`](docs/en/index.md), [`check_docs_sync.py`](scripts/check_docs_sync.py) | `check_docs_sync.py --strict --require-full-tree` |
-| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`Release Guide`](docs/en/release-guide.md), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.14/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
+| **Dependencies, Version & Release** | [`data/app-info.json`](data/app-info.json), [`Release Guide`](docs/en/release-guide.md), [`testing-and-licensing.md`](docs/en/testing-and-licensing.md), [`FINAL_RELEASE_AUDIT.md`](docs/release/v0.0.15/FINAL_RELEASE_AUDIT.md), [`NOTICE`](NOTICE) | `sync-app-info.js`, `check_app_info_sync.py`, `validate-licenses.js` |
 
 ### Domain Map (13 Required Knowledge Areas)
 
@@ -50,7 +50,7 @@ This document is the primary repository-wide specification for contributors and 
 ## 2. Core Non-Negotiable Engineering Rules
 
 1. **Single Source of Truth (`data/app-info.json`)**:
-   - Application name, version (`0.0.14`), copyright, and license metadata are defined solely in [data/app-info.json](data/app-info.json).
+   - Application name, version (`0.0.15`), copyright, and license metadata are defined solely in [data/app-info.json](data/app-info.json).
    - Never hand-edit version strings in `frontend/package.json` or `frontend/src/lib/appInfo.generated.json`. Whenever updating `data/app-info.json`, run `node frontend/scripts/sync-app-info.js` and verify with `python3 scripts/check_app_info_sync.py`.
 2. **UI Design Guidelines Compliance (`DESIGN.md`)**:
    - Read [DESIGN.md](DESIGN.md) and [frontend/src/app/globals.css](frontend/src/app/globals.css) before changing any UI code.
@@ -64,6 +64,7 @@ This document is the primary repository-wide specification for contributors and 
    - Backend uses Pydantic v2, `joserfc` (JWT), and `argon2-cffi` (Argon2id). Never use `python-jose` or `passlib`.
    - Enforce path confinement (`resolve_within`), archive entry/symlink/decompression guards, SSRF IP/host checks, CSRF (`X-CSRF-Token`) + `HttpOnly` cookies, `X-Reauth-Token` for high-risk actions, and zero secret logging.
    - Never log raw `print()` in backend or `console.*` in frontend outside `@/lib/logger`; never forward Minecraft server stdout/stderr into system loggers (keep separated under `logs/instances/<server_id>.log`).
+   - Classify every `.env` setting in [setting_registry.py](backend/core/setting_registry.py) as changeable in the app or `.env` only with a reason, and verify with `python3 scripts/check_config.py`. Keep a setting in `.env` when a wrong value could stop startup, lock users out, weaken a security boundary, or redirect updates; mark secrets and settings that widen exposure `protected=True`. The app never rewrites `.env`.
 5. **Bilingual Source Comments, SPDX Headers & Clean Codebase**:
    - New or modified source/script files require the `Copyright (C) 2026 SectorSky` and `SPDX-License-Identifier: GPL-3.0-or-later` header (`python3 scripts/check_spdx.py`).
    - Write docstrings and non-obvious inline comments in both `EN:` and `JA:`, explaining **why** rather than syntax restatement. Never leave work-phase numbers, pre-release changelog phrasing, or commented-out dead code (`python3 scripts/check_comments.py --strict`).
@@ -102,6 +103,7 @@ These facts go stale whenever their source changes. Update every listed place in
 | **Version bump** (`data/app-info.json`) | Everything in [Release Guide](docs/en/release-guide.md) Section 2, including version strings and latest-release links in `README`, `AGENTS`, `docs/{en,ja}/{index,configuration,user-guide,updating-and-rollback}.md`, and `bug_report.yml` | `check_app_info_sync.py` |
 | **ORM models, routers/mounts, pages, hooks, image assets, guides, mandatory archive files, licensed packages** | Counts in `README`, `backend/AGENTS`, `DESIGN` Section 8, and `docs/{en,ja}/{architecture,api-and-websocket,database,index,release-guide,testing-and-licensing}.md` | `check_docs_sync.py --require-full-tree` (`scripts/doc_facts.py`) |
 | **CI matrix, Docker base images, supported Node.js/Python** | `pyproject.toml` classifiers, NodeSource version in `setup-ubuntu.sh` and `install-ubuntu-service.sh`, rule 10 above, `README` requirements, `getting-started.md` Section 1, `development.md` Section 6, `testing-and-licensing.md` Section 2 | `check_docs_sync.py --require-full-tree` |
+| **`.env` settings added, renamed, or removed** | `backend/core/config.py`, `.env.example`, `backend/core/setting_registry.py`, and `docs/{en,ja}/configuration.md`; for settings changeable in the app, also the label, input, and search entry. Steps: [Development Guide](docs/en/development.md#adding-an-env-setting) | `check_config.py` (including labels in both languages and the names and ranges in the configuration tables); `runtimeSettings.test.tsx` for search entries, inputs, and units |
 | **`pip-audit` exemption** (`--ignore-vuln` in `ci.yml`) | Every documented `pip-audit` command. Remove the flag everywhere once a patched release exists | `check_docs_sync.py --require-full-tree` |
 | **Any paired document** | Its row and `Last Sync Verified` date in both `docs/{en,ja}/index.md` | Row coverage and EN/JA date equality are checked; date freshness is a manual step |
 

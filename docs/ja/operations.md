@@ -57,7 +57,7 @@ REM 開発モード (start-windows-dev.bat): Backend / Frontend 両コンソー�
 
 ### ログレベル制御・動的更新・機密マスク
 - **5 段階の大文字ログレベル**: `FATAL` (`CRITICAL`), `ERROR`, `WARN` (`WARNING`), `INFO` (既定値), `DEBUG`。
-- **コンソールとファイルハンドラの挙動**: 起動時（`setup_logging`）は `StreamHandler` が `LOG_LEVEL`、`DailyCategoryFileHandler` が `DEBUG` で初期化され、`LOG_MAX_BYTES`（既定 `10485760` = 10 MiB）超過時に日内分割ローテーションします。管理画面から `PATCH /api/admin/logs/settings` を実行すると `AppSetting` へ永続化されると同時に `_apply_runtime_log_settings` が即座に `StreamHandler` を指定レベルへ更新し、`DailyCategoryFileHandler` は `DEBUG`（`LOG_LEVEL=DEBUG` 時）または `INFO`（通常運用時に冗長なデバッグ記録を抑止しつつ `INFO` 以上を保持）へ切り替えられます。
+- **コンソールとファイルハンドラの挙動**: 起動時（`setup_logging`）は `StreamHandler` が `LOG_LEVEL`、`DailyCategoryFileHandler` が `DEBUG` で初期化され、`LOG_MAX_BYTES`（既定 `10485760` = 10 MiB）超過時に日内分割ローテーションします。管理画面から `PATCH /api/admin/logs/settings` を実行すると `AppSetting` へ永続化されると同時に `apply_runtime_log_settings`（保存値がある間は、以降の起動時にも実行）が即座に `StreamHandler` を指定レベルへ更新し、`DailyCategoryFileHandler` は `DEBUG`（`LOG_LEVEL=DEBUG` 時）または `INFO`（通常運用時に冗長なデバッグ記録を抑止しつつ `INFO` 以上を保持）へ切り替えられます。
 - **機密情報の自動マスク**: `SensitiveDataFilter` および `MaskingFormatter` がパスワード、トークン、JWT、各種シークレット／秘密鍵、Cookie、`Authorization` ヘッダー、URL 内のユーザー情報（`scheme://user:pass@host`）・クエリ資格情報、Argon2 ハッシュをスタックトレース含めて `***MASKED***` へマスクします（実装上もログ引数への機密混入を禁止しています）。
 
 ---
@@ -99,11 +99,12 @@ Get-Content ".\logs\app\api_$today.log" -Encoding UTF8 -Tail 50 -Wait
 
 ## 4. 内蔵 SFTP サーバーの運用 (`SFTP_ENABLED`)
 
-SectorTail は AsyncSSH ベースの内蔵 SFTP デーモン（[backend/services/sftp_service.py](../../backend/services/sftp_service.py)）を備えています:
+SectorTail は AsyncSSH ベースの内蔵 SFTP デーモン（[backend/services/sftp_service.py](../../backend/services/sftp_service.py)）を備えています。「全体の設定」の「外部サービス」（管理者と再認証が必要）か `.env` で、有効化・ポート・接続できる場所を設定します:
 
 - **安全な初期設定**: 既定では `SFTP_ENABLED=false`、`SFTP_HOST=127.0.0.1`、`SFTP_PORT=2222` で無効化・ローカル限定設定です。
 - **ホスト鍵の永続保護**: Ed25519 ホスト鍵は `data/sftp_host_key` に自動生成され、システム更新時も保護対象として保持されます。
 - **認証と MFA・スコープ強制**: Argon2id パスワード検証、`must_change_password` 状態ユーザーの遮断、DB ログインロックアウト（`LoginLockout`）、MFA 有効ユーザーの TOTP / リカバリーコード要求、およびサーバー別ファイルスコープ（`build_sftp_server_scopes`）が適用されます。
+- **変更の反映**: 画面で値を変えて保存すると、SFTP サーバーだけが再起動し、接続中のセッションは切断されます。ポートを開けない場合は、画面に理由を表示します。Docker では、`docker-compose.yml` でも同じポートを公開してください。
 - 外部ネットワークへ `SFTP_PORT`（`2222`）を公開する場合は、ホストファイアウォールでの接続元 IP 制限を強く推奨します。
 
 ---
@@ -117,4 +118,4 @@ sqlite3 data/sector_tail.db ".backup '/tmp/sectortail-manual-backup.db'"
 sqlite3 /tmp/sectortail-manual-backup.db "PRAGMA integrity_check;"
 ```
 
-- **`SECRET_KEY` 変更時の影響と手順**: `.env` の `SECRET_KEY` を変更すると、既存のすべてのブラウザ JWT セッション（`st_access_token` Cookie）が即時無効化されるほか、旧鍵で暗号化されていたデータベース内の資格情報（クラウドバックアップ用 `OAuthClientSecret`・ストレージ秘密値、`DiscordCredentialSet` トークン、`MinecraftServer.rcon_password`、`MinecraftServer.discord_bot_token`、`AppSetting` の `alert_smtp_password`・`alert_webhook_url`、バックアップ暗号化設定パスワード、および各ユーザーの TOTP `mfa_secret`）が復号不能になります。鍵ローテーション時は事前に計画メンテナンスを告知し、更新後に外部連携資格情報と MFA の再登録を実施してください。
+- **`SECRET_KEY` 変更時の影響と手順**: `.env` の `SECRET_KEY` を変更すると、既存のすべてのブラウザ JWT セッション（`st_access_token` Cookie）が即時無効化されるほか、旧鍵で暗号化されていたデータベース内の資格情報（クラウドバックアップ用 `OAuthClientSecret`・ストレージ秘密値、`DiscordCredentialSet` トークン、`MinecraftServer.rcon_password`、`MinecraftServer.discord_bot_token`、`AppSetting` の `alert_smtp_password`・`alert_webhook_url`・`curseforge_api_key`・`github_token`、バックアップ暗号化設定パスワード、および各ユーザーの TOTP `mfa_secret`）が復号不能になります。鍵ローテーション時は事前に計画メンテナンスを告知し、更新後に外部連携資格情報と MFA の再登録を実施してください。

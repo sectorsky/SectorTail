@@ -102,6 +102,10 @@ vi.mock('@/contexts/SettingsContext', () => ({
   useAppSettings: () => ({ timezone: 'UTC', language: 'en_US' }),
 }))
 
+vi.mock('@/hooks/useRuntimeSettings', () => ({
+  useRuntimeSettings: () => ({ find: () => undefined, draftOf: () => undefined }),
+}))
+
 vi.mock('@/components/LanguageSelector', () => ({
   default: () => <div data-testid="language-selector" />,
 }))

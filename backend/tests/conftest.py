@@ -71,6 +71,18 @@ def isolate_test_storage_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "BACKUP_DIR", str(tmp_path / "backups"))
 
 
+@pytest.fixture(autouse=True)
+def forget_settings_changed_in_app():
+    """
+    EN: Return the shared settings object to its initial values, so a setting saved by one test cannot affect another.
+    JA: 共通の設定オブジェクトを初期値に戻し、あるテストで保存した設定が別のテストに影響しないようにする。
+    """
+    from services import runtime_settings
+
+    yield
+    runtime_settings.restore_initial_values()
+
+
 @pytest_asyncio.fixture
 async def db_session(tmp_path):
     """

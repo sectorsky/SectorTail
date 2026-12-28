@@ -6,7 +6,7 @@
  * EN: Logs of SectorTail itself, for finding out why something does not work or for sending with a report.
  * JA: SectorTail 自身の動作の記録。うまく動かない原因を調べたり、問い合わせに添えたりするために使う。
  */
-import { useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Archive, Download, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import AppLayout from '@/components/layout/AppLayout'
 import LoadingSpinner from '@/components/LoadingSpinner'
@@ -27,7 +27,11 @@ export default function AdminLogsPage() {
   const { formatDateTZ } = useAppSettings()
   const state = useAdminLogs(t)
   const previewRef = useRef<HTMLDivElement>(null)
-  const { category, files, loadingList, selectedFile } = state
+  const { category, files, loadingList, selectedFile, openSettingsModal } = state
+  // EN: The search on the shared settings page links straight to the log settings.
+  // JA: 「全体の設定」の検索から、ログの設定を直接開けるようにする。
+  const openOnArrival = useRef(openSettingsModal)
+  useEffect(() => { if (window.location.hash === '#log_settings') void openOnArrival.current() }, [])
   const { servers } = useSyncExternalStore(subscribeServerList, getServerListSnapshot, getEmptyServerList)
   // EN: Minecraft logs are named after the server's ID, which nobody recognizes.
   // JA: Minecraft のログのファイル名はサーバーの ID で、見ても分からないため、名前を添える。
@@ -52,7 +56,7 @@ export default function AdminLogsPage() {
                 label={t('admin_logs.more_actions')}
                 items={[
                   { key: 'refresh', label: t('admin_logs.refresh_list'), icon: RefreshCw, disabled: loadingList, onSelect: () => void state.loadFiles(category) },
-                  { key: 'settings', label: t('admin_logs.settings_btn'), icon: SlidersHorizontal, onSelect: () => void state.openSettingsModal() },
+                  { key: 'settings', label: t('admin_logs.settings_btn'), icon: SlidersHorizontal, onSelect: () => void openSettingsModal() },
                 ]}
               />
             </>

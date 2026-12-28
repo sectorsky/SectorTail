@@ -1904,6 +1904,58 @@ def test_v013_to_v014_update_keeps_unfinished_uploads_and_rollback_restores_the_
     assert update_service.get_current_version(proj) == "0.0.13"
 
 
+def test_v014_to_v015_update_adds_app_settings_and_keeps_env_file(tmp_path: Path):
+    """
+    EN: Verify that syncing the real archive over v0.0.14 adds the modules for settings changed in the app, leaves a
+        .env with retired settings alone, needs no package installation, and can be undone.
+    JA: 実際の配布物を v0.0.14 へ同期すると、アプリ上での設定変更のモジュールが追加されることを検証する。廃止した設定の
+        残る .env は変わらず、パッケージの導入も不要で、元に戻せる。
+    """
+    assert update_service.compare_versions("v0.0.15", "0.0.14") == 1
+    assert update_service.compare_versions("0.0.14", "0.0.15") == -1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.15.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.15")
+    added = (
+        "backend/core/setting_registry.py",
+        "backend/services/runtime_settings.py",
+        "frontend/src/hooks/useRuntimeSettings.tsx",
+        "frontend/src/components/admin/settings/RuntimeSettingField.tsx",
+    )
+    runtime = {
+        "servers/s1/world/level.dat": b"WORLD_V14",
+        "backups/s1/b1.zip": b"BACKUP_V14",
+        ".env": b"SECRET_KEY=keep-me\nMETRICS_RETENTION_DAYS=7\nDISCORD_BOT_TOKEN=x\nDISCORD_GUILD_ID=1\n",
+        "data/lang/custom_XX.json": b'{"hello":"custom"}',
+    }
+    # EN: The former version of the package definitions differs from the new one only in the application version.
+    # JA: 以前の版のパッケージ定義は、アプリのバージョンだけが新しい版と異なる。
+    packages = {
+        rel: json.dumps(json.loads((repo_root / rel).read_text(encoding="utf-8")) | {"version": "0.0.14"}).encode()
+        for rel in ("frontend/package.json", "frontend/package-lock.json")
+    }
+    proj = tmp_path / "proj"
+    for rel, content in {**_base_archive_files("0.0.14"), **packages, **runtime}.items():
+        target = proj / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    before = {rel: update_archive.compute_node_manifest_deps_sha256(proj / rel) for rel in packages}
+
+    extracted = tmp_path / "extracted_v015"
+    update_archive.safe_extract_archive(out_zip, extracted)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.14", keep_generations=2)
+    update_archive.apply_clean_sync(extracted, proj)
+    assert [rel for rel in added if not (proj / rel).is_file()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+    assert {rel: update_archive.compute_node_manifest_deps_sha256(proj / rel) for rel in packages} == before
+
+    update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
+    assert [rel for rel in added if (proj / rel).exists()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+    assert update_service.get_current_version(proj) == "0.0.14"
+
+
 @pytest.mark.asyncio
 async def test_completed_rollback_is_recorded_in_the_restored_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """
