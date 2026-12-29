@@ -106,7 +106,7 @@ export default function ServerDetailPage() {
                 serverId={serverId}
                 setCreatingBackup={detail.setCreatingBackup}
                 t={t}
-                onRestore={detail.openRestoreModal}
+                onRestore={detail.setRestoreTarget}
               />
             ),
             basics: (

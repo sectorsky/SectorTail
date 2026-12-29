@@ -534,7 +534,40 @@ export interface BackupProfile {
   encryption_password?: string
   has_encryption_password?: boolean
   remote_retention_enabled?: boolean
+  keep_local?: boolean
+  write_mode?: BackupWriteMode
+  direct_server_mode?: 'live' | 'stop'
+  freeze_limit_minutes?: number
+  verify_readback?: boolean
+  /** EN: Backups that exist only at a destination of these settings. JA: この設定の保存先にしかないバックアップの数。 */
+  external_only_count?: number
+  external_only_by_target?: Record<string, number>
   created_at: string
+}
+
+/** EN: Whether the archive is built locally first or written straight to the destination. JA: アーカイブを先にローカルで作るか、保存先へ直接書き込むか。 */
+export type BackupWriteMode = 'staged' | 'direct'
+
+/** EN: Connection kept only because old backups still need it. JA: 以前のバックアップのためだけに保持している接続情報。 */
+export interface RetainedBackupConnection {
+  id: string
+  name: string
+  storage_type: string
+  backup_count: number
+}
+
+export interface RestorePlan {
+  mode: 'normal' | 'direct' | 'impossible'
+  reason: string
+  needed_bytes: number
+  free_bytes: number
+}
+
+export interface FetchState {
+  state: 'none' | 'running' | 'ready' | 'failed'
+  received_bytes: number
+  total_bytes: number
+  error: string
 }
 
 export type RestoreSourceKind = 'local' | 'destination'
@@ -544,6 +577,7 @@ export type RestoreSourceUnavailableReason =
   | 'unauthorized'
   | 'network_error'
   | 'unsupported'
+  | 'disconnected'
   | null
   | undefined
 
@@ -557,6 +591,7 @@ export interface RestoreSource {
   remote_root?: string
   remote_filename?: string
   remote_file_id?: string
+  display_path?: string
   size_bytes?: number
   available?: boolean | null
   unavailable_reason?: RestoreSourceUnavailableReason
@@ -578,6 +613,12 @@ export interface Backup {
   created_at: string
   sources?: RestoreSource[]
   storage_types?: string[]
+  local_state?: 'kept' | 'none' | 'held'
+  /** EN: No destination accepted it, so it waits locally to be sent again. JA: どこにも保存できず、送り直しを待ってローカルにある。 */
+  is_held?: boolean
+  purpose?: string
+  failed_destinations?: { name: string; storage_type: string; detail: string }[]
+  delete_pending?: string[]
 }
 
 export interface ScheduledTask {
@@ -1289,8 +1330,9 @@ export interface ServerCrashOverview {
 }
 
 /**
- * EN: Response of start and restart. background means a reserved world reset continues before the launch.
- * JA: 起動・再起動の応答。background は、起動前に予約済みのワールドリセットを続行中であることを表す。
+ * EN: Response of start and restart. background means that the launch follows later, after a reserved world reset or
+ *     once the port is free.
+ * JA: 起動・再起動の応答。background は、予約済みのワールドリセットの後、またはポートが空いた後に起動することを表す。
  */
 export interface ServerLaunchResponse {
   message: string

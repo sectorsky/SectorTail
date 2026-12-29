@@ -15,7 +15,7 @@ import stat
 import tarfile
 import zipfile
 from pathlib import Path
-from typing import Iterable, Iterator, Union
+from typing import Any, Iterable, Iterator, Union
 
 from fastapi import HTTPException
 
@@ -270,6 +270,11 @@ def _matches_include_prefixes(clean_rel: str, prefixes: tuple[str, ...] | None) 
     return any(clean_rel == prefix or clean_rel.startswith(f"{prefix}/") for prefix in prefixes)
 
 
+# EN: Below this size, a high compression ratio is harmless and common, for example with small text files.
+# JA: この大きさまでは、小さなテキストなどで圧縮率が高くなるのは普通で、害もない。
+RATIO_THRESHOLD_BYTES = 1_048_576
+
+
 def safe_extract_zip(
     zip_source: PathLike | bytes | io.IOBase,
     dest_dir: PathLike,
@@ -281,7 +286,7 @@ def safe_extract_zip(
     reject_launch_files: bool = False,
     skipped_launch_files: list[str] | None = None,
     include_prefixes: Iterable[str] | None = None,
-    ratio_threshold_bytes: int = 1_048_576,
+    ratio_threshold_bytes: int = RATIO_THRESHOLD_BYTES,
     chunk_size: int = 65536,
 ) -> tuple[int, int]:
     """
@@ -378,7 +383,7 @@ def safe_extract_zip(
 
 
 def safe_extract_tar(
-    tar_path: PathLike,
+    tar_source: PathLike | io.IOBase,
     dest_dir: PathLike,
     *,
     max_bytes: int,
@@ -387,7 +392,7 @@ def safe_extract_tar(
     reject_launch_files: bool = False,
     skipped_launch_files: list[str] | None = None,
     include_prefixes: Iterable[str] | None = None,
-    ratio_threshold_bytes: int = 1_048_576,
+    ratio_threshold_bytes: int = RATIO_THRESHOLD_BYTES,
     chunk_size: int = 65536,
 ) -> tuple[int, int]:
     """
@@ -396,16 +401,23 @@ def safe_extract_tar(
     JA: TAR 系アーカイブを逐次走査で展開し、シンボリック/ハードリンク拒否・エントリ数上限・実展開バイト数上限を強制する。
         skipped_launch_files を渡した場合、保護対象の起動ファイルは展開せず、そのリストへ追加する。
     """
-    src_path = Path(tar_path)
     dest_resolved = Path(dest_dir).resolve()
     dest_resolved.mkdir(parents=True, exist_ok=True)
     norm_prefixes = _normalize_include_prefixes(include_prefixes)
-    compressed_total = src_path.stat().st_size if src_path.is_file() else 0
+    source: dict[str, Any]
+    if isinstance(tar_source, io.IOBase):
+        compressed_total = tar_source.seek(0, os.SEEK_END)
+        tar_source.seek(0)
+        source = {"fileobj": tar_source}
+    else:
+        src_path = Path(tar_source)
+        compressed_total = src_path.stat().st_size if src_path.is_file() else 0
+        source = {"name": src_path}
 
     total_bytes = 0
     entry_count = 0
 
-    with tarfile.open(src_path, "r:*") as tf:
+    with tarfile.open(mode="r:*", **source) as tf:
         while True:
             member = tf.next()
             if member is None:

@@ -355,6 +355,17 @@ async def _run_migrations(conn):
     )
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_automation_profiles_group_id ON automation_profiles(group_id)"))
     await _ensure_column(conn, "automation_execution_logs", "group_id", "VARCHAR")
+    # EN: The defaults keep existing profiles and backups exactly as they were: stored locally, built locally.
+    # JA: 既定値により、既存の設定とバックアップは「ローカルに保存し、ローカルで作る」従来の動作のままになる。
+    await _ensure_column(conn, "backup_profiles", "keep_local", "BOOLEAN NOT NULL DEFAULT 1")
+    await _ensure_column(conn, "backup_profiles", "write_mode", "VARCHAR(16) NOT NULL DEFAULT 'staged'")
+    await _ensure_column(conn, "backup_profiles", "direct_server_mode", "VARCHAR(16) NOT NULL DEFAULT 'live'")
+    await _ensure_column(conn, "backup_profiles", "freeze_limit_minutes", "INTEGER NOT NULL DEFAULT 15")
+    await _ensure_column(conn, "backup_profiles", "verify_readback", "BOOLEAN NOT NULL DEFAULT 0")
+    await _ensure_column(conn, "backups", "local_state", "VARCHAR(16) NOT NULL DEFAULT 'kept'")
+    await _ensure_column(conn, "backups", "purpose", "VARCHAR(16) NOT NULL DEFAULT ''")
+    await _ensure_column(conn, "backups", "leftovers_json", "TEXT NOT NULL DEFAULT ''")
+    await _ensure_column(conn, "minecraft_servers", "incomplete_restore_json", "TEXT NOT NULL DEFAULT ''")
     await conn.execute(
         text("CREATE INDEX IF NOT EXISTS ix_automation_execution_logs_group_id ON automation_execution_logs(group_id)")
     )

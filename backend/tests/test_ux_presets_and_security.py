@@ -124,7 +124,7 @@ def test_stenc1_streaming_multichunk_empty_tamper_and_cancel(tmp_path: Path):
     EN: Verify STENC1 multi-chunk streaming roundtrip, empty file handling, tamper/truncation rejection, and cancel cleanup.
     JA: STENC1 の複数チャンク暗号化/復号、空ファイル処理、改ざん・切り詰め検知、およびキャンセル時の一時ファイル掃除を検証する。
     """
-    from services.backup_runtime import (
+    from services.backup_crypto import (
         _STENC_MAGIC,
         BackupCancelled,
         decrypt_file_to,

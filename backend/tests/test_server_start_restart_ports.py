@@ -9,14 +9,19 @@ JA: サーバー起動・再起動時のポート競合検査、ソケット解�
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import random
 import socket
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import database
+import psutil
 import pytest
-from models import MinecraftServer
+from models import MinecraftServer, Notification
+from services import lifecycle_guard, server_lifecycle_service
 from services.minecraft import MinecraftManager, MinecraftProcess
 from services.minecraft_control import (
     find_active_port_conflict,
@@ -26,11 +31,15 @@ from services.minecraft_control import (
     perform_server_start,
 )
 from services.server_lifecycle_service import (
+    find_blocking_port,
     find_first_busy_port,
     get_server_listening_ports,
     is_port_in_use,
     wait_for_ports_released,
 )
+from services.server_process_probe import has_only_closing_connections
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 
 def _bind_free_socket(host: str, family: int, sock_type: int) -> tuple[socket.socket, int]:
@@ -610,3 +619,154 @@ async def test_automation_control_start_restart_and_conflict(db_session, tmp_pat
         sock.close()
         MinecraftManager.remove(srv.id)
         MinecraftManager.remove(other.id)
+
+
+# ---------------------------------------------------------------------------
+# EN: Connections that outlive their server
+# JA: サーバーの終了後も残る接続
+# ---------------------------------------------------------------------------
+
+
+def _connection(port: int, status: str, kind: int = socket.SOCK_STREAM) -> SimpleNamespace:
+    return SimpleNamespace(laddr=SimpleNamespace(ip="127.0.0.1", port=port), status=status, type=kind, pid=None)
+
+
+@pytest.mark.parametrize(
+    "connections, expected",
+    [
+        ([_connection(25565, psutil.CONN_TIME_WAIT), _connection(25565, psutil.CONN_FIN_WAIT2)], True),
+        ([_connection(25565, psutil.CONN_TIME_WAIT), _connection(25565, psutil.CONN_LISTEN)], False),
+        ([_connection(25565, psutil.CONN_TIME_WAIT), _connection(25565, psutil.CONN_ESTABLISHED)], False),
+        ([_connection(25565, psutil.CONN_TIME_WAIT), _connection(25565, psutil.CONN_NONE, socket.SOCK_DGRAM)], False),
+        ([_connection(25566, psutil.CONN_TIME_WAIT)], False),
+        ([], False),
+        (psutil.AccessDenied(), False),
+        (PermissionError(), False),
+    ],
+)
+def test_only_closing_connections_count_as_a_port_that_becomes_free(monkeypatch, connections, expected):
+    monkeypatch.setattr(psutil, "net_connections", MagicMock(side_effect=[connections]))
+    assert has_only_closing_connections(25565) is expected
+
+
+@pytest.fixture
+def ports(monkeypatch):
+    """
+    EN: Ports in a chosen state: "closing" or "used". `looks` counts how often a port was tried, and `free_after` is the
+        number of looks after which everything is free.
+    JA: 状態（"closing" または "used"）を指定したポート。`looks` はポートを試した回数、`free_after` はすべてが空くまでの
+        回数を表す。
+    """
+    state = SimpleNamespace(taken={}, looks=0, free_after=10**9)
+
+    def in_use(port, host="0.0.0.0"):
+        state.looks += 1
+        return port in state.taken and state.looks <= state.free_after
+
+    monkeypatch.setattr(server_lifecycle_service, "is_port_in_use", in_use)
+    monkeypatch.setattr(server_lifecycle_service, "has_only_closing_connections", lambda p: state.taken.get(p) == "closing")
+    monkeypatch.setattr(server_lifecycle_service, "_CLOSING_POLL_SECONDS", 0.01)
+    return state
+
+
+@pytest.mark.anyio
+async def test_closing_connections_are_waited_for_even_without_a_time_limit_for_used_ports(ports):
+    ports.taken, ports.free_after = {25565: "closing"}, 12
+    assert await wait_for_ports_released([25565], timeout=0.0) is None
+    assert ports.looks > 12
+
+
+@pytest.mark.anyio
+async def test_a_used_port_is_reported_at_once_with_what_is_known_about_it(ports, monkeypatch, caplog):
+    ports.taken = {25565: "closing", 25575: "used"}
+    listening = [_connection(25575, psutil.CONN_LISTEN)]
+    monkeypatch.setattr(psutil, "net_connections", lambda kind: listening)
+    with caplog.at_level(logging.WARNING, logger="services.server_lifecycle_service"):
+        assert await wait_for_ports_released([25565, 25575], timeout=0.0) == 25575
+    assert "Port 25575 is still taken" in caplog.text and "LISTEN" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_the_wait_for_closing_connections_has_a_limit_and_can_be_ended(ports):
+    ports.taken = {25565: "closing"}
+    assert await wait_for_ports_released([25565], timeout=0.0, closing_timeout=0.05) == 25565
+    assert await wait_for_ports_released([25565], timeout=60.0, gave_up=lambda: True) == 25565
+
+
+@pytest.mark.anyio
+async def test_a_port_that_becomes_free_between_two_looks_is_free(ports):
+    ports.taken, ports.free_after = {25565: "used"}, 1
+    assert await find_blocking_port([25565]) == (None, False)
+
+
+@pytest.fixture
+async def stopped_server(db_session, tmp_path, monkeypatch):
+    server = MinecraftServer(
+        id="srv-closing", name="closing", server_type="paper", port=25565, jar_file="server.jar", launch_file="server.jar",
+        rcon_enabled=False, status="stopped", directory=_make_valid_server_dir(tmp_path, "closing", "paper"), eula_accepted=True,
+    )
+    db_session.add(server)
+    await db_session.commit()
+    monkeypatch.setattr(database, "AsyncSessionLocal", async_sessionmaker(db_session.bind, expire_on_commit=False))
+    process = MagicMock(status="stopped", last_start_error="", start=AsyncMock(return_value=True))
+    for module in ("services.minecraft_control", "routers.servers"):
+        monkeypatch.setattr(f"{module}.build_process_for_server", AsyncMock(return_value=process))
+    monkeypatch.setattr("routers.servers.srvnotify.notify_server_event", AsyncMock())
+    monkeypatch.setattr("routers.servers.alertevt.emit_event", AsyncMock())
+    yield SimpleNamespace(id=server.id, process=process, url=f"/api/servers/{server.id}")
+    MinecraftManager.remove(server.id)
+
+
+async def _until_background_launches_end() -> None:
+    from routers.servers import _BACKGROUND_LAUNCHES
+
+    if _BACKGROUND_LAUNCHES:
+        await asyncio.wait(set(_BACKGROUND_LAUNCHES), timeout=10)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("operation", ["start", "restart"])
+async def test_a_single_server_starts_in_the_background_once_its_port_is_free(
+    async_client, db_session, ports, stopped_server, operation
+):
+    ports.taken = {25565: "closing"}
+    old = MagicMock(status="running", stop=AsyncMock(return_value=True))
+    if operation == "restart":
+        MinecraftManager.set(stopped_server.id, old)
+    response = await async_client.post(f"{stopped_server.url}/{operation}")
+    assert (response.status_code, response.json()) == (
+        200, {"message": "i18n:api.servers.waiting_for_port", "background": True}
+    )
+    assert old.stop.await_count == (operation == "restart")
+    stopped_server.process.start.assert_not_awaited()
+    # EN: Nobody else can start the server in the meantime.
+    # JA: その間、ほかの操作ではサーバーを起動できない。
+    assert (await async_client.post(f"{stopped_server.url}/start")).status_code == 409
+    ports.taken = {}
+    await _until_background_launches_end()
+    stopped_server.process.start.assert_awaited_once()
+    assert (await db_session.execute(select(Notification))).scalars().all() == []
+    assert not lifecycle_guard._slots
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("forced", [False, True])
+async def test_a_background_start_that_fails_is_told_unless_someone_stopped_it(
+    async_client, db_session, ports, stopped_server, forced
+):
+    ports.taken = {25565: "closing"}
+    assert (await async_client.post(f"{stopped_server.url}/start")).json()["background"] is True
+    if forced:
+        lifecycle_guard.cancel(stopped_server.id)
+    else:
+        ports.taken = {25565: "used"}
+    await _until_background_launches_end()
+    stopped_server.process.start.assert_not_awaited()
+    told = (await db_session.execute(select(Notification))).scalars().all()
+    if forced:
+        assert told == []
+    else:
+        assert [(n.type, n.status, n.message) for n in told] == [
+            ("server", "failed", "i18n:notifications.server_launch_failed_port?port=25565")
+        ]
+        assert json.loads(told[0].detail)["port"] == 25565

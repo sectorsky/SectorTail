@@ -226,6 +226,42 @@ def inspect_port_holder(port: int, server: Optional[Any] = None) -> Optional[Por
     return fallback
 
 
+# EN: States of a TCP connection that both programs are done with and only the system still tracks.
+# JA: 双方のプログラムが使い終え、OS だけが管理を続けている TCP 接続の状態。
+_CLOSING_STATES = frozenset(
+    {psutil.CONN_FIN_WAIT1, psutil.CONN_FIN_WAIT2, psutil.CONN_TIME_WAIT, psutil.CONN_CLOSING, psutil.CONN_LAST_ACK}
+)
+
+
+def port_connection_states(port: int) -> list[str]:
+    """
+    EN: States of everything the system knows about on a port, with "UDP" for UDP sockets. Empty when nothing is there or
+        the system does not tell.
+    JA: OS が把握している、ポート上のすべての接続と待ち受けの状態。UDP のソケットは "UDP" とする。何もない場合と、
+        OS が情報を開示しない場合は空になる。
+    """
+    try:
+        connections = psutil.net_connections(kind="inet")
+    except (psutil.Error, NotImplementedError, OSError):
+        return []
+    return [
+        "UDP" if conn.type == socket.SOCK_DGRAM else str(conn.status)
+        for conn in connections
+        if conn.laddr and conn.laddr.port == port
+    ]
+
+
+def has_only_closing_connections(port: int) -> bool:
+    """
+    EN: Whether a port is taken by nothing but connections of a program that has ended. The system frees such a port on
+        its own, after 60 seconds on Linux.
+    JA: 終了したプログラムの接続だけがポートに残っているかを返す。この場合、ポートは OS が自動で解放する
+        （Linux では 60 秒後）。
+    """
+    states = port_connection_states(port)
+    return bool(states) and _CLOSING_STATES.issuperset(states)
+
+
 async def _wait_psutil_exit(procs: list[psutil.Process], timeout: float) -> bool:
     deadline = time.monotonic() + max(0.0, timeout)
     zombie_state = getattr(psutil, "STATUS_ZOMBIE", "zombie")

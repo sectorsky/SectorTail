@@ -1956,6 +1956,59 @@ def test_v014_to_v015_update_adds_app_settings_and_keeps_env_file(tmp_path: Path
     assert update_service.get_current_version(proj) == "0.0.14"
 
 
+def test_v015_to_v016_update_adds_backup_modules_and_can_be_undone(tmp_path: Path):
+    """
+    EN: Verify that syncing the real archive over v0.0.15 adds the backup modules, keeps worlds, backups, and settings,
+        needs no package installation, and can be undone.
+    JA: 実際の配布物を v0.0.15 へ同期すると、バックアップのモジュールが追加されることを検証する。ワールド・バックアップ・
+        設定は変わらず、パッケージの導入も不要で、元に戻せる。
+    """
+    assert update_service.compare_versions("v0.0.16", "0.0.15") == 1
+    assert update_service.compare_versions("0.0.15", "0.0.16") == -1
+
+    repo_root = Path(__file__).resolve().parents[2]
+    out_zip = tmp_path / "SectorTail-v0.0.16.zip"
+    update_archive.build_release_archive(repo_root, out_zip, "0.0.16")
+    added = (
+        "backend/services/backup_connections.py",
+        "backend/services/backup_direct.py",
+        "backend/services/storage/cloud_transfer.py",
+        "frontend/src/components/backup/BackupLocationTab.tsx",
+    )
+    runtime = {
+        "servers/s1/world/level.dat": b"WORLD_V15",
+        "backups/s1/b1.zip": b"BACKUP_V15",
+        ".env": b"SECRET_KEY=keep-me\nBACKUP_ALLOWED_LOCAL_ROOTS=/mnt/usb\n",
+        "data/lang/custom_XX.json": b'{"hello":"custom"}',
+    }
+    # EN: The former version of the package definitions differs from the new one only in the application version.
+    # JA: 以前の版のパッケージ定義は、アプリのバージョンだけが新しい版と異なる。
+    packages = {
+        rel: json.dumps(json.loads((repo_root / rel).read_text(encoding="utf-8")) | {"version": "0.0.15"}).encode()
+        for rel in ("frontend/package.json", "frontend/package-lock.json")
+    }
+    proj = tmp_path / "proj"
+    for rel, content in {**_base_archive_files("0.0.15"), **packages, **runtime}.items():
+        target = proj / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    before = {rel: update_archive.compute_node_manifest_deps_sha256(proj / rel) for rel in packages}
+
+    extracted = tmp_path / "extracted_v016"
+    update_archive.safe_extract_archive(out_zip, extracted)
+    snapshot = update_archive.create_lightweight_snapshot(proj, "0.0.15", keep_generations=2)
+    update_archive.apply_clean_sync(extracted, proj)
+    assert update_service.get_current_version(proj) == "0.0.16"
+    assert [rel for rel in added if not (proj / rel).is_file()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+    assert {rel: update_archive.compute_node_manifest_deps_sha256(proj / rel) for rel in packages} == before
+
+    update_archive.restore_from_snapshot(proj, snapshot, restore_db=False)
+    assert [rel for rel in added if (proj / rel).exists()] == []
+    assert {rel: (proj / rel).read_bytes() for rel in runtime} == runtime
+    assert update_service.get_current_version(proj) == "0.0.15"
+
+
 @pytest.mark.asyncio
 async def test_completed_rollback_is_recorded_in_the_restored_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """

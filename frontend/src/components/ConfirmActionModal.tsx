@@ -49,7 +49,7 @@ const TONE_STYLES = {
   danger: {
     iconWrap:
       'bg-red-100/90 text-red-600 dark:bg-red-900/40 dark:text-red-300 border border-red-200/70 dark:border-red-700/40',
-    buttonClass: 'btn-puffy-danger',
+    buttonClass: 'btn-puffy btn-puffy-danger',
   },
   warning: {
     iconWrap:

@@ -106,4 +106,5 @@ export const ALL_STORAGE_TYPES: BackupStorageType[] = [
   'sftp',
   'smb',
   'webdav',
+  'local',
 ]

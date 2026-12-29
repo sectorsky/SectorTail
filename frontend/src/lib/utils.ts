@@ -267,8 +267,8 @@ export function extractErrorMessage(
 }
 
 /**
- * EN: Choose the message for an accepted launch; a reserved world reset replaces the usual "started" text.
- * JA: 受理された起動要求のメッセージを選ぶ。予約済みのワールドリセットがある場合は、通常の「起動しました」と置き換える。
+ * EN: Choose the message for an accepted launch; one that follows later replaces the usual "started" text.
+ * JA: 受理された起動要求のメッセージを選ぶ。後から起動する場合は、通常の「起動しました」と置き換える。
  */
 export function resolveLaunchMessage(response: unknown, startedText: string, t: TranslatorFn): string {
   const data = (response as { data?: { background?: boolean; message?: string } } | undefined)?.data

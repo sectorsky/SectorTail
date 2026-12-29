@@ -13,6 +13,45 @@ Future enhancements and community requests are tracked on [GitHub Issues](https:
 
 ---
 
+## [0.0.16] - 2026-12-29
+
+### Upgrade Notice
+- **From `v0.0.8`–`v0.0.15`**: Update directly from `/admin/update`. Python and Node.js packages are the same as in `v0.0.14` and `v0.0.15`. When you update from `v0.0.13` or earlier, they change, so offline hosts must prepare the pip and npm caches first.
+- **Existing settings**: Where your current backup settings save does not change.
+- **Number of retries**: The number in the settings now also applies to sending. `0` means no retry; until now SectorTail retried even with `0`.
+- **Database**: Columns and one table for backups are added automatically at the first start. Existing backups stay in the history.
+- **Returning to an earlier version**: Settings with "Elsewhere only" will keep a local copy too. See [Updating & Rollback](docs/en/updating-and-rollback.md).
+
+### Added
+- **Backups kept only elsewhere**: Choose "Local only", "Local and elsewhere", or "Elsewhere only". The local file is deleted only after the copy has been checked. If nothing could be sent, the latest backup is held locally until you choose "Send again" or "Discard".
+- **Writing directly (`backup_direct.py`)**: Saves straight to the destination without a temporary local file. The server can keep running or be stopped. With several destinations, the first one supplies the others.
+- **Restoring with too little space**: After a confirmation, files can be restored straight from the other place.
+- **Reading back after saving**: A new option reads the saved file once more to check its contents (off by default).
+- **Kept connection details (`backup_connections.py`)**: After you delete settings or a destination, backups that exist only there can still be restored. The details are kept encrypted and deleted by themselves when no longer needed. You can also delete them at once.
+- **Partly failed backups**: The history shows when some destinations could not be reached.
+- **"Another folder" as a destination**: External disks and similar folders can be added on screen.
+
+### Changed
+- **Order of a restore (`backup_restore.py`)**: The server is stopped only after the file has been fetched and checked. If fetching fails, the server keeps running.
+- **Backups stored elsewhere**: Listing a ZIP and restoring part of it read only what is needed.
+- **Downloads**: The browser receives the file itself, so large ones no longer stop partway. A wrong decryption password is reported before the download starts.
+- **Deleting old backups**: Happens only after the current backup has succeeded.
+
+### Fixed
+- **Restoring from Google Drive and OneDrive**: It always failed.
+- **Long restores and downloads**: Requests from the screen failed after 30 seconds, and fetching over SFTP after 60.
+- **Restoring after changing a destination's folder**: Backups in the previous folder were not found.
+- **WebDAV, FTP, and Google Drive**: WebDAV recorded a success even when the size differed, FTP could fail to find or delete files, and Google Drive loaded whole files into memory.
+- **After a crash or forced stop**: Unfinished and partly fetched files stayed behind and used up space.
+- **Restoring backups beyond the limits**: A backup over the limit for compression ratio, size, or number of files stopped partway and left old and new files mixed. This is now checked first, and nothing is changed.
+- **Errors after saving**: An error in the steps after a backup was saved could delete the finished backup.
+- **The "…" menu**: It could close at once when opened right after typing a long text.
+- **Modpacks (`modpack_worker.py`)**: When the temporary folder and the server folder were on different disks, the mods of a pack were not installed, although the installation was shown as complete. This can happen on Ubuntu, in Docker, and on Windows with servers on another drive.
+- **Servers after the first not starting in a group restart (`server_lifecycle_service.py`)**: Connections of a stopped server, for example Bedrock, can stay on its port for about a minute, and this was wrongly reported as "Its port is used by another app". When only such connections are left, the start now waits until the port is free. The same applies to starting and restarting single servers, automations, and Discord. A port that another app uses is still an error, and the log now names the port and the process.
+- **Bedrock servers that take connections over TCP (`server_group_runner.py`)**: Group operations failed with "Not ready in time" although the server was running.
+
+---
+
 ## [0.0.15] - 2026-12-28
 
 ### Upgrade Notice

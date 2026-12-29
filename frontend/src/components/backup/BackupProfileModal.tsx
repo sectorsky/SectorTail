@@ -8,14 +8,13 @@
  */
 import { useId } from 'react'
 import { Cloud, FolderTree, Save, Settings, SlidersHorizontal } from 'lucide-react'
+import BackupLocationTab from '@/components/backup/BackupLocationTab'
 import BackupPathTree from '@/components/backup/BackupPathTree'
 import BackupProfileAdvancedTab from '@/components/backup/BackupProfileAdvancedTab'
 import BackupProfileBasicTab from '@/components/backup/BackupProfileBasicTab'
-import BackupStorageTargetsEditor from '@/components/backup/BackupStorageTargetsEditor'
 import ChoiceCard from '@/components/ui/ChoiceCard'
 import Dialog from '@/components/ui/Dialog'
 import SectionNav from '@/components/ui/SectionNav'
-import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { useBackupProfileForm, type BackupModalTab } from '@/hooks/useBackupProfileForm'
 import type { BackupProfile } from '@/types'
@@ -23,14 +22,16 @@ import type { BackupProfile } from '@/types'
 interface Props {
   serverId: string
   profile?: BackupProfile | null
-  onSave: (data: any) => void
+  serverType?: string
+  /** EN: Receives the settings and the IDs of connections to delete at once. JA: 設定と、今すぐ消す接続情報の ID を受け取る。 */
+  onSave: (data: any, forgetConnections: string[]) => void
   onClose: () => void
 }
 
-export default function BackupProfileModal({ serverId, profile, onSave, onClose }: Props) {
+export default function BackupProfileModal({ serverId, profile, serverType, onSave, onClose }: Props) {
   const { t } = useI18n()
   const formId = useId()
-  const form = useBackupProfileForm({ serverId, profile, onSave })
+  const form = useBackupProfileForm({ serverId, profile, isBedrock: serverType === 'bedrock', onSave })
 
   return (
     <Dialog
@@ -72,18 +73,7 @@ export default function BackupProfileModal({ serverId, profile, onSave, onClose 
             <BackupPathTree serverId={serverId} mode={form.targetMode} selected={form.currentSelected} onChange={form.onCurrentChange} />
           </div>
         )}
-        {form.tab === 'storage' && (
-          <div className="space-y-5">
-            <BackupStorageTargetsEditor
-              value={form.storageTargets}
-              onChange={form.setStorageTargets}
-              serverId={serverId}
-              profileId={profile?.id || null}
-              onPersistDraft={form.persistDraft}
-            />
-            <Switch checked={form.remoteRetentionEnabled} onChange={form.setRemoteRetentionEnabled} label={t('backup.remote_retention_label')} description={t('backup.remote_retention_hint')} />
-          </div>
-        )}
+        {form.tab === 'storage' && <BackupLocationTab form={form} serverId={serverId} profile={profile ?? null} />}
         {form.tab === 'advanced' && <BackupProfileAdvancedTab form={form} hasSavedPassword={Boolean(profile?.has_encryption_password)} />}
       </form>
     </Dialog>

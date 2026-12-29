@@ -9,109 +9,88 @@ JA: アーカイブ作成、ストレージ配送、履歴管理、および復�
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from core.config import settings
 from core.logging import get_logger
-from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.backup_history import (
-    list_backups,
-    refresh_source_existence,
-)
-from services.backup_restore import (
-    check_server_running,
-    preview_backup,
-    restore_backup,
-)
+from services import backup_fetch
+from services.backup_connections import forget_unused
+from services.backup_history import check_copy, list_backups, resolve_archive
+from services.backup_records import LOCAL_NONE
+from services.backup_restore import check_server_running, plan_restore, preview_backup, restore_backup
+from services.backup_retention import delete_remote_copies, remove_local_file
 from services.backup_runtime import cleanup_old_backups, execute_profile_backup
 from services.path_safety import UnsafePathError, validate_local_backup_path
 
 logger = get_logger("tasks.backup")
 
 
+@dataclass
+class DeleteOutcome:
+    """
+    EN: Result of deleting a backup. remaining names the destinations that still have it, and nothing was deleted then.
+    JA: バックアップの削除結果。remaining はまだ残っている保存先の名前で、この場合はローカル側も何も削除していない。
+    """
+
+    success: bool
+    remaining: list[str] = field(default_factory=list)
+
+
 async def delete_backup(
-    db,
-    backup_path: str,
-    *,
-    server_id: str | None = None,
-    delete_remote: bool = False,
-) -> bool:
+    db: AsyncSession, backup: Any, backup_path: str, *, server_id: str, delete_remote: bool = False
+) -> DeleteOutcome:
     """
-    EN: Delete backup archive from filesystem, database records, and optionally remote storage targets.
-    JA: ローカルファイル・データベースからバックアップを削除し、オプションでリモート保存先の実体も削除する。
+    EN: Delete a backup with its record. Remote copies are deleted first when requested, and if one of them cannot be,
+        the backup stays listed so that nothing gets lost unnoticed. Without delete_remote they are left where they are.
+    JA: バックアップを記録とともに削除する。指定された場合はリモートのコピーを先に削除し、削除できないものがあれば、
+        気付かないうちに残らないよう一覧に残す。delete_remote を指定しない場合、リモートのコピーはそのまま残る。
     """
-    from models import Backup, BackupProfile
-
-    from services.backup_runtime import archive_ext
-    from services.backup_scope import ensure_local_target_usable, remote_delete_reference
-    from services.storage_service import StorageService
-
-    stmt = select(Backup).where(Backup.path == backup_path)
-    if server_id:
-        stmt = stmt.where(Backup.server_id == server_id)
-    result = await db.execute(stmt)
-    backup = result.scalar_one_or_none()
-
-    resolved_local: Path | None = None
-    if backup_path:
-        raw_p = Path(backup_path)
-        if raw_p.is_symlink():
-            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        resolved_local = validate_local_backup_path(backup_path)
-        if backup is None and server_id:
-            server_root = (Path(settings.BACKUP_DIR) / server_id).resolve()
-            if not resolved_local.is_relative_to(server_root):
-                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-
+    local = _own_local_file(backup, backup_path, server_id)
     try:
-        if delete_remote and backup and backup.profile_id:
-            prof_res = await db.execute(select(BackupProfile).where(BackupProfile.id == backup.profile_id))
-            profile = prof_res.scalar_one_or_none()
-            if profile:
-                targets = StorageService.normalize_targets(getattr(profile, "storage_targets", "[]"))
-                for target in targets:
-                    if not target.get("is_enabled", True):
-                        continue
-                    file_id_or_path, remote_fname = remote_delete_reference(
-                        backup, str(target.get("id") or ""), archive_ext(backup.format)
-                    )
-                    if file_id_or_path or remote_fname:
-                        try:
-                            await ensure_local_target_usable(db, str(backup.server_id), target)
-                            await StorageService.delete_remote_file(
-                                target,
-                                file_id_or_path=file_id_or_path,
-                                remote_filename=remote_fname,
-                                db=db,
-                            )
-                        except Exception as rem_exc:  # noqa: BLE001
-                            logger.warning(
-                                "Remote backup delete failed for %s on %s: %s",
-                                backup.name,
-                                target.get("name"),
-                                rem_exc,
-                            )
-        if resolved_local is not None and resolved_local.exists():
-            os.remove(resolved_local)
-        if backup:
+        if backup is not None and delete_remote:
+            remaining = await delete_remote_copies(db, backup)
+            if remaining:
+                await db.commit()
+                return DeleteOutcome(False, remaining)
+        if backup is not None:
+            remove_local_file(backup)
+            backup_fetch.forget(server_id, backup.id)
             await db.delete(backup)
+            await forget_unused(db, server_id)
             await db.commit()
-        return True
-    except UnsafePathError:
-        raise
+        elif local is not None and local.exists():
+            os.remove(local)
+        return DeleteOutcome(True)
     except Exception as exc:  # noqa: BLE001
-        logger.error("Delete backup error: %s", exc)
-        return False
+        logger.error("Delete backup error: %s", str(exc))
+        return DeleteOutcome(False)
+
+
+def _own_local_file(backup: Any, backup_path: str, server_id: str) -> Path | None:
+    if not backup_path or (backup is not None and backup.local_state == LOCAL_NONE):
+        return None
+    if Path(backup_path).is_symlink():
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    path = validate_local_backup_path(backup_path)
+    if backup is None and not path.is_relative_to((Path(settings.BACKUP_DIR) / server_id).resolve()):
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    return path
 
 
 __all__ = [
+    "DeleteOutcome",
+    "check_copy",
     "check_server_running",
     "cleanup_old_backups",
     "delete_backup",
     "execute_profile_backup",
     "list_backups",
+    "plan_restore",
     "preview_backup",
-    "refresh_source_existence",
+    "resolve_archive",
     "restore_backup",
 ]

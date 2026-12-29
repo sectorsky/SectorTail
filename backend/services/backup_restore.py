@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Backup restoration service performing safe archive extraction, port resync, and rollback safety.
-JA: 安全なアーカイブ展開、ポート再同期、およびロールバック保護を行うバックアップ復元サービス。
+EN: Restores backups. The archive is fetched and checked while the server still runs; only then is the server stopped
+    and its files replaced. Without room for a temporary copy, files are extracted straight from the destination.
+JA: バックアップから復元する。サーバーを動かしたままアーカイブを取得して確認し、その後で初めてサーバーを止め、ファイルを
+    置き換える。一時的なコピーを置く余裕がない場合は、保存先から直接展開する。
 """
 
 from __future__ import annotations
@@ -14,18 +16,33 @@ import logging
 import os
 import shutil
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Optional
 
 from core.config import settings
+from core.i18n_helper import _i18n_param
 
-from services import sevenzip
+from services import backup_fetch, sevenzip
 from services.backup_archiver import calculate_hashes
+from services.backup_crypto import decrypt_profile_password
+from services.backup_fetch import ArchiveSource
+from services.backup_progress import _SubReporter
+from services.backup_records import PURPOSE_PRE_RESTORE
 from services.backup_scope import is_trusted_archive
-from services.backup_state import hold_lock
+from services.backup_space import InsufficientSpaceError, ensure_space, free_bytes, make_work_dir, staging_root
+from services.backup_state import (
+    BackupCancelled,
+    clear_cancel_event,
+    hold_lock,
+    raise_if_cancelled,
+    register_cancel_event,
+)
 from services.minecraft import MinecraftManager
 from services.notification_service import NotificationService
 from services.path_safety import (
+    RATIO_THRESHOLD_BYTES,
     UnsafePathError,
     ensure_no_symlink_ancestors,
     iter_protected_launch_files,
@@ -34,20 +51,13 @@ from services.path_safety import (
     safe_extract_zip,
     validate_local_backup_path,
 )
-from services.storage.remote import (
-    FtpsStorageAdapter,
-    FtpStorageAdapter,
-    SftpStorageAdapter,
-    SmbStorageAdapter,
-    _ensure_safe_ftp_arg,
-)
+from services.storage.http_io import RangeUnsupportedError
 
 logger = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Storage source resolution
-# ---------------------------------------------------------------------------
+MODE_NORMAL = "normal"
+MODE_DIRECT = "direct"
+MODE_IMPOSSIBLE = "impossible"
 
 
 def _result_response(
@@ -68,502 +78,110 @@ def _result_response(
     return payload
 
 
-async def _ensure_local_archive(
-    source: dict[str, Any],
-    backup_path: str,
-    *,
-    notif_id: Optional[str] = None,
-) -> tuple[str, Optional[str]]:
+def _local_source(backup_path: str) -> ArchiveSource:
+    if not backup_path or Path(backup_path).is_symlink():
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    path = str(validate_local_backup_path(backup_path))
+    return ArchiveSource(name=os.path.basename(path), path=path)
+
+
+async def _find_password(explicit: Optional[str], profile: Any, backup_path: str) -> str:
     """
-    EN: Download or resolve local filesystem path for backup archive from storage source.
-    JA: ストレージソースからバックアップアーカイブを取得または解決し、ローカルファイルパスを準備する。
+    EN: Return the archive password: the one entered, else the one saved with the profile that made the backup.
+    JA: アーカイブのパスワードを返す。入力された値がなければ、バックアップを作った設定に保存された値を使う。
     """
-    kind = (source or {}).get("kind", "local")
-    if kind == "local":
-        if not backup_path or Path(backup_path).is_symlink():
-            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        return str(validate_local_backup_path(backup_path)), None
-
-    if kind != "destination":
-        raise ValueError(f"unsupported restore source kind: {kind}")
-
-    destination = source.get("destination") or {}
-    remote_path = source.get("remote_path") or destination.get("remote_path") or ""
-    if not destination or not destination.get("storage_type"):
-        raise ValueError("destination is missing or has no storage_type")
-
-    storage_type = destination.get("storage_type")
-    # 一時ディレクトリ: 呼び出し元 (restore_backup / preview_backup) が finally で削除
-    tmpdir = tempfile.mkdtemp(prefix="sectortail-restore-src-")
-    raw_fname = (
-        os.path.basename(str(remote_path or "").replace("\\", "/"))
-        or os.path.basename(str(backup_path or "").replace("\\", "/"))
-        or "backup.archive"
-    )
-    if raw_fname in ("", ".", "..") or "\x00" in raw_fname:
-        raw_fname = "backup.archive"
-    local_path = str(resolve_within(tmpdir, raw_fname))
-
-    if notif_id:
-        await NotificationService.update(
-            None,
-            notif_id,
-            progress=8,
-            message=(f"i18n:backup.notif.restore_fetching?type={storage_type}&name={raw_fname}"),
-        )
-
-    try:
-        await _download_from_destination(destination, remote_path, local_path)
-    except Exception:  # noqa: BLE001
-        # 取得失敗時は temp を片付けてから呼び出し元に投げ返す
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
-
-    return local_path, tmpdir
-
-
-async def _download_from_destination(
-    destination: dict[str, Any],
-    remote_path: str,
-    local_path: str,
-) -> None:
-    """
-    EN: Download backup archive file from remote storage destination with progress updates.
-    JA: 進捗通知を行いながら外部ストレージ先からバックアップアーカイブファイルをダウンロードする。
-    """
-    storage_type = destination.get("storage_type")
-    if storage_type in {"google_drive", "onedrive", "dropbox"}:
-        from services.storage_service import StorageService
-
-        await StorageService.ensure_oauth_credentials(destination, refresh_if_expired=True)
-    credentials = destination.get("credentials") or {}  # noqa: F841
-
-    if storage_type == "local":
-        src = remote_path or destination.get("remote_path") or ""
-        if not src or Path(src).is_symlink():
-            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        resolved_src = validate_local_backup_path(src)
-        dest_root_raw = str(destination.get("remote_path") or "").strip()
-        if dest_root_raw and remote_path:
-            resolved_root = validate_local_backup_path(dest_root_raw)
-            if resolved_root.is_dir() and not resolved_src.is_relative_to(resolved_root):
-                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        if not resolved_src.is_file():
-            raise FileNotFoundError(f"local source not found: {src}")
-        await asyncio.to_thread(shutil.copyfile, str(resolved_src), local_path)
-        return
-
-    if storage_type == "s3":
-        await _download_from_s3(destination, remote_path, local_path)
-        return
-
-    if storage_type == "google_drive":
-        await _download_from_google_drive(destination, remote_path, local_path)
-        return
-
-    if storage_type == "onedrive":
-        await _download_from_onedrive(destination, remote_path, local_path)
-        return
-
-    if storage_type == "dropbox":
-        await _download_from_dropbox(destination, remote_path, local_path)
-        return
-
-    if storage_type in ("ftp", "ftps"):
-        await _download_from_ftp(destination, remote_path, local_path, tls=storage_type == "ftps")
-        return
-
-    if storage_type == "sftp":
-        await _download_from_sftp(destination, remote_path, local_path)
-        return
-
-    if storage_type in ("smb", "cifs"):
-        await _download_from_smb(destination, remote_path, local_path)
-        return
-
-    if storage_type == "webdav":
-        from services.storage.webdav import webdav_download_file
-
-        await webdav_download_file(destination, remote_path, local_path)
-        return
-
-    raise ValueError(f"unsupported storage_type for restore: {storage_type}")
-
-
-# -- 保存先ごとの DL 関数 (SDK / プロトコルアダプタへの薄いラッパ) --------
-
-
-async def _download_from_s3(destination: dict[str, Any], key: str, local_path: str) -> None:
-    from services.storage.cloud import build_s3_client
-
-    creds = destination.get("credentials") or {}
-    bucket = creds.get("bucket")
-    if not bucket:
-        raise ValueError("S3 destination missing bucket")
-
-    def _run():
-        client = build_s3_client(creds)
-        client.download_file(bucket, key.lstrip("/"), local_path)
-
-    await asyncio.to_thread(_run)
-
-
-async def _download_from_google_drive(
-    destination: dict[str, Any],
-    file_id: str,
-    local_path: str,
-) -> None:
-    import httpx  # type: ignore
-
-    creds = destination.get("credentials") or {}
-    token = creds.get("access_token")
-    if not token:
-        raise ValueError("Google Drive destination missing access_token")
-    if not file_id:
-        raise ValueError("Google Drive file id is required for restore source")
-    resolved_id = file_id.strip()
-    headers = {"Authorization": f"Bearer {token}"}
-    async with httpx.AsyncClient(timeout=None) as client:
-        if "/" in resolved_id:
-            parent_id, child_name = resolved_id.strip("/").rsplit("/", 1)
-            escaped = child_name.replace("'", "\\'")
-            q = f"'{parent_id}' in parents and name = '{escaped}' and trashed = false"
-            search_resp = await client.get(
-                "https://www.googleapis.com/drive/v3/files",
-                params={
-                    "q": q,
-                    "fields": "files(id)",
-                    "pageSize": 1,
-                    "supportsAllDrives": "true",
-                    "includeItemsFromAllDrives": "true",
-                },
-                headers=headers,
-            )
-            search_resp.raise_for_status()
-            files = (search_resp.json() or {}).get("files") or []
-            if not files:
-                raise FileNotFoundError(f"Google Drive file not found: {resolved_id}")
-            resolved_id = str(files[0]["id"])
-        url = f"https://www.googleapis.com/drive/v3/files/{resolved_id}?alt=media&supportsAllDrives=true"
-        async with client.stream("GET", url, headers=headers) as r:
-            r.raise_for_status()
-            with open(local_path, "wb") as fh:
-                async for chunk in r.aiter_bytes(chunk_size=1024 * 1024):
-                    if chunk:
-                        fh.write(chunk)
-
-
-async def _download_from_onedrive(
-    destination: dict[str, Any],
-    item_id: str,
-    local_path: str,
-) -> None:
-    import httpx  # type: ignore
-
-    creds = destination.get("credentials") or {}
-    token = creds.get("access_token")
-    if not token:
-        raise ValueError("OneDrive destination missing access_token")
-    if not item_id:
-        raise ValueError("OneDrive item id is required for restore source")
-    if "/" in item_id:
-        remote_root = str(destination.get("remote_path") or "").strip("/")
-        parent_part, child_name = item_id.lstrip("/").rsplit("/", 1)
-        if remote_root and "/" not in remote_root and parent_part == remote_root:
-            url = f"https://graph.microsoft.com/v1.0/me/drive/items/{remote_root}:/{child_name}:/content"
-        else:
-            url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{item_id.lstrip('/')}:/content"
-    else:
-        url = f"https://graph.microsoft.com/v1.0/me/drive/items/{item_id}/content"
-    async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
-        async with client.stream("GET", url, headers={"Authorization": f"Bearer {token}"}) as r:
-            r.raise_for_status()
-            with open(local_path, "wb") as fh:
-                async for chunk in r.aiter_bytes(chunk_size=1024 * 1024):
-                    if chunk:
-                        fh.write(chunk)
-
-
-async def _download_from_dropbox(
-    destination: dict[str, Any],
-    path: str,
-    local_path: str,
-) -> None:
-    import json as _json
-
-    import httpx  # type: ignore
-
-    creds = destination.get("credentials") or {}
-    token = creds.get("access_token")
-    if not token:
-        raise ValueError("Dropbox destination missing access_token")
-    dbx_path = path if (path.startswith("/") or path.startswith("id:")) else "/" + path.lstrip("/")
-    async with httpx.AsyncClient(timeout=None) as client:
-        async with client.stream(
-            "POST",
-            "https://content.dropboxapi.com/2/files/download",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Dropbox-API-Arg": _json.dumps({"path": dbx_path}),
-            },
-        ) as r:
-            r.raise_for_status()
-            with open(local_path, "wb") as fh:
-                async for chunk in r.aiter_bytes(chunk_size=1024 * 1024):
-                    if chunk:
-                        fh.write(chunk)
-
-
-async def _download_from_ftp(
-    destination: dict[str, Any],
-    remote_path: str,
-    local_path: str,
-    *,
-    tls: bool,
-) -> None:
-    creds = destination.get("credentials") or {}
-    host = str(creds.get("host") or "").strip()
-    if not host:
-        raise ValueError("FTP destination missing host")
-    port = int(creds.get("port", 21))
-    _ensure_safe_ftp_arg(remote_path, "remote_path")
-
-    adapter_cls = FtpsStorageAdapter if tls else FtpStorageAdapter
-    adapter = adapter_cls({"credentials": {**creds, "host": host, "port": port}, "remote_path": remote_path})
-
-    def _run():
-        client = adapter.connect()
-        try:
-            path_clean = remote_path
-            if path_clean.startswith("/"):
-                client.cwd("/")
-                path_clean = path_clean.lstrip("/")
-            parts = [p for p in path_clean.split("/") if p]
-            if parts:
-                file_name = parts[-1]
-                _ensure_safe_ftp_arg(file_name, "filename")
-                for d in parts[:-1]:
-                    _ensure_safe_ftp_arg(d, "directory")
-                    client.cwd(d)
-            else:
-                file_name = os.path.basename(remote_path)
-                _ensure_safe_ftp_arg(file_name, "filename")
-            with open(local_path, "wb") as fh:
-                client.retrbinary(f"RETR {file_name}", fh.write)
-        finally:
-            try:
-                client.quit()
-            except Exception:  # noqa: BLE001
-                client.close()
-
-    await asyncio.to_thread(_run)
-
-
-async def _download_from_sftp(
-    destination: dict[str, Any],
-    remote_path: str,
-    local_path: str,
-) -> None:
-    creds = destination.get("credentials") or {}
-    host = str(creds.get("host") or "").strip()
-    if not host:
-        raise ValueError("SFTP destination missing host")
-    if "\x00" in str(remote_path or ""):
-        raise ValueError("Unsafe SFTP path")
-    timeout = float(creds.get("timeout", 60))
-    adapter = SftpStorageAdapter({"credentials": creds, "remote_path": remote_path})
-    conn = await adapter._connect()
-    async with conn:
-        sftp = await conn.start_sftp_client()
-        await asyncio.wait_for(sftp.get(remote_path, local_path), timeout=timeout)
-
-
-async def _download_from_smb(
-    destination: dict[str, Any],
-    remote_path: str,
-    local_path: str,
-) -> None:
-    creds = destination.get("credentials") or {}
-    server = creds.get("server")
-    share = creds.get("share")
-    if not (server and share):
-        raise ValueError("SMB destination missing server/share")
-    adapter = SmbStorageAdapter({"credentials": creds, "remote_path": ""})
-    raw_path = (remote_path or "").replace("/", "\\")
-    if raw_path.startswith("\\\\"):
-        safe_unc = adapter._validate_unc_within_share(raw_path)
-    else:
-        safe_unc = adapter._smb_path(raw_path)
-
-    def _run():
-        import smbclient  # type: ignore
-
-        adapter._register()
-        with smbclient.open_file(safe_unc, mode="rb") as src, open(local_path, "wb") as dst:
-            while True:
-                chunk = src.read(8 * 1024 * 1024)
-                if not chunk:
-                    break
-                dst.write(chunk)
-
-    await asyncio.to_thread(_run)
-
-
-# ---------------------------------------------------------------------------
-# Preview / Restore
-# ---------------------------------------------------------------------------
-
-
-async def _resolve_profile_password_from_db(backup_path: str) -> str:
-    """
-    EN: Resolve and decrypt the stored encryption password from Backup -> BackupProfile records.
-    JA: バックアップ履歴に紐づくプロファイルから暗号化パスワードをデータベース経由で取得・復号する。
-    """
+    entered = (explicit or "").strip()
+    if entered:
+        return entered
+    if profile is not None:
+        return decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
     if not backup_path:
         return ""
+    from database import AsyncSessionLocal
+    from models import Backup, BackupProfile
+    from sqlalchemy import select
+
     try:
-        from database import AsyncSessionLocal
-        from models import Backup, BackupProfile
-        from sqlalchemy import select as _select
-
-        from services.backup_runtime import decrypt_profile_password
-
         async with AsyncSessionLocal() as db:
-            res = await db.execute(_select(Backup).where(Backup.path == backup_path))
-            bak = res.scalar_one_or_none()
-            if not bak or not bak.profile_id:
-                return ""
-            prof_res = await db.execute(_select(BackupProfile).where(BackupProfile.id == bak.profile_id))
-            prof = prof_res.scalar_one_or_none()
-            if not prof:
-                return ""
-            return decrypt_profile_password(getattr(prof, "encryption_password", "") or "")
+            stored = await db.scalar(
+                select(BackupProfile.encryption_password)
+                .join(Backup, Backup.profile_id == BackupProfile.id)
+                .where(Backup.path == backup_path)
+                .limit(1)
+            )
+            return decrypt_profile_password(stored or "")
     except Exception as exc:  # noqa: BLE001
-        logger.debug("profile password lookup skipped for %s: %s", backup_path, exc)
+        logger.debug("profile password lookup skipped for %s: %s", backup_path, str(exc))
         return ""
 
 
-async def _maybe_decrypt_for_read(
-    local_path: str,
-    explicit_password: Optional[str] = None,
-    *,
-    backup_path_key: Optional[str] = None,
-    profile: Any = None,
-) -> tuple[str, Optional[str], bool]:
-    """
-    EN: Detect Fernet encryption on an archive file and decrypt it into a temporary archive path when required.
-    JA: アーカイブが Fernet 暗号化されている場合に一時ファイルへ復号し、復号後パスと一時ディレクトリを返す。
-    """
-    from services.backup_runtime import (
-        decrypt_file_to,
-        decrypt_profile_password,
-        is_fernet_encrypted_file,
-    )
-
-    if not is_fernet_encrypted_file(local_path):
-        return local_path, None, False
-
-    resolved_pw = (explicit_password or "").strip()
-    if not resolved_pw and profile is not None:
-        resolved_pw = decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
-    if not resolved_pw:
-        resolved_pw = await _resolve_profile_password_from_db(backup_path_key or local_path)
-    if not resolved_pw:
-        raise ValueError("i18n:backup.notif.decryption_password_required")
-
-    dec_tmpdir = tempfile.mkdtemp(prefix="sectortail-dec-")
-    base_name = os.path.basename(local_path) or "archive.zip"
-    if base_name.lower().endswith(".enc"):
-        base_name = base_name[:-4] or "archive.zip"
-    dec_path = os.path.join(dec_tmpdir, base_name)
-    try:
-        await asyncio.to_thread(decrypt_file_to, local_path, dec_path, resolved_pw)
-    except Exception:
-        shutil.rmtree(dec_tmpdir, ignore_errors=True)
-        raise
-    return dec_path, dec_tmpdir, True
-
-
+# ---------------------------------------------------------------------------
+# EN: Preview
+# JA: 中身の表示
+# ---------------------------------------------------------------------------
 async def preview_backup(
     backup_path: str,
     *,
-    source: Optional[dict[str, Any]] = None,
+    server_id: str = "",
+    source: Optional[ArchiveSource] = None,
     decryption_password: Optional[str] = None,
     profile: Any = None,
 ) -> dict[str, Any]:
     """
-    EN: List entries contained in an archive, transparently decrypting Fernet-protected archives.
-    JA: バックアップアーカイブ内のエントリ一覧を返す（暗号化済みの場合は一時復号して解析）。
+    EN: List the contents of an archive. When it cannot be read in place and was not fetched yet, the answer only says
+        so, because fetching may take far longer than a request.
+    JA: アーカイブの中身を一覧にする。その場で読めず、まだ取得もしていない場合は、その旨だけを返す。取得には 1 回の
+        リクエストよりはるかに長い時間がかかり得るためである。
     """
-    if not source:
-        source = {"kind": "local"}
+    source = source or _local_source(backup_path)
+    password = await _find_password(decryption_password, profile, backup_path)
+    path = source.path or backup_fetch.fetched_path(server_id, source)
+    if source.is_remote and not path:
+        try:
+            items = await asyncio.to_thread(_list_remote, source, password, asyncio.get_running_loop())
+        except RangeUnsupportedError:
+            return {**_summary([]), "is_encrypted": source.name.lower().endswith(".enc"), "needs_fetch": True}
+        return {**_summary(items), "is_encrypted": source.name.lower().endswith(".enc")}
+    if not os.path.isfile(path):
+        raise FileNotFoundError("i18n:backup.preview_source_missing")
+    items, encrypted = await asyncio.to_thread(_list_local, path, source.format, password)
+    return {**_summary(items), "is_encrypted": encrypted}
 
-    cleanup_dir: Optional[str] = None
-    dec_dir: Optional[str] = None
+
+def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
+    folders = sum(1 for item in items if item["is_dir"])
+    return {"items": items, "total_files": len(items) - folders, "total_dirs": folders, "truncated": False}
+
+
+def _list_remote(source: ArchiveSource, password: str, loop: asyncio.AbstractEventLoop) -> list[dict[str, Any]]:
+    # EN: A compressed TAR has no index, so listing it would transfer everything anyway.
+    # JA: 圧縮された TAR には一覧がなく、中身を調べるだけでも全体の転送が必要になる。
+    if source.format != "zip":
+        raise RangeUnsupportedError("only ZIP archives have an index")
+    with backup_fetch.open_remote(source, password, loop) as archive:
+        return backup_fetch.list_entries(archive, source.format)
+
+
+def _list_local(path: str, fmt: str, password: str) -> tuple[list[dict[str, Any]], bool]:
+    from services.backup_crypto import is_encrypted_backup_file
+
+    encrypted = is_encrypted_backup_file(path)
+    if fmt != "7z":
+        try:
+            with backup_fetch.open_local(path, password) as archive:
+                return backup_fetch.list_entries(archive, fmt), encrypted
+        except RangeUnsupportedError:
+            pass
+    folder = tempfile.mkdtemp(prefix=".sectortail-dec-", dir=os.path.dirname(path)) if encrypted else ""
     try:
-        if source.get("kind") == "local":
-            if not backup_path or Path(backup_path).is_symlink():
-                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-            local_path = str(validate_local_backup_path(backup_path))
-            if not os.path.exists(local_path):
-                return {"items": [], "total_files": 0, "total_dirs": 0, "truncated": False, "is_encrypted": False}
-        else:
-            local_path, cleanup_dir = await _ensure_local_archive(source, backup_path)
-
-        readable_path, dec_dir, is_encrypted = await _maybe_decrypt_for_read(
-            local_path,
-            decryption_password,
-            backup_path_key=backup_path,
-            profile=profile,
-        )
-        items = await asyncio.to_thread(_list_archive_entries, readable_path)
-        total_files = sum(1 for it in items if not it["is_dir"])
-        total_dirs = sum(1 for it in items if it["is_dir"])
-        return {
-            "items": items,
-            "total_files": total_files,
-            "total_dirs": total_dirs,
-            "truncated": False,
-            "is_encrypted": is_encrypted,
-        }
+        plain = backup_fetch.decrypt_whole(path, password, folder)
+        if fmt == "7z":
+            return backup_fetch.list_entries(plain, fmt), encrypted
+        with open(plain, "rb") as archive:
+            return backup_fetch.list_entries(archive, fmt), encrypted
     finally:
-        if dec_dir:
-            shutil.rmtree(dec_dir, ignore_errors=True)
-        if cleanup_dir:
-            shutil.rmtree(cleanup_dir, ignore_errors=True)
-
-
-def _list_archive_entries(backup_path: str) -> list[dict[str, Any]]:
-    if backup_path.endswith(".zip"):
-        import zipfile
-
-        with zipfile.ZipFile(backup_path, "r") as archive:
-            return [
-                {
-                    "name": info.filename.replace("\\", "/"),
-                    "size": int(info.file_size or 0),
-                    "is_dir": info.is_dir(),
-                }
-                for info in archive.infolist()
-            ]
-    if backup_path.endswith((".tar.gz", ".tgz")):
-        import tarfile
-
-        with tarfile.open(backup_path, "r:gz") as archive:
-            return [
-                {
-                    "name": info.name.replace("\\", "/"),
-                    "size": int(info.size or 0),
-                    "is_dir": info.isdir(),
-                }
-                for info in archive.getmembers()
-            ]
-    if backup_path.endswith(".7z"):
-        return [
-            {"name": str(item["name"]), "size": int(item["size"]), "is_dir": bool(item["is_dir"])}
-            for item in sevenzip.list_entries(backup_path)
-        ]
-    return []
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 async def check_server_running(server_id: str) -> dict[str, Any]:
@@ -600,16 +218,10 @@ async def _create_safety_backup(
     JA: リストア前のローカル安全バックアップを get_lock を再取得せず直接作成する（デッドロック回避専用）。
     """
     from datetime import datetime, timezone
-    from pathlib import Path
 
-    from core.config import settings
     from models import Backup
 
-    from services.backup_archiver import (
-        calculate_hashes,
-        collect_backup_items,
-        create_archive,
-    )
+    from services.backup_archiver import calculate_hashes, collect_backup_items, create_archive, total_size
     from services.backup_staging import (
         cleanup_staging,
         manifest_items_for_archive,
@@ -631,13 +243,12 @@ async def _create_safety_backup(
         )
 
     backup_root = Path(settings.BACKUP_DIR) / server_id
-    staging_root = backup_root / ".staging"
-    backup_root.mkdir(parents=True, exist_ok=True)
-    staging_root.mkdir(parents=True, exist_ok=True)
+    staging_folder = staging_root(server_id)
+    await asyncio.to_thread(ensure_space, staging_folder, total_size(items))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     archive_name = f"pre_restore_{stamp}"
     archive_path = str(backup_root / f"{archive_name}.zip")
-    staging_dir = tempfile.mkdtemp(prefix=f"safety_{stamp}_", dir=str(staging_root))
+    staging_dir = tempfile.mkdtemp(prefix=f"safety_{stamp}_", dir=str(staging_folder))
     try:
         stage_result = await asyncio.to_thread(stage_items, server_dir, items, staging_dir)
         archive_items = manifest_items_for_archive(staging_dir, stage_result.manifest)
@@ -663,16 +274,18 @@ async def _create_safety_backup(
                 checksum_sha256=checksums.get("sha256", ""),
                 checksum_verified=True,
                 is_encrypted=False,
+                purpose=PURPOSE_PRE_RESTORE,
+                remote_artifacts_json="{}",
                 verification_log=json.dumps({"pre_restore_safety": True}),
             )
             db.add(record)
             await db.commit()
-        return {"name": archive_name, "path": archive_path, "size_bytes": size_bytes}
+        return {"id": record.id, "name": archive_name, "path": archive_path, "size_bytes": size_bytes}
     finally:
         cleanup_staging(staging_dir)
 
 
-async def _is_untrusted_for_launch_files(server_id: str, archive_path: str) -> bool:
+async def _is_untrusted_for_launch_files(server_id: str, archive_path: str, sha256: str = "") -> bool:
     """
     EN: Decide whether launch files in this archive must be ignored because SectorTail did not create it.
     JA: SectorTail の作成物ではないため、アーカイブ内の起動ファイルを無視すべきかを判定する。
@@ -680,9 +293,9 @@ async def _is_untrusted_for_launch_files(server_id: str, archive_path: str) -> b
     from database import AsyncSessionLocal
 
     try:
-        hashes = await asyncio.to_thread(calculate_hashes, archive_path)
+        digest = sha256 or (await asyncio.to_thread(calculate_hashes, archive_path)).get("sha256", "")
         async with AsyncSessionLocal() as db:
-            return not await is_trusted_archive(db, server_id, hashes.get("sha256", ""))
+            return not await is_trusted_archive(db, server_id, digest)
     except Exception as exc:  # noqa: BLE001
         # EN: Fail closed: without a confirmed match the launch files stay as they are.
         # JA: 一致を確認できない場合は安全側に倒し、起動ファイルを現状のまま維持する。
@@ -726,6 +339,55 @@ def _carry_over_launch_files(previous_dir: str, server_dir: str) -> None:
         shutil.copy2(source, destination, follow_symlinks=False)
 
 
+# ---------------------------------------------------------------------------
+# EN: Planning
+# JA: 方式の決定
+# ---------------------------------------------------------------------------
+async def plan_restore(server_id: str, source: ArchiveSource) -> dict[str, Any]:
+    """
+    EN: Decide how a restore will work, so the user can agree before anything happens. A remote archive is normally
+        fetched first; if it does not fit, it is extracted straight from the destination.
+    JA: 何かを始める前に利用者が確認できるよう、復元の方式を決める。通常はリモートのアーカイブを先に取得し、収まらない
+        場合は保存先から直接展開する。
+    """
+    folder = Path(settings.BACKUP_DIR)
+    free = await asyncio.to_thread(free_bytes, folder)
+    plan = {"mode": MODE_NORMAL, "reason": "", "needed_bytes": 0, "free_bytes": free}
+    if not source.is_remote or backup_fetch.fetched_path(server_id, source):
+        return plan
+    plan["needed_bytes"] = source.size
+    try:
+        ensure_space(folder, source.size)
+        return plan
+    except InsufficientSpaceError:
+        pass
+    if source.format == "7z":
+        reason = "backup.direct_restore_no_7z"
+    elif not source.reads_in_place:
+        reason = "backup.direct_restore_no_ranges"
+    elif not source.sha256:
+        reason = "backup.error_no_checksum"
+    else:
+        return {**plan, "mode": MODE_DIRECT}
+    return {**plan, "mode": MODE_IMPOSSIBLE, "reason": reason}
+
+
+# ---------------------------------------------------------------------------
+# EN: Restore
+# JA: 復元
+# ---------------------------------------------------------------------------
+class RestoreRefused(Exception):
+    """
+    EN: Ends a restore with a message for the user. The server's files are untouched unless files_changed is set.
+    JA: 利用者へのメッセージとともに復元を終える。files_changed を指定しない限り、サーバーのファイルは変わっていない。
+    """
+
+    def __init__(self, message: str, **extra: Any):
+        super().__init__(message)
+        self.message = message
+        self.extra = extra
+
+
 async def restore_backup(
     server_id: str,
     server_dir: str,
@@ -734,317 +396,529 @@ async def restore_backup(
     options: dict,
 ) -> dict[str, Any]:
     """
-    EN: Execute backup restoration workflow with archive extraction, port resync, and safe rollbacks.
-    JA: アーカイブ展開、ポート再同期、およびロールバック保護を伴うバックアップ復元処理を実行する。
+    EN: Restore a backup and return {"success": bool, ...}. Everything that can fail without touching the server,
+        such as fetching and checking the archive, happens before the server is stopped.
+    JA: バックアップを復元し、{"success": bool, ...} を返す。アーカイブの取得や照合など、サーバーに触れずに失敗し得る
+        処理は、すべてサーバーを止める前に行う。
     """
     _emit_restore_automation_event(server_id, "restore_started")
+    register_cancel_event(notif_id)
     async with hold_lock(server_id):
-        source = options.get("source") or {"kind": "local"}
-
-        # ===========================================================
-        # ④ サーバー稼働状態の確認 + 停止確認フロー
-        # ===========================================================
-        proc = MinecraftManager.get(server_id)
-        is_running = bool(proc and proc.status == "running")
-        auto_stop = bool(options.get("auto_stop"))
-        confirm_stop = bool(options.get("confirm_stop"))
-        force = bool(options.get("force"))
-
-        if is_running:
-            if force:
-                # 強制続行: 停止せず、そのまま展開する。
-                await NotificationService.update(
-                    None,
-                    notif_id,
-                    progress=4,
-                    message="i18n:backup.notif.restore_force_continue",
-                )
-            elif auto_stop:
-                if not confirm_stop:
-                    # UI に「停止していいか確認してください」を返し、ジョブ自体は失敗とする。
-                    # status=needs_confirmation という独自シグナルを返し、
-                    # 上位 (router) が 409 で UI に確認を求める。
-                    await NotificationService.update(
-                        None,
-                        notif_id,
-                        status="failed",
-                        message="i18n:backup.notif.restore_needs_stop_confirmation",
-                    )
-                    return _result_response(
-                        False,
-                        "i18n:backup.notif.restore_needs_stop_confirmation",
-                        extra={"needs_confirmation": True, "reason": "server_running"},
-                    )
-                # 確認済み: 停止
-                await NotificationService.update(
-                    None,
-                    notif_id,
-                    progress=5,
-                    message="i18n:backup.notif.restore_stopping_server",
-                )
-                try:
-                    await proc.stop()
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("server stop failed before restore: %s", exc)
-                    if not force:
-                        await NotificationService.update(
-                            None,
-                            notif_id,
-                            status="failed",
-                            message=f"i18n:backup.notif.restore_stop_failed?error={exc}",
-                        )
-                        return _result_response(
-                            False,
-                            f"i18n:backup.notif.restore_stop_failed?error={exc}",
-                        )
-                # 停止後の状態をもう一度確認 (ghost 検知)
-                proc_again = MinecraftManager.get(server_id)
-                if proc_again and proc_again.status == "running" and not force:
-                    await NotificationService.update(
-                        None,
-                        notif_id,
-                        status="failed",
-                        message="i18n:backup.notif.restore_stop_failed_unknown",
-                    )
-                    return _result_response(
-                        False,
-                        "i18n:backup.notif.restore_stop_failed_unknown",
-                    )
-            else:
-                # auto_stop=False / confirm_stop=False / force=False:
-                #   UI に確認 (停止していい?) を求める。
-                await NotificationService.update(
-                    None,
-                    notif_id,
-                    status="failed",
-                    message="i18n:backup.notif.restore_needs_stop_confirmation",
-                )
-                return _result_response(
-                    False,
-                    "i18n:backup.notif.restore_needs_stop_confirmation",
-                    extra={"needs_confirmation": True, "reason": "server_running"},
-                )
-
-        # ===========================================================
-        # アーカイブをローカル一時に確保 (ローカル元ならそのまま使う)
-        # ===========================================================
-        cleanup_dir: Optional[str] = None
-        dec_dir: Optional[str] = None
+        job = _Restore(server_id, server_dir, backup_path, notif_id, options)
         try:
-            try:
-                local_archive_path, cleanup_dir = await _ensure_local_archive(
-                    source,
-                    backup_path,
-                    notif_id=notif_id,
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.error("restore source fetch failed: %s", exc)
-                msg = f"i18n:backup.notif.restore_fetch_failed?error={exc}"
-                await NotificationService.update(None, notif_id, status="failed", message=msg)
-                return _result_response(False, msg)
-
-            if not os.path.exists(local_archive_path):
-                msg = "i18n:backup.notif.restore_file_not_found"
-                await NotificationService.update(None, notif_id, status="failed", message=msg)
-                return _result_response(False, msg)
-
-            # EN: Judge the archive before decryption because the recorded checksum covers the stored file.
-            # JA: 記録済みチェックサムは保存ファイル自体のものなので、復号する前に判定する。
-            protect_launch_files = bool(options.get("protect_launch_files"))
-            skipped_launch_files: Optional[list[str]] = None
-            if protect_launch_files and await _is_untrusted_for_launch_files(server_id, local_archive_path):
-                skipped_launch_files = []
-
-            try:
-                local_archive_path, dec_dir, _ = await _maybe_decrypt_for_read(
-                    local_archive_path,
-                    options.get("decryption_password") or options.get("password"),
-                    backup_path_key=backup_path,
-                    profile=options.get("_profile"),
-                )
-            except ValueError as dec_exc:
-                msg = str(dec_exc)
-                _emit_restore_automation_event(server_id, "restore_verify_failed")
+            job.check_stop_allowed()
+            await job.prepare()
+            await job.stop_server()
+            await job.make_safety_copy()
+            await job.apply()
+            await _sync_port(server_id, server_dir)
+            _emit_restore_automation_event(server_id, "restore_completed")
+            return _result_response(True, extra=job.outcome() or None)
+        except BackupCancelled:
+            await job.resume_server()
+            await job.notify(status="cancelled", message="i18n:backup.notif.cancelled")
+            return _result_response(False, "i18n:backup.notif.cancelled", extra={"cancelled": True})
+        except RestoreRefused as exc:
+            if not exc.extra.get("needs_confirmation"):
                 _emit_restore_automation_event(server_id, "restore_failed")
-                await NotificationService.update(None, notif_id, status="failed", message=msg)
-                return _result_response(False, msg)
-
-            # ===========================================================
-            # 展開準備: 復元前セーフティバックアップ & 完全置換モード
-            # ===========================================================
-            safety_info: Optional[dict[str, Any]] = None
-            if bool(options.get("create_safety_backup", False)):
-                try:
-                    safety_info = await _create_safety_backup(server_id, server_dir, notif_id)
-                except Exception as safety_exc:  # noqa: BLE001
-                    logger.error("Pre-restore safety backup failed for server=%s: %s", server_id, safety_exc)
-                    msg = f"i18n:backup.notif.restore_safety_backup_failed?error={safety_exc}"
-                    await NotificationService.update(None, notif_id, status="failed", message=msg)
-                    return _result_response(False, msg)
-
-            target_paths = options.get("target_paths", []) or []
-            overwrite = bool(options.get("overwrite", True))
-            full_restore = len(target_paths) == 0
-            temp_dir = server_dir + "_restore_temp"
-
-            try:
-                if full_restore and not overwrite:
-                    # 完全置換: server_dir を一旦退避 → 新規作成 → 展開
-                    if os.path.exists(temp_dir):
-                        shutil.rmtree(temp_dir)
-                    if os.path.exists(server_dir):
-                        shutil.move(server_dir, temp_dir)
-                    os.makedirs(server_dir, exist_ok=True)
-                elif not full_restore and not overwrite:
-                    # 部分復元: 対象パスだけ削除してから展開
-                    server_resolved = Path(server_dir).resolve()
-                    for rel_path in target_paths:
-                        # EN: Restrict partial restore deletion targets strictly within server directory and reject server root.
-                        # JA: 部分復元の削除対象パスをサーバーディレクトリ配下に厳格に限定し、ルート自身およびシンボリックリンクを拒否する。
-                        target_resolved = resolve_within(server_dir, rel_path)
-                        if target_resolved == server_resolved or target_resolved.is_symlink():
-                            raise UnsafePathError("Invalid partial restore deletion target")
-                        ensure_no_symlink_ancestors(server_resolved, target_resolved)
-                        full_path = str(target_resolved)
-                        if protect_launch_files:
-                            await asyncio.to_thread(_remove_except_launch_files, full_path)
-                        elif os.path.isdir(full_path):
-                            shutil.rmtree(full_path, ignore_errors=True)
-                        elif os.path.exists(full_path):
-                            os.remove(full_path)
-
-                # EN: Keep restore execution resilient when auxiliary progress notification persistence is unavailable.
-                # JA: 補助的な進捗通知の永続化に失敗しても、サーバー復元処理自体は中断せず継続させる。
-                try:
-                    await NotificationService.update(
-                        None,
-                        notif_id,
-                        progress=20,
-                        message="i18n:backup.notif.restore_extracting",
-                    )
-                except Exception as notif_exc:  # noqa: BLE001
-                    logger.warning("Failed to update restore progress notification: %s", notif_exc)
-
-                await asyncio.to_thread(
-                    _extract_archive,
-                    local_archive_path,
-                    server_dir,
-                    target_paths if not full_restore else None,
-                    skipped_launch_files,
-                )
-
-                if full_restore and not overwrite:
-                    if skipped_launch_files is not None and os.path.isdir(temp_dir):
-                        await asyncio.to_thread(_carry_over_launch_files, temp_dir, server_dir)
-                    shutil.rmtree(temp_dir, ignore_errors=True)
-                # server.properties is authoritative for the restored server port.
-                try:
-                    from database import AsyncSessionLocal
-                    from models import MinecraftServer
-                    from sqlalchemy import select as _select
-
-                    from services.server_properties import read_server_properties_port
-
-                    async with AsyncSessionLocal() as db:
-                        srv_res = await db.execute(_select(MinecraftServer).where(MinecraftServer.id == server_id))
-                        server = srv_res.scalar_one_or_none()
-                        if server is not None:
-                            restored_port = read_server_properties_port(
-                                server_dir,
-                                getattr(server, "server_type", "") or "java",
-                            )
-                            if restored_port and int(restored_port) != int(server.port):
-                                old_port = server.port
-                                server.port = int(restored_port)
-                                await db.commit()
-                                logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
-                                # EN: Notify operator if restored server.properties port differs from database value upon resync.
-                                # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
-                                try:
-                                    server_label = (getattr(server, "display_name", None) or server.name or "").strip()
-                                    await NotificationService.create(
-                                        db,
-                                        type="backup",
-                                        title="i18n:backup.notif_port_resynced_title",
-                                        message=(
-                                            f"i18n:backup.notif_port_resynced_body"
-                                            f"?old_port={old_port}&new_port={restored_port}"
-                                        ),
-                                        detail=json.dumps(
-                                            {
-                                                "server_id": str(server.id),
-                                                "server_name": server_label,
-                                                "old_port": int(old_port),
-                                                "new_port": int(restored_port),
-                                            },
-                                            ensure_ascii=False,
-                                        ),
-                                        server_id=str(server.id),
-                                        status="success",
-                                        progress=100,
-                                    )
-                                except Exception as notif_exc:  # noqa: BLE001
-                                    logger.warning("port resync notification failed: %s", notif_exc)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("Restored server.properties port sync skipped: %s", exc)
-                _emit_restore_automation_event(server_id, "restore_completed")
-                extra_out: dict[str, Any] = {"safety_backup_name": safety_info["name"]} if safety_info else {}
-                if skipped_launch_files:
-                    extra_out["skipped_launch_files"] = len(skipped_launch_files)
-                return _result_response(True, extra=extra_out or None)
-            except Exception as exc:  # noqa: BLE001
-                logger.error("Restore failed: %s", exc)
-                _emit_restore_automation_event(server_id, "restore_failed")
-                if full_restore and not overwrite and os.path.exists(temp_dir):
-                    # 失敗時はロールバック
-                    shutil.rmtree(server_dir, ignore_errors=True)
-                    shutil.move(temp_dir, server_dir)
-                msg = f"i18n:backup.notif.restore_failed?error={exc}"
-                return _result_response(False, msg)
+            await job.resume_server()
+            await job.notify(status="failed", message=exc.message)
+            return _result_response(False, exc.message, extra=exc.extra or None)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Restore failed: %s", str(exc))
+            _emit_restore_automation_event(server_id, "restore_failed")
+            await job.resume_server()
+            message = f"i18n:backup.notif.restore_failed?error={_i18n_param(str(exc))}"
+            await job.notify(status="failed", message=message)
+            return _result_response(False, message)
         finally:
-            if dec_dir:
-                shutil.rmtree(dec_dir, ignore_errors=True)
-            if cleanup_dir:
-                shutil.rmtree(cleanup_dir, ignore_errors=True)
+            job.cleanup()
+            clear_cancel_event(notif_id)
 
 
-def _extract_archive(
-    backup_path: str,
-    server_dir: str,
-    target_paths: list[str] | None,
-    skipped_launch_files: list[str] | None = None,
-) -> None:
-    """
-    EN: Safely extract zip, tar.gz/tgz, or 7z backup archives using strict symlink, traversal, and size guards.
-    JA: シンボリックリンク・トラバーサル・展開容量上限を適用してバックアップアーカイブを安全に展開する。
-    """
-    max_bytes = int(settings.IMPORT_MAX_EXTRACT_BYTES)
-    max_entries = int(settings.IMPORT_MAX_ENTRIES)
-    max_ratio = int(settings.IMPORT_MAX_COMPRESSION_RATIO)
-    if backup_path.endswith(".zip"):
-        safe_extract_zip(
-            backup_path,
-            server_dir,
-            max_bytes=max_bytes,
-            max_entries=max_entries,
-            max_ratio=max_ratio,
-            reject_symlinks=True,
-            include_prefixes=target_paths,
-            skipped_launch_files=skipped_launch_files,
+class _Restore:
+    def __init__(self, server_id: str, server_dir: str, backup_path: str, notif_id: str, options: dict):
+        self.server_id = server_id
+        self.server_dir = server_dir
+        self.backup_path = backup_path
+        self.notif_id = notif_id
+        self.options = options
+        self.source: ArchiveSource | None = options.get("source")
+        self.direct = bool(options.get("direct"))
+        self.targets: list[str] = options.get("target_paths") or []
+        self.overwrite = bool(options.get("overwrite", True))
+        self.protect = bool(options.get("protect_launch_files"))
+        self.skipped: list[str] | None = None
+        self.password = ""
+        self.path = ""
+        self.work_dir = ""
+        self.stopped = False
+        self.changed = False
+        self.safety: dict[str, Any] | None = None
+
+    async def notify(self, **values: Any) -> None:
+        """
+        EN: Update the notification. A restore must not fail because its progress could not be stored.
+        JA: お知らせを更新する。進捗を保存できないことを理由に、復元を失敗させてはならない。
+        """
+        try:
+            await NotificationService.update(None, self.notif_id, **values)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to update restore progress notification: %s", str(exc))
+
+    def outcome(self) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
+        if self.safety:
+            extra["safety_backup_name"] = self.safety["name"]
+            extra["safety_backup_id"] = self.safety["id"]
+        if self.skipped:
+            extra["skipped_launch_files"] = len(self.skipped)
+        return extra
+
+    def cleanup(self) -> None:
+        if self.work_dir:
+            shutil.rmtree(self.work_dir, ignore_errors=True)
+        if self.source is not None and self.source.is_remote and self.changed:
+            backup_fetch.forget(self.server_id, self.source.backup_id or self.source.name)
+
+    # -- before the server is touched ---------------------------------------
+    def check_stop_allowed(self) -> None:
+        proc = MinecraftManager.get(self.server_id)
+        running = bool(proc and proc.status == "running")
+        if running and not self.options.get("force") and not (
+            self.options.get("auto_stop") and self.options.get("confirm_stop")
+        ):
+            raise RestoreRefused(
+                "i18n:backup.notif.restore_needs_stop_confirmation", needs_confirmation=True, reason="server_running"
+            )
+
+    async def prepare(self) -> None:
+        try:
+            if self.source is None:
+                self.source = _local_source(self.backup_path)
+            self.password = await _find_password(
+                self.options.get("decryption_password") or self.options.get("password"),
+                self.options.get("_profile"),
+                self.backup_path,
+            )
+            if self.source.is_remote:
+                await self._prepare_remote(self.source)
+            else:
+                self.path = self.source.path
+        except (BackupCancelled, RestoreRefused):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.error("restore source fetch failed: %s", str(exc))
+            text = str(exc)
+            if text == "i18n:backup.error_checksum_mismatch":
+                _emit_restore_automation_event(self.server_id, "restore_verify_failed")
+            raise RestoreRefused(f"i18n:backup.notif.restore_fetch_failed?error={_i18n_param(text)}") from exc
+        if not self.direct and not os.path.isfile(self.path):
+            raise RestoreRefused("i18n:backup.notif.restore_file_not_found")
+        # EN: Judge the archive before decryption because the recorded checksum covers the stored file.
+        # JA: 記録済みチェックサムは保存ファイル自体のものなので、復号する前に判定する。
+        known = self.source.sha256 if self.source.is_remote else ""
+        if self.protect and await _is_untrusted_for_launch_files(self.server_id, self.path, known):
+            self.skipped = []
+        await self._check_archive()
+
+    async def _prepare_remote(self, source: ArchiveSource) -> None:
+        plan = await plan_restore(self.server_id, source)
+        if plan["mode"] == MODE_IMPOSSIBLE:
+            raise InsufficientSpaceError(plan["needed_bytes"], plan["free_bytes"])
+        if plan["mode"] == MODE_DIRECT and not self.direct:
+            raise RestoreRefused("i18n:backup.notif.restore_needs_direct", needs_direct=True)
+        self.direct = plan["mode"] == MODE_DIRECT
+        assert source.target is not None
+        kind = _i18n_param(source.target.get("name") or source.target.get("storage_type"))
+        key = "restore_checking" if self.direct else "restore_fetching"
+        await self.notify(
+            progress=5, message=f"i18n:backup.notif.{key}?type={kind}&name={_i18n_param(source.name)}", clear_sub=True
         )
-        return
-    if backup_path.endswith((".tar.gz", ".tgz")):
-        safe_extract_tar(
-            backup_path,
-            server_dir,
-            max_bytes=max_bytes,
-            max_entries=max_entries,
-            max_ratio=max_ratio,
-            include_prefixes=target_paths,
-            skipped_launch_files=skipped_launch_files,
+        reporter = _SubReporter(None, self.notif_id, base=5, span=45, label_key=f"backup.sub.{key}")
+        reporter.start()
+        try:
+            if self.direct:
+                await backup_fetch.verify_remote(source, reporter.emit)
+            else:
+                self.path = await backup_fetch.fetch(self.server_id, source, reporter.emit)
+        finally:
+            await reporter.settle()
+
+    async def _check_archive(self) -> None:
+        """
+        EN: Open the archive once, so that a wrong password or a damaged file is found while the server still runs.
+        JA: アーカイブを 1 度開き、パスワードの誤りや破損を、サーバーが動いているうちに見つける。
+        """
+        assert self.source is not None
+        self.work_dir = make_work_dir(self.server_id, "restore")
+        fmt = self.source.format
+        try:
+            if not self.direct and fmt in {"7z", ""}:
+                self.path = await asyncio.to_thread(
+                    backup_fetch.decrypt_whole, self.path, self.password, self.work_dir
+                )
+            if self.direct and fmt == "tar.gz":
+                return
+            needed = await asyncio.to_thread(self._extra_bytes, asyncio.get_running_loop())
+        except RangeUnsupportedError:
+            self.path = await asyncio.to_thread(backup_fetch.decrypt_whole, self.path, self.password, self.work_dir)
+            needed = await asyncio.to_thread(self._extra_bytes, asyncio.get_running_loop())
+        except ValueError as exc:
+            _emit_restore_automation_event(self.server_id, "restore_verify_failed")
+            raise RestoreRefused(str(exc)) from exc
+        try:
+            await asyncio.to_thread(ensure_space, self.server_dir, needed)
+        except InsufficientSpaceError as exc:
+            raise RestoreRefused(str(exc)) from exc
+
+    def _extra_bytes(self, loop: asyncio.AbstractEventLoop) -> int:
+        """
+        EN: Estimate how much more room the restored files need than the ones they replace.
+        JA: 復元するファイルが、置き換えられるファイルよりどれだけ多くの容量を必要とするかを見積もる。
+        """
+        assert self.source is not None
+        archive_size = 0
+        if self.source.format == "7z":
+            entries = backup_fetch.list_entries(self.path, "7z")
+        else:
+            with self._open(loop) as archive:
+                entries = backup_fetch.list_entries(archive, self.source.format)
+                archive_size = archive.seek(0, os.SEEK_END)
+        prefixes = tuple(f"{target.strip('/')}/" for target in self.targets)
+        wanted = [
+            entry
+            for entry in entries
+            if not entry["is_dir"] and (not prefixes or f"{entry['name'].strip('/')}/".startswith(prefixes))
+        ]
+        _refuse_over_limits(len(entries), sum(entry["size"] for entry in wanted), archive_size)
+        grows = 0
+        for entry in wanted:
+            name = entry["name"].strip("/")
+            current = os.path.join(self.server_dir, name)
+            keeps_old = not self.targets and not self.overwrite and not self.direct
+            grows += entry["size"] - (os.path.getsize(current) if not keeps_old and os.path.isfile(current) else 0)
+        return max(0, grows)
+
+    def _open(self, loop: asyncio.AbstractEventLoop) -> Any:
+        assert self.source is not None
+        if self.direct:
+            return backup_fetch.open_remote(self.source, self.password, loop)
+        return backup_fetch.open_local(self.path, self.password)
+
+    # -- changing the server ------------------------------------------------
+    async def stop_server(self) -> None:
+        raise_if_cancelled(self.notif_id)
+        proc = MinecraftManager.get(self.server_id)
+        if not proc or proc.status != "running":
+            return
+        if self.options.get("force"):
+            await self.notify(progress=52, message="i18n:backup.notif.restore_force_continue", clear_sub=True)
+            return
+        self.check_stop_allowed()
+        await self.notify(progress=52, message="i18n:backup.notif.restore_stopping_server", clear_sub=True)
+        try:
+            await proc.stop()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("server stop failed before restore: %s", str(exc))
+            raise RestoreRefused(f"i18n:backup.notif.restore_stop_failed?error={_i18n_param(str(exc))}") from exc
+        again = MinecraftManager.get(self.server_id)
+        if again and again.status == "running":
+            raise RestoreRefused("i18n:backup.notif.restore_stop_failed_unknown")
+        self.stopped = True
+
+    async def resume_server(self) -> None:
+        """
+        EN: Start the server again if this restore stopped it but never changed its files.
+        JA: この復元のために停止したものの、ファイルを変更せずに終わった場合は、サーバーを起動し直す。
+        """
+        if self.stopped and not self.changed:
+            from services.backup_runtime import start_after_backup
+
+            self.stopped = False
+            await start_after_backup(MinecraftManager.get(self.server_id))
+
+    async def make_safety_copy(self) -> None:
+        if not self.options.get("create_safety_backup"):
+            return
+        try:
+            if self.direct:
+                self.safety = await self._make_remote_safety_copy()
+            else:
+                self.safety = await _create_safety_backup(self.server_id, self.server_dir, self.notif_id)
+        except BackupCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Pre-restore safety backup failed for server=%s: %s", self.server_id, str(exc))
+            raise RestoreRefused(
+                f"i18n:backup.notif.restore_safety_backup_failed?error={_i18n_param(str(exc))}"
+            ) from exc
+
+    async def _make_remote_safety_copy(self) -> Optional[dict[str, Any]]:
+        """
+        EN: Write the current files straight to the destination the backup comes from, since there is no local room.
+        JA: ローカルに余裕がないため、現在のファイルを、復元元と同じ保存先へ直接書き込む。
+        """
+        from database import AsyncSessionLocal
+        from models import MinecraftServer
+
+        from services.backup_archiver import collect_backup_items
+        from services.backup_direct import run_direct
+        from services.backup_records import STATUS_DONE
+        from services.backup_runtime import BackupJob
+
+        assert self.source is not None and self.source.target is not None
+        items = await asyncio.to_thread(collect_backup_items, self.server_dir, [], [])
+        if not items:
+            return None
+        profile = self.options.get("_profile")
+        settings_like = SimpleNamespace(
+            id=getattr(profile, "id", None), name=PURPOSE_PRE_RESTORE, direct_server_mode="stop", freeze_limit_minutes=15,
+            retry_limit=1, verify_readback=False,
         )
-        return
-    if backup_path.endswith(".7z"):
-        sevenzip.extract(backup_path, server_dir, target_paths, skipped_launch_files=skipped_launch_files)
-        return
-    raise ValueError("Unsupported archive format")
+        name = f"pre_restore_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
+        async with AsyncSessionLocal() as db:
+            server = await db.get(MinecraftServer, self.server_id)
+            suffix = ".zip.enc" if self.password else ".zip"
+            job = BackupJob(
+                db, settings_like, server, self.notif_id, None, [{**self.source.target, "is_enabled": True}],
+                keep_local=False, direct=True, password=self.password, task_total=5, items=items, name=name, fmt="zip",
+                level=5, path=Path(settings.BACKUP_DIR).resolve() / self.server_id / f"{name}{suffix}",
+                purpose=PURPOSE_PRE_RESTORE,
+            )
+            await run_direct(job)
+            if job.record.status != STATUS_DONE:
+                from services.backup_delivery import describe_failure
+
+                raise ValueError(describe_failure(job.results[0]) if job.results else "i18n:backup.error_interrupted")
+            return {"id": job.record.id, "name": name, "path": str(job.path), "size_bytes": job.record.size_bytes}
+
+    async def apply(self) -> None:
+        # EN: From here on the files change, so cancelling is no longer possible.
+        # JA: ここから先はファイルが変わるため、キャンセルは受け付けない。
+        raise_if_cancelled(self.notif_id)
+        clear_cancel_event(self.notif_id)
+        await self.notify(progress=70, message="i18n:backup.notif.restore_extracting", clear_sub=True)
+        replace_all = not self.targets and not self.overwrite
+        aside = _free_name(f"{self.server_dir}_restore_temp") if replace_all and not self.direct else ""
+        self._validate_targets()
+        self.changed = True
+        await _mark_incomplete(self.server_id, self._marker(aside))
+        loop = asyncio.get_running_loop()
+        try:
+            await asyncio.to_thread(self._apply_files, aside, replace_all, loop)
+        except Exception as exc:
+            if aside and os.path.isdir(aside):
+                await asyncio.to_thread(_roll_back, self.server_dir, aside)
+                await _mark_incomplete(self.server_id, None)
+                raise
+            raise RestoreRefused(
+                f"i18n:backup.notif.restore_interrupted?error={_i18n_param(str(exc))}", files_changed=True
+            ) from exc
+        await _mark_incomplete(self.server_id, None)
+
+    def _marker(self, aside: str) -> dict[str, Any]:
+        assert self.source is not None
+        return {
+            "backup_id": self.source.backup_id,
+            "name": self.source.name,
+            "aside": aside,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    def _validate_targets(self) -> None:
+        """
+        EN: Refuse targets outside the server folder, the folder itself, and links before anything is deleted.
+        JA: サーバーフォルダの外、フォルダ自体、リンクを指す対象を、何かを削除する前に拒否する。
+        """
+        root = Path(self.server_dir).resolve()
+        for rel in self.targets:
+            target = resolve_within(self.server_dir, rel)
+            if target == root or target.is_symlink():
+                raise UnsafePathError("Invalid partial restore deletion target")
+            ensure_no_symlink_ancestors(root, target)
+
+    def _apply_files(self, aside: str, replace_all: bool, loop: asyncio.AbstractEventLoop) -> None:
+        if aside:
+            if os.path.exists(self.server_dir):
+                shutil.move(self.server_dir, aside)
+            os.makedirs(self.server_dir, exist_ok=True)
+        elif replace_all:
+            for entry in os.scandir(self.server_dir):
+                self._remove(entry.path)
+        elif self.targets and not self.overwrite:
+            for rel in self.targets:
+                self._remove(str(resolve_within(self.server_dir, rel)))
+        self._extract(loop)
+        if aside:
+            if self.skipped is not None and os.path.isdir(aside):
+                _carry_over_launch_files(aside, self.server_dir)
+            shutil.rmtree(aside, ignore_errors=True)
+
+    def _remove(self, path: str) -> None:
+        if self.protect:
+            _remove_except_launch_files(path)
+        elif os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path, ignore_errors=True)
+        elif os.path.lexists(path):
+            os.remove(path)
+
+    def _extract(self, loop: asyncio.AbstractEventLoop) -> None:
+        assert self.source is not None
+        targets = self.targets or None
+        if self.source.format == "7z":
+            sevenzip.extract(self.path, self.server_dir, targets, skipped_launch_files=self.skipped)
+            return
+        limits = {
+            "max_bytes": int(settings.IMPORT_MAX_EXTRACT_BYTES),
+            "max_entries": int(settings.IMPORT_MAX_ENTRIES),
+            "max_ratio": int(settings.IMPORT_MAX_COMPRESSION_RATIO),
+        }
+        extract = safe_extract_zip if self.source.format == "zip" else safe_extract_tar
+        with self._open(loop) as archive:
+            extract(archive, self.server_dir, include_prefixes=targets, skipped_launch_files=self.skipped, **limits)
+
+
+def _refuse_over_limits(entries: int, total_bytes: int, archive_size: int) -> None:
+    """
+    EN: Apply the extraction limits before anything changes. Extraction enforces them as well, but stopping there would
+        leave old and new files mixed.
+    JA: 何も変更しないうちに、展開の上限を適用する。上限は展開中にも確かめるが、そこで止まると新旧のファイルが混ざる。
+    """
+    ratio = int(settings.IMPORT_MAX_COMPRESSION_RATIO)
+    if entries > int(settings.IMPORT_MAX_ENTRIES):
+        raise RestoreRefused(f"i18n:backup.error_limit_entries?limit={int(settings.IMPORT_MAX_ENTRIES)}")
+    if total_bytes > int(settings.IMPORT_MAX_EXTRACT_BYTES):
+        raise RestoreRefused(f"i18n:backup.error_limit_size?limit={int(settings.IMPORT_MAX_EXTRACT_BYTES) // 1024**3}")
+    if 0 < archive_size * ratio < total_bytes and total_bytes > RATIO_THRESHOLD_BYTES:
+        raise RestoreRefused(f"i18n:backup.error_limit_ratio?limit={ratio}")
+
+
+def _free_name(path: str) -> str:
+    """
+    EN: Return path, or a numbered variant when it is taken. A leftover folder may be the only copy of older files.
+    JA: path を返す。使用済みの場合は番号を付ける。残っているフォルダは、以前のファイルの唯一の控えかもしれないため、
+        消さずに避ける。
+    """
+    number, name = 1, path
+    while os.path.lexists(name):
+        number += 1
+        name = f"{path}_{number}"
+    return name
+
+
+def _roll_back(server_dir: str, aside: str) -> None:
+    shutil.rmtree(server_dir, ignore_errors=True)
+    shutil.move(aside, server_dir)
+
+
+async def _mark_incomplete(server_id: str, marker: dict[str, Any] | None) -> None:
+    from database import AsyncSessionLocal
+    from models import MinecraftServer
+    from sqlalchemy import update
+
+    async with AsyncSessionLocal() as db:
+        await db.execute(
+            update(MinecraftServer)
+            .where(MinecraftServer.id == server_id)
+            .values(incomplete_restore_json=json.dumps(marker, ensure_ascii=False) if marker else "")
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+
+
+async def recover_interrupted_restores() -> None:
+    """
+    EN: After a crash, put back the files a full replacement had moved aside. Other interrupted restores keep their
+        mark, which blocks the server until the restore is repeated or the user decides otherwise.
+    JA: 異常終了の後、完全置換のために退避したファイルを元に戻す。それ以外の中断した復元は印を残し、もう一度復元するか、
+        利用者が解除するまで、サーバーの起動を止める。
+    """
+    from database import AsyncSessionLocal
+    from models import MinecraftServer
+    from sqlalchemy import select
+
+    async with AsyncSessionLocal() as db:
+        query = select(MinecraftServer).where(MinecraftServer.incomplete_restore_json != "")
+        servers = (await db.execute(query)).scalars().all()
+    for server in servers:
+        aside = str(read_incomplete_restore(server).get("aside") or "")
+        if aside and aside.startswith(f"{server.directory}_restore_temp") and os.path.isdir(aside):
+            await asyncio.to_thread(_roll_back, server.directory, aside)
+            await _mark_incomplete(server.id, None)
+            logger.warning("Files of server %s were put back after an interrupted restore", server.id)
+
+
+def read_incomplete_restore(server: Any) -> dict[str, Any]:
+    raw = getattr(server, "incomplete_restore_json", "") or ""
+    try:
+        marker = json.loads(raw) if raw else {}
+    except ValueError:
+        return {"name": ""}
+    return marker if isinstance(marker, dict) else {"name": ""}
+
+
+async def _sync_port(server_id: str, server_dir: str) -> None:
+    """
+    EN: Take over the port from the restored server.properties, which decides what the server really uses.
+    JA: 復元した server.properties のポートを登録値へ反映する。サーバーが実際に使うのはこのファイルの値である。
+    """
+    from database import AsyncSessionLocal
+    from models import MinecraftServer
+    from sqlalchemy import select as _select
+
+    from services.server_properties import read_server_properties_port
+
+    try:
+        async with AsyncSessionLocal() as db:
+            srv_res = await db.execute(_select(MinecraftServer).where(MinecraftServer.id == server_id))
+            server = srv_res.scalar_one_or_none()
+            if server is not None:
+                restored_port = read_server_properties_port(
+                    server_dir,
+                    getattr(server, "server_type", "") or "java",
+                )
+                if restored_port and int(restored_port) != int(server.port):
+                    old_port = server.port
+                    server.port = int(restored_port)
+                    await db.commit()
+                    logger.info("Restored server port synchronized: %s -> %s", old_port, restored_port)
+                    # EN: Notify operator if restored server.properties port differs from database value upon resync.
+                    # JA: 復元後に server.properties 側のポートと DB 登録値に不一致があった場合、自動同期を通知する。
+                    try:
+                        server_label = (getattr(server, "display_name", None) or server.name or "").strip()
+                        await NotificationService.create(
+                            db,
+                            type="backup",
+                            title="i18n:backup.notif_port_resynced_title",
+                            message=(
+                                f"i18n:backup.notif_port_resynced_body"
+                                f"?old_port={old_port}&new_port={restored_port}"
+                            ),
+                            detail=json.dumps(
+                                {
+                                    "server_id": str(server.id),
+                                    "server_name": server_label,
+                                    "old_port": int(old_port),
+                                    "new_port": int(restored_port),
+                                },
+                                ensure_ascii=False,
+                            ),
+                            server_id=str(server.id),
+                            status="success",
+                            progress=100,
+                        )
+                    except Exception as notif_exc:  # noqa: BLE001
+                        logger.warning("port resync notification failed: %s", notif_exc)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Restored server.properties port sync skipped: %s", str(exc))
+
+
+__all__ = [
+    "check_server_running",
+    "plan_restore",
+    "preview_backup",
+    "read_incomplete_restore",
+    "recover_interrupted_restores",
+    "restore_backup",
+]

@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-EN: Restarts a group of real processes that listen on real ports. A small script takes the place of Java, and can keep its
-    port for a moment after it has ended, as large servers do that had to be killed.
+EN: Restarts a group of real processes that listen on real ports. A small script takes the place of Java. It can keep its
+    port for a moment after it has ended, as large servers do that had to be killed, and it can refuse to share its port
+    with connections that are still being closed, as Bedrock servers do.
 JA: 実際のポートで待ち受ける実際のプロセスのグループを再起動するテスト。小さなスクリプトを Java の代わりに使う。強制終了が
-    必要だった大きなサーバーのように、終了後もしばらくポートを保持させることができる。
+    必要だった大きなサーバーのように、終了後もしばらくポートを保持させることができる。Bedrock のように、閉じている途中の
+    接続が残るポートでは待ち受けられないようにすることもできる。
 """
 
 import asyncio
+import json
 import os
 import random
 import socket
@@ -17,9 +20,11 @@ import sys
 import database
 import pytest
 import pytest_asyncio
-from models import MinecraftServer, ServerGroup
-from services import minecraft_control
+from models import AutomationProfile, MinecraftServer, ServerGroup
+from services import lifecycle_guard, minecraft_control, server_lifecycle_service
 from services import server_group_runner as runner
+from services.automation_engine.state_tracker import AutomationStateTracker
+from services.automation_service import AutomationService
 from services.minecraft import MinecraftManager
 from services.server_group_service import group_members
 from services.server_lifecycle_service import is_port_in_use
@@ -33,7 +38,8 @@ import json, os, socket, sys, threading, time
 
 port = int(open("server.properties", encoding="utf-8").read().split("server-port=")[1].split()[0])
 listener = socket.socket()
-listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+if not os.path.exists("exclusive"):
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 listener.bind(("0.0.0.0", port))
 listener.listen(50)
 body = json.dumps({{"version": {{"name": "x", "protocol": 1}}, "players": {{"max": 1, "online": 0}}, "description": "x"}}).encode()
@@ -113,12 +119,29 @@ async def folders(db_session, tmp_path, monkeypatch):
     await asyncio.sleep(0.1)
 
 
-async def _operate(db_session, action: str) -> list[tuple[str, str, str]]:
+async def _begin(db_session, action: str, *, unattended: bool = True) -> runner.GroupRun:
     group = await db_session.get(ServerGroup, "g")
     members = (await group_members(db_session, ["g"]))["g"]
-    run = runner.begin(group, members, action, targets=members, unattended=True)
-    await runner.wait_for(run)
+    return runner.begin(group, members, action, targets=members, unattended=unattended)
+
+
+def _states(run: runner.GroupRun) -> list[tuple[str, str, str]]:
     return [(server.id, server.state, server.reason) for server in run.servers]
+
+
+async def _operate(db_session, action: str, **options) -> list[tuple[str, str, str]]:
+    run = await _begin(db_session, action, **options)
+    await runner.wait_for(run)
+    return _states(run)
+
+
+async def _let_the_server_close_a_connection(db_session, server_id: str) -> None:
+    port = await db_session.scalar(text("SELECT port FROM minecraft_servers WHERE id = :id"), {"id": server_id})
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"x")
+    await asyncio.wait_for(reader.read(), timeout=5)
+    writer.close()
+    await writer.wait_closed()
 
 
 DONE = [("a", "done", ""), ("b", "done", "")]
@@ -131,6 +154,74 @@ async def test_a_restart_waits_until_the_ports_are_free_again(db_session, folder
         (folders / name / "linger").touch()
     assert await _operate(db_session, "start") == DONE
     assert await _operate(db_session, "restart") == DONE
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform != "linux", reason="Relies on how long Linux keeps closed connections")
+async def test_a_scheduled_restart_outlasts_the_closed_connections_of_a_server(db_session, folders):
+    """
+    EN: The second server closes the connections itself, so Linux keeps its port for 60 seconds after it has stopped.
+    JA: 2 台目は自分から接続を閉じるため、停止した後も Linux が 60 秒間ポートを解放しない。
+    """
+    (folders / "b" / "exclusive").touch()
+    assert await _operate(db_session, "start") == DONE
+    await _let_the_server_close_a_connection(db_session, "b")
+    db_session.add(
+        AutomationProfile(
+            id="rule", name="Daily", group_id="g", trigger_type="schedule",
+            tasks=json.dumps([{"task_type": "group_restart", "params": {}}]), notification_center_mode="all",
+        )
+    )
+    await db_session.commit()
+    outcome = await AutomationService(AutomationStateTracker()).execute("rule")
+    assert (outcome["status"], _states(runner.latest_run("g"))) == ("success", DONE)
+
+
+@pytest.fixture
+def closing(monkeypatch):
+    """
+    EN: Present every taken port as one that only holds closing connections, and allow no time for ports in real use.
+    JA: ふさがっているポートをすべて「閉じている途中の接続だけが残っている」とみなし、使用中のポートは待たないようにする。
+    """
+    monkeypatch.setattr(server_lifecycle_service, "has_only_closing_connections", lambda _port: True)
+    monkeypatch.setattr(server_lifecycle_service, "_CLOSING_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(runner, "_PORT_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr(minecraft_control, "_UNATTENDED_PORT_WAIT_SECONDS", 0.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unattended", [True, False])
+@pytest.mark.parametrize("steps", [("restart",), ("stop", "start")])
+async def test_every_way_to_start_a_group_waits_for_closing_connections(db_session, folders, closing, steps, unattended):
+    for name in "ab":
+        (folders / name / "linger").touch()
+    assert await _operate(db_session, "start") == DONE
+    for step in steps:
+        assert await _operate(db_session, step, unattended=unattended) == DONE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "end, status, state",
+    [
+        (lambda run: runner.cancel_run(run), "cancelled", ("b", "not_run", "")),
+        (lambda _run: lifecycle_guard.cancel("b"), "failed", ("b", "failed", "force_stopped")),
+    ],
+)
+async def test_the_wait_for_a_port_can_be_ended(db_session, folders, closing, end, status, state):
+    port = await db_session.scalar(text("SELECT port FROM minecraft_servers WHERE id = 'b'"))
+    with socket.socket() as other:
+        other.bind(("0.0.0.0", port))
+        other.listen(1)
+        run = await _begin(db_session, "start")
+        async with asyncio.timeout(20):
+            while run.servers[1].state != "starting":
+                await asyncio.sleep(0.02)
+        await asyncio.sleep(0.2)
+        assert run.status == "running"
+        end(run)
+        await asyncio.wait_for(runner.wait_for(run), timeout=10)
+    assert (run.status, _states(run)) == (status, [DONE[0], state])
 
 
 @pytest.mark.asyncio

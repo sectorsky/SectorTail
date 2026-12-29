@@ -42,6 +42,7 @@ Each automation has a `notification_center_mode`.
 - Only the display in Notifications changes. Run history (`AutomationExecutionLog`), logs, and Discord or other deliveries are unaffected.
 - Approval requests and notifications from the in-app notification (`notify`) action are always shown.
 - When an event fires but the conditions are not met, the skipped run appears only in the history.
+- A backup that reached no destination is recorded as a failure even if it is held locally. If only some destinations failed, it counts as a success.
 - With `on_error` and `none`, backup progress is hidden too, so a running backup cannot be cancelled from Notifications.
 - "Needs attention" on Home also reads notifications, so failures hidden by `none` do not appear there.
 
@@ -100,7 +101,8 @@ Reset resource worlds and event servers on any schedule. Start from **Set up aut
 | **Permissions** | Reading takes `server.automation.read` on every member. Changing takes `server.automation.write` on every member and the permissions of the actions used. Running and approving also take `server.automation.execute` on every member |
 
 - When a group action fails and is retried, it carries on with the servers that are left.
-- When something does not finish, the notification names the servers and the reason. A restart waits up to 30 seconds for the ports of the stopped servers to be free.
+- When something does not finish, the notification names the servers and the reason. A restart waits up to 30 seconds when something keeps using the ports of the stopped servers.
+- When only connections of a stopped server are left on a port, the start waits until it is free, which can take about a minute on Linux. No other app uses the port, so this is not an error. Starting or restarting a single server works the same way.
 - When a server that an automation names leaves the group, the automation is turned off and a notification says why.
 - Removing the group deletes its automations. The confirmation names them, and they can be saved as JSON first. The history stays and is shown in the administrators' full history.
 

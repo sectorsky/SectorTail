@@ -981,7 +981,8 @@ async def execute_approved_action(
                 ).scalar_one_or_none()
                 if fresh_profile is None or fresh_server is None:
                     return {"result": "failed", "reason": "profile_or_server_missing"}
-                await backup_service.execute_profile_backup(session, fresh_profile, fresh_server, notif.id)
+                if not await backup_service.execute_profile_backup(session, fresh_profile, fresh_server, notif.id):
+                    return {"result": "failed", "reason": "backup_failed"}
             return {"result": "ok"}
         except Exception as exc:  # noqa: BLE001
             return {"result": "failed", "reason": type(exc).__name__}

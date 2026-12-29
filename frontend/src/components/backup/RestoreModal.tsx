@@ -12,19 +12,18 @@ import { useEffect, useState } from 'react'
 import { Lock, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import ConfirmActionModal from '@/components/ConfirmActionModal'
-import LoadingSpinner from '@/components/LoadingSpinner'
 import RestoreModeOptions, { type RestoreMode } from '@/components/backup/RestoreModeOptions'
-import RestoreFileTree from '@/components/backup/restore/RestoreFileTree'
+import RestoreContents from '@/components/backup/restore/RestoreContents'
+import RestoreDirectNotice from '@/components/backup/restore/RestoreDirectNotice'
 import RestoreSourceList from '@/components/backup/restore/RestoreSourceList'
 import RestoreStopDialog from '@/components/backup/restore/RestoreStopDialog'
-import ChoiceCard from '@/components/ui/ChoiceCard'
 import Dialog from '@/components/ui/Dialog'
 import Switch from '@/components/ui/Switch'
 import { useI18n } from '@/contexts/I18nContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import { useRestoreArchive } from '@/hooks/useRestoreArchive'
 import { backupApi } from '@/lib/api'
-import { sourceLabel, sourcePayload, sourceState, type RestoreOptions, type RestoreRequest } from '@/lib/restoreSource'
+import { placeName, sourceBody, sourceState, type RestoreOptions, type RestoreRequest } from '@/lib/restoreSource'
 import { targetPathsOf } from '@/lib/restoreTree'
 import { extractErrorMessage, formatBytes } from '@/lib/utils'
 import type { Backup } from '@/types'
@@ -37,12 +36,14 @@ interface Props {
 }
 
 const PASSWORD_ERRORS = ['backup.notif.decryption_password_required', 'backup.notif.decryption_failed']
+/** EN: Errors after which restoring cannot work either. JA: 中身を読めないだけでなく、復元もできないエラー。 */
+const FATAL_ERRORS = [...PASSWORD_ERRORS, 'backup.preview_source_missing', 'backup.preview_source_unauthorized']
 
 export default function RestoreModal({ serverId, backup, onRestore, onClose }: Props) {
   const { t } = useI18n()
   const { formatDateTZ } = useAppSettings()
   const archive = useRestoreArchive(serverId, backup)
-  const { source, tree, error, loading } = archive
+  const { source, tree, error, plan } = archive
 
   const [partial, setPartial] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -52,6 +53,13 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
   const [submitting, setSubmitting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [askingStop, setAskingStop] = useState(false)
+  const [discardCopy, setDiscardCopy] = useState(false)
+
+  const direct = plan?.mode === 'direct'
+  // EN: OneDrive cannot take a file of unknown size, which is what a copy made without local space is.
+  // JA: OneDrive は、ローカルの容量を使わずに作るコピーのような、サイズが未確定のファイルを受け取れない。
+  const canKeepCopy = !direct || source?.storage_type !== 'onedrive'
+  const keepsCopy = keepCopy && canKeepCopy
 
   useEffect(() => { setSelected(new Set()) }, [tree])
   useEffect(() => { setPasswordInput('') }, [source])
@@ -63,10 +71,11 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     const options: RestoreOptions = {
       target_paths: partial ? targetPathsOf(tree, selected) : [],
       overwrite: mode.overwrite,
-      create_safety_backup: keepCopy,
+      create_safety_backup: keepsCopy,
       auto_stop: mode.autoStop,
       confirm_stop: false,
       force: mode.force,
+      ...(direct ? { direct: true, discard_safety_copy: discardCopy } : {}),
       ...(password ? { decryption_password: password } : {}),
       ...override,
     }
@@ -83,7 +92,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           options.confirm_stop = true
         }
       }
-      await onRestore({ path: backup.path, options, source: sourcePayload(source), profile_id: backup.profile_id || undefined })
+      await onRestore({ ...sourceBody(backup, source), options } as RestoreRequest)
       setAskingStop(false)
     } catch (err: any) {
       const reason = err?.response?.data?.detail || err?.response?.data?.error || ''
@@ -94,7 +103,8 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
     }
   }
 
-  const needsPassword = error !== null && (backup.is_encrypted || PASSWORD_ERRORS.includes(error.key))
+  const needsPassword = error !== null && PASSWORD_ERRORS.includes(error.key)
+  const blocked = (error !== null && FATAL_ERRORS.includes(error.key)) || plan?.mode === 'impossible'
   const unreachable = !source && !archive.checking && archive.sources.every((item) => sourceState(item, false).blocked)
   const nothingChosen = partial && selected.size === 0
   const unlock = () => { if (passwordInput.trim()) archive.unlock(passwordInput.trim()) }
@@ -111,7 +121,7 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
         footer={source && (
           <>
             <button type="button" onClick={onClose} className="btn-plain min-h-12 flex-1 px-5 text-base">{t('common.cancel')}</button>
-            <button type="button" onClick={() => setConfirming(true)} disabled={submitting || error !== null || nothingChosen} className="btn-puffy btn-puffy-danger inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50">
+            <button type="button" onClick={() => setConfirming(true)} disabled={submitting || blocked || nothingChosen} className="btn-puffy btn-puffy-danger inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50">
               <RotateCcw size={18} aria-hidden="true" /> {submitting ? t('common.loading') : t('backup.execute_restore')}
             </button>
           </>
@@ -123,13 +133,14 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
           <div className="space-y-5">
             {archive.sources.length > 1 && (
               <p className="flex flex-wrap items-center gap-x-3 text-sm text-gray-600 dark:text-gray-300">
-                {t('backup.restore_from', { source: sourceLabel(source, t) })}
+                {t('backup.restore_from', { source: placeName(source, t) })}
                 <button type="button" onClick={() => archive.chooseSource(null)} className="min-h-9 font-bold text-blue-600 hover:underline dark:text-dream-neon-blue">{t('backup.restore_change_source')}</button>
               </p>
             )}
-            {error ? (
+            {error && (
               <div className="space-y-3 rounded-3xl bg-red-50 p-4 dark:bg-red-500/10">
                 <p role="alert" className="text-sm font-bold text-red-700 dark:text-red-200">{error.message}</p>
+                {!blocked && <p className="text-sm text-red-700 dark:text-red-200">{t('backup.preview_unavailable_all_ok')}</p>}
                 {needsPassword && (
                   <form onSubmit={(event) => { event.preventDefault(); unlock() }} className="space-y-2">
                     <label htmlFor="restore-password" className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-100"><Lock size={16} aria-hidden="true" /> {t('backup.decryption_password_label')}</label>
@@ -140,21 +151,13 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
                   </form>
                 )}
               </div>
-            ) : (
-              <section role="radiogroup" aria-label={t('backup.restore_scope')} className="space-y-2.5">
-                <h3 className="text-base font-extrabold text-gray-800 dark:text-white">{t('backup.restore_scope')}</h3>
-                <ChoiceCard
-                  selected={!partial}
-                  onSelect={() => setPartial(false)}
-                  title={t('backup.restore_scope_all')}
-                  description={loading ? t('backup.preview_loading') : t('backup.preview_summary', archive.totals)}
-                />
-                <ChoiceCard selected={partial} onSelect={() => setPartial(true)} title={t('backup.restore_scope_some')} description={t('backup.preview_hint')} />
-                {partial && (loading ? <LoadingSpinner className="py-8" message={t('backup.preview_loading')} /> : <RestoreFileTree tree={tree} selected={selected} onChange={setSelected} />)}
-              </section>
+            )}
+            {!blocked && <RestoreContents archive={archive} partial={partial} onPartialChange={setPartial} selected={selected} onSelectedChange={setSelected} />}
+            {plan && plan.mode !== 'normal' && (
+              <RestoreDirectNotice plan={plan} keepsCopy={keepsCopy} canKeepCopy={canKeepCopy} discardCopy={discardCopy} onDiscardCopyChange={setDiscardCopy} />
             )}
             <div className="rounded-3xl bg-emerald-50 p-4 dark:bg-emerald-500/10">
-              <Switch checked={keepCopy} onChange={setKeepCopy} label={t('backup.opt_create_safety_backup')} description={t('backup.opt_create_safety_backup_desc')} />
+              <Switch checked={keepsCopy} onChange={setKeepCopy} disabled={!canKeepCopy} label={t('backup.opt_create_safety_backup')} description={t('backup.opt_create_safety_backup_desc')} />
             </div>
             <RestoreModeOptions value={mode} onChange={setMode} />
           </div>
@@ -169,9 +172,10 @@ export default function RestoreModal({ serverId, backup, onRestore, onClose }: P
         title={t('backup.restore_final_confirm_title')}
         description={t('backup.restore_final_confirm_desc', { name: formatDateTZ(backup.created_at) || backup.name })}
         details={[
+          ...(direct && plan ? [t('backup.direct_restore_desc', { needed: formatBytes(plan.needed_bytes), free: formatBytes(plan.free_bytes) }), t('backup.direct_restore_warning')] : []),
           partial ? t('backup.restore_final_some', { count: selected.size }) : t('backup.restore_final_all'),
-          t(mode.overwrite ? 'backup.restore_mode_overwrite' : 'backup.restore_mode_clean'),
-          t(keepCopy ? 'backup.restore_final_safety_on' : 'backup.restore_final_safety_off'),
+          t(mode.overwrite ? 'backup.restore_final_extra_keep' : 'backup.restore_final_extra_clean'),
+          t(keepsCopy ? 'backup.restore_final_safety_on' : 'backup.restore_final_safety_off'),
           ...(mode.autoStop ? [t('backup.opt_auto_stop')] : []),
         ]}
         confirmLabel={t('backup.execute_restore')}

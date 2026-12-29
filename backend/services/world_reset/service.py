@@ -64,6 +64,7 @@ START_BACKUP_RUNNING = "backup_running"
 START_RESET_FAILED = "reset_failed"
 START_ROLLBACK_FAILED = "rollback_failed"
 START_CANCELLED = "cancelled"
+START_RESTORE_INCOMPLETE = "restore_incomplete"
 
 # EN: Nothing to erase is not a failure: nobody visited since the last reset, or the world was never created.
 #     Treating it as one would keep the server from starting.
@@ -301,14 +302,6 @@ async def report_missed(server: MinecraftServer, automation: AutomationRef) -> N
     )
 
 
-async def report_launch_failure(server: MinecraftServer) -> None:
-    """
-    EN: Tell the user that a launch continued in the background did not succeed.
-    JA: 裏で続行していた起動が成功しなかったことを利用者へ知らせる。
-    """
-    await _notify_failure(server, "i18n:notifications.world_reset_launch_failed")
-
-
 async def report_rejected(server: MinecraftServer, error: WorldResetError) -> None:
     """
     EN: Record a reset that was refused before a job existed, for example because of invalid settings.
@@ -469,6 +462,22 @@ async def _fail(server: MinecraftServer, job_id: str, error: WorldResetError, *,
 # ---------------------------------------------------------------------------
 
 
+async def _is_restore_incomplete(server_id: str) -> bool:
+    """
+    EN: Whether a restore is replacing the files right now or was cut short, which leaves old and new files mixed.
+    JA: 復元がファイルを置き換えている最中か、途中で止まって新旧のファイルが混ざっているかを返す。
+    """
+    try:
+        async with database.AsyncSessionLocal() as db:
+            marker = await db.scalar(
+                select(MinecraftServer.incomplete_restore_json).where(MinecraftServer.id == server_id)
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Restore state lookup skipped for %s: %s", server_id, str(exc))
+        return False
+    return bool(marker)
+
+
 async def prepare_start(process: Any, *, crash_recovery: bool) -> str:
     """
     EN: Run before every process launch, with the world lock held. Returns "" to continue or a START_* reason.
@@ -482,6 +491,8 @@ async def prepare_start(process: Any, *, crash_recovery: bool) -> str:
             await asyncio.to_thread(engine.recover_interrupted, process.server_dir)
         except WorldResetError:
             return START_ROLLBACK_FAILED
+    if await _is_restore_incomplete(server_id):
+        return START_RESTORE_INCOMPLETE
     if crash_recovery:
         return ""
     try:

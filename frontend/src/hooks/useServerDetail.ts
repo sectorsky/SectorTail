@@ -12,8 +12,8 @@ import { useI18n } from '@/contexts/I18nContext'
 import { useRealtime } from '@/contexts/RealtimeContext'
 import { useAppSettings } from '@/contexts/SettingsContext'
 import api, { backupApi, metricsApi, serverApi } from '@/lib/api'
-import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
+import type { RestoreRequest } from '@/lib/restoreSource'
 import { extractErrorMessage, resolveLaunchMessage, langToBcp47 } from '@/lib/utils'
 import type { Backup, Metric, MetricsCapabilities, MinecraftServer, ServerStatusInfo } from '@/types'
 
@@ -209,21 +209,8 @@ export function useServerDetail(serverId: string) {
     }
   }
 
-  const openRestoreModal = useCallback(async (backup: Backup) => {
-    try {
-      const res = await backupApi.list(serverId, { checkExistence: true })
-      const found = (res.data?.backups || []).find(
-        (b: Backup) => (backup.id && b.id === backup.id) || b.path === backup.path,
-      )
-      if (found) { setRestoreTarget(found); return }
-    } catch (err) {
-      logger.warn('[server_detail] enrich existence before restore failed', err)
-    }
-    setRestoreTarget(backup)
-  }, [serverId])
-
-  const handleRestore = async (params: { path: string; options: unknown; source: unknown; profile_id?: string }) => {
-    await backupApi.restore(serverId, params.path, params.options, { profile_id: params.profile_id, source: params.source })
+  const handleRestore = async (request: RestoreRequest) => {
+    await backupApi.restore(serverId, request)
     toast.success(t('server_detail.restore_success'))
     setRestoreTarget(null)
     window.dispatchEvent(new CustomEvent('task-started'))
@@ -256,7 +243,6 @@ export function useServerDetail(serverId: string) {
     handleAcceptEula,
     handleDownloadJar,
     serverAction,
-    openRestoreModal,
     handleRestore,
     loadServer,
   }

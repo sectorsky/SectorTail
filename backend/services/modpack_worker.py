@@ -148,7 +148,7 @@ async def run_modpack_install(
                         os.makedirs(os.path.dirname(target_abs), exist_ok=True)
                         if Path(target_abs).is_symlink():
                             continue
-                        os.replace(part_dl, target_abs)
+                        _place_file(part_dl, target_abs)
 
                         success_count += 1
                     except Exception as e:  # noqa: BLE001
@@ -228,7 +228,7 @@ async def run_modpack_install(
                                     ensure_no_symlink_ancestors(srv_root, Path(target_abs).parent)
                                     if Path(target_abs).is_symlink():
                                         continue
-                                    os.replace(part_dl, target_abs)
+                                    _place_file(part_dl, target_abs)
                                     success_count += 1
                         except Exception as e:  # noqa: BLE001
                             logger.error(f"Failed to download Curseforge mod {pid}/{fid}: {e}")
@@ -260,6 +260,24 @@ async def run_modpack_install(
             else f"i18n:api.mods.modpack_failed?reason={_i18n_param(err_msg[:120])}"
         )
         TaskManager.error(task_id, detail=detail)
+
+
+def _place_file(source: str, target: str) -> None:
+    """
+    EN: Move a downloaded file into the server folder. The temporary folder is often on another disk, where a file cannot
+        simply be moved, so it is copied next to the target first. The target is only ever replaced by a complete file.
+    JA: ダウンロードしたファイルをサーバーのフォルダへ移す。一時フォルダは別のディスクにあることが多く、その場合は
+        そのまま移動できないため、先に移動先の隣へコピーする。移動先を置き換えるのは、完全なファイルがそろってからにする。
+    """
+    folder, name = os.path.split(target)
+    partial = os.path.join(folder, f".{name}.part")
+    try:
+        shutil.copyfile(source, partial)
+        os.replace(partial, target)
+    except OSError:
+        Path(partial).unlink(missing_ok=True)
+        raise
+    os.unlink(source)
 
 
 def _copy_overrides(src_dir: str, dst_dir: str, *, reject_launch_files: bool = False):

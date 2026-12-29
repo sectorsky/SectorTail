@@ -248,7 +248,7 @@ def collect_backup_items(server_dir: str, includes: List[str], excludes: List[st
     return items
 
 
-def _total_size(items: List[Tuple[str, str]]) -> int:
+def total_size(items: List[Tuple[str, str]]) -> int:
     total = 0
     for path, _ in items:
         try:
@@ -423,7 +423,7 @@ def _create_zip(
 ) -> None:
     compression = zipfile.ZIP_STORED if level == 0 else zipfile.ZIP_DEFLATED
     kwargs = {} if level == 0 else {"compresslevel": level}
-    total = _total_size(items)
+    total = total_size(items)
     done = 0
     _emit(progress_cb, 0, total)
     with zipfile.ZipFile(archive_path, "w", compression=compression, **kwargs) as zf:
@@ -445,7 +445,7 @@ def _create_targz(
     level: int = 6,
 ) -> None:
     comp_level = max(0, min(9, int(level)))
-    total = _total_size(items)
+    total = total_size(items)
     done = 0
     _emit(progress_cb, 0, total)
     with tarfile.open(archive_path, "w:gz", compresslevel=comp_level) as tf:
@@ -465,7 +465,7 @@ def _create_7z(
     items: List[Tuple[str, str]],
     progress_cb: ProgressCb,
 ) -> None:
-    total = _total_size(items)
+    total = total_size(items)
     _emit(progress_cb, 0, total)
     sevenzip.create(archive_path, level, items)
     # Both py7zr and the Termux 7zip CLI report only archive-level completion.
@@ -482,6 +482,7 @@ __all__ = [
     "collect_backup_items",
     "create_archive",
     "calculate_hashes",
+    "total_size",
     "verify_archive_integrity",
     "verify_archive_contents",
 ]

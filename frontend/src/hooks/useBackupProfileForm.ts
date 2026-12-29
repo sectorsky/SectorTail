@@ -8,7 +8,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { BackupCompressionPreset, BackupProfile, BackupStorageTarget, BackupTaskItem } from '@/types'
+import { useDirectWriteTypes } from '@/hooks/useDestinationTypes'
+import { directPlacesFirst, locationOf, locationProblems, parseTargets, placesFor, placesToSave, type BackupLocation } from '@/lib/backupLocation'
+import type { BackupCompressionPreset, BackupProfile, BackupStorageTarget, BackupTaskItem, BackupWriteMode } from '@/types'
 
 export type BackupModalTab = 'basic' | 'target' | 'storage' | 'advanced'
 export type BackupTargetMode = 'include' | 'exclude'
@@ -43,11 +45,14 @@ const normalizePreset = (preset?: BackupCompressionPreset) =>
 export function useBackupProfileForm({
   serverId,
   profile,
+  isBedrock,
   onSave,
 }: {
   serverId: string
   profile?: BackupProfile | null
-  onSave: (data: any) => void
+  /** EN: Bedrock servers cannot pause world saving. JA: 統合版サーバーは、ワールドの保存を止められない。 */
+  isBedrock: boolean
+  onSave: (data: any, forgetConnections: string[]) => void
 }) {
   const [tab, setTab] = useState<BackupModalTab>('basic')
   const [name, setName] = useState('')
@@ -69,6 +74,16 @@ export function useBackupProfileForm({
   const [encryptionPassword, setEncryptionPassword] = useState('')
   const [encryptionPasswordConfirm, setEncryptionPasswordConfirm] = useState('')
   const [remoteRetentionEnabled, setRemoteRetentionEnabled] = useState(true)
+  const [location, setLocationState] = useState<BackupLocation>('local')
+  const [writeMode, setWriteModeState] = useState<BackupWriteMode>('staged')
+  const [directServerMode, setDirectServerMode] = useState<'live' | 'stop'>('live')
+  const [freezeLimit, setFreezeLimit] = useState(15)
+  const [verifyReadback, setVerifyReadback] = useState(false)
+  const [forgetConnections, setForgetConnections] = useState<string[]>([])
+  // EN: Counts attempts to save settings that cannot work, so every attempt points at the reason again.
+  // JA: 成り立たない設定を保存しようとした回数。押すたびに理由を示し直すために数える。
+  const [problemRequests, setProblemRequests] = useState(0)
+  const directTypes = useDirectWriteTypes()
 
   const createSessionIdRef = useRef<string>('')
   const getCreateSessionId = useCallback(() => {
@@ -128,6 +143,11 @@ export function useBackupProfileForm({
           storageTargets: sanitizedTargets,
           retryLimit,
           remoteRetentionEnabled,
+          location,
+          writeMode,
+          directServerMode,
+          freezeLimit,
+          verifyReadback,
         }),
       )
     } catch {
@@ -137,6 +157,7 @@ export function useBackupProfileForm({
     serverId, profileId, getCreateSessionId, tab, name, includePaths, excludePaths, targetMode,
     maxKeepCount, maxKeepBytes, maxKeepDays, format, compressionMode, compressionPreset,
     compressionLevel, preTasks, postTasks, storagePath, storageTargets, retryLimit, remoteRetentionEnabled,
+    location, writeMode, directServerMode, freezeLimit, verifyReadback,
   ])
 
   const initializedRef = useRef(false)
@@ -176,6 +197,11 @@ export function useBackupProfileForm({
             setEncryptionPassword(draft.encryptionPassword || '')
             setEncryptionPasswordConfirm(draft.encryptionPassword || '')
             setRemoteRetentionEnabled(draft.remoteRetentionEnabled ?? true)
+            setLocationState(draft.location || 'local')
+            setWriteModeState(draft.writeMode || 'staged')
+            setDirectServerMode(draft.directServerMode || 'live')
+            setFreezeLimit(draft.freezeLimit ?? 15)
+            setVerifyReadback(draft.verifyReadback ?? false)
             restored = true
           }
           window.sessionStorage.removeItem(DRAFT_KEY)
@@ -206,7 +232,13 @@ export function useBackupProfileForm({
     setPreTasks(parseJson(profile.pre_tasks, []))
     setPostTasks(parseJson(profile.post_tasks, []))
     setStoragePath(profile.storage_path || '')
-    setStorageTargets(parseJson<BackupStorageTarget[]>(profile.storage_targets, []))
+    const targets = parseTargets(profile.storage_targets)
+    setStorageTargets(targets)
+    setLocationState(locationOf(profile, targets))
+    setWriteModeState(profile.write_mode || 'staged')
+    setDirectServerMode(profile.direct_server_mode || 'live')
+    setFreezeLimit(profile.freeze_limit_minutes ?? 15)
+    setVerifyReadback(profile.verify_readback ?? false)
     setRetryLimit(profile.retry_limit ?? 2)
     setEncryptionPassword(profile.encryption_password || '')
     setEncryptionPasswordConfirm(profile.encryption_password || '')
@@ -227,11 +259,27 @@ export function useBackupProfileForm({
     encryptionPassword.trim() !== '' && encryptionPassword !== (profile?.encryption_password || '')
   const passwordMismatch = isEditingNewPassword && encryptionPassword !== encryptionPasswordConfirm
 
+  const setLocation = (next: BackupLocation) => {
+    setLocationState(next)
+    setStorageTargets((current) => placesFor(next, current))
+  }
+  const fixOrder = () => setStorageTargets((current) => directPlacesFirst(current, directTypes))
+  const setWriteMode = (next: BackupWriteMode) => {
+    setWriteModeState(next)
+    if (next === 'direct') fixOrder()
+  }
+  const problems = locationProblems({ location, writeMode, format, targets: storageTargets, directTypes })
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
     // EN: Submits from dialogs opened inside this form bubble up here and must not save the profile.
     // JA: この入力欄の中から開いたダイアログの送信も伝わってくるため、設定の保存として扱わない。
     if (event.target !== event.currentTarget || passwordMismatch) return
+    if (problems.length > 0) {
+      setProblemRequests((count) => count + 1)
+      setTab('storage')
+      return
+    }
     onSave({
       name,
       target_include: JSON.stringify(targetMode === 'include' ? includePaths : []),
@@ -246,11 +294,16 @@ export function useBackupProfileForm({
       pre_tasks: JSON.stringify(preTasks),
       post_tasks: JSON.stringify(postTasks),
       storage_path: storagePath,
-      storage_targets: JSON.stringify(storageTargets),
+      storage_targets: JSON.stringify(placesToSave(location, storageTargets)),
       retry_limit: retryLimit,
       encryption_password: encryptionPassword,
       remote_retention_enabled: remoteRetentionEnabled,
-    })
+      keep_local: location !== 'external',
+      write_mode: location === 'external' ? writeMode : 'staged',
+      direct_server_mode: isBedrock ? 'stop' : directServerMode,
+      freeze_limit_minutes: freezeLimit,
+      verify_readback: verifyReadback,
+    }, forgetConnections)
   }
 
   return {
@@ -262,6 +315,10 @@ export function useBackupProfileForm({
     storageTargets, setStorageTargets, retryLimit, setRetryLimit,
     encryptionPassword, setEncryptionPassword, encryptionPasswordConfirm, setEncryptionPasswordConfirm,
     remoteRetentionEnabled, setRemoteRetentionEnabled,
+    location, setLocation, writeMode, setWriteMode, fixOrder, directTypes, isBedrock,
+    directServerMode, setDirectServerMode, freezeLimit, setFreezeLimit, verifyReadback, setVerifyReadback,
+    forgetConnection: (id: string) => setForgetConnections((current) => [...current, id]),
+    problems, problemRequests,
     persistDraft,
     currentSelected, onCurrentChange, isEditingNewPassword, passwordMismatch, submit,
   }

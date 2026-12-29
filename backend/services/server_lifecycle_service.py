@@ -13,19 +13,22 @@ import errno
 import json
 import socket
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
+import database
 from core.i18n_helper import _i18n_param
 from core.logging import get_logger
 from database import AsyncSessionLocal
 from models import MinecraftServer
 from sqlalchemy import select
 
+from services import lifecycle_guard
 from services.crash_guard_service import STATE_OPEN
 from services.minecraft_control import find_active_port_conflict, find_conflicting_port_number, perform_server_start
 from services.notification_service import NotificationService
 from services.server_order_service import server_order_clauses
 from services.server_orphan_recovery import inspect_port_holder
+from services.server_process_probe import has_only_closing_connections, port_connection_states
 from services.server_properties import _RCON_DEFAULT_PORT, NON_LISTENING_TYPES, PROXY_OR_AUX_TYPES
 
 logger = get_logger(__name__)
@@ -43,6 +46,13 @@ _ADDR_IN_USE_ERRNOS: tuple[int, ...] = tuple(
     )
     if isinstance(code, int)
 )
+
+# EN: How long to wait for a port that only holds connections of a server that has ended. Linux frees it after 60 seconds;
+#     Windows can be set to take longer.
+# JA: 終了したサーバーの接続だけが残るポートを待つ時間の上限。Linux は 60 秒で解放し、Windows では設定によって
+#     それより長くかかる。
+CLOSING_WAIT_SECONDS = 125.0
+_CLOSING_POLL_SECONDS = 1.0
 
 _NON_RCON_TYPES: tuple[str, ...] = ("bedrock", *PROXY_OR_AUX_TYPES)
 
@@ -233,31 +243,94 @@ def find_first_busy_port(ports: list[int]) -> Optional[int]:
     return None
 
 
+async def find_blocking_port(ports: list[int]) -> tuple[Optional[int], bool]:
+    """
+    EN: Return a port that is taken, and whether it becomes free on its own because only closing connections are left on
+        it. A port that something is using comes first.
+    JA: ふさがっているポートと、閉じている途中の接続だけが残っていて自然に空くかどうかを返す。何かが使用中のポートを
+        優先して返す。
+    """
+    closing: Optional[int] = None
+    for port in ports:
+        if not is_port_in_use(port):
+            continue
+        # EN: The last connection may disappear between the two looks, so a port without a visible cause is tried again.
+        # JA: 2 つの確認の間に最後の接続が消えることがあるため、原因の見えないポートはもう一度試す。
+        if await asyncio.to_thread(has_only_closing_connections, port):
+            closing = closing or port
+        elif is_port_in_use(port):
+            return port, False
+    return closing, closing is not None
+
+
 async def wait_for_ports_released(
     ports: list[int],
     *,
     timeout: float = 5.0,
     interval: float = 0.15,
+    closing_timeout: float = CLOSING_WAIT_SECONDS,
+    gave_up: Optional[Callable[[], bool]] = None,
 ) -> Optional[int]:
     """
-    EN: Poll host sockets briefly after stopping a server so kernel teardown finishes before restart checks.
-    JA: サーバー停止直後のカーネルによるソケット解放完了を待機し、解放後も使用中のポートがあればその番号を返す。
+    EN: Wait for ports to become free and return one that did not. `timeout` applies to ports that something is using, and
+        `closing_timeout` to ports on which only connections of a server that has ended are left. Such a port must be
+        waited for, because a server that does not share ports, like Bedrock, cannot listen on it. `gave_up` ends the wait.
+    JA: ポートが空くのを待ち、空かなかったポートを返す。`timeout` は何かが使用中のポートに、`closing_timeout` は終了した
+        サーバーの接続だけが残るポートに適用する。Bedrock のようにポートを共有しないサーバーは、接続が残る間は
+        待ち受けられないため、空くまで待つ必要がある。`gave_up` が真を返すと待つのをやめる。
     """
-    if not ports:
-        return None
-
-    busy = find_first_busy_port(ports)
-    if busy is None:
-        return None
-
-    deadline = time.monotonic() + max(0.0, timeout)
+    started = time.monotonic()
     step = max(0.02, interval)
-    while time.monotonic() < deadline:
-        await asyncio.sleep(min(step, max(0.01, deadline - time.monotonic())))
-        busy = find_first_busy_port(ports)
-        if busy is None:
+    while (busy := find_first_busy_port(ports)) is not None:
+        if gave_up is not None and gave_up():
+            return busy
+        waited = time.monotonic() - started
+        if waited < timeout:
+            await asyncio.sleep(min(step, max(0.01, timeout - waited)))
+            continue
+        blocking, closing = await find_blocking_port(ports)
+        if blocking is None:
             return None
-    return busy
+        if not closing or waited >= closing_timeout:
+            if not closing or closing_timeout > 0:
+                await _log_blocked_port(blocking, waited)
+            return blocking
+        if waited < timeout + _CLOSING_POLL_SECONDS:
+            logger.info("Port %d still has connections that are being closed; waiting until it is free", blocking)
+        await asyncio.sleep(_CLOSING_POLL_SECONDS)
+    return None
+
+
+async def _log_blocked_port(port: int, waited: float) -> None:
+    states = await asyncio.to_thread(port_connection_states, port)
+    holder = await asyncio.to_thread(inspect_port_holder, port)
+    logger.warning(
+        "Port %d is still taken after %.1f seconds: %s, used by %s",
+        port,
+        waited,
+        ", ".join(sorted(set(states))) or "state unknown",
+        holder.label if holder else "an unknown process",
+    )
+
+
+async def report_launch_failure(server: MinecraftServer, port: Optional[int]) -> None:
+    """
+    EN: Tell the user that a launch continued in the background did not succeed. `port` names a port that stayed taken.
+    JA: 裏で続行していた起動が成功しなかったことを利用者へ知らせる。`port` は、空かなかったポート。
+    """
+    label = (server.display_name or server.name or str(server.id)).strip()
+    message = f"server_launch_failed_port?port={port}" if port else "server_launch_failed"
+    async with database.AsyncSessionLocal() as db:
+        await NotificationService.create(
+            db,
+            type="server",
+            title=f"i18n:notifications.server_launch_failed_title?server={_i18n_param(label)}",
+            message=f"i18n:notifications.{message}",
+            detail=json.dumps({"server_id": server.id, "server_name": label, "port": port}, ensure_ascii=False),
+            server_id=server.id,
+            status="failed",
+            progress=100,
+        )
 
 
 async def wait_for_server_ports_by_id(server_id: str, *, timeout: float = 5.0) -> Optional[int]:
@@ -273,7 +346,9 @@ async def wait_for_server_ports_by_id(server_id: str, *, timeout: float = 5.0) -
             server = res.scalar_one_or_none()
         if not server:
             return None
-        return await wait_for_ports_released(get_server_listening_ports(server), timeout=timeout)
+        return await wait_for_ports_released(
+            get_server_listening_ports(server), timeout=timeout, gave_up=lambda: lifecycle_guard.gave_up(server_id)
+        )
     except Exception as exc:  # noqa: BLE001
         logger.debug("wait_for_server_ports_by_id skipped for %s: %s", server_id, exc)
         return None

@@ -7,7 +7,7 @@
  * JA: 一部だけを元に戻すときに送るパスと、使える保存先の判定を検証する。
  */
 import { describe, expect, it } from 'vitest'
-import { previewErrorKey, sourcePayload, sourcesOf, sourceState } from '@/lib/restoreSource'
+import { placeName, previewErrorKey, sourceLabel, sourcePayload, sourcesOf, sourceState } from '@/lib/restoreSource'
 import { buildTree, filterTree, folderPathsOf, nodeState, targetPathsOf } from '@/lib/restoreTree'
 import type { Backup, RestoreSource } from '@/types'
 
@@ -39,7 +39,7 @@ describe('restore tree', () => {
 describe('restore sources', () => {
   const remote = (values: Partial<RestoreSource>): RestoreSource => ({ kind: 'destination', storage_type: 's3', destination_id: 'd1', remote_path: 'b.zip', ...values })
 
-  it('treats a backup without recorded places as stored on this PC', () => {
+  it('treats a backup without recorded places as stored locally', () => {
     expect(sourcesOf({ path: '/b.zip', name: 'b', size_bytes: 3 } as Backup)).toMatchObject([{ kind: 'local', remote_path: '/b.zip', available: true }])
   })
 
@@ -50,9 +50,21 @@ describe('restore sources', () => {
     expect(sourceState(remote({ available: null }), true).selectable).toBe(false)
   })
 
-  it('sends only the path for this PC and the destination for other places', () => {
+  it('sends only the path for local files and the destination for other places', () => {
     expect(sourcePayload({ kind: 'local', storage_type: 'local', destination_id: 'x', remote_path: '/b.zip' })).toEqual({ kind: 'local', remote_path: '/b.zip' })
     expect(sourcePayload(remote({ remote_file_id: 'f1' }))).toEqual({ kind: 'destination', destination_id: 'd1', remote_path: 'b.zip', remote_filename: undefined, remote_file_id: 'f1' })
+  })
+
+  it('blocks a place whose connection was deleted', () => {
+    expect(sourceState(remote({ available: false, unavailable_reason: 'disconnected' }), false)).toMatchObject({ blocked: true, labelKey: 'backup.source_disconnected' })
+  })
+
+  it('names places the way the user did', () => {
+    const t = (key: string) => key
+    expect(placeName(remote({ destination_name: 'NAS' }), t)).toBe('NAS')
+    expect(placeName(remote({ kind: 'local', storage_type: 'local' }), t)).toBe('backup.source_label_local')
+    expect(sourceLabel(remote({ storage_type: 'local' }), t)).toBe('backup.source_label_folder')
+    expect(sourceLabel(remote({ storage_type: 'webdav' }), t)).toBe('backup.source_label_webdav')
   })
 
   it('explains why an archive could not be read', () => {

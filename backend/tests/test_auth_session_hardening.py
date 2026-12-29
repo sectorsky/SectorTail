@@ -813,12 +813,7 @@ async def test_onedrive_item_id_upload_urls(tmp_path: Path, monkeypatch):
     assert res_small.success is True
     assert seen_urls[0] == ("PUT", "https://graph.microsoft.com/v1.0/me/drive/items/01ABCITEMID999:/world.zip:/content")
 
-    seen_urls.clear()
-    await adapter._session_upload("od-tok", str(small_file), "01ABCITEMID999")
-    assert seen_urls[0] == (
-        "POST",
-        "https://graph.microsoft.com/v1.0/me/drive/items/01ABCITEMID999:/world.zip:/createUploadSession",
-    )
+    assert adapter._item_url("world.zip") == "https://graph.microsoft.com/v1.0/me/drive/items/01ABCITEMID999:/world.zip"
 
 
 def test_backup_archiver_targz_passes_compresslevel(tmp_path: Path, monkeypatch):

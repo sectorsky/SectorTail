@@ -51,6 +51,8 @@ Choose "Decide everything myself" to see every field on one page. It opens this 
 
 ### When Automatic Backups Run
 
+Backups first stay on the device running SectorTail (locally). To keep them on a USB disk, a NAS, or Google Drive as well, or not to keep them locally at all, open "Where to save" in the backup settings. See "Where Backups Are Saved" in [Import & Backup](import-and-backup.md).
+
 Your answer to "Will it stay on overnight?" creates a backup profile that keeps the seven newest copies, and an automation that runs it. Both can be changed later on the backup and automation pages.
 
 | Answer | When it saves |
@@ -164,7 +166,7 @@ Inside `/servers/[id]/settings`, `/admin/network`, and `/servers/[id]/files`:
 <a id="known-limitations--roadmap"></a>
 ## 6. Known Limitations & Roadmap
 
-The following platform and operational boundaries apply in **SectorTail v0.0.15**:
+The following platform and operational boundaries apply in **SectorTail v0.0.16**:
 
 - **Passkeys / WebAuthn Context**: WebAuthn browser APIs require HTTPS (or `localhost` / `127.0.0.1`); configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGINS` (or `/admin/security`) to match your public HTTPS domain when terminating TLS behind a reverse proxy.
 - **UPnP / NAT-PMP / PCP Availability**: Router auto-port-mapping requires a UPnP IGD or NAT-PMP/PCP-enabled LAN gateway without CGNAT or double-NAT (and inside Docker requires `--network host` for SSDP multicast discovery). When unavailable, use built-in **Tunneling** (`playit.gg`, `cloudflared`, `frpc`) on `/admin/network`.

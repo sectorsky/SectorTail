@@ -15,7 +15,6 @@ import shutil
 import tarfile
 import zipfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import asyncssh
 import pytest
@@ -43,6 +42,7 @@ from models import (
 from services import delegation_service, sevenzip
 from services import permission_service as perms
 from services.backup_archiver import calculate_hashes
+from services.notification_service import NotificationService
 from services.path_safety import (
     UnsafePathError,
     is_protected_launch_file,
@@ -371,21 +371,15 @@ async def test_existing_profiles_cannot_use_another_servers_backups(tmp_path: Pa
         assert not (srv_a / "secret").exists()
 
         async with session_maker() as db:
-            archive = tmp_path / "own.zip"
-            archive.write_bytes(_zip_bytes(a="1"))
-            notif = SimpleNamespace(id="n")
-            targets = backup_runtime.StorageService.normalize_targets(_local_target(foreign.parent))
-
-            async def _ignore(*_args, **_kwargs):
-                return None
-
-            monkeypatch.setattr(backup_runtime.NotificationService, "update", _ignore)
-            monkeypatch.setattr(backup_runtime, "raise_if_cancelled", lambda _id: None)
-            results = await backup_runtime._upload_with_progress_notifications(
-                db, notif.id, str(archive), targets, {}, task_total=1, server_id="srv-a"
-            )
-        assert [r["success"] for r in results] == [False]
-        assert not (foreign.parent / archive.name).exists()
+            profile = await db.get(BackupProfile, "p1")
+            server = await db.get(MinecraftServer, "srv-a")
+            (srv_a / "server.properties").write_text("a=1", encoding="utf-8")
+            notif = await NotificationService.create(db, type="backup", title="t", message="m", server_id="srv-a")
+            before = sorted(path.name for path in foreign.parent.iterdir())
+            assert await backup_runtime.execute_profile_backup(db, profile, server, notif.id) is True
+            record = await db.scalar(select(Backup).where(Backup.profile_id == "p1").order_by(Backup.created_at.desc()))
+            assert [entry["success"] for entry in json.loads(record.verification_log)["storage"]] == [False]
+        assert sorted(path.name for path in foreign.parent.iterdir()) == before
 
 
 @pytest.mark.asyncio

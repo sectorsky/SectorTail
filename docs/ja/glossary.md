@@ -19,6 +19,9 @@
 | **Scoped RBAC** | サーバースコープ付 RBAC | `RoleServerScope` により特定サーバーのみへ権限範囲を限定したアクセス制御 |
 | **Delegation Rule** | 権限委任ルール | 委任可能な権限と有効期限上限を制約する管理ルール（`DelegationRule`） |
 | **Backup Profile** | バックアッププロファイル | 世代数・暗号化・保存先順序・優先度を定義したバックアップ設定単位。画面では「バックアップ設定」（定期実行は `AutomationProfile` と連携） |
+| **Local (backups)** | ローカル | SectorTail が動いている端末。バックアップの画面と文書で「この PC」の代わりに使い、最初に出てくる場所で説明する |
+| **Relay Source** | 中継元 | 直接書き込みで最初に保存する場所。残りの保存先へは、ここから送る |
+| **Held Backup** | 一時保管中のバックアップ | どの保存先にも送れず、ローカルに残した最新の 1 回分（`local_state=held`） |
 | **Discord Connection** | Discord の接続情報 | 名前を付けて登録した Webhook の URL または Bot のトークン（`DiscordCredentialSet`） |
 | **Automation** | オートメーション | トリガー・条件・アクションで構成する自動化の単位。スケジュールまたはイベントをきっかけに実行する（v0.0.9 以前の名称はスケジューラー） |
 | **World Reset Reservation** | ワールドリセットの予約 | 次の起動直前に実行するリセット（`WorldResetJob` の `pending`）。1 サーバー 1 件 |

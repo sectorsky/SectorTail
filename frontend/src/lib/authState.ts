@@ -78,7 +78,7 @@ export function deriveAuthState(
   if (type === 'local') {
     if (!remotePath && !credentials?.path) return 'not_configured'
     if (current === 'error') return 'error'
-    return current || 'authenticated'
+    return 'authenticated'
   }
 
   // EN: Check OAuth credentials combining per-target overrides and global OAuth vault metadata.

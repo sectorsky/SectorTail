@@ -55,13 +55,23 @@ SectorTail exposes REST APIs and real-time WebSockets (server consoles and appli
 - `GET /api/servers/{server_id}/world/reset-jobs`: The reserved or running reset, upcoming ones, and recent results (`server.settings.read`; upcoming resets also need `server.automation.read`).
 - `DELETE /api/servers/{server_id}?delete_files=true`: Removes the registration and answers with `{"removing_files": true}`, while the folder is deleted in the background. The result is reported as a notification, and a deletion cut off by a restart goes on afterwards.
 - `DELETE /api/servers/{server_id}/world/reset-jobs/active`: Cancels the reservation (`server.settings.write`). Returns `409` while a reset is running and `404` without a reservation.
-- `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification.
+- `start` and `restart` on a server with a reservation return `{"background": true}` and continue with the reset and the launch. The result is reported as a notification. The answer is the same when only connections of a stopped server are left on a port; the launch then follows once the port is free, and only a failure is reported. A port that another app uses answers `409`.
 - Creating, updating, duplicating, importing, enabling, running, and approving an automation that contains `world_reset` requires `X-Reauth-Token`. Running it returns `{"status": "queued"}`.
 
 **Values for display**:
 
 - `online_players` in `GET /api/servers`: Players on a running server, taken from the values already collected. It is `null` when unknown or without `server.lifecycle.read`.
 - `backup_running` in `GET /api/servers/{server_id}/status`: `true` while a backup is in progress (`server.lifecycle.read`).
+
+**Backups (`/api/backup/{server_id}`)**:
+
+- Restore, preview, download, and delete accept `backup_id` instead of `path`; `backup_id` wins if both are given. For a backup that exists only elsewhere, `path` is where the file would be locally, and there is no file.
+- `local_state` in `GET .../list`: `kept` (there is a local file), `none` (only elsewhere), or `held` (kept for now because it could not be sent).
+- `POST .../restore-plan`: How a restore would work (`normal`, `direct`, or `impossible`), with the space needed and available. A `direct` restore needs `direct: true` in `options`.
+- `POST .../fetch` and `POST .../fetch-state`: Bring a file from elsewhere into a temporary local file, and report the progress.
+- `POST .../held/{backup_id}/resend` and `DELETE .../held/{backup_id}`: Send a held backup again, or discard it.
+- `GET .../connections` and `DELETE .../connections/{connection_id}`: List and delete kept connection details. Secrets are never returned.
+- `DELETE .../restore-state`: Clear the mark of a restore that was cut short, so the server can start.
 - `GET /api/dashboard/overview?widgets=...&digest_since=...`: Includes `away_digest` (events since the given time, up to seven days back, or the last 24 hours by default) and `next_steps` (suggested next actions). Figures the user may not read are `null` or left out.
 
 ---

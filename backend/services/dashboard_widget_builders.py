@@ -187,7 +187,11 @@ async def build_backup_schedule_widget(
     if backup_servers:
         sids = [s.id for s in backup_servers]
         bk_rows = (
-            await db.execute(select(Backup).where(Backup.server_id.in_(sids)).order_by(Backup.created_at.desc()))
+            await db.execute(
+                select(Backup)
+                .where(Backup.server_id.in_(sids), Backup.status != "running")
+                .order_by(Backup.created_at.desc())
+            )
         ).scalars().all()
         for bk in bk_rows:
             if bk.server_id not in latest_by_server:

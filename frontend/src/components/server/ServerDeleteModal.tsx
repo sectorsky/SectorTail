@@ -12,6 +12,8 @@ import { motion } from 'framer-motion'
 import { Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/LoadingSpinner'
+import { backupApi } from '@/lib/api'
+import { logger } from '@/lib/logger'
 import { isReauthCancelled } from '@/lib/reauth'
 import { deleteServer } from '@/lib/serverDeletion'
 import { MinecraftServer } from '@/types'
@@ -37,6 +39,15 @@ export default function ServerDeleteModal({
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [confirmName, setConfirmName] = useState('')
   const [loading, setLoading] = useState(false)
+  const [externalOnly, setExternalOnly] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    backupApi.connections(server.id)
+      .then(({ data }) => { if (active) setExternalOnly(data?.external_only_count ?? 0) })
+      .catch((error) => logger.debug('[server_delete] backup count unavailable', error))
+    return () => { active = false }
+  }, [server.id])
 
   const targetName = server.display_name || server.name
   const requiresTypedName = deleteFiles
@@ -108,6 +119,11 @@ export default function ServerDeleteModal({
           </button>
         </div>
         <p className="text-sm text-gray-600 dark:text-gray-300">{t('servers.delete_confirm')}</p>
+        {externalOnly > 0 && (
+          <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            {t('backup.server_delete_external', { count: externalOnly })}
+          </p>
+        )}
         <label className="flex items-start gap-3 p-3 rounded-2xl bg-red-50 dark:bg-red-900/20 cursor-pointer border border-red-200 dark:border-red-800">
           <input
             type="checkbox"

@@ -811,6 +811,11 @@ class BackupProfileCreate(BaseModel):
     storage_id: Optional[str] = None
     encryption_password: str = ""
     remote_retention_enabled: bool = True
+    keep_local: bool = True
+    write_mode: Literal["staged", "direct"] = "staged"
+    direct_server_mode: Literal["live", "stop"] = "live"
+    freeze_limit_minutes: int = Field(15, ge=1, le=120)
+    verify_readback: bool = False
 
 
 class BackupProfileOut(BackupProfileCreate):

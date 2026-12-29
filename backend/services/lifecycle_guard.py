@@ -65,6 +65,9 @@ class GroupHold:
     # EN: Servers that were forcibly stopped while the group operation was running.
     # JA: グループの操作中に強制停止されたサーバー。
     killed: set[str] = field(default_factory=set)
+    # EN: Set when the group operation is to end. Waits inside it notice this and give up.
+    # JA: グループの操作を中止するときに設定する。操作の中の待機はこれに気づき、待つのをやめる。
+    cancelled: bool = False
 
 
 _slots: dict[str, LifecycleSlot] = {}
@@ -152,6 +155,23 @@ def is_taken_by_others(server_id: str) -> bool:
     """
     hold, slot = _holds.get(server_id), _slots.get(server_id)
     return (hold is not None and hold is not _own_hold.get()) or (slot is not None and slot not in _own_slots.get())
+
+
+def was_killed(server_id: str) -> bool:
+    """
+    EN: Whether the server was stopped by force during the caller's own operation on it.
+    JA: 呼び出し元自身の操作中に、サーバーが強制停止されたかを返す。
+    """
+    return any(slot.server_id == server_id and slot.cancelled for slot in _own_slots.get())
+
+
+def gave_up(server_id: str) -> bool:
+    """
+    EN: Whether the caller's own operation is to end instead of waiting any longer.
+    JA: 呼び出し元自身の操作が、これ以上待たずに終わるべきかを返す。
+    """
+    hold = _own_hold.get()
+    return was_killed(server_id) or (hold is not None and hold.cancelled)
 
 
 async def wait_until_free(server_id: str, *, wait_seconds: float = WAIT_SECONDS) -> bool:

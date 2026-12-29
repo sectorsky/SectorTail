@@ -54,9 +54,10 @@ from services.path_safety import (
     safe_extract_zip,
     validate_local_backup_path,
 )
+from services.storage.base import RemoteRef
 from services.storage.local import LocalStorageAdapter
 from services.storage.url_guard import validate_storage_url
-from services.storage.webdav import WebDavStorageAdapter, webdav_download_file
+from services.storage.webdav import WebDavStorageAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -375,11 +376,7 @@ async def test_ssrf_storage_webdav_and_download_guards(tmp_path: Path, monkeypat
     dav = WebDavStorageAdapter({"credentials": {"url": "https://dav.example.com/remote.php/dav"}, "remote_path": "/bk"})
     assert await dav.delete_file("https://evil.example.org/file.zip") is False
     with pytest.raises(ValueError, match="unsafe_endpoint_url"):
-        await webdav_download_file(
-            {"credentials": {"url": "https://dav.example.com/remote.php/dav"}, "remote_path": "/bk"},
-            "https://evil.example.org/file.zip",
-            str(tmp_path / "dav_out.zip"),
-        )
+        await dav.download(RemoteRef("https://evil.example.org/file.zip", "file.zip"), lambda _chunk: None)
 
     # Mod download guard: untrusted host, malicious redirect hop, and oversized payload.
     with pytest.raises(ValueError, match="invalid_download_url"):

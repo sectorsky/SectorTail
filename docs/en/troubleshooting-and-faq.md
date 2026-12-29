@@ -44,8 +44,20 @@ Automatic starts and restarts stop when a server keeps crashing. Fix the probabl
 - **Symptom**: Configuring a `local` backup target path fails validation.
 - **Resolution**: For path traversal protection, local targets only allow paths under `BACKUP_DIR` or explicit roots listed in `BACKUP_ALLOWED_LOCAL_ROOTS` in `.env`. Add the external drive/mount path to `BACKUP_ALLOWED_LOCAL_ROOTS` and restart SectorTail.
 
+### A Backup Shows "Failed, held locally"
+- **Symptom**: With "Elsewhere only", the backup could not be sent to any destination. The latest one is kept locally.
+- **Resolution**: Find and remove the cause with "Test connection" in the backup settings, then press "Send again" in the history. If you do not need it, press "Discard".
+
+### "A restore was cut short" and the Server Cannot Start
+- **Symptom**: The connection or SectorTail stopped during a restore, so old and new files may be mixed.
+- **Resolution**: Restore again on the backup screen. Use "Allow starting anyway" only if that is impossible, for example because the destination can no longer be reached.
+
 ### Remote Backup Target Blocked (`private network` Error)
 - **Resolution**: Loopback (`127.0.0.0/8`, `::1`, `localhost`), link-local/cloud metadata (`169.254.0.0/16`), and CGNAT ranges are **always blocked** against SSRF. By default `BACKUP_ALLOW_PRIVATE_NETWORK=false` also blocks RFC1918/ULA private LAN targets; allow it under Shared settings > Basics, or set `BACKUP_ALLOW_PRIVATE_NETWORK=true`, only when connecting intentionally to a trusted local NAS or self-hosted S3/MinIO server.
+
+### "Its port is used by another app" and the Server Does Not Start
+- **Symptom**: Another app, or a server that has not fully ended, uses a port of the server. Connections that a stopped server left behind do not cause this error; the start waits until they are gone.
+- **Resolution**: Search the system log for `is still taken`. It names the port, its state, and the process that uses it, as far as permissions allow. Close that app or change the port of the server.
 
 ### Windows Port or File-Lock Symptoms
 - Check Windows Firewall TCP rules (`3000`, and `11443` if exposing direct backend API/WS) and avoid editing open daily `.log` files directly with programs that lock writes exclusively. Use `/api/admin/logs/tail` (Admin Log Viewer UI) or `PowerShell Get-Content -Wait`.

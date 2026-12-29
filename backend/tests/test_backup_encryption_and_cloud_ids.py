@@ -353,20 +353,14 @@ async def test_encrypted_preview_download_restore_and_port_resync(tmp_path: Path
             assert r_dl_bad.status_code == 400
             assert r_dl_bad.json()["detail"] == "i18n:backup.error_password_query_forbidden"
 
-            # Download decrypted with wrong password via ticket fails cleanly
+            # A wrong password is refused before the browser starts the download
             r_t_bad = await client.post(
                 "/api/backup/srv-wave3/download-ticket",
                 headers=headers,
                 json={"path": str(enc_path), "decrypt": True, "password": "wrong"},
             )
-            assert r_t_bad.status_code == 200
-            r_dl_t_bad = await client.get(
-                "/api/backup/srv-wave3/download",
-                headers=headers,
-                params={"ticket": r_t_bad.json()["ticket"]},
-            )
-            assert r_dl_t_bad.status_code == 400
-            assert r_dl_t_bad.json()["detail"] == "i18n:backup.notif.decryption_failed"
+            assert r_t_bad.status_code == 400
+            assert r_t_bad.json()["detail"] == "i18n:backup.notif.decryption_failed"
 
             # Download decrypted via single-use ticket with correct password succeeds once
             r_t_ok = await client.post(

@@ -72,8 +72,12 @@ export default function ActionMenu({ items, label, showLabel = false, className 
       if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) close(false)
     }
     const onMove = () => close(false)
+    // EN: Only a scroll that moves the button leaves the menu in the wrong place. A text field also scrolls by itself
+    //     when it loses focus to the menu.
+    // JA: メニューの位置がずれるのは、ボタンごと動くスクロールだけ。入力欄も、メニューへフォーカスが移ると自分の中で
+    //     スクロールするため、区別する。
     const onScroll = (event: Event) => {
-      if (!menuRef.current?.contains(event.target as Node)) close(false)
+      if ((event.target as Node).contains(triggerRef.current)) close(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('resize', onMove)

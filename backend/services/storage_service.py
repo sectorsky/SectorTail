@@ -8,15 +8,19 @@ JA: 暗号化、機密値マスク、および保存先正規化を処理する�
 
 from __future__ import annotations
 
+import asyncio
 import fnmatch
+import hashlib
 import json
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any, Dict, List
 
 from core.crypto import decrypt_dict, encrypt_dict
 
+from services.backup_state import BackupCancelled
 from services.storage import (
     ADAPTERS,
     SUPPORTED_TYPES,
@@ -25,6 +29,8 @@ from services.storage import (
     UploadResult,
     resolve_adapter,
 )
+from services.storage.base import RemoteRef
+from services.storage.streams import RemoteWriter
 
 logger = logging.getLogger(__name__)
 
@@ -335,8 +341,90 @@ class StorageService:
         target: dict[str, Any],
         checksums: Dict[str, str],
         db: Any = None,
+        *,
+        on_progress: Callable[[int], None] | None = None,
+        journal: Any = None,
     ) -> dict[str, Any]:
-        return await StorageService._upload_once(file_path, target, checksums, db=db)
+        """
+        EN: Send a file to one destination. journal is a LeftoverJournal that remembers an unfinished upload.
+        JA: ファイルを 1 つの保存先へ送る。journal には、書きかけの送信を記録する LeftoverJournal を渡す。
+        """
+        storage_type = target.get("storage_type", "")
+        adapter_cls = ADAPTERS.get(storage_type)
+        if not adapter_cls:
+            return StorageService._result_dict(target, UploadResult(False, "", False, "unsupported-storage-type"))
+        await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
+        adapter = adapter_cls(target)
+        adapter.on_progress = on_progress
+        try:
+            result = await adapter.upload_file(
+                file_path,
+                checksums.get("md5", ""),
+                checksums.get("sha256", ""),
+                journal=journal.record if journal is not None else None,
+            )
+            return StorageService._result_dict(target, result)
+        except BackupCancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Storage upload failed for %s: %s", target.get("name"), str(exc))
+            return StorageService._result_dict(target, UploadResult(False, "", False, str(exc)))
+        finally:
+            if journal is not None:
+                await asyncio.shield(journal.settle(adapter))
+
+    @staticmethod
+    async def relay(
+        source: dict[str, Any],
+        ref: RemoteRef,
+        size: int,
+        target: dict[str, Any],
+        checksums: Dict[str, str],
+        db: Any = None,
+        *,
+        on_progress: Callable[[int], None] | None = None,
+        journal: Any = None,
+    ) -> dict[str, Any]:
+        """
+        EN: Copy an archive from one destination to another through memory. The content is checked on the way, so a
+            damaged source is never passed on.
+        JA: アーカイブを、メモリだけを経由して保存先から別の保存先へ写す。途中で内容を照合し、壊れた元データを広げない。
+        """
+        for used in (source, target):
+            await StorageService.ensure_oauth_credentials(used, db=db, refresh_if_expired=True)
+        origin = resolve_adapter(str(source.get("storage_type") or ""), source)
+        adapter = resolve_adapter(str(target.get("storage_type") or ""), target)
+        loop = asyncio.get_running_loop()
+
+        def _produce(writer: RemoteWriter) -> None:
+            digest = hashlib.sha256()
+
+            def _pass_on(chunk: bytes) -> None:
+                digest.update(chunk)
+                writer.write(chunk)
+                if on_progress is not None:
+                    on_progress(writer.size)
+
+            origin.fetch(ref, _pass_on, loop)
+            if digest.hexdigest() != checksums["sha256"]:
+                raise OSError("i18n:backup.error_relay_mismatch")
+
+        try:
+            stored = await adapter.store(
+                ref.filename,
+                _produce,
+                journal=journal.record if journal is not None else None,
+                total_size=size,
+                size_hint=size,
+                checksums=lambda: checksums,
+            )
+            return StorageService._result_dict(target, adapter.result_of(stored, size))
+        except OSError as exc:
+            failure = UploadResult(False, "", False, str(exc), retryable=not isinstance(exc, PermissionError))
+            return StorageService._result_dict(target, failure)
+        finally:
+            if journal is not None:
+                await asyncio.shield(journal.settle(adapter))
 
     @staticmethod
     async def delete_remote_file(
@@ -361,43 +449,6 @@ class StorageService:
             logger.warning("Remote delete failed for %s: %s", target.get("name"), exc)
             return False
 
-    # ------------------------------------------------------------------
-    # Serial upload (priority ordered, strictly sequential)
-    # ------------------------------------------------------------------
-    @staticmethod
-    async def upload_serial(
-        file_path: str, targets: List[dict[str, Any]], checksums: Dict[str, str]
-    ) -> List[dict[str, Any]]:
-        results: list[dict[str, Any]] = []
-        enabled = [t for t in targets if t.get("is_enabled")]
-        # 念のためここでも priority 昇順を保証
-        enabled.sort(key=lambda item: (int(item.get("priority", 0)), str(item.get("name", ""))))
-        for target in enabled:
-            # 並列実行を防ぐために await で必ず直列化する
-            result = await StorageService._upload_once(file_path, target, checksums)
-            results.append(result)
-        return results
-
-    @staticmethod
-    async def _upload_once(
-        file_path: str,
-        target: dict[str, Any],
-        checksums: Dict[str, str],
-        db: Any = None,
-    ) -> dict[str, Any]:
-        storage_type = target.get("storage_type", "")
-        adapter_cls = ADAPTERS.get(storage_type)
-        if not adapter_cls:
-            return StorageService._result_dict(target, UploadResult(False, "", False, "unsupported-storage-type"))
-        try:
-            await StorageService.ensure_oauth_credentials(target, db=db, refresh_if_expired=True)
-            adapter = adapter_cls(target)
-            result = await adapter.upload_file(file_path, checksums.get("md5", ""), checksums.get("sha256", ""))
-            return StorageService._result_dict(target, result)
-        except Exception as exc:  # noqa: BLE001
-            logger.error("Storage upload failed for %s: %s", target.get("name"), exc)
-            return StorageService._result_dict(target, UploadResult(False, "", False, str(exc)))
-
     @staticmethod
     def failure_result(target: dict[str, Any], detail: str) -> dict[str, Any]:
         """
@@ -417,19 +468,8 @@ class StorageService:
             "verified": result.verified,
             "detail": result.detail,
             "file_id": getattr(result, "file_id", ""),
+            "retryable": result.retryable,
         }
-
-    # ------------------------------------------------------------------
-    # Legacy helper (single target)
-    # ------------------------------------------------------------------
-    @staticmethod
-    async def upload(file_path: str, storage_config: dict) -> bool:
-        targets = StorageService.normalize_targets([storage_config])
-        if not targets:
-            return False
-        checksums = storage_config.get("checksums") or {"md5": "", "sha256": ""}
-        result = await StorageService.upload_serial(file_path, targets, checksums)
-        return all(item.get("success") for item in result)
 
 
 __all__ = ["StorageService"]

@@ -216,6 +216,8 @@ export function buildCsrfHeaders(
  */
 const SERVER_DELETE_TIMEOUT_MS = 180_000
 const FILE_WORK_TIMEOUT_MS = 600_000
+/** EN: Other places can be slow to answer. JA: 別の場所にある保存先は、応答に時間がかかることがある。 */
+const DESTINATION_TIMEOUT_MS = 180_000
 
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
@@ -654,67 +656,49 @@ export const backupApi = {
     withReauth(() => api.post(`/backup/${serverId}/profiles`, data)),
   updateProfile: (serverId: string, profileId: string, data: any) =>
     withReauth(() => api.patch(`/backup/${serverId}/profiles/${profileId}`, data)),
-  deleteProfile: (serverId: string, profileId: string) => api.delete(`/backup/${serverId}/profiles/${profileId}`),
+  deleteProfile: (serverId: string, profileId: string, purgeConnections = false) =>
+    api.delete(`/backup/${serverId}/profiles/${profileId}`, { params: { purge_connections: purgeConnections } }),
+  connections: (serverId: string) => api.get(`/backup/${serverId}/connections`),
+  deleteConnection: (serverId: string, connectionId: string) => api.delete(`/backup/${serverId}/connections/${connectionId}`),
   runProfile: (serverId: string, profileId: string) => api.post(`/backup/${serverId}/profiles/${profileId}/run`),
   cancelJob: (serverId: string, notifId: string) => api.post(`/backup/${serverId}/jobs/${notifId}/cancel`),
-  list: (serverId: string, options: { checkExistence?: boolean } = {}) =>
-    api.get(`/backup/${serverId}/list`, {
-      params: options.checkExistence ? { check_existence: true } : undefined,
-    }),
-  checkSource: (
-    serverId: string,
-    body: {
-      profile_id?: string
-      path?: string
-      name?: string
-      format?: string
-      source: any
-    },
-  ) => api.post(`/backup/${serverId}/check-source`, body),
-  preview: (
-    serverId: string,
-    path: string,
-    options: { profile_id?: string; source?: any; password?: string } = {},
-  ) => api.post(`/backup/${serverId}/preview`, {
-    path,
-    profile_id: options.profile_id,
-    source: options.source,
-    password: options.password,
-  }),
-  restore: (
-    serverId: string,
-    path: string,
-    options: any = {},
-    extra: { profile_id?: string; source?: any } = {},
-  ) => api.post(`/backup/${serverId}/restore`, {
-    path,
-    options,
-    profile_id: extra.profile_id,
-    source: extra.source,
-  }),
+  list: (serverId: string) => api.get(`/backup/${serverId}/list`),
+  checkSource: (serverId: string, body: BackupSourceBody) => api.post(`/backup/${serverId}/check-source`, body),
+  preview: (serverId: string, body: BackupSourceBody & { password?: string }) =>
+    api.post(`/backup/${serverId}/preview`, body, { timeout: DESTINATION_TIMEOUT_MS }),
+  restorePlan: (serverId: string, body: BackupSourceBody) => api.post(`/backup/${serverId}/restore-plan`, body),
+  restore: (serverId: string, body: BackupSourceBody & { options: unknown }) => api.post(`/backup/${serverId}/restore`, body),
+  clearInterruptedRestore: (serverId: string) => api.delete(`/backup/${serverId}/restore-state`),
   serverStatus: (serverId: string) => api.get(`/backup/${serverId}/server-status`),
-  delete: (serverId: string, path: string, deleteRemote = false) =>
-    api.delete(`/backup/${serverId}/delete`, { data: { path, delete_remote: deleteRemote } }),
+  fetch: (serverId: string, body: BackupSourceBody) => api.post(`/backup/${serverId}/fetch`, body),
+  fetchState: (serverId: string, body: BackupSourceBody) => api.post(`/backup/${serverId}/fetch-state`, body),
+  resendHeld: (serverId: string, backupId: string) => api.post(`/backup/${serverId}/held/${backupId}/resend`),
+  discardHeld: (serverId: string, backupId: string) => api.delete(`/backup/${serverId}/held/${backupId}`),
+  delete: (serverId: string, body: { backup_id?: string; path: string; delete_remote: boolean }) =>
+    api.delete(`/backup/${serverId}/delete`, { data: body, timeout: DESTINATION_TIMEOUT_MS }),
+  // EN: The time an upload takes depends on the archive, so only the connection itself can end it.
+  // JA: 送信にかかる時間はアーカイブ次第のため、時間では打ち切らない。
   upload: (serverId: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
-    return api.post(`/backup/${serverId}/upload`, form)
+    return api.post(`/backup/${serverId}/upload`, form, { timeout: 0 })
   },
-  downloadStream: async (
-    serverId: string,
-    path: string,
-    options: { decrypt?: boolean; password?: string } = {},
-  ) => {
-    const ticketRes = await api.post(`/backup/${serverId}/download-ticket`, {
-      path,
-      decrypt: Boolean(options.decrypt),
-      ...(options.password ? { password: options.password } : {}),
-    })
-    return api.get(`/backup/${serverId}/download`, {
-      params: { ticket: ticketRes.data.ticket },
-      responseType: 'blob',
-    })
+  /**
+   * EN: Returns an address the browser can download by itself, so large archives never pass through the page's memory.
+   * JA: ブラウザが自力でダウンロードできるアドレスを返す。大きなアーカイブを画面のメモリに載せずに済む。
+   */
+  downloadUrl: async (serverId: string, body: BackupSourceBody & { decrypt: boolean; password?: string }): Promise<string> => {
+    const { data } = await api.post(`/backup/${serverId}/download-ticket`, body)
+    return `${API_BASE}/api/backup/${serverId}/download?ticket=${encodeURIComponent(data.ticket)}`
   },
+}
+
+/** EN: Which backup a request is about, and from where it is read. JA: 対象のバックアップと、その取り出し元。 */
+export interface BackupSourceBody {
+  backup_id?: string
+  path: string
+  profile_id?: string
+  source?: unknown
 }
 
 export const backupDestApi = {

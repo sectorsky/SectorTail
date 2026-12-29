@@ -166,7 +166,11 @@ async def reconcile_orphaned_servers_on_boot(
             for p in procs_list:
                 if not await _terminate_orphan_process_tree(p, srv, grace_timeout):
                     stopped = False
-            await wait_for_ports_released(get_server_listening_ports(srv), timeout=3.0, interval=0.25)
+            # EN: SectorTail is still starting here. The automatic start waits for closing connections itself.
+            # JA: ここでは SectorTail 本体が起動中のため長く待たない。閉じている途中の接続は、自動起動の側で待つ。
+            await wait_for_ports_released(
+                get_server_listening_ports(srv), timeout=3.0, interval=0.25, closing_timeout=0.0
+            )
             return stopped
 
         recovered_ids: list[str] = []
