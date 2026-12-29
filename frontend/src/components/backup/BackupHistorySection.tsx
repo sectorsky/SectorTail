@@ -32,6 +32,9 @@ interface BackupHistorySectionProps {
   onDownload: (backup: Backup) => void
   onRestore: (backup: Backup) => void
   onDelete: (backup: Backup) => void
+  onResend: (backup: Backup) => void
+  onDiscard: (backup: Backup) => void
+  fetching: { backupId: string; percent: number } | null
 }
 
 function inRange(createdAt: string, from: string, to: string): boolean {
@@ -39,7 +42,7 @@ function inRange(createdAt: string, from: string, to: string): boolean {
   return !(from && at < new Date(`${from}T00:00:00`)) && !(to && at > new Date(`${to}T23:59:59`))
 }
 
-export default function BackupHistorySection({ loading, backups, profiles, resolveProfileName, canCreate, canRestore, canDelete, uploading, downloadingPath, onUpload, onDownload, onRestore, onDelete }: BackupHistorySectionProps) {
+export default function BackupHistorySection({ loading, backups, profiles, resolveProfileName, canCreate, canRestore, canDelete, uploading, downloadingPath, fetching, onUpload, onDownload, onRestore, onDelete, onResend, onDiscard }: BackupHistorySectionProps) {
   const { t } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
   const [filtering, setFiltering] = useState(false)
@@ -110,7 +113,11 @@ export default function BackupHistorySection({ loading, backups, profiles, resol
         onDownload={onDownload}
         onRestore={onRestore}
         onDelete={onDelete}
+        onResend={onResend}
+        onDiscard={onDiscard}
         downloadingPath={downloadingPath}
+        fetching={fetching}
+        canCreate={canCreate}
         canRestore={canRestore}
         canDelete={canDelete}
       />

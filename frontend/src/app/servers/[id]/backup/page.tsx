@@ -15,7 +15,10 @@ import BackupProfileModal from '@/components/backup/BackupProfileModal'
 import BackupProfilesSection from '@/components/backup/BackupProfilesSection'
 import BackupRunProfileModal from '@/components/backup/BackupRunProfileModal'
 import BackupStatusCard from '@/components/backup/BackupStatusCard'
+import ConnectionLossModal from '@/components/backup/ConnectionLossModal'
+import InterruptedRestoreNotice from '@/components/backup/InterruptedRestoreNotice'
 import RestoreModal from '@/components/backup/RestoreModal'
+import RetainedConnectionsSection from '@/components/backup/RetainedConnectionsSection'
 import AppLayout from '@/components/layout/AppLayout'
 import { useAuth } from '@/contexts/AuthContext'
 import { useI18n } from '@/contexts/I18nContext'
@@ -31,13 +34,13 @@ type OpenDialog =
   | { kind: 'choose_profile' }
   | { kind: 'edit_profile'; profile: BackupProfile | null }
   | { kind: 'delete_profile'; profile: BackupProfile }
-  | { kind: 'restore' | 'download' | 'delete'; backup: Backup }
+  | { kind: 'restore' | 'download' | 'delete' | 'discard'; backup: Backup }
 
 /** EN: What can no longer be done with saved backups once their settings are gone. JA: 設定を消すと、保存済みのバックアップでできなくなること。 */
 function lossesOf(profile: BackupProfile): string[] {
   return [
     ...(profile.has_encryption_password ? ['backup.delete_profile_password'] : []),
-    ...((profile.storage_targets || '[]') !== '[]' ? ['backup.delete_profile_copies'] : []),
+    ...(profile.keep_local !== false && (profile.storage_targets || '[]') !== '[]' ? ['backup.delete_profile_copies'] : []),
   ]
 }
 
@@ -66,6 +69,7 @@ export default function BackupPage() {
   return (
     <AppLayout requiredPermission="server.backup.read" title={title} maxWidth="standard">
       <div className="space-y-6">
+        <InterruptedRestoreNotice serverId={serverId} backups={backups} canRestore={canRestore} onRestore={(backup) => setDialog({ kind: 'restore', backup })} />
         <BackupStatusCard
           serverId={serverId}
           serverType={server?.server_type}
@@ -87,8 +91,11 @@ export default function BackupPage() {
           downloadingPath={actions.downloadingPath}
           onUpload={(file) => void actions.upload(file)}
           onDownload={(backup) => { if (backup.is_encrypted) setDialog({ kind: 'download', backup }); else void actions.download(backup) }}
-          onRestore={(backup) => void actions.locate(backup).then((found) => setDialog({ kind: 'restore', backup: found }))}
+          onRestore={(backup) => setDialog({ kind: 'restore', backup })}
           onDelete={(backup) => setDialog({ kind: 'delete', backup })}
+          onResend={(backup) => void actions.resendHeld(backup)}
+          onDiscard={(backup) => setDialog({ kind: 'discard', backup })}
+          fetching={actions.fetching}
         />
         <BackupProfilesSection
           profiles={profiles}
@@ -103,27 +110,39 @@ export default function BackupPage() {
           onRun={(profile) => void actions.run(async () => profile.id)}
           onDelete={(profile) => setDialog({ kind: 'delete_profile', profile })}
         />
+        <RetainedConnectionsSection serverId={serverId} canDelete={canDelete} revision={profiles} onDeleted={() => void load(true)} />
       </div>
 
       {dialog?.kind === 'choose_profile' && <BackupRunProfileModal profiles={profiles} onClose={close} onRun={(id) => { close(); void actions.run(async () => id) }} />}
-      {dialog?.kind === 'edit_profile' && <BackupProfileModal serverId={serverId} profile={dialog.profile} onSave={(data) => void actions.saveProfile(dialog.profile, data).then(closeIf)} onClose={close} />}
+      {dialog?.kind === 'edit_profile' && <BackupProfileModal serverId={serverId} profile={dialog.profile} serverType={server?.server_type} onSave={(data, forget) => void actions.saveProfile(dialog.profile, data, forget).then(closeIf)} onClose={close} />}
       {dialog?.kind === 'restore' && <RestoreModal serverId={serverId} backup={dialog.backup} onRestore={(request) => actions.restore(request).then(close)} onClose={close} />}
       {dialog?.kind === 'download' && (
         <DecryptDownloadModal backup={dialog.backup} downloading={actions.downloadingPath === dialog.backup.path} onDownload={(backup, options) => actions.download(backup, options).then(closeIf)} onClose={close} />
       )}
       {dialog?.kind === 'delete' && (
-        <BackupDeleteModal backup={dialog.backup} deleting={actions.busy === 'delete'} onConfirm={(backup, deleteRemote) => actions.remove(backup, deleteRemote).then(closeIf)} onClose={close} />
+        <BackupDeleteModal backup={dialog.backup} deleting={actions.busy === 'delete'} onConfirm={actions.remove} onClose={close} />
+      )}
+      {dialog?.kind === 'delete_profile' && (
+        <ConnectionLossModal
+          title={t('backup.delete_profile_title')}
+          description={t('backup.delete_profile_desc', { name: resolveProfileName(dialog.profile.name) })}
+          details={lossesOf(dialog.profile).map((key) => t(key))}
+          count={dialog.profile.external_only_count ?? 0}
+          confirmLabel={t('common.delete')}
+          busy={actions.busy === 'delete_profile'}
+          onClose={close}
+          onConfirm={(forget) => void actions.removeProfile(dialog.profile, forget).then(closeIf)}
+        />
       )}
       <ConfirmActionModal
-        open={dialog?.kind === 'delete_profile'}
+        open={dialog?.kind === 'discard'}
         tone="danger"
-        loading={actions.busy === 'delete_profile'}
-        title={t('backup.delete_profile_title')}
-        description={t('backup.delete_profile_desc', { name: dialog?.kind === 'delete_profile' ? resolveProfileName(dialog.profile.name) : '' })}
-        details={dialog?.kind === 'delete_profile' ? lossesOf(dialog.profile).map((key) => t(key)) : []}
-        confirmLabel={t('common.delete')}
+        loading={actions.busy === 'held'}
+        title={t('backup.held_discard_title')}
+        description={t('backup.held_discard_desc')}
+        confirmLabel={t('backup.held_discard')}
         onCancel={close}
-        onConfirm={() => { if (dialog?.kind === 'delete_profile') void actions.removeProfile(dialog.profile).then(closeIf) }}
+        onConfirm={() => { if (dialog?.kind === 'discard') void actions.discardHeld(dialog.backup).then(closeIf) }}
       />
     </AppLayout>
   )

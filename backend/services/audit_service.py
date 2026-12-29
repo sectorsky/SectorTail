@@ -224,6 +224,8 @@ class AuditAction:
     BACKUP_PROFILE_UPDATE = "backup.profile.update"
     BACKUP_PROFILE_DELETE = "backup.profile.delete"
     BACKUP_RESTORE = "backup.restore"
+    BACKUP_RESTORE_STATE_CLEAR = "backup.restore_state.clear"
+    BACKUP_CONNECTION_DELETE = "backup.connection.delete"
     BACKUP_DELETE = "backup.delete"
     BACKUP_UPLOAD = "backup.upload"
     MOD_ENABLE = "mod.enable"

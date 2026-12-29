@@ -2988,6 +2988,7 @@ async def delete_server(
         Notification,
         NotificationRead,
         PlayerSessionHash,
+        RetainedBackupConnection,
         RoleServerScope,
         ScheduledTask,
         ServerCrashRecord,
@@ -3045,6 +3046,7 @@ async def delete_server(
     await db.execute(_sql_update(Backup).where(Backup.profile_id.in_(bk_prof_ids_subq)).values(profile_id=None))
     await db.execute(_sql_delete(Backup).where(Backup.server_id == server_id))
     await db.execute(_sql_delete(BackupProfile).where(BackupProfile.server_id == server_id))
+    await db.execute(_sql_delete(RetainedBackupConnection).where(RetainedBackupConnection.server_id == server_id))
 
     notif_ids_subq = select(Notification.id).where(Notification.server_id == server_id)
     await db.execute(_sql_delete(NotificationRead).where(NotificationRead.notification_id.in_(notif_ids_subq)))
@@ -3359,14 +3361,15 @@ async def _launch_prepared_process(server: MinecraftServer, db: AsyncSession) ->
 _BACKGROUND_LAUNCHES: set[asyncio.Task[Any]] = set()
 
 
-async def _launch_after_world_reset(slot: lifecycle_guard.LifecycleSlot, username: str, ip: str) -> None:
+async def _launch_in_background(slot: lifecycle_guard.LifecycleSlot, username: str, ip: str) -> None:
     """
-    EN: Finish a launch whose reserved world reset may outlast the HTTP request, then release the lifecycle slot.
-    JA: 予約済みワールドリセットが HTTP リクエストより長くかかる起動を最後まで行い、操作スロットを解放する。
+    EN: Finish a launch that may outlast the HTTP request, because of a reserved world reset or a port that is not free
+        yet, then release the lifecycle slot.
+    JA: 予約済みワールドリセットや、まだ空いていないポートのために HTTP リクエストより長くかかる起動を最後まで行い、
+        操作スロットを解放する。
     """
     import database as db_module
     from services.minecraft_control import perform_server_restart, perform_server_start
-    from services.world_reset.service import report_launch_failure
 
     server_id, op = slot.server_id, slot.operation
     try:
@@ -3376,11 +3379,17 @@ async def _launch_after_world_reset(slot: lifecycle_guard.LifecycleSlot, usernam
                 result = await run(db, server_id)
                 server = await db.get(MinecraftServer, server_id)
                 if not result.ok or server is None:
-                    logger.warning("Launch of server %s with a reserved reset failed: %s", server_id, result.message)
-                    # EN: Reset failures are already reported with their cause; other launch failures would go unnoticed.
-                    # JA: リセットの失敗は原因つきで通知済みのため、それ以外の起動失敗だけを知らせる。
-                    if server is not None and not result.message.startswith("world_reset_start_"):
-                        await report_launch_failure(server)
+                    logger.warning("Background launch of server %s failed: %s", server_id, result.message)
+                    # EN: Reset failures are already reported with their cause, and whoever stopped the server by force
+                    #     knows why it is down. Other failures would go unnoticed.
+                    # JA: リセットの失敗は原因つきで通知済みで、強制停止した人は停止の理由を知っている。
+                    #     それ以外の失敗は気づかれないため、知らせる。
+                    if (
+                        server is not None
+                        and result.message != "force_stopped"
+                        and not result.message.startswith("world_reset_start_")
+                    ):
+                        await _lifecycle_svc.report_launch_failure(server, result.detail.get("port"))
                     return
                 action, notice, event = (
                     ("server_restart", srvnotify.EVENT_SERVER_RESTART, alertevt.EVT_SERVER_RESTART)
@@ -3393,25 +3402,36 @@ async def _launch_after_world_reset(slot: lifecycle_guard.LifecycleSlot, usernam
                 await srvnotify.notify_server_event(notice, server_id=server.id, server_name=server.display_name or server.name, actor=username)
                 await alertevt.emit_event(event, server_id=server.id, label=server.name)
     except Exception as exc:  # noqa: BLE001
-        logger.error("Launch of server %s with a reserved reset failed: %s", server_id, str(exc))
+        logger.error("Background launch of server %s failed: %s", server_id, str(exc))
 
 
-async def _defer_launch_if_reserved(
-    db: AsyncSession, slot: lifecycle_guard.LifecycleSlot, current_user: User, request: Request
+async def _defer_launch(
+    db: AsyncSession,
+    slot: lifecycle_guard.LifecycleSlot,
+    current_user: User,
+    request: Request,
+    *,
+    port_is_closing: bool = False,
 ) -> Optional[dict[str, Any]]:
     """
-    EN: Continue in the background when the launch must reset the world first; the task then owns the slot.
-    JA: 起動前にワールドのリセットが必要な場合は裏で続行する。以後、操作スロットはそのタスクが保持する。
+    EN: Continue in the background when the launch must reset the world or wait for a port first; the task then owns the
+        slot.
+    JA: 起動前にワールドのリセットやポートの待機が必要な場合は裏で続行する。以後、操作スロットはそのタスクが保持する。
     """
     from services.world_reset.service import has_reservation
 
-    if not await has_reservation(db, slot.server_id):
+    message = ""
+    if await has_reservation(db, slot.server_id):
+        message = "i18n:api.world_reset.resetting_before_start"
+    elif port_is_closing:
+        message = "i18n:api.servers.waiting_for_port"
+    if not message:
         return None
     ip = request.client.host if request.client else ""
-    task = asyncio.create_task(_launch_after_world_reset(slot, current_user.username, ip))
+    task = asyncio.create_task(_launch_in_background(slot, current_user.username, ip))
     _BACKGROUND_LAUNCHES.add(task)
     task.add_done_callback(_BACKGROUND_LAUNCHES.discard)
-    return {"message": "i18n:api.world_reset.resetting_before_start", "background": True}
+    return {"message": message, "background": True}
 
 
 @router.post("/{server_id}/start")
@@ -3439,11 +3459,11 @@ async def start_server(
 
         await _assert_no_managed_port_conflict(db, server)
 
-        busy_port = _lifecycle_svc.find_first_busy_port(_lifecycle_svc.get_server_listening_ports(server))
-        if busy_port is not None:
+        busy_port, closing = await _lifecycle_svc.find_blocking_port(_lifecycle_svc.get_server_listening_ports(server))
+        if busy_port is not None and not closing:
             raise HTTPException(409, detail=f"i18n:api.servers.port_in_use?port={busy_port}")
 
-        deferred = await _defer_launch_if_reserved(db, slot, current_user, request)
+        deferred = await _defer_launch(db, slot, current_user, request, port_is_closing=closing)
         if deferred is not None:
             return deferred
         await _launch_prepared_process(server, db)
@@ -3611,7 +3631,7 @@ async def restart_server(
         # JA: 他の管理対象サーバーとポートが競合する場合は、自サーバーを停止させる前に 409 Conflict で拒否する。
         await _assert_no_managed_port_conflict(db, server)
 
-        deferred = await _defer_launch_if_reserved(db, slot, current_user, request)
+        deferred = await _defer_launch(db, slot, current_user, request)
         if deferred is not None:
             return deferred
 
@@ -3634,15 +3654,21 @@ async def restart_server(
             raise HTTPException(409, detail="i18n:api.servers.not_running")
 
         ports = _lifecycle_svc.get_server_listening_ports(server)
-        if had_existing_proc:
-            busy_port = await _lifecycle_svc.wait_for_ports_released(ports)
-        else:
-            busy_port = _lifecycle_svc.find_first_busy_port(ports)
-
+        # EN: Connections that are still being closed can take a minute, which is too long for this request.
+        # JA: 閉じている途中の接続は 1 分ほど残ることがあり、このリクエストの中では待てない。
+        closing = False
+        busy_port = await _lifecycle_svc.wait_for_ports_released(
+            ports, timeout=5.0 if had_existing_proc else 0.0, closing_timeout=0.0
+        )
+        if busy_port is not None:
+            busy_port, closing = await _lifecycle_svc.find_blocking_port(ports)
         if busy_port is not None:
             if had_existing_proc or server.status != "stopped":
                 server.status = "stopped"
                 await db.commit()
+            if closing:
+                deferred = await _defer_launch(db, slot, current_user, request, port_is_closing=True)
+                return deferred
             raise HTTPException(
                 409,
                 detail=f"i18n:api.servers.port_in_use?port={busy_port}",

@@ -196,6 +196,17 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001
         logger.error("Interrupted world resets could not be checked on startup: %s", str(exc))
 
+    # EN: Put back files of interrupted restores and close backups that ended with the previous process.
+    # JA: 中断した復元のファイルを元に戻し、前回のプロセスとともに終わったバックアップの記録を閉じる。
+    from services import backup_recovery
+
+    try:
+        await backup_recovery.recover_on_boot()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Interrupted backups could not be checked on startup: %s", str(exc))
+    backup_cleanup_task = asyncio.create_task(backup_recovery.clean_destinations())
+    app.state.backup_cleanup_task = backup_cleanup_task
+
     from database import AsyncSessionLocal
     from models import MinecraftServer
     from sqlalchemy import update
@@ -498,6 +509,7 @@ async def lifespan(app: FastAPI):
     download_ticket_task.cancel()
     ws_ticket_task.cancel()
     metrics_retention_task.cancel()
+    backup_cleanup_task.cancel()
     metrics_rollup_task.cancel()
     import_gc_task.cancel()
     discord_boot_task.cancel()

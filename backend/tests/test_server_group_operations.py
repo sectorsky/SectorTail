@@ -293,6 +293,23 @@ async def test_a_server_that_hides_its_status_is_ready_once_it_accepts_connectio
 
 
 @pytest.mark.asyncio
+async def test_a_bedrock_server_without_a_udp_port_is_ready_once_it_accepts_connections(tmp_path, monkeypatch):
+    async def no_answer(*_args, **_options):
+        return None
+
+    monkeypatch.setattr(runner, "probe_server_protocol", no_answer)
+    listener = await asyncio.start_server(lambda _reader, writer: writer.close(), "127.0.0.1", 0)
+    port = listener.sockets[0].getsockname()[1]
+    answers = {
+        kind: runner.GroupRunServer(kind, kind, server_type=kind, port=port, directory=str(tmp_path))
+        for kind in ("bedrock", "geyser_standalone", "paper")
+    }
+    async with listener:
+        assert [kind for kind, server in answers.items() if await runner._answers(server)] == ["bedrock"]
+    assert not await runner._answers(answers["bedrock"])
+
+
+@pytest.mark.asyncio
 async def test_a_companion_that_does_not_listen_is_ready_after_it_kept_running(monkeypatch):
     monkeypatch.setattr(MinecraftManager, "_processes", {})
     server = runner.GroupRunServer("x", "x", server_type="mc_xbox_broadcast")

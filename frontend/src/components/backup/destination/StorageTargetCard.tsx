@@ -22,6 +22,7 @@ interface Props {
   target: BackupStorageTarget
   isFirst: boolean
   isLast: boolean
+  isRelaySource: boolean
   vaultClient: OAuthVaultClientInfo | null
   testing: boolean
   uploading: boolean
@@ -39,7 +40,7 @@ interface Props {
   onRefresh: () => void
 }
 
-export default function StorageTargetCard({ target, isFirst, isLast, vaultClient, testing, uploading, signingIn, canRefresh, canUploadSample, onPatch, onPath, onMove, onRemove, onBrowse, onTest, onUploadSample, onSignIn, onRefresh }: Props) {
+export default function StorageTargetCard({ target, isFirst, isLast, isRelaySource, vaultClient, testing, uploading, signingIn, canRefresh, canUploadSample, onPatch, onPath, onMove, onRemove, onBrowse, onTest, onUploadSample, onSignIn, onRefresh }: Props) {
   const { t } = useI18n()
   const typeLabel = useStorageTypeLabel()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -59,7 +60,8 @@ export default function StorageTargetCard({ target, isFirst, isLast, vaultClient
       <header className="flex flex-wrap items-center gap-2.5">
         <Cloud size={20} aria-hidden="true" className="shrink-0 text-blue-500 dark:text-dream-neon-blue" />
         <h4 className="min-w-0 break-words text-base font-extrabold text-gray-800 dark:text-white">{target.name || t('backup.storage_target')}</h4>
-        <AuthStateBadge state={authState} />
+        {isRelaySource && <span className="rounded-full bg-pastel-pink px-2.5 text-xs font-extrabold leading-6 text-ink">{t('backup.relay_source')}</span>}
+        {target.storage_type !== 'local' && <AuthStateBadge state={authState} />}
         <ConnectionResultBadge status={target.last_test_status} message={translateI18nText(target.last_test_message, t)} />
         <ActionMenu
           className="ml-auto"
@@ -101,22 +103,22 @@ export default function StorageTargetCard({ target, isFirst, isLast, vaultClient
         </Field>
       </div>
 
-      {target.storage_type !== 'local' && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          {oauth ? (
-            <button type="button" onClick={onSignIn} disabled={signingIn} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
-              <KeyRound size={17} aria-hidden="true" /> {t(authState === 'authenticated' ? 'googleDrive.button.reLogin' : 'googleDrive.button.oauthLogin')}
-            </button>
-          ) : (
-            <button type="button" onClick={onTest} disabled={testing} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
-              <Wifi size={17} aria-hidden="true" /> {t(testing ? 'backup.destination.testing' : 'googleDrive.button.testConnection')}
-            </button>
-          )}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {oauth ? (
+          <button type="button" onClick={onSignIn} disabled={signingIn} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+            <KeyRound size={17} aria-hidden="true" /> {t(authState === 'authenticated' ? 'googleDrive.button.reLogin' : 'googleDrive.button.oauthLogin')}
+          </button>
+        ) : (
+          <button type="button" onClick={onTest} disabled={testing} className="btn-puffy inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
+            <Wifi size={17} aria-hidden="true" /> {t(testing ? 'backup.destination.testing' : 'googleDrive.button.testConnection')}
+          </button>
+        )}
+        {target.storage_type !== 'local' && (
           <button type="button" onClick={onBrowse} disabled={!canBrowse} className="btn-plain inline-flex min-h-11 items-center gap-2 px-4 text-sm disabled:opacity-50">
             <FolderOpen size={17} aria-hidden="true" /> {t('googleDrive.button.folderSelect')}
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {target.last_test_message && target.last_test_status === 'failure' && (
         <p className="break-words text-sm font-medium text-red-600 dark:text-red-300">{translateI18nText(target.last_test_message, t)}</p>
       )}

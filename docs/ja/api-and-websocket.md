@@ -55,13 +55,23 @@ SectorTail のバックエンドは、FastAPI 製の **52 ルーターモジュ�
 - `GET /api/servers/{server_id}/world/reset-jobs`: 予約中・実行中のリセット、次回の予定、最近の結果（`server.settings.read`。予定の表示には `server.automation.read` も必要）。
 - `DELETE /api/servers/{server_id}?delete_files=true`: 登録を外して `{"removing_files": true}` を返し、フォルダは裏で削除します。結果は通知で確認できます。再起動で途切れた削除は、起動後に続けます。
 - `DELETE /api/servers/{server_id}/world/reset-jobs/active`: 予約の取り消し（`server.settings.write`）。実行中は `409`、予約がなければ `404` を返します。
-- 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。
+- 予約があるサーバーに `start`・`restart` を要求すると、`{"background": true}` を返し、リセットと起動を続行します。結果は通知で確認できます。停止したサーバーの接続だけがポートに残っている場合も同じ応答を返し、ポートが空いてから起動します。この場合は、起動できなかったときだけ通知します。ほかのアプリがポートを使用中なら `409` を返します。
 - `world_reset` を含むオートメーションの作成、更新、複製、取り込み、有効化、即時実行、承認には `X-Reauth-Token` が必要です。即時実行は `{"status": "queued"}` を返します。
 
 **画面表示用の値**:
 
 - `GET /api/servers` の `online_players`: 稼働中のサーバーの参加人数。収集済みの値を返し、`server.lifecycle.read` がない場合や不明な場合は `null` です。
 - `GET /api/servers/{server_id}/status` の `backup_running`: バックアップの実行中は `true`（`server.lifecycle.read`）。
+
+**バックアップ (`/api/backup/{server_id}`)**:
+
+- 復元・プレビュー・ダウンロード・削除では、`path` の代わりに `backup_id` を指定できます。両方ある場合は `backup_id` を優先します。別の場所にしかないバックアップの `path` は、ローカルにあった場合の位置を示し、ファイルは存在しません。
+- `GET .../list` の `local_state`: `kept`（ローカルにある）、`none`（別の場所だけ）、`held`（送れなかったため一時保管中）。
+- `POST .../restore-plan`: 復元の方式（`normal`・`direct`・`impossible`）と、必要な容量、空き容量を返します。`direct` の復元には、`options` の `direct: true` が必要です。
+- `POST .../fetch`・`POST .../fetch-state`: 別の場所にあるファイルを一時的にローカルへ取り出し、進み具合を返します。
+- `POST .../held/{backup_id}/resend`・`DELETE .../held/{backup_id}`: 一時保管中のバックアップを送り直す、または破棄します。
+- `GET .../connections`・`DELETE .../connections/{connection_id}`: 保持している接続情報の一覧と削除。秘密の値は返しません。
+- `DELETE .../restore-state`: 途中で止まった復元の印を消し、サーバーの起動を許可します。
 - `GET /api/dashboard/overview?widgets=...&digest_since=...`: `away_digest`（指定時刻からの記録。過去 7 日以内、省略時は 24 時間前から）と `next_steps`（次にするとよいこと）を含みます。閲覧権限のない項目は `null` になるか、含まれません。
 
 ---

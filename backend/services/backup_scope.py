@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config import settings
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.path_safety import UnsafePathError, resolve_within, validate_local_backup_path
@@ -23,7 +23,7 @@ I18N_PATH_NOT_ALLOWED = "i18n:backup.error_local_path_not_allowed"
 
 # EN: Snapshot staging holds files that are about to be archived, so it is never a valid destination.
 # JA: ステージングはアーカイブ直前のファイルを保持するため、保存先としては認めない。
-_STAGING_DIR_NAME = ".staging"
+STAGING_DIR_NAME = ".staging"
 
 # EN: Port assumed when the field is blank, so that filling in the default does not look like a new endpoint.
 # JA: 空欄時に使われるポート。既定値を明記しただけで別の接続先とみなさないために用いる。
@@ -57,7 +57,7 @@ def is_own_backup_area(path: Path, server_id: str) -> bool:
         parts = path.relative_to(own_root).parts
     except ValueError:
         return False
-    return own_root != _backup_root() and _STAGING_DIR_NAME not in parts
+    return own_root != _backup_root() and STAGING_DIR_NAME not in parts
 
 
 async def ensure_not_foreign_area(db: AsyncSession, server_id: str, path: Path) -> None:
@@ -119,7 +119,7 @@ def remote_delete_reference(backup: Any, target_id: str, extension: str) -> tupl
     JA: バックアップの遠隔コピーを示す (ファイル ID, ファイル名) を返す。不明な場合は空文字を返す。
         アップロードされた記録は名前を利用者が決めており、保存先へ送られてもいないため、名前から推測しない。
     """
-    from services.backup_runtime import parse_remote_artifacts
+    from services.backup_records import parse_remote_artifacts
 
     artifact = parse_remote_artifacts(getattr(backup, "remote_artifacts_json", None)).get(target_id) or {}
     file_id = str(artifact.get("file_id") or artifact.get("location") or "")
@@ -136,7 +136,7 @@ def is_recorded_local_copy(backup: Any, target_id: str, path: Path) -> bool:
     EN: Check that path is the exact local copy SectorTail recorded for this backup and target.
     JA: path が、このバックアップと保存先に対して SectorTail が記録したローカルコピーそのものかを確認する。
     """
-    from services.backup_runtime import parse_remote_artifacts
+    from services.backup_records import parse_remote_artifacts
 
     if backup is None:
         return False
@@ -157,7 +157,9 @@ async def is_trusted_archive(db: AsyncSession, server_id: str, sha256: str) -> b
     stmt = select(Backup).where(
         Backup.server_id == server_id,
         Backup.checksum_sha256 == sha256,
-        Backup.status == "done",
+        # EN: A held backup counts as failed only because no destination accepted it; its content was verified.
+        # JA: 一時保管中のバックアップは、保存先に届かなかったため失敗扱いなだけで、内容は検証済みである。
+        or_(Backup.status == "done", Backup.local_state == "held"),
     )
     return any(not is_manual_upload(row) for row in (await db.execute(stmt)).scalars().all())
 

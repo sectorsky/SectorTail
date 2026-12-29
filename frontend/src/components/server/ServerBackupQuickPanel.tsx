@@ -65,6 +65,8 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
     }
   }
 
+  const saved = backups.filter((backup) => !backup.status || backup.status === 'done').slice(0, 3)
+
   return (
     <SectionCard
       title={t('server_detail.backup_panel_title')}
@@ -82,11 +84,11 @@ export default function ServerBackupQuickPanel({ backups, creatingBackup, loadin
     >
       {loadingBackups ? (
         <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('server_detail.backup_loading')}</p>
-      ) : backups.length === 0 ? (
+      ) : saved.length === 0 ? (
         <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('server_detail.backup_empty')}</p>
       ) : (
         <ul className="space-y-2.5">
-          {backups.slice(0, 3).map((backup) => (
+          {saved.map((backup) => (
             <li key={backup.path} className="flex items-center gap-3 rounded-3xl surface-inset p-4">
               <div className="min-w-0 flex-1">
                 <p className="text-base font-extrabold text-gray-800 dark:text-white">{formatDateTZ(backup.created_at)}</p>

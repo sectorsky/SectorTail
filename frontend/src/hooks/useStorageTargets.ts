@@ -63,7 +63,7 @@ export function useStorageTargets({ value, onChange, serverId, profileId }: Opti
 
   const add = () => commit([...value, {
     id: uuidv4(),
-    name: `target-${value.length + 1}`,
+    name: t('backup.storage_target') + ` ${value.length + 1}`,
     storage_type: 'google_drive',
     remote_path: '',
     root_path_or_id: '',

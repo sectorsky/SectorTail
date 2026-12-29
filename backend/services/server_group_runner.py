@@ -92,8 +92,9 @@ _POLL_SECONDS = 1.0
 # JA: 接続を待ち受けない種別は、この時間動き続ければ準備完了とみなす。
 _SETTLE_SECONDS = 5.0
 _CANCEL_ALL_SECONDS = 120.0
-# EN: How long the ports of a stopped server may stay taken. A large server that had to be killed releases them late.
-# JA: 停止したサーバーのポートが空くまで待つ時間の上限。強制終了が必要だった大きなサーバーでは、解放が遅れるため。
+# EN: How long something may keep using the ports of a stopped server. A large server that had to be killed ends late.
+# JA: 停止したサーバーのポートを何かが使い続けているときに待つ時間の上限。強制終了が必要だった大きなサーバーは、
+#     終わるのが遅いため。
 _PORT_WAIT_SECONDS = 30.0
 
 
@@ -140,8 +141,12 @@ class GroupRun:
     finished_at: Optional[datetime] = None
     cancel_requested: bool = False
     notification_id: str = ""
-    killed: set[str] = field(default_factory=set)
+    hold: Optional[lifecycle_guard.GroupHold] = None
     task: Optional[asyncio.Task[None]] = None
+
+    @property
+    def killed(self) -> set[str]:
+        return self.hold.killed if self.hold is not None else set()
 
     @property
     def interrupted(self) -> bool:
@@ -276,6 +281,8 @@ def cancel_run(run: GroupRun) -> None:
     JA: 次のサーバーへ進む前に中止する。処理中のサーバーは、起動または停止を終えてから終わる。
     """
     run.cancel_requested = True
+    if run.hold is not None:
+        run.hold.cancelled = True
 
 
 async def cancel_all() -> None:
@@ -330,7 +337,8 @@ async def close_interrupted_notifications() -> None:
 async def _execute(run: GroupRun) -> None:
     try:
         with lifecycle_guard.hold_group(server.id for server in run.servers) as hold:
-            run.killed = hold.killed
+            run.hold = hold
+            hold.cancelled = run.cancel_requested
             await _announce_begin(run)
             if run.action in (STOP, RESTART):
                 await _stop_servers(run)
@@ -443,7 +451,7 @@ async def _stop_one(run: GroupRun, server: GroupRunServer) -> None:
 
 
 async def _start_one(run: GroupRun, server: GroupRunServer) -> None:
-    from services.minecraft_control import perform_server_start
+    from services.minecraft_control import RESULT_CANCELLED, perform_server_start
 
     started_here = False
     if _status(server.id) != "running":
@@ -458,6 +466,9 @@ async def _start_one(run: GroupRun, server: GroupRunServer) -> None:
                 result = await perform_server_start(
                     db, server.id, unattended=run.unattended, port_wait_seconds=_PORT_WAIT_SECONDS if run.action == RESTART else 0.0
                 )
+                if result.message == RESULT_CANCELLED:
+                    server.state = PENDING
+                    return
                 if not result.ok or result.message == crash_guard_service.RESULT_BLOCKED:
                     await _set_state(run, server, ERROR, result.message)
                     return
@@ -520,13 +531,17 @@ async def _answers(server: GroupRunServer) -> bool:
     host = properties.get("server-ip", "").strip() or "127.0.0.1"
     if capabilities.ping_protocol == "java_slp" and properties.get("enable-status", "").strip().lower() == "false":
         return await _accepts_tcp(host, server.port)
-    return await probe_server_protocol(server.server_type, server.port, host=host, timeout=2.0) is not None
+    if await probe_server_protocol(server.server_type, server.port, host=host, timeout=2.0) is not None:
+        return True
+    # EN: Bedrock can be set up to take connections over TCP. It then has no UDP port that would answer the question.
+    # JA: Bedrock は TCP で接続を受け付ける構成にもできる。その場合、問い合わせに答える UDP のポートがない。
+    return server.server_type == "bedrock" and await _accepts_tcp(host, server.port)
 
 
 async def _accepts_tcp(host: str, port: int) -> bool:
     """
-    EN: Readiness of a server that is set to leave status requests unanswered.
-    JA: 状態の問い合わせに答えない設定のサーバーが、接続を受け付けるかを調べる。
+    EN: Readiness of a server that leaves status requests unanswered.
+    JA: 状態の問い合わせに答えないサーバーが、接続を受け付けるかを調べる。
     """
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=2.0)

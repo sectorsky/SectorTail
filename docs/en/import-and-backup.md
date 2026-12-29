@@ -56,8 +56,41 @@ Archives can also be paused, continue after the tab was closed, and show their p
 - **Profile Scope, Format & Encryption**: Choose target inclusions/exclusions, archive format (`zip`, `tar.gz`, or `7z`), retention caps (`BACKUP_MAX_COUNT=10` by default; `0` follows that shared limit and `-1` keeps every backup), optional streaming `AES-256-GCM` + `Argon2id` archive encryption (`.enc` / `STENC1`, with legacy Fernet decryption fallback), and priority-ordered storage destinations (`/destinations/reorder`). *(Automated schedules are defined separately on `AutomationProfile` via `backup_run_profile`.)*
 - **Pre-Backup Checks & Execution**: Verify source readiness (`/check-source`), inspect active backup jobs, cancel in-flight jobs if necessary, and verify destination reachability (`/test-connection`) and remote directory trees (`/browse`, `/select-root`).
 - **Deleting Settings**: Backups made with a profile stay in the history after the profile is deleted.
+- **Trying again**: A failed transfer is tried again up to the number of times in the settings. `0` means it is not.
 - **Where Command Hooks Run**: Hooks that start with `say` are sent to the server console. `save-off`, `save-on`, and `save-all` are skipped because the backup already takes care of them. Everything else runs as a command on the host OS.
 - **Command Hooks Timeout**: Administrator backup command hooks execute with strict timeout ceilings (`BACKUP_COMMAND_HOOK_TIMEOUT_SECONDS=300`, range `1–3600` seconds).
+
+### Where Backups Are Saved
+
+"Local" means the device running SectorTail.
+
+| Choice | Where Backups Stay | Suited To |
+|---|---|---|
+| **Local only** | Locally | Saving and restoring quickly |
+| **Local and elsewhere** | Locally and at the destinations you add | Being prepared for a broken device |
+| **Elsewhere only** | Only at the destinations you add | Little local space |
+
+With "Elsewhere only", the local file is deleted after the size at the destination has been checked. Where the service reports a hash, that is compared too. With "Read it back after saving", the whole file is read once more to check its contents, which takes about twice the traffic.
+
+- **Some destinations fail**: The copies that arrived stay, and the backup is marked "Partly failed".
+- **All destinations fail**: Only the latest backup is held locally. Choose "Send again" or "Discard" in the history. It disappears by itself after the next successful backup. Automations and alerts treat this as a failure.
+- **Number kept**: Only successful backups count. If this backup fails, no older one is deleted.
+
+### Saving Without Local Space (Writing Directly)
+
+With "Elsewhere only", you can also choose how backups are made.
+
+| | Make Locally, Then Send (Recommended) | Write Directly |
+|---|---|---|
+| Local space | One backup, only while it is being made | None |
+| When it fails partway | It can be sent again from the local file | Nothing is left of that backup |
+| Server | Keeps running | Keeps running or is stopped (a running Bedrock server is stopped) |
+| Formats | All | `zip`, `tar.gz` |
+| Destinations | All | The first cannot be OneDrive |
+
+- **While the server keeps running**: Minecraft's autosave is paused until the world has been read, for 15 minutes at most. You can change this limit. If the time is likely to run out, the backup is cancelled and autosave resumes. If the server is killed in the meantime, changes made since the pause may be lost. With a slow connection or a large world, stop the server instead.
+- **Several destinations**: The backup is written to the first one (the relay source). Autosave then resumes, and the other destinations are supplied from there. If that fails, the first copy stays and the backup is marked "Partly failed". Reorder the list to change the relay source. OneDrive cannot be one, because it does not accept files whose size is not yet known.
+- **Partly written files**: Anything a failure or crash leaves at a destination is deleted at the next start or backup.
 
 ---
 
@@ -86,12 +119,31 @@ Archives can also be paused, continue after the tab was closed, and show their p
 - **All users**: Another server's backup folder cannot be used as a destination. If an existing profile points at one, saving to that destination fails, so change the setting.
 - **Changing the endpoint**: After changing the type, host, or port, enter the password or key again.
 
+### After Deleting Settings or a Destination
+
+If some backups exist only there, SectorTail keeps just the connection details, encrypted, so that you can still get them back. The confirmation shows how many there are.
+
+- The details are deleted by themselves once no such backup is left. Backups you deleted at the destination yourself can be taken out with "Remove from history".
+- "Connections kept for old backups" on the backup screen lists what is kept and lets you delete it.
+- To delete them at once, turn on "Delete the connection right away as well" in the confirmation. Those backups can then no longer be restored from the screen.
+
 ---
 
 ## 4. Preview, Download & Safe Restore Workflow
 
-1. **Archive Inspection (`/api/backup/{server_id}/preview`)**: Inspect archive contents safely before overwriting active server files.
-2. **Encrypted/Safe Download via POST One-Time Ticket**: Call `POST /api/backup/{server_id}/download-ticket` (`{ path, decrypt, password }`) so decryption passwords stay inside encrypted-in-transit POST bodies rather than URL query strings, then fetch `GET /api/backup/{server_id}/download?ticket=...` (authenticated user must hold `server.backup.read` and match the ticket issuer; query-string `password` parameters are rejected with HTTP `400`).
+1. **Archive Inspection (`/api/backup/{server_id}/preview`)**: Inspect archive contents safely before overwriting active server files. For a ZIP elsewhere, only the necessary parts are read. TAR and 7Z archives, and anything on FTP or FTPS, are fetched as a whole first. You can restore everything without waiting for the list.
+2. **Encrypted/Safe Download via POST One-Time Ticket**: Call `POST /api/backup/{server_id}/download-ticket` (`{ path, decrypt, password }`) so decryption passwords stay inside encrypted-in-transit POST bodies rather than URL query strings, then fetch `GET /api/backup/{server_id}/download?ticket=...` (authenticated user must hold `server.backup.read` and match the ticket issuer; query-string `password` parameters are rejected with HTTP `400`). A wrong decryption password answers `400` when the ticket is requested. A backup that exists only elsewhere is fetched first, and the download then starts. The fetched file is deleted 30 minutes after its last use.
 3. **Stop-Guarded Restore (`/api/backup/{server_id}/restore`)**: Verify server status before restoring so live Minecraft world chunks are never corrupted mid-write. Always verify world integrity on startup after restoration.
 4. **Backups before world resets (`BACKUP_DIR/dimension_resets/`)**: Made before manual and automated resets and restored from the world management screen. They do not appear in the regular backup history. Backups of manual resets are never deleted automatically. Those of automated resets are deleted from the oldest once the configured number is exceeded. Terrain-only backups in the storage format used before 26.1 cannot be restored to a world that has moved to the 26.1 format.
 5. **Launch Files**: When a non-admin restores an archive that cannot be confirmed as created by SectorTail, such as a manual upload, launch files like `run.sh` and `user_jvm_args.txt` are not restored and the current ones remain. The completion notification shows how many were skipped. To restore launch files as well, have an administrator run the restore.
+
+### How Restoring From Elsewhere Works
+
+1. The archive is fetched and compared with the recorded SHA-256. If they differ, the restore ends without touching the server. The limits for size, number of files, and compression ratio, shared with imports, are checked here too.
+2. The server is stopped, a copy of its current state is made, and the files are restored. The server keeps running until the archive has been fetched and checked.
+
+**When local space is short**, you can agree to restore straight from the destination. The whole archive is read once first to check it, so this takes about twice the traffic and time.
+
+- The copy of the current state is made at the same destination. It can be deleted automatically after the restore, or later from the history. It cannot be made on OneDrive.
+- 7Z archives, and anything on FTP or FTPS, cannot be restored this way. Free up some space instead.
+- If the connection is lost partway, old and new files are mixed. That server cannot start until you restore again or allow starting on the backup screen.

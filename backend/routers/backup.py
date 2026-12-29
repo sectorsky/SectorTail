@@ -18,6 +18,7 @@ import logging
 import os
 import shutil
 import tempfile
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Optional
@@ -26,12 +27,13 @@ from urllib.parse import urlparse
 from core.config import settings
 from core.csrf import is_allowed_origin
 from core.dependencies import DbSession
+from core.i18n_helper import _i18n_param
 from core.security import require_permission, require_reauth, require_server_permission
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from models import Backup, BackupProfile, MinecraftServer, Notification, User
 from schemas import BackupProfileCreate
-from services import audit_service, backup_service, download_ticket_service
+from services import audit_service, backup_connections, backup_fetch, backup_service, download_ticket_service
 from services.audit_service import AuditAction
 from services.backup_archiver import calculate_hashes, resolve_recommended_backup_targets
 from services.backup_destinations import (
@@ -47,13 +49,17 @@ from services.backup_destinations import (
     reorder_targets,
     store_oauth_tokens_ref,
 )
-from services.backup_history import resolve_destination_source
+from services.backup_direct import DIRECT_FORMATS, supports_direct
+from services.backup_fetch import ArchiveSource
+from services.backup_history import join_remote
+from services.backup_progress import _SubReporter
+from services.backup_records import LOCAL_HELD, STATUS_RUNNING, archive_file_name, has_local_file
+from services.backup_restore import read_incomplete_restore
 from services.backup_runtime import (
     decrypt_file_to,
     decrypt_profile_password,
     encrypt_profile_password,
     is_encrypted_backup_file,
-    parse_remote_artifacts,
 )
 from services.backup_scope import (
     backup_area_owner,
@@ -64,13 +70,19 @@ from services.backup_scope import (
     is_recorded_local_copy,
     local_target_path,
 )
+from services.backup_space import InsufficientSpaceError, ensure_space, make_work_dir
 from services.backup_state import (
+    BackupCancelled,
+    clear_cancel_event,
+    get_cancel_event,
+    get_lock,
     is_job_running,
     register_cancel_event,
     request_cancel,
 )
 from services.notification_service import NotificationService
 from services.path_safety import UnsafePathError, validate_local_backup_path
+from services.storage import ADAPTERS
 from services.storage_service import StorageService
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -306,7 +318,14 @@ def _rewrite_targets_for_save(
 def _profile_to_ui_dict(
     profile: BackupProfile,
     vault_providers: set[str] | frozenset[str] = frozenset(),
+    dependents: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
+    # EN: Backups that exist only at a destination of this profile, for the questions asked before deleting it.
+    # JA: この設定の保存先にしかないバックアップ。設定や保存先を消す前の確認で使う。
+    counts = {
+        str(target.get("id")): (dependents or {}).get(str(target.get("id")), set())
+        for target in StorageService.normalize_targets(profile.storage_targets)
+    }
     data: dict[str, Any] = {
         "id": profile.id,
         "server_id": profile.server_id,
@@ -330,6 +349,13 @@ def _profile_to_ui_dict(
         "encryption_password": _MASK_PLACEHOLDER if getattr(profile, "encryption_password", "") else "",
         "has_encryption_password": bool(getattr(profile, "encryption_password", "")),
         "remote_retention_enabled": bool(getattr(profile, "remote_retention_enabled", True)),
+        "keep_local": bool(profile.keep_local),
+        "write_mode": profile.write_mode,
+        "direct_server_mode": profile.direct_server_mode,
+        "freeze_limit_minutes": profile.freeze_limit_minutes,
+        "verify_readback": bool(profile.verify_readback),
+        "external_only_count": len(set().union(*counts.values())),
+        "external_only_by_target": {target_id: len(ids) for target_id, ids in counts.items() if ids},
         "created_at": _iso(profile.created_at),
     }
     return data
@@ -409,7 +435,8 @@ async def list_profiles(
         for c in vault_clients
         if c.get("client_id") and c.get("has_client_secret")
     }
-    return [_profile_to_ui_dict(p, vault_providers=vault_providers) for p in profiles]
+    dependents = await backup_connections.dependents_by_target(db, server_id)
+    return [_profile_to_ui_dict(p, vault_providers=vault_providers, dependents=dependents) for p in profiles]
 
 
 def _enforce_admin_command_tasks(current_user: User, data: dict[str, Any]) -> bool:
@@ -439,6 +466,25 @@ def _validate_profile_storage_path(data: dict[str, Any]) -> None:
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
     data["storage_path"] = str(resolved)
+
+
+def _validate_destinations(data: dict[str, Any]) -> None:
+    """
+    EN: Refuse settings that would save nothing anywhere, or that ask for direct writing where it is impossible.
+    JA: どこにも保存されない設定と、直接書き込みができない組み合わせの設定を拒否する。
+    """
+    if data["keep_local"]:
+        data["write_mode"] = "staged"
+        return
+    targets = [t for t in StorageService.normalize_targets(data.get("storage_targets")) if t.get("is_enabled")]
+    if not targets:
+        raise HTTPException(400, detail="i18n:backup.error_no_destination")
+    if data["write_mode"] != "direct":
+        return
+    if data["format"] not in DIRECT_FORMATS:
+        raise HTTPException(400, detail="i18n:backup.error_direct_format")
+    if not any(supports_direct(str(target.get("storage_type") or "")) for target in targets):
+        raise HTTPException(400, detail="i18n:backup.error_direct_no_destination")
 
 
 def _is_admin(user: User) -> bool:
@@ -571,6 +617,7 @@ async def create_profile(
         data["encryption_password"] = ""
     else:
         data["encryption_password"] = encrypt_profile_password(raw_pw)
+    _validate_destinations(data)
     data["storage_targets"] = _rewrite_targets_for_save(data.get("storage_targets"), None, user_id=current_user.id)
     profile = BackupProfile(server_id=server_id, **data)
     db.add(profile)
@@ -611,6 +658,8 @@ async def update_profile(
         data["encryption_password"] = encrypt_profile_password(str(raw_pw))
     else:
         data["encryption_password"] = ""
+    _validate_destinations(data)
+    previous = StorageService.normalize_targets(profile.storage_targets)
     data["storage_targets"] = _rewrite_targets_for_save(
         data.get("storage_targets"),
         profile.storage_targets,
@@ -618,6 +667,8 @@ async def update_profile(
     )
     for key, value in data.items():
         setattr(profile, key, value)
+    current = StorageService.normalize_targets(profile.storage_targets)
+    await backup_connections.retain_replaced(db, server_id, previous, current)
     audit_service.record(
         db,
         AuditAction.BACKUP_PROFILE_UPDATE,
@@ -636,11 +687,23 @@ async def delete_profile(
     *,
     server_id: str,
     profile_id: str,
+    purge_connections: Annotated[bool, Query(description="Forget the credentials even if backups depend on them")] = False,
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
+    """
+    EN: Delete backup settings. Connections that backups without a local copy depend on are retained, unless the caller
+        asks to forget them at once.
+    JA: バックアップ設定を削除する。ローカルにないバックアップが依存する接続情報は保持する。呼び出し側が指定した場合は、
+        接続情報もすぐに消す。
+    """
     profile = await _get_profile(db, server_id, profile_id)
     profile_name = profile.name
+    retained = 0
+    if not purge_connections:
+        retained = await backup_connections.retain(
+            db, server_id, StorageService.normalize_targets(profile.storage_targets)
+        )
     # EN: Saved backups outlive their settings, so detach them before the row they refer to disappears.
     # JA: 保存済みのバックアップは設定を消しても残すため、参照先の行が消える前に関連付けを外す。
     await db.execute(
@@ -655,7 +718,46 @@ async def delete_profile(
         AuditAction.BACKUP_PROFILE_DELETE,
         actor=current_user,
         target=profile_name,
-        detail={"profile_id": profile_id},
+        detail={"profile_id": profile_id, "retained_connections": retained, "purged": purge_connections},
+        server_id=server_id,
+    )
+    await db.commit()
+    return {"message": "Deleted", "retained_connections": retained}
+
+
+@router.get("/{server_id}/connections")
+async def list_retained_connections(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
+):
+    """
+    EN: List connections that no settings use any more but some backups still need, without their credentials.
+    JA: どの設定からも外れたものの、バックアップのために保持している接続情報を、認証情報を除いて一覧にする。
+    """
+    dependents = await backup_connections.dependents_by_target(db, server_id)
+    return {
+        "connections": await backup_connections.list_retained(db, server_id),
+        "external_only_count": len(set().union(*dependents.values())),
+    }
+
+
+@router.delete("/{server_id}/connections/{connection_id}")
+async def delete_retained_connection(
+    *,
+    server_id: str,
+    connection_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
+):
+    if not await backup_connections.purge(db, server_id, connection_id):
+        raise HTTPException(404, detail="i18n:backup.destination.browserDestinationNotFound")
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_CONNECTION_DELETE,
+        actor=current_user,
+        target=connection_id,
         server_id=server_id,
     )
     await db.commit()
@@ -681,67 +783,93 @@ async def list_backups(
     return {"backups": items}
 
 
-async def _validate_server_backup_access(
-    db: AsyncSession,
-    server_id: str,
-    backup_path: str,
-    source: dict[str, Any] | None = None,
-    *,
-    current_user: User,
-) -> tuple[Backup | None, Path | None]:
+async def _find_record(db: AsyncSession, server_id: str, backup_id: Any, path: str) -> Backup | None:
     """
-    EN: Verify backup path ownership and local directory containment for preview, restore, check, and download.
-    JA: プレビュー・復元・存在確認・ダウンロード対象バックアップのサーバー所有権およびローカル許可ディレクトリ境界を検証する。
+    EN: Find a backup of this server by ID, or by its path when the caller has no ID.
+    JA: このサーバーのバックアップを ID で探す。呼び出し側に ID がない場合は、パスで探す。
     """
-    record: Backup | None = None
-    if backup_path:
-        bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
-        record = bak_row.scalar_one_or_none()
-
-    kind = (source or {}).get("kind") or "local"
-    if kind == "local":
-        if not backup_path:
-            return record, None
-        raw_p = Path(backup_path)
-        if raw_p.is_symlink():
-            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        resolved = validate_local_backup_path(backup_path)
+    query = select(Backup).where(Backup.server_id == server_id)
+    if backup_id:
+        record = await db.scalar(query.where(Backup.id == str(backup_id)))
         if record is None:
-            server_root = (Path(settings.BACKUP_DIR) / server_id).resolve()
-            if not resolved.is_relative_to(server_root):
-                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-        return record, resolved
+            raise HTTPException(404, detail="i18n:backup.preview_source_missing")
+        return record
+    return await db.scalar(query.where(Backup.path == path).limit(1)) if path else None
 
-    if kind == "destination":
-        dest = (source or {}).get("destination") or {}
-        if dest.get("storage_type") == "local":
-            root_raw = local_target_path(dest)
-            remote_raw = str((source or {}).get("remote_path") or "").strip()
-            resolved_root: Path | None = None
-            resolved_remote: Path | None = None
-            if root_raw:
-                if Path(root_raw).is_symlink():
-                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-                resolved_root = validate_local_backup_path(root_raw)
-                await ensure_not_foreign_area(db, server_id, resolved_root)
-            if remote_raw:
-                if Path(remote_raw).is_symlink():
-                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-                resolved_remote = validate_local_backup_path(remote_raw)
-                await ensure_not_foreign_area(db, server_id, resolved_remote)
-                if resolved_root is not None and not resolved_remote.is_relative_to(resolved_root):
-                    raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-            # EN: A shared root also holds other servers' archives, so non-admins may open only copies recorded here.
-            # JA: 共有ルートには他サーバーのアーカイブも置かれるため、非管理者には記録済みのコピーだけを許可する。
-            if not _is_admin(current_user) and (
-                resolved_remote is None
-                or not (
-                    is_own_backup_area(resolved_remote, server_id)
-                    or is_recorded_local_copy(record, str(dest.get("id") or ""), resolved_remote)
-                )
-            ):
-                raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
-    return record, None
+
+def _local_archive(server_id: str, record: Backup | None, path: str) -> Path:
+    """
+    EN: Return the resolved local path of an archive. Unrecorded files must lie in this server's own backup folder.
+    JA: アーカイブのローカルパスを解決して返す。記録のないファイルは、このサーバー専用のバックアップフォルダに限る。
+    """
+    if not path or Path(path).is_symlink():
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    resolved = validate_local_backup_path(path)
+    if record is None and not resolved.is_relative_to((Path(settings.BACKUP_DIR) / server_id).resolve()):
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    return resolved
+
+
+async def _authorize_folder_copy(
+    db: AsyncSession, current_user: User, server_id: str, record: Backup | None, source: ArchiveSource
+) -> None:
+    """
+    EN: Keep reads from a local folder inside its configured root and away from other servers' backups.
+    JA: フォルダの保存先からの読み取りを、設定されたルートの中に限定し、他サーバーのバックアップから遠ざける。
+    """
+    target = source.target or {}
+    if target.get("storage_type") != "local":
+        return
+    root_raw = local_target_path(target)
+    path_raw = source.file_id.removeprefix("file://") or join_remote(root_raw, source.name)
+    if any(raw and Path(raw).is_symlink() for raw in (root_raw, path_raw)):
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    path = validate_local_backup_path(path_raw)
+    await ensure_not_foreign_area(db, server_id, path)
+    recorded = is_recorded_local_copy(record, str(target.get("id") or ""), path)
+    if root_raw:
+        root = validate_local_backup_path(root_raw)
+        await ensure_not_foreign_area(db, server_id, root)
+        # EN: A recorded copy stays readable after the folder of the destination was changed.
+        # JA: 記録済みのコピーは、保存先のフォルダを変更した後も読める。
+        if not recorded and not path.is_relative_to(root):
+            raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+    # EN: A shared root also holds other servers' archives, so non-admins may open only copies recorded here.
+    # JA: 共有ルートには他サーバーのアーカイブも置かれるため、非管理者には記録済みのコピーだけを許可する。
+    if not _is_admin(current_user) and not recorded and not is_own_backup_area(path, server_id):
+        raise UnsafePathError("i18n:backup.error_local_path_not_allowed")
+
+
+async def _resolve_source(
+    db: AsyncSession, current_user: User, server_id: str, body: dict[str, Any], record: Backup | None
+) -> ArchiveSource:
+    """
+    EN: Turn the requested source into an archive this user may read. Local is the default.
+    JA: リクエストで指定された取り出し元を、この利用者が読めるアーカイブに変換する。省略時はローカルとする。
+    """
+    raw = body.get("source")
+    payload = raw if isinstance(raw, dict) else {}
+    backup_path = str(record.path if record is not None else body.get("path") or "")
+    if (payload.get("kind") or "local") == "local":
+        path = _local_archive(server_id, record, str(payload.get("remote_path") or "") if record is None else backup_path)
+        return ArchiveSource(name=path.name, path=str(path), backup_id=record.id if record is not None else "")
+    target_id = str(payload.get("destination_id") or payload.get("target_id") or "")
+    if not target_id:
+        raise HTTPException(400, detail="destination_id is required for destination source")
+    if record is None and not body.get("profile_id"):
+        raise HTTPException(400, detail="profile is required for destination source")
+    source = await backup_service.resolve_archive(
+        db,
+        server_id,
+        record,
+        target_id,
+        file_name=str(payload.get("remote_filename") or ""),
+        location=str(payload.get("remote_path") or ""),
+    )
+    if source is None:
+        raise HTTPException(404, detail="i18n:backup.destination.browserDestinationNotFound")
+    await _authorize_folder_copy(db, current_user, server_id, record, source)
+    return source
 
 
 @router.post("/{server_id}/check-source")
@@ -756,50 +884,25 @@ async def check_backup_source(
     EN: Re-verify existence and accessibility of a specific backup restore source.
     JA: 指定されたリストア元バックアップの実存およびアクセス可能性を再確認する。
     """
-    source = body.get("source") or {}
-    profile_id = body.get("profile_id")
-    profile_targets_raw: str | None = None
-    profile: BackupProfile | None = None
-    if profile_id:
-        profile = await _get_profile(db, server_id, str(profile_id))
-        profile_targets_raw = profile.storage_targets
-
-    src_kind = (source or {}).get("kind") or "local"
-    local_check_path = str((source or {}).get("remote_path") or body.get("path") or "").strip()
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    if body.get("profile_id"):
+        await _get_profile(db, server_id, str(body["profile_id"]))
     try:
-        if src_kind == "local" and local_check_path:
-            await _validate_server_backup_access(
-                db, server_id, local_check_path, {"kind": "local"}, current_user=current_user
-            )
-        elif src_kind != "local" and profile is not None:
-            # EN: Validate the path that is actually probed, which is derived from the target rather than sent as is.
-            # JA: 実際に確認するパスは保存先から導出されるため、送信値ではなくその導出結果を検証する。
-            resolved_source = resolve_destination_source(
-                profile_targets_raw,
-                body.get("path") or "",
-                body.get("name") or "",
-                body.get("format") or "",
-                source,
-            )
-            if resolved_source is not None and resolved_source[0].get("storage_type") == "local":
-                await _validate_server_backup_access(
-                    db,
-                    server_id,
-                    str(body.get("path") or ""),
-                    {"kind": "destination", "destination": resolved_source[0], "remote_path": resolved_source[1]},
-                    current_user=current_user,
-                )
+        source = await _resolve_source(db, current_user, server_id, body, record)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
-
-    result = await backup_service.refresh_source_existence(
-        profile_targets_raw,
-        body.get("path") or "",
-        body.get("name") or "",
-        body.get("format") or "",
-        source,
-    )
-    return result
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return {"available": False, "unavailable_reason": "disconnected", "size_bytes": None}
+        raise
+    if source.is_remote:
+        return await backup_service.check_copy(db, server_id, source)
+    exists = os.path.isfile(source.path)
+    return {
+        "available": exists,
+        "unavailable_reason": None if exists else "missing",
+        "size_bytes": os.path.getsize(source.path) if exists else None,
+    }
 
 
 @router.post("/{server_id}/profiles/{profile_id}/run")
@@ -876,7 +979,7 @@ async def cancel_backup_job(
         select(Notification).where(
             Notification.id == notif_id,
             Notification.server_id == server_id,
-            Notification.type == "backup",
+            Notification.type.in_(("backup", "restore")),
         )
     )
     notif = notif_row.scalar_one_or_none()
@@ -891,6 +994,11 @@ async def cancel_backup_job(
             status_code=409,
             detail="i18n:notifications.cancel_failed_already_done",
         )
+
+    if notif.type == "restore" and get_cancel_event(notif_id) is None:
+        # EN: The files are being replaced already; stopping halfway would leave the server broken.
+        # JA: すでにファイルの置き換えが始まっており、途中で止めるとサーバーが壊れた状態になる。
+        raise HTTPException(409, detail="i18n:backup.error_restore_too_late_to_cancel")
 
     accepted = request_cancel(notif_id)
     if not accepted:
@@ -924,78 +1032,29 @@ async def get_server_status(
     db: DbSession,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
 ):
-    return await backup_service.check_server_running(server_id)
+    server = await db.get(MinecraftServer, server_id)
+    marker = read_incomplete_restore(server) if server is not None else {}
+    # EN: The mark is also set while a restore is replacing files, which is not a problem to report.
+    # JA: 印は復元がファイルを置き換えている間も付くが、その状態は問題として知らせない。
+    interrupted = bool(marker) and not get_lock(server_id).locked()
+    return {
+        **await backup_service.check_server_running(server_id),
+        "incomplete_restore": {"name": marker.get("name", ""), "backup_id": marker.get("backup_id", "")}
+        if interrupted
+        else None,
+    }
 
 
-def _resolve_restore_source(
-    profile: BackupProfile | None,
-    source_payload: Any,
-    fallback_path: str,
-    backup_record: Backup | None = None,
-) -> dict[str, Any]:
-    if not isinstance(source_payload, dict):
-        return {"kind": "local", "remote_path": fallback_path}
-    kind = source_payload.get("kind") or "local"
-    if kind == "local":
-        return {
-            "kind": "local",
-            "remote_path": source_payload.get("remote_path") or fallback_path,
-        }
-    if kind == "destination":
-        if profile is None:
-            raise HTTPException(400, detail="profile is required for destination source")
-        target_id = source_payload.get("destination_id") or source_payload.get("target_id")
-        if not target_id:
-            raise HTTPException(400, detail="destination_id is required for destination source")
-        target = find_target(profile.storage_targets, str(target_id))
-        if target is None:
-            raise HTTPException(
-                404,
-                detail="i18n:backup.destination.browserDestinationNotFound",
-            )
-        normalized = StorageService.normalize_targets([target])
-        if not normalized:
-            raise HTTPException(400, detail="destination is invalid")
-        resolved = normalized[0]
-        artifacts = parse_remote_artifacts(getattr(backup_record, "remote_artifacts_json", None))
-        art = artifacts.get(str(target_id)) or {}
-        artifact_file_id = str(art.get("file_id") or "")
-        explicit_remote = source_payload.get("remote_path") or ""
-        storage_type = resolved.get("storage_type")
-        if artifact_file_id and storage_type in {"google_drive", "onedrive"}:
-            remote_path = artifact_file_id
-        else:
-            remote_path = explicit_remote or _join_remote(
-                resolved.get("remote_path", ""),
-                source_payload.get("remote_filename") or os.path.basename(fallback_path or ""),
-            )
-        return {
-            "kind": "destination",
-            "destination": resolved,
-            "remote_path": remote_path,
-        }
-    raise HTTPException(400, detail=f"unsupported source kind: {kind}")
-
-
-def _join_remote(root: str, name: str) -> str:
-    root = (root or "").rstrip("/\\")
-    name = (name or "").lstrip("/\\")
-    if not root:
-        return name
-    if not name:
-        return root
-    return f"{root}/{name}"
-
-
-async def _resolve_profile_for_source(
-    db: AsyncSession,
-    server_id: str,
-    body: dict,
+async def _profile_of(
+    db: AsyncSession, server_id: str, body: dict[str, Any], record: Backup | None
 ) -> BackupProfile | None:
-    profile_id = body.get("profile_id")
-    if not profile_id:
+    if body.get("profile_id"):
+        return await _get_profile(db, server_id, str(body["profile_id"]))
+    if record is None or not record.profile_id:
         return None
-    return await _get_profile(db, server_id, str(profile_id))
+    return await db.scalar(
+        select(BackupProfile).where(BackupProfile.id == record.profile_id, BackupProfile.server_id == server_id)
+    )
 
 
 @router.post("/{server_id}/preview")
@@ -1010,31 +1069,18 @@ async def preview_backup(
     EN: Preview contents and metadata of an archive before initiating restore.
     JA: リストア実行前にアーカイブ内のファイル構成とメタデータをプレビューする。
     """
-    backup_path = body.get("path", "")
-    bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
-    backup_record = bak_row.scalar_one_or_none()
-    profile = await _resolve_profile_for_source(db, server_id, body)
-    if profile is None and backup_record and backup_record.profile_id:
-        prof_row = await db.execute(
-            select(BackupProfile).where(
-                BackupProfile.id == backup_record.profile_id,
-                BackupProfile.server_id == server_id,
-            )
-        )
-        profile = prof_row.scalar_one_or_none()
-    source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    profile = await _profile_of(db, server_id, body, record)
     try:
-        await _validate_server_backup_access(db, server_id, backup_path, source, current_user=current_user)
-    except UnsafePathError:
-        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
-    if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
-        await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
-    password = body.get("password") or body.get("decryption_password")
-    try:
+        source = await _resolve_source(db, current_user, server_id, body, record)
+        if source.target is not None:
+            await StorageService.ensure_oauth_credentials(source.target, db=db, refresh_if_expired=True)
+            await backup_connections.save_refreshed_tokens(db, server_id, [source.target])
         return await backup_service.preview_backup(
-            backup_path,
+            record.path if record is not None else str(body.get("path") or ""),
+            server_id=server_id,
             source=source,
-            decryption_password=password,
+            decryption_password=body.get("password") or body.get("decryption_password"),
             profile=profile,
         )
     except UnsafePathError as exc:
@@ -1044,6 +1090,10 @@ async def preview_backup(
             404,
             detail="i18n:backup.preview_source_missing",
         ) from exc
+    except PermissionError as exc:
+        raise HTTPException(400, detail="i18n:backup.preview_source_unauthorized") from exc
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
@@ -1078,35 +1128,23 @@ async def restore_backup(
     server = result.scalar_one_or_none()
     if not server:
         raise HTTPException(404, detail="Server not found")
-    backup_path = body.get("path", "")
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    backup_path = str(record.path if record is not None else body.get("path") or "")
+    if record is not None and record.status == STATUS_RUNNING:
+        raise HTTPException(409, detail="i18n:backup.error_backup_in_progress")
     options = dict(body.get("options") or {})
     if "create_safety_backup" in body and "create_safety_backup" not in options:
         options["create_safety_backup"] = bool(body.get("create_safety_backup"))
-
-    bak_row = await db.execute(select(Backup).where(Backup.server_id == server_id, Backup.path == backup_path))
-    backup_record = bak_row.scalar_one_or_none()
-    profile = await _resolve_profile_for_source(db, server_id, body)
-    if profile is None and backup_record and backup_record.profile_id:
-        prof_row = await db.execute(
-            select(BackupProfile).where(
-                BackupProfile.id == backup_record.profile_id,
-                BackupProfile.server_id == server_id,
-            )
-        )
-        profile = prof_row.scalar_one_or_none()
-    source = _resolve_restore_source(profile, body.get("source"), backup_path, backup_record=backup_record)
+    profile = await _profile_of(db, server_id, body, record)
     try:
-        await _validate_server_backup_access(db, server_id, backup_path, source, current_user=current_user)
+        source = await _resolve_source(db, current_user, server_id, body, record)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
-    if source.get("kind") == "destination" and isinstance(source.get("destination"), dict):
-        await StorageService.ensure_oauth_credentials(source["destination"], db=db, refresh_if_expired=True)
-    if not options.get("decryption_password") and body.get("password"):
-        options["decryption_password"] = body.get("password")
-    if not options.get("decryption_password") and profile is not None:
-        prof_pw = decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
-        if prof_pw:
-            options["decryption_password"] = prof_pw
+    if source.target is not None:
+        await StorageService.ensure_oauth_credentials(source.target, db=db, refresh_if_expired=True)
+        await backup_connections.save_refreshed_tokens(db, server_id, [source.target])
+    options["decryption_password"] = options.get("decryption_password") or body.get("password") or ""
+    options["_profile"] = profile
     options["source"] = source
     options["protect_launch_files"] = not _is_admin(current_user)
 
@@ -1115,7 +1153,7 @@ async def restore_backup(
         type="restore",
         # ハードコード英語 ("Restore: ...") を i18n キー形式へ変更。
         title=(
-            f"i18n:backup.notif_restore_title?name={os.path.basename(backup_path) or source.get('remote_path', '')}"
+            f"i18n:backup.notif_restore_title?name={_i18n_param(source.name)}"
         ),
         message="i18n:backup.notif.restore_starting",
         server_id=server_id,
@@ -1149,6 +1187,9 @@ async def restore_backup(
                 options,
             )
             if result_data.get("success"):
+                safety_id = result_data.get("safety_backup_id")
+                if safety_id and options.get("discard_safety_copy"):
+                    await _discard_safety_copy(session, server_id, str(safety_id))
                 skipped = int(result_data.get("skipped_launch_files") or 0)
                 await NotificationService.update(
                     session,
@@ -1161,22 +1202,13 @@ async def restore_backup(
                         else "i18n:backup.notif.restore_completed"
                     ),
                 )
-            else:
-                err = result_data.get("error") or "i18n:backup.notif.restore_failed?error=unknown"
-                if not result_data.get("needs_confirmation"):
-                    await NotificationService.update(
-                        session,
-                        notif.id,
-                        status="failed",
-                        message=err,
-                    )
 
     audit_service.record(
         db,
         AuditAction.BACKUP_RESTORE,
         actor=current_user,
         target=os.path.basename(backup_path),
-        detail={"notification_id": notif.id, "source_kind": source.get("kind")},
+        detail={"notification_id": notif.id, "source_kind": "destination" if source.is_remote else "local"},
         server_id=server_id,
     )
     await db.commit()
@@ -1185,12 +1217,215 @@ async def restore_backup(
         "message": "Restore started",
         "notification_id": notif.id,
         "source": {
-            "kind": source.get("kind"),
-            "storage_type": (source.get("destination") or {}).get("storage_type")
-            if source.get("kind") == "destination"
-            else "local",
+            "kind": "destination" if source.target is not None else "local",
+            "storage_type": source.target.get("storage_type") if source.target is not None else "local",
         },
     }
+
+
+async def _discard_safety_copy(db: AsyncSession, server_id: str, backup_id: str) -> None:
+    record = await db.get(Backup, backup_id)
+    if record is not None and record.server_id == server_id:
+        await backup_service.delete_backup(db, record, record.path, server_id=server_id, delete_remote=True)
+
+
+@router.post("/{server_id}/restore-plan")
+async def plan_backup_restore(
+    *,
+    server_id: str,
+    body: Annotated[dict, Body()] = ...,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.restore"))],  # noqa: F821
+):
+    """
+    EN: Tell how a restore would work before it starts: fetched first, straight from the destination, or not at all.
+    JA: 復元を始める前に、その方式を返す。先に取得する、保存先から直接戻す、実行できない、のいずれかになる。
+    """
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    try:
+        source = await _resolve_source(db, current_user, server_id, body, record)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    return await backup_service.plan_restore(server_id, source)
+
+
+@router.delete("/{server_id}/restore-state")
+async def clear_incomplete_restore(
+    *,
+    server_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.restore"))],  # noqa: F821
+):
+    """
+    EN: Allow the server to start although a restore was cut short, for when the archive can no longer be reached.
+    JA: 復元が途中で止まったサーバーの起動を許可する。アーカイブにもう届かず、復元をやり直せない場合に使う。
+    """
+    server = await db.get(MinecraftServer, server_id)
+    if server is None:
+        raise HTTPException(404, detail="Server not found")
+    if get_lock(server_id).locked():
+        raise HTTPException(409, detail="i18n:backup.error_backup_in_progress")
+    server.incomplete_restore_json = ""
+    audit_service.record(
+        db, AuditAction.BACKUP_RESTORE_STATE_CLEAR, actor=current_user, target=server.name, server_id=server_id
+    )
+    await db.commit()
+    return {"message": "Cleared"}
+
+
+def _start_fetch(server_id: str, source: ArchiveSource, notif_id: str) -> Callable[[], Awaitable[None]]:
+    async def _run() -> None:
+        reporter = _SubReporter(None, notif_id, base=0, span=100, label_key="backup.sub.restore_fetching")
+        reporter.start()
+        status, message = "success", "i18n:backup.notif.fetch_done"
+        try:
+            await backup_fetch.fetch(server_id, source, reporter.emit)
+        except BackupCancelled:
+            status, message = "cancelled", "i18n:backup.notif.cancelled"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Fetching backup %s failed: %s", source.name, str(exc))
+            status, message = "failed", f"i18n:backup.notif.restore_fetch_failed?error={_i18n_param(str(exc))}"
+        finally:
+            await reporter.settle()
+            clear_cancel_event(notif_id)
+        progress = 100 if status == "success" else None
+        await NotificationService.update(None, notif_id, status=status, message=message, progress=progress, clear_sub=True)
+
+    return _run
+
+
+@router.post("/{server_id}/fetch")
+async def fetch_backup(
+    *,
+    server_id: str,
+    body: Annotated[dict, Body()] = ...,
+    background_tasks: BackgroundTasks,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
+):
+    """
+    EN: Bring a remote archive into a temporary local file in the background, for listing or downloading it.
+    JA: 中身の表示やダウンロードのために、リモートのアーカイブを一時的なローカルのファイルへバックグラウンドで取得する。
+    """
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    try:
+        source = await _resolve_source(db, current_user, server_id, body, record)
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+    if not source.is_remote:
+        raise HTTPException(400, detail="i18n:backup.error_fetch_not_needed")
+    state = backup_fetch.fetch_state(server_id, source)
+    if state["state"] in {"ready", "running"}:
+        return state
+    try:
+        await asyncio.to_thread(ensure_space, Path(settings.BACKUP_DIR), source.size)
+    except InsufficientSpaceError as exc:
+        raise HTTPException(507, detail=str(exc)) from exc
+    notif = await NotificationService.create(
+        db,
+        type="restore",
+        title=f"i18n:backup.notif_fetch_title?name={_i18n_param(source.name)}",
+        message=f"i18n:backup.notif.restore_fetching?type={_i18n_param((source.target or {}).get('name') or '')}"
+        f"&name={_i18n_param(source.name)}",
+        server_id=server_id,
+        user_id=current_user.id,
+    )
+    register_cancel_event(notif.id)
+    background_tasks.add_task(_start_fetch(server_id, source, notif.id))
+    return {**state, "state": "running", "notification_id": notif.id}
+
+
+@router.post("/{server_id}/fetch-state")
+async def get_fetch_state(
+    *,
+    server_id: str,
+    body: Annotated[dict, Body()] = ...,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.read"))],  # noqa: F821
+):
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    try:
+        return backup_fetch.fetch_state(server_id, await _resolve_source(db, current_user, server_id, body, record))
+    except UnsafePathError:
+        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
+
+
+async def _held_backup(db: AsyncSession, server_id: str, backup_id: str) -> Backup:
+    record = await _find_record(db, server_id, backup_id, "")
+    if record is None or record.local_state != LOCAL_HELD or record.status == STATUS_RUNNING:
+        raise HTTPException(409, detail="i18n:backup.error_not_held")
+    return record
+
+
+@router.post("/{server_id}/held/{backup_id}/resend")
+async def resend_held(
+    *,
+    server_id: str,
+    backup_id: str,
+    background_tasks: BackgroundTasks,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.create"))],  # noqa: F821
+):
+    """
+    EN: Send a backup that is held locally to the destinations of its settings again.
+    JA: ローカルに一時保管しているバックアップを、設定中の保存先へもう一度送る。
+    """
+    record = await _held_backup(db, server_id, backup_id)
+    if not record.profile_id:
+        raise HTTPException(409, detail="i18n:backup.error_held_without_profile")
+    notif = await NotificationService.create(
+        db,
+        type="backup",
+        title=f"i18n:backup.notif_resend_title?name={_i18n_param(record.name)}",
+        message="i18n:backup.notif.starting",
+        server_id=server_id,
+        user_id=current_user.id,
+    )
+    register_cancel_event(notif.id)
+
+    async def _run() -> None:
+        from database import AsyncSessionLocal
+        from services.backup_runtime import resend_held_backup
+
+        async with AsyncSessionLocal() as session:
+            fresh = await session.get(Backup, backup_id)
+            server = await session.get(MinecraftServer, server_id)
+            profile = await session.get(BackupProfile, fresh.profile_id) if fresh and fresh.profile_id else None
+            if fresh is None or server is None or profile is None:
+                error = _i18n_param("i18n:backup.error_not_held")
+                await NotificationService.update(
+                    session, notif.id, status="failed", message=f"i18n:backup.notif.failed?error={error}"
+                )
+                return
+            await resend_held_backup(session, fresh, profile, server, notif.id)
+
+    background_tasks.add_task(_run)
+    return {"message": "Sending again", "notification_id": notif.id}
+
+
+@router.delete("/{server_id}/held/{backup_id}")
+async def discard_held_backup(
+    *,
+    server_id: str,
+    backup_id: str,
+    db: DbSession,
+    current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
+):
+    from services.backup_recovery import discard_held
+
+    record = await _held_backup(db, server_id, backup_id)
+    if get_lock(server_id).locked():
+        raise HTTPException(409, detail="i18n:backup.error_backup_in_progress")
+    audit_service.record(
+        db,
+        AuditAction.BACKUP_DELETE,
+        actor=current_user,
+        target=archive_file_name(record),
+        detail={"held": True},
+        server_id=server_id,
+    )
+    await discard_held(db, record)
+    return {"message": "Discarded"}
 
 
 @router.delete("/{server_id}/delete")
@@ -1202,28 +1437,34 @@ async def delete_backup_endpoint(
     delete_remote: Annotated[Optional[bool], Query()] = None,
     current_user: Annotated[User, Depends(require_server_permission("server.backup.delete"))],  # noqa: F821
 ):
+    """
+    EN: Delete a backup. When a remote copy could not be deleted, the answer names the places in "remaining" and the
+        backup stays listed; repeating the request without delete_remote removes it from the history only.
+    JA: バックアップを削除する。リモートのコピーを削除できなかった場合は "remaining" に保存先の名前を返し、一覧に残す。
+        delete_remote を付けずにもう一度要求すると、履歴からだけ外れる。
+    """
     effective_delete_remote = bool(delete_remote) if delete_remote is not None else bool(body.get("delete_remote", False))
-    target_path = body.get("path", "")
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or ""))
+    target_path = str(record.path if record is not None else body.get("path") or "")
+    if record is not None and record.status == STATUS_RUNNING:
+        raise HTTPException(409, detail="i18n:backup.error_backup_in_progress")
     try:
-        ok = await backup_service.delete_backup(
-            db,
-            target_path,
-            server_id=server_id,
-            delete_remote=effective_delete_remote,
+        outcome = await backup_service.delete_backup(
+            db, record, target_path, server_id=server_id, delete_remote=effective_delete_remote
         )
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
-    if ok:
+    if outcome.success:
         audit_service.record(
             db,
             AuditAction.BACKUP_DELETE,
             actor=current_user,
-            target=os.path.basename(str(target_path or "")),
+            target=os.path.basename(target_path),
             detail={"delete_remote": effective_delete_remote},
             server_id=server_id,
         )
         await db.commit()
-    return {"success": ok}
+    return {"success": outcome.success, "remaining": outcome.remaining}
 
 
 # ---------------------------------------------------------------------------
@@ -1313,7 +1554,7 @@ async def _match_profile_for_filename(db: AsyncSession, server_id: str, filename
             continue
         if base.startswith(p.name + "_"):
             tail = base[len(p.name) + 1 :]
-            if re.match(r"^\d{8}_\d{6}$", tail):
+            if re.match(r"^\d{8}_\d{6}(_\d+)?$", tail):
                 return p
     return None
 
@@ -1450,26 +1691,38 @@ async def create_backup_download_ticket(
     EN: Issue a single-use download ticket binding server, user, target path, and optional decryption secret.
     JA: サーバー・ユーザー・対象パスおよび任意復号パスワードを紐付けたワンタイムダウンロードチケットを発行する。
     """
-    path = str(body.get("path") or "").strip()
-    if not path:
-        raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed")
+    record = await _find_record(db, server_id, body.get("backup_id"), str(body.get("path") or "").strip())
     try:
-        _, resolved = await _validate_server_backup_access(
-            db, server_id, path, {"kind": "local"}, current_user=current_user
-        )
+        if record is not None and not has_local_file(record) and isinstance(body.get("source"), dict):
+            source = await _resolve_source(db, current_user, server_id, body, record)
+            fetched = backup_fetch.fetched_path(server_id, source) if source.is_remote else ""
+            if not fetched:
+                raise HTTPException(409, detail="i18n:backup.error_fetch_first")
+            resolved = Path(fetched)
+        else:
+            resolved = _local_archive(server_id, record, str(record.path if record else body.get("path") or "").strip())
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
-    if resolved is None or not resolved.exists() or not resolved.is_file():
-        raise HTTPException(404, detail="Backup file does not exist on disk")
+    if not resolved.is_file():
+        raise HTTPException(404, detail="i18n:backup.notif.restore_file_not_found")
 
     decrypt = bool(body.get("decrypt", False))
     raw_pw = str(body.get("password") or "").strip()
+    if decrypt:
+        # EN: The browser downloads the file by itself afterwards, so a wrong password has to be reported here.
+        # JA: この後のダウンロードはブラウザが単独で行うため、パスワードの誤りはここで知らせる必要がある。
+        profile = await _profile_of(db, server_id, {}, record)
+        password = raw_pw or decrypt_profile_password(getattr(profile, "encryption_password", "") or "")
+        try:
+            await asyncio.to_thread(backup_fetch.check_password, str(resolved), password)
+        except ValueError as exc:
+            raise HTTPException(400, detail=str(exc)) from exc
     enc_pw = encrypt_profile_password(raw_pw) if raw_pw else ""
     ticket = await download_ticket_service.create_ticket(
         current_user.id,
         server_id,
         str(resolved),
-        extra={"decrypt": decrypt, "encrypted_password": enc_pw},
+        extra={"decrypt": decrypt, "encrypted_password": enc_pw, "backup_id": record.id if record else ""},
     )
     return {"ticket": ticket["token"], "expires_at": ticket["expires_at"]}
 
@@ -1491,6 +1744,7 @@ async def download_backup(
 
     effective_decrypt = bool(decrypt)
     ticket_pw = ""
+    record: Backup | None = None
     if ticket:
         rec = await download_ticket_service.consume_ticket(ticket)
         if not rec or rec.get("server_id") != server_id or rec.get("user_id") != current_user.id:
@@ -1500,20 +1754,25 @@ async def download_backup(
         effective_decrypt = bool(extra.get("decrypt", False))
         enc_pw = str(extra.get("encrypted_password") or "")
         ticket_pw = decrypt_profile_password(enc_pw) if enc_pw else ""
+        # EN: The ticket was issued after the access check, and its path may be a fetched temporary copy.
+        # JA: チケットはアクセスの確認後に発行されており、パスは取得済みの一時的なコピーを指す場合がある。
+        record = await _find_record(db, server_id, extra.get("backup_id"), "")
     else:
         if not path:
             raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed")
         target_path = path
 
     try:
-        record, resolved = await _validate_server_backup_access(
-            db, server_id, target_path, {"kind": "local"}, current_user=current_user
-        )
+        if ticket:
+            resolved = validate_local_backup_path(target_path)
+        else:
+            record = await _find_record(db, server_id, None, target_path)
+            resolved = _local_archive(server_id, record, target_path)
     except UnsafePathError:
         raise HTTPException(400, detail="i18n:backup.error_local_path_not_allowed") from None
 
-    if resolved is None or not resolved.exists() or not resolved.is_file():
-        raise HTTPException(404, detail="Backup file does not exist on disk")
+    if not resolved.is_file():
+        raise HTTPException(404, detail="i18n:backup.notif.restore_file_not_found")
 
     target_str = str(resolved)
     if effective_decrypt and is_encrypted_backup_file(target_str):
@@ -1530,7 +1789,12 @@ async def download_backup(
                 resolved_pw = decrypt_profile_password(getattr(prof, "encryption_password", "") or "")
         if not resolved_pw:
             raise HTTPException(400, detail="i18n:backup.notif.decryption_password_required")
-        dl_tmpdir = tempfile.mkdtemp(prefix="sectortail-dl-")
+        try:
+            dl_tmpdir = make_work_dir(server_id, "download")
+            await asyncio.to_thread(ensure_space, dl_tmpdir, resolved.stat().st_size)
+        except InsufficientSpaceError as exc:
+            shutil.rmtree(dl_tmpdir, ignore_errors=True)
+            raise HTTPException(507, detail=str(exc)) from exc
         dl_filename = _strip_enc_suffix(resolved.name) or "archive.zip"
         dec_path = os.path.join(dl_tmpdir, dl_filename)
         try:
@@ -1552,7 +1816,12 @@ async def download_backup(
 # ---------------------------------------------------------------------------
 @router.get("/destinations/types")
 async def list_destination_types(*, current_user: Annotated[User, Depends(require_permission("server.backup.read"))]):  # noqa: F821
-    return {"types": DESTINATION_TYPES}
+    return {
+        "types": [
+            {**entry, "direct_write": supports_direct(entry["type"]), "range_read": ADAPTERS[entry["type"]].range_read}
+            for entry in DESTINATION_TYPES
+        ]
+    }
 
 
 @router.post("/destinations/test-connection")

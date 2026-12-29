@@ -65,7 +65,7 @@ export default function BackupProfileBasicTab({ form }: { form: BackupProfileFor
         </div>
       </div>
 
-      <AdvancedSection contents={[t('backup.max_gb'), t('backup.max_days'), t('backup.format'), t('backup.compression'), t('backup.local_storage_path')]}>
+      <AdvancedSection contents={[t('backup.max_gb'), t('backup.max_days'), t('backup.format'), t('backup.compression'), ...(form.location === 'external' ? [] : [t('backup.local_storage_path')])]}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('backup.max_gb')} hint={t('backup.unlimited_helper')} tooltip={t('backup.tip_retention_rules')}>
             <NumberInput value={form.maxKeepBytes} onCommit={form.setMaxKeepBytes} min={0} />
@@ -80,9 +80,11 @@ export default function BackupProfileBasicTab({ form }: { form: BackupProfileFor
               <option value="7z">7Z</option>
             </select>
           </Field>
-          <Field label={t('backup.local_storage_path')} hint={t('backup.local_storage_path_hint')}>
-            <input value={form.storagePath} onChange={(event) => form.setStoragePath(event.target.value)} className={INPUT_CLASS} placeholder={t('backup.default_destination')} />
-          </Field>
+          {form.location !== 'external' && (
+            <Field label={t('backup.local_storage_path')} hint={t('backup.local_storage_path_hint')}>
+              <input value={form.storagePath} onChange={(event) => form.setStoragePath(event.target.value)} className={INPUT_CLASS} placeholder={t('backup.default_destination')} />
+            </Field>
+          )}
           <Field label={t('backup.compression_mode')} tooltip={t('backup.tip_compression_level')}>
             <select value={form.compressionMode} onChange={(event) => form.setCompressionMode(event.target.value as typeof form.compressionMode)} className={INPUT_CLASS}>
               <option value="preset">{t('backup.compression_mode_preset')}</option>

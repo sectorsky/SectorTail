@@ -44,7 +44,7 @@ _PROXY_OR_AUX_TYPES: tuple[str, ...] = (
 )
 
 
-def _is_bedrock(proc: Any) -> bool:
+def is_bedrock(proc: Any) -> bool:
     """
     EN: Determine whether process instance represents a Bedrock Dedicated Server.
     JA: プロセスインスタンスが Bedrock Dedicated Server であるかを判定する。
@@ -52,14 +52,14 @@ def _is_bedrock(proc: Any) -> bool:
     return type(proc).__name__ == "BedrockProcess"
 
 
-def _is_runnable(proc: Any) -> bool:
+def has_pausable_world(proc: Any) -> bool:
     """
     EN: Check whether server process is running and receptive to save-off console commands.
     JA: サーバープロセスが稼働中かつ save-off コンソールコマンドを受理可能であるか判定する。
     """
     if proc is None:
         return False
-    if _is_bedrock(proc):
+    if is_bedrock(proc):
         return False
     stype = (getattr(proc, "server_type", None) or "").strip().lower()
     if stype in _PROXY_OR_AUX_TYPES:
@@ -106,80 +106,69 @@ async def _send(proc: Any, command: str) -> bool:
         return False
 
 
+class WorldFreezeError(ValueError):
+    """
+    EN: World saving could not be paused reliably, although the caller depends on it.
+    JA: ワールドの保存を確実に止められなかった。呼び出し側がそれを前提としている場合に送出する。
+    """
+
+
 @asynccontextmanager
 async def freeze_world_writes(
     proc: Any,
     flush_timeout: float = 30.0,
     save_off_settle: float = 1.5,
+    *,
+    strict: bool = False,
 ):
     """
-    ライブバックアップ用に Minecraft サーバーのワールド書き込みを一時停止する。
-
-    使い方::
-
-        async with freeze_world_writes(proc):
-            create_archive(...)
-
-    - サーバーが稼働中でない / Bedrock / プロキシ・補助サーバーの場合は no-op で素通しする
-      (停止サーバーに対する `save-off` は不要、Bedrock やプロキシ等はワールドデータを持たない)。
-    - 整合性のために以下のシーケンスを実行する。
-        1) ``save-off``
-        2) ``save-all flush``
-        3) サーバーログ (``Saved the game`` 等) で flush 完了待機
-        4) (yield 内でバックアップ作成)
-        5) ``save-on`` を **必ず** 実行 (例外時も `finally` で復帰)
-    - 失敗しても呼び出し側の例外は素通しする (= 整合性の取れないバックアップを
-      「黙って成功扱い」にしないため)。
+    EN: Pause world saving of a running server while the caller copies its files. Stopped servers, Bedrock, and proxies
+        pass through unchanged. The yielded state offers "release", which resumes saving early; leaving the block
+        always resumes it, also after an error. With strict, a pause that is refused or not confirmed raises
+        WorldFreezeError instead of continuing.
+    JA: 呼び出し側がファイルを写す間、稼働中のサーバーのワールド保存を止める。停止中のサーバー・Bedrock・プロキシでは
+        何もしない。渡す状態の "release" で途中から保存を再開でき、ブロックを抜けるときはエラーの後でも必ず再開する。
+        strict の場合、停止を断られたか確認できないときは、続行せずに WorldFreezeError を送出する。
     """
-    if not _is_runnable(proc):
-        # 停止中 / Bedrock / プロキシ・補助サーバー / プロセス未起動: そのままバックアップを実行させる。
-        yield {"frozen": False, "reason": "process-not-runnable"}
+    released = asyncio.Event()
+
+    async def _release() -> None:
+        if released.is_set():
+            return
+        released.set()
+        if not await _send(proc, "save-on"):
+            logger.error("save-control: world saving could not be resumed")
+
+    if not has_pausable_world(proc):
+        released.set()
+        yield {"frozen": False, "reason": "process-not-runnable", "release": _release}
         return
 
-    # 監視開始位置を控えておき、過去ログを誤検知しないようにする。
+    # EN: Remember the position so that older log lines are not mistaken for the confirmation.
+    # JA: 過去のログを確認の応答と取り違えないよう、現在の位置を控えておく。
     start_index = len(getattr(proc, "log_buffer", []) or [])
-    frozen = False
+    if not await _send(proc, "save-off"):
+        released.set()
+        if strict:
+            raise WorldFreezeError("i18n:backup.error_world_freeze_failed")
+        logger.warning("save-control: save-off was not accepted; skipping live freeze")
+        yield {"frozen": False, "reason": "save-off-rejected", "release": _release}
+        return
     try:
-        # 1) 自動保存停止
-        ok_off = await _send(proc, "save-off")
-        if ok_off:
-            # save-off の確認ログはベストエフォートで観測 (失敗しても続行)。
-            await _wait_for_log(proc, _SAVE_OFF_PATTERNS, save_off_settle, start_index)
-
-        # 2) flush 要求
-        # save-off が拒否された (= プロセスが既に死んだ等) 場合でも
-        # ここで save-all flush は意味がないのでスキップしフォールバック。
-        if not ok_off:
-            logger.warning("save-control: save-off was not accepted; skipping live freeze")
-            yield {"frozen": False, "reason": "save-off-rejected"}
-            return
-
-        frozen = True
-        flush_start_index = len(getattr(proc, "log_buffer", []) or [])
-        ok_flush = await _send(proc, "save-all flush")
-        if ok_flush:
-            # 3) flush 完了待機
-            done = await _wait_for_log(proc, _FLUSH_DONE_PATTERNS, flush_timeout, flush_start_index)
-            if not done:
-                logger.warning(
-                    "save-control: 'save-all flush' did not report completion within %.1fs; "
-                    "proceeding (filesystem already on disk via save-off should be safe)",
-                    flush_timeout,
-                )
-        else:
-            logger.warning("save-control: 'save-all flush' was not accepted; proceeding")
-
-        # 4) 呼び出し側でバックアップ作成
-        yield {"frozen": True, "reason": "ok"}
+        # EN: The reply to save-off is only a courtesy; the flush below is what matters.
+        # JA: save-off への応答は参考程度でよく、重要なのは次の書き出しの完了である。
+        await _wait_for_log(proc, _SAVE_OFF_PATTERNS, save_off_settle, start_index)
+        flush_index = len(getattr(proc, "log_buffer", []) or [])
+        flushed = await _send(proc, "save-all flush") and await _wait_for_log(
+            proc, _FLUSH_DONE_PATTERNS, flush_timeout, flush_index
+        )
+        if not flushed:
+            if strict:
+                raise WorldFreezeError("i18n:backup.error_world_freeze_failed")
+            logger.warning("save-control: 'save-all flush' did not report completion within %.1fs", flush_timeout)
+        yield {"frozen": True, "reason": "ok", "release": _release}
     finally:
-        # 5) EN: CRITICAL: Always restore save-on. JA: 最重要: save-on は必ず復帰させる。
-        #    呼び出し側の例外伝搬を阻害しない (再 raise させる) ため、
-        #    自身の例外は logger.warning で握り潰すに留める。
-        if frozen:
-            try:
-                await _send(proc, "save-on")
-            except Exception as exc:  # noqa: BLE001
-                logger.error("save-control: failed to re-enable save-on: %s", exc)
+        await _release()
 
 
-__all__ = ["freeze_world_writes"]
+__all__ = ["WorldFreezeError", "freeze_world_writes", "has_pausable_world", "is_bedrock"]

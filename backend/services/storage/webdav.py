@@ -8,11 +8,13 @@ JA: SSRF 検証および XXE 対策済み XML 解析を備えた WebDAV 外部�
 
 from __future__ import annotations
 
+import asyncio
 import os
+import queue
+import threading
 import time
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
@@ -23,7 +25,18 @@ from services.storage.base import (
     BrowseResult,
     ConnectionTestResult,
     RemoteEntry,
-    UploadResult,
+    RemoteRef,
+)
+from services.storage.http_io import HttpRangeReader, raise_for_remote, stream_to_sink, transfer_client
+from services.storage.streams import (
+    IDLE_TIMEOUT_SECONDS,
+    ByteSink,
+    Journal,
+    RangeReader,
+    RemoteWriter,
+    RenameUnsupportedError,
+    StoredFile,
+    partial_name,
 )
 from services.storage.url_guard import validate_storage_url
 
@@ -76,16 +89,31 @@ def _build_dav_client_kwargs(creds: dict[str, Any]) -> dict[str, Any]:
     return kwargs
 
 
-async def _ensure_dav_dirs(client: httpx.AsyncClient, base_url: str, dir_rel: str) -> None:
+def _dav_dir_urls(base_url: str, dir_rel: str) -> list[str]:
+    urls: list[str] = []
     cur = base_url.rstrip("/")
     for seg in str(dir_rel or "").replace("\\", "/").split("/"):
-        if not seg or seg in {".", ".."}:
-            continue
-        cur = f"{cur}/{quote(seg, safe='-_.~')}"
-        resp = await client.request("MKCOL", f"{cur}/")
-        if resp.status_code not in {200, 201, 204, 301, 405, 409}:
-            if resp.status_code >= 400:
-                raise RuntimeError(f"WebDAV MKCOL failed ({resp.status_code}) at {cur}/")
+        if seg and seg not in {".", ".."}:
+            cur = f"{cur}/{quote(seg, safe='-_.~')}"
+            urls.append(f"{cur}/")
+    return urls
+
+
+def _check_mkcol(response: httpx.Response, url: str) -> None:
+    # EN: 301, 405, and 409 are how servers report a folder that already exists.
+    # JA: 301・405・409 は、フォルダがすでに存在することを示す応答として使われる。
+    if response.status_code >= 400 and response.status_code not in {405, 409}:
+        raise OSError(f"WebDAV MKCOL failed ({response.status_code}) at {url}")
+
+
+def _same_origin(first: str, second: str) -> bool:
+    a, b = urlparse(first), urlparse(second)
+    ports = [p.port or (443 if p.scheme.lower() == "https" else 80) for p in (a, b)]
+    return (
+        a.scheme.lower() == b.scheme.lower()
+        and (a.hostname or "").lower() == (b.hostname or "").lower()
+        and ports[0] == ports[1]
+    )
 
 
 def _extract_dav_text(element: ET.Element, tag_suffix: str) -> str:
@@ -102,6 +130,94 @@ def _is_dav_collection(element: ET.Element) -> bool:
     return False
 
 
+class WebDavWriter(RemoteWriter):
+    """
+    EN: Feeds a single PUT request from a queue, because the archive is produced piece by piece in another thread.
+    JA: アーカイブは別のスレッドで少しずつ作られるため、キューを通して 1 つの PUT リクエストへ流し込む。
+    """
+
+    def __init__(self, adapter: WebDavStorageAdapter, name: str, *, journal: Journal, total: int | None, temporary: bool):
+        super().__init__()
+        self._adapter = adapter
+        self._key = "/".join(part for part in [adapter.folder, name] if part)
+        self._temp_key = "/".join(part for part in [adapter.folder, partial_name(name)] if part) if temporary else self._key
+        base = adapter._base_url()
+        self._url = _join_dav_url(base, self._key)
+        self._temp_url = _join_dav_url(base, self._temp_key)
+        self._queue: queue.Queue[bytes | None] = queue.Queue(maxsize=4)
+        self._error: BaseException | None = None
+        self._stopped = threading.Event()
+        self._client = adapter.client()
+        try:
+            for url in _dav_dir_urls(base, adapter.folder):
+                _check_mkcol(self._client.request("MKCOL", url), url)
+        except BaseException:
+            self._client.close()
+            raise
+        journal({"kind": "file", "path": self._temp_key})
+        headers = {"Content-Length": str(total)} if total is not None else {}
+        self._thread = threading.Thread(target=self._put, args=(headers,), name="webdav-put", daemon=True)
+        self._thread.start()
+
+    def _chunks(self):
+        while (chunk := self._queue.get()) is not None:
+            if self._stopped.is_set():
+                raise OSError("webdav upload: stopped")
+            yield chunk
+
+    def _put(self, headers: dict[str, str]) -> None:
+        try:
+            response = self._client.put(self._temp_url, content=self._chunks(), headers=headers)
+            raise_for_remote(response, "webdav PUT")
+            if response.status_code not in {200, 201, 204}:
+                raise OSError(f"webdav PUT failed: HTTP {response.status_code}")
+        except BaseException as exc:  # noqa: BLE001
+            self._error = exc
+        finally:
+            self._stopped.set()
+
+    def _enqueue(self, item: bytes | None) -> None:
+        deadline = time.monotonic() + IDLE_TIMEOUT_SECONDS
+        while not self._stopped.is_set():
+            try:
+                self._queue.put(item, timeout=0.5)
+                return
+            except queue.Full:
+                if time.monotonic() > deadline:
+                    raise OSError("webdav upload: the server stopped accepting data") from None
+
+    def _send(self, data: bytes) -> None:
+        self._enqueue(data)
+        if self._stopped.is_set():
+            raise OSError(f"webdav upload error: {self._error or 'the server closed the request early'}")
+
+    def commit(self, *, md5: str = "", sha256: str = "") -> StoredFile:
+        self._enqueue(None)
+        self._thread.join()
+        try:
+            if self._error is not None:
+                raise OSError(f"webdav upload error: {self._error}")
+            size = self._adapter.remote_size(self._client, self._temp_url)
+            if self._temp_url != self._url and size in (None, self.size):
+                headers = {"Destination": self._url, "Overwrite": "T"}
+                response = self._client.request("MOVE", self._temp_url, headers=headers)
+                if response.status_code in {405, 501}:
+                    raise RenameUnsupportedError("webdav MOVE is not supported")
+                raise_for_remote(response, "webdav MOVE")
+            return StoredFile(self._key, self._url, size)
+        finally:
+            self._client.close()
+
+    def abort(self) -> None:
+        self._stopped.set()
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
+        self._thread.join(timeout=5)
+        self._client.close()
+
+
 class WebDavStorageAdapter(BaseStorageAdapter):
     """
     EN: Storage adapter supporting Nextcloud, ownCloud, Synology NAS, and generic WebDAV servers.
@@ -110,6 +226,17 @@ class WebDavStorageAdapter(BaseStorageAdapter):
 
     storage_type = "webdav"
     required_credentials: tuple[str, ...] = ("url", "username", "password")
+    direct_write = True
+    range_read = True
+
+    @property
+    def folder(self) -> str:
+        return (self.remote_path or "").strip("/")
+
+    def client(self) -> httpx.Client:
+        kwargs = _build_dav_client_kwargs(self.credentials)
+        kwargs["timeout"] = httpx.Timeout(IDLE_TIMEOUT_SECONDS, connect=30.0)
+        return transfer_client(**kwargs)
 
     def _base_url(self) -> str:
         raw = str(
@@ -204,48 +331,82 @@ class WebDavStorageAdapter(BaseStorageAdapter):
         parent = "/".join(target_rel.split("/")[:-1]) if target_rel else None
         return BrowseResult(current=target_rel, parent=parent, entries=entries)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        return WebDavWriter(self, os.path.basename(name), journal=journal, total=total_size, temporary=temporary)
+
+    def remote_size(self, client: httpx.Client, url: str) -> int | None:
+        """
+        EN: Return the size of a stored file, or None when the server does not report one.
+        JA: 保存済みファイルのサイズを返す。サーバーが返さない場合は None とする。
+        """
+        head = client.head(url, headers={"Accept-Encoding": "identity"})
+        raise_for_remote(head, "webdav HEAD")
+        length = head.headers.get("Content-Length") or ""
+        if length.isdigit():
+            return int(length)
+        found = client.request(
+            "PROPFIND", url, headers={"Depth": "0", "Content-Type": "application/xml; charset=utf-8"}, content=_PROPFIND_BODY
+        )
+        if found.status_code != 207:
+            return None
+        length = _extract_dav_text(parse_safe_dav_xml(found.content), "getcontentlength")
+        return int(length) if length.isdigit() else None
+
+    def _ref_url(self, ref: RemoteRef) -> str:
+        base_url = self._base_url()
+        raw = ref.file_id.strip()
+        if raw.startswith(("http://", "https://")):
+            if not _same_origin(base_url, validate_storage_url(raw)):
+                raise ValueError("i18n:api.storage.unsafe_endpoint_url")
+            return raw
+        return _join_dav_url(base_url, raw) if raw else _join_dav_url(base_url, self.folder, os.path.basename(ref.filename))
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        url = self._ref_url(ref)
+        client = self.client()
         try:
-            base_url = self._base_url()
-        except ValueError as exc:
-            return UploadResult(False, "", False, str(exc))
+            size = self.remote_size(client, url)
+            if size is None:
+                raise OSError("webdav: the server does not report the file size")
+            return HttpRangeReader(client, url, size, what="webdav download", headers={"Accept-Encoding": "identity"})
+        except BaseException:
+            client.close()
+            raise
 
-        filename = os.path.basename(file_path)
-        remote_dir = (self.remote_path or "").strip("/")
-        rel_key = "/".join(part for part in [remote_dir, filename] if part)
-        target_url = _join_dav_url(base_url, rel_key)
-        expected_size = os.path.getsize(file_path)
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        url = self._ref_url(ref)
+        with self.client() as client:
+            stream_to_sink(client, "GET", url, sink, what="webdav download", headers={"Accept-Encoding": "identity"})
 
-        async def _iter_chunks():
-            with open(file_path, "rb") as fh:
-                while chunk := fh.read(1024 * 1024):
-                    yield chunk
+    async def discard_partial(self, entry: dict[str, Any]) -> bool:
+        return await self.delete_file(str(entry.get("path") or ""))
 
+    async def free_bytes(self) -> int | None:
+        body = (
+            '<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop>'
+            "<D:quota-available-bytes/></D:prop></D:propfind>"
+        )
+        headers = {"Depth": "0", "Content-Type": "application/xml; charset=utf-8"}
         try:
             async with httpx.AsyncClient(**_build_dav_client_kwargs(self.credentials)) as client:
-                if remote_dir:
-                    await _ensure_dav_dirs(client, base_url, remote_dir)
-                put_resp = await client.put(target_url, content=_iter_chunks())
-                if put_resp.status_code not in {200, 201, 204}:
-                    return UploadResult(False, target_url, False, f"webdav PUT failed: HTTP {put_resp.status_code}")
-                head_resp = await client.head(target_url)
-                remote_len_hdr = head_resp.headers.get("Content-Length") if head_resp.status_code == 200 else None
-                verified = (int(remote_len_hdr) == expected_size) if remote_len_hdr is not None else True
-                return UploadResult(True, target_url, verified, "webdav-put", file_id=rel_key)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, f"webdav upload error: {exc}")
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        base_url = self._base_url()
-        remote_dir = "/".join(p for p in [(self.remote_path or "").strip("/"), directory.strip("/")] if p)
-        target_url = _join_dav_url(base_url, remote_dir, os.path.basename(temp_path))
-        data = Path(temp_path).read_bytes()
-        async with httpx.AsyncClient(**_build_dav_client_kwargs(self.credentials)) as client:
-            if remote_dir:
-                await _ensure_dav_dirs(client, base_url, remote_dir)
-            resp = await client.put(target_url, content=data)
-            if resp.status_code >= 400:
-                raise RuntimeError(f"WebDAV temp upload failed: HTTP {resp.status_code}")
+                url = _join_dav_url(self._base_url(), self.folder)
+                response = await client.request("PROPFIND", url, headers=headers, content=body)
+            value = _extract_dav_text(parse_safe_dav_xml(response.content), "quota-available-bytes")
+        except (httpx.HTTPError, ET.ParseError, ValueError):
+            return None
+        # EN: Negative values mean "unlimited" or "unknown" on Nextcloud.
+        # JA: Nextcloud では、負の値が「無制限」や「不明」を表す。
+        return int(value) if value.isdigit() else None
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         try:
@@ -254,17 +415,9 @@ class WebDavStorageAdapter(BaseStorageAdapter):
             return False
         raw = str(file_id_or_path or "").strip()
         if raw.startswith("http://") or raw.startswith("https://"):
-            validated = validate_storage_url(raw)
-            base_p = urlparse(base_url)
-            tgt_p = urlparse(validated)
-            if (
-                base_p.scheme.lower() != tgt_p.scheme.lower()
-                or (base_p.hostname or "").lower() != (tgt_p.hostname or "").lower()
-                or (base_p.port or (443 if base_p.scheme.lower() == "https" else 80))
-                != (tgt_p.port or (443 if tgt_p.scheme.lower() == "https" else 80))
-            ):
+            target_url = validate_storage_url(raw)
+            if not _same_origin(base_url, target_url):
                 return False
-            target_url = validated
         elif raw:
             target_url = _join_dav_url(base_url, raw)
         elif remote_filename:
@@ -277,36 +430,6 @@ class WebDavStorageAdapter(BaseStorageAdapter):
                 return resp.status_code in {200, 202, 204, 404}
         except Exception:  # noqa: BLE001
             return False
-
-
-async def webdav_download_file(destination: dict[str, Any], remote_key: str, local_path: str) -> None:
-    """
-    EN: Stream-download a remote WebDAV archive to a local path with SSRF endpoint validation.
-    JA: SSRF 検証付きで WebDAV サーバーからローカルパスへアーカイブをストリームダウンロードする。
-    """
-    adapter = WebDavStorageAdapter(destination)
-    base_url = adapter._base_url()
-    if remote_key.startswith(("http://", "https://")):
-        validated = validate_storage_url(remote_key)
-        base_p = urlparse(base_url)
-        tgt_p = urlparse(validated)
-        if (
-            base_p.scheme.lower() != tgt_p.scheme.lower()
-            or (base_p.hostname or "").lower() != (tgt_p.hostname or "").lower()
-            or (base_p.port or (443 if base_p.scheme.lower() == "https" else 80))
-            != (tgt_p.port or (443 if tgt_p.scheme.lower() == "https" else 80))
-        ):
-            raise ValueError("i18n:api.storage.unsafe_endpoint_url")
-        target_url = validated
-    else:
-        target_url = _join_dav_url(base_url, remote_key)
-    async with httpx.AsyncClient(**_build_dav_client_kwargs(adapter.credentials)) as client:
-        async with client.stream("GET", target_url) as resp:
-            if resp.status_code >= 400:
-                raise FileNotFoundError(f"WebDAV download HTTP {resp.status_code}")
-            with open(local_path, "wb") as out_fh:
-                async for chunk in resp.aiter_bytes(1024 * 1024):
-                    out_fh.write(chunk)
 
 
 async def webdav_check_exists(creds: dict[str, Any], remote_key: str) -> tuple[bool | None, str | None, int | None]:

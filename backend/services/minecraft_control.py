@@ -127,9 +127,14 @@ def find_conflicting_port_number(server: Any, conflict: Any) -> int:
     return int(getattr(server, "port", 25565) or 25565)
 
 
+# EN: Result of a start that ended before the launch because the group operation it belongs to was cancelled.
+# JA: 所属するグループの操作が中止され、起動前に終わったときの結果コード。
+RESULT_CANCELLED = "start_cancelled"
+
 # EN: An automation often stops a server and starts it again in the next step.
 # JA: オートメーションでは、サーバーを停止し、次のアクションで起動することが多いため。
 _UNATTENDED_PORT_WAIT_SECONDS = 5.0
+_RESTART_PORT_WAIT_SECONDS = 5.0
 
 
 def _dir_exists(server: MinecraftServer) -> bool:
@@ -331,6 +336,30 @@ async def _persist_stopped_status(db: Any, server: Optional[MinecraftServer], co
         await _save_status(db, server, context, status="stopped")
 
 
+async def _wait_for_ports(server: MinecraftServer, timeout: float, detail: dict[str, Any]) -> Optional[str]:
+    """
+    EN: Wait until the server can listen on its ports, and return the reason when it cannot or must not be started. A port
+        that stays taken is added to `detail`.
+    JA: サーバーが自分のポートで待ち受けられるようになるまで待つ。起動できない場合、または起動してはならない場合は、
+        理由を返す。空かなかったポートは `detail` に加える。
+    """
+    from services import server_lifecycle_service
+
+    busy_port = await server_lifecycle_service.wait_for_ports_released(
+        server_lifecycle_service.get_server_listening_ports(server),
+        timeout=timeout,
+        gave_up=lambda: lifecycle_guard.gave_up(server.id),
+    )
+    if lifecycle_guard.was_killed(server.id):
+        return "force_stopped"
+    if lifecycle_guard.gave_up(server.id):
+        return RESULT_CANCELLED
+    if busy_port is None:
+        return None
+    detail["port"] = busy_port
+    return "port_in_use"
+
+
 async def ensure_minecraft_process(
     db: Any,
     server_id: str,
@@ -339,6 +368,7 @@ async def ensure_minecraft_process(
     check_os_ports: bool = False,
     rebuild_inactive: bool = False,
     port_wait_seconds: float = 0.0,
+    detail: Optional[dict[str, Any]] = None,
 ) -> tuple[Optional[MinecraftProcess], Optional[MinecraftServer], Optional[str]]:
     """
     EN: Resolve an existing MinecraftProcess for server_id or construct one after optional preflight checks.
@@ -368,11 +398,9 @@ async def ensure_minecraft_process(
         return None, server, "port_active_conflict"
 
     if check_os_ports:
-        from services import server_lifecycle_service
-
-        ports = server_lifecycle_service.get_server_listening_ports(server)
-        if await server_lifecycle_service.wait_for_ports_released(ports, timeout=port_wait_seconds) is not None:
-            return None, server, "port_in_use"
+        reason = await _wait_for_ports(server, port_wait_seconds, detail if detail is not None else {})
+        if reason is not None:
+            return None, server, reason
 
     if server.directory:
         _sync_props_impl(server, create=False)
@@ -442,11 +470,12 @@ async def perform_server_start(
     """
     EN: Execute server startup with managed-server and host OS port conflict verification.
         Pass unattended=True for launches no person asked for, which the crash guard may block. `port_wait_seconds` is
-        for starts that follow a stop, because the ports of the stopped server can stay taken for a moment.
+        for starts that follow a stop, because the ports of the stopped server can stay taken for a moment. Connections
+        of a server that has ended are waited for in any case, because nothing else uses the port.
     JA: 管理サーバー間およびホスト OS レベルのポート検証を伴うサーバー起動を実行する。
         人の操作によらない起動では unattended=True を指定し、クラッシュガードによる遮断の対象とする。
         停止したサーバーのポートは少しの間ふさがっていることがあるため、停止に続く起動では `port_wait_seconds` を
-        指定して待つ。
+        指定して待つ。終了したサーバーの接続だけが残っている場合は、ほかに使っているものがないため、指定がなくても待つ。
     """
     await MinecraftManager.wait_crash_recorded(server_id)
     if unattended:
@@ -466,6 +495,7 @@ async def perform_server_start(
         if status == "stopping":
             return ServerControlResult(ok=False, message="not_running_stopping", detail={"server_id": server_id})
 
+    detail: dict[str, Any] = {"server_id": server_id}
     proc, server, reason = await ensure_minecraft_process(
         db,
         server_id,
@@ -473,12 +503,13 @@ async def perform_server_start(
         check_os_ports=True,
         rebuild_inactive=True,
         port_wait_seconds=max(port_wait_seconds, _UNATTENDED_PORT_WAIT_SECONDS if unattended else 0.0),
+        detail=detail,
     )
     if not proc:
         msg = reason or "server_not_found"
-        return ServerControlResult(ok=False, message=msg, detail={"server_id": server_id})
+        return ServerControlResult(ok=False, message=msg, detail=detail)
 
-    detail = {"server_id": server_id, "server_name": getattr(server, "name", "")}
+    detail["server_name"] = getattr(server, "name", "")
 
     if proc.status == "running":
         return ServerControlResult(ok=True, skipped=True, message="already_running", detail=detail)
@@ -601,8 +632,6 @@ async def _execute_restart_workflow(
     EN: Stop or kill any active process, await host socket release, rebuild process from DB, and restart.
     JA: 既存プロセスを停止・破棄してソケット解放を待機し、最新設定からプロセスを再生成して起動する。
     """
-    from services import server_lifecycle_service
-
     if not server_id:
         return ServerControlResult(ok=False, message="server_id_required", detail={"server_id": server_id})
 
@@ -649,19 +678,10 @@ async def _execute_restart_workflow(
             logger.warning("%s: stop/kill failed: %s", action_label, exc)
         MinecraftManager.remove(server_id)
 
-    ports = server_lifecycle_service.get_server_listening_ports(server)
-    if had_existing_proc:
-        busy_port = await server_lifecycle_service.wait_for_ports_released(ports)
-    else:
-        busy_port = server_lifecycle_service.find_first_busy_port(ports)
-
-    if busy_port is not None:
+    blocked_by = await _wait_for_ports(server, _RESTART_PORT_WAIT_SECONDS if had_existing_proc else 0.0, detail)
+    if blocked_by is not None:
         await _persist_stopped_status(db, server, action_label)
-        return ServerControlResult(
-            ok=False,
-            message="port_in_use",
-            detail={**detail, "port": busy_port},
-        )
+        return ServerControlResult(ok=False, message=blocked_by, detail=detail)
 
     if server.directory:
         _sync_props_impl(server, create=False)

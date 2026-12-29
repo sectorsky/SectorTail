@@ -30,7 +30,7 @@ function SourceBody({ source, state }: { source: RestoreSource; state: SourceSta
       <span className="min-w-0 flex-1">
         <span className="block text-base font-extrabold text-gray-800 dark:text-white">{label}</span>
         <span className="block break-all text-sm text-gray-600 dark:text-gray-300">
-          {[name, source.remote_path || source.remote_root || source.remote_filename].filter(Boolean).join(t('ui.list_separator'))}
+          {[name, source.display_path || source.remote_path || source.remote_root || source.remote_filename].filter(Boolean).join(t('ui.list_separator'))}
         </span>
       </span>
       <span className={cn('shrink-0 text-sm font-bold', TONES[state.tone])}>{t(state.labelKey)}</span>

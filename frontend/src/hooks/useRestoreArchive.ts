@@ -8,10 +8,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/contexts/I18nContext'
 import { backupApi } from '@/lib/api'
-import { previewErrorKey, sourcePayload, sourcesOf } from '@/lib/restoreSource'
+import { logger } from '@/lib/logger'
+import { useFetchedBackup } from '@/hooks/useFetchedBackup'
+import { previewErrorKey, sourceBody, sourcesOf } from '@/lib/restoreSource'
 import { buildTree, type ArchiveItem } from '@/lib/restoreTree'
 import { extractErrorMessage } from '@/lib/utils'
-import type { Backup, RestoreSource } from '@/types'
+import type { Backup, RestorePlan, RestoreSource } from '@/types'
 
 const sameSource = (a: RestoreSource, b: RestoreSource) => a.kind === b.kind && a.destination_id === b.destination_id
 
@@ -25,6 +27,10 @@ export function useRestoreArchive(serverId: string, backup: Backup) {
   const [totals, setTotals] = useState({ files: 0, dirs: 0 })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
+  const [needsFetch, setNeedsFetch] = useState(false)
+  const [fetchedRevision, setFetchedRevision] = useState(0)
+  const [plan, setPlan] = useState<RestorePlan | null>(null)
+  const { progress, fetchBackup } = useFetchedBackup(serverId)
 
   const checkSources = useCallback(async (all: boolean) => {
     const targets = sources
@@ -34,21 +40,7 @@ export function useRestoreArchive(serverId: string, backup: Backup) {
     setChecking(true)
     const results = await Promise.all(targets.map(async ({ item, index }) => {
       try {
-        const { data } = await backupApi.checkSource(serverId, {
-          profile_id: backup.profile_id || undefined,
-          path: backup.path,
-          name: backup.name,
-          format: backup.format,
-          source: {
-            kind: item.kind,
-            storage_type: item.storage_type,
-            destination_id: item.destination_id,
-            remote_path: item.remote_path,
-            remote_filename: item.remote_filename,
-            remote_root: item.remote_root,
-            remote_file_id: item.remote_file_id,
-          },
-        })
+        const { data } = await backupApi.checkSource(serverId, sourceBody(backup, item))
         return { index, data }
       } catch {
         return { index, data: { available: null, unavailable_reason: 'network_error' as const, size_bytes: null } }
@@ -65,7 +57,7 @@ export function useRestoreArchive(serverId: string, backup: Backup) {
       }
     }))
     setChecking(false)
-  }, [backup.format, backup.name, backup.path, backup.profile_id, serverId, sources])
+  }, [backup, serverId, sources])
 
   // EN: Checked once on opening; afterwards only when the user asks again. JA: 開いたときに 1 度だけ確認し、以降は利用者の操作で確認し直す。
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,9 +74,10 @@ export function useRestoreArchive(serverId: string, backup: Backup) {
     let active = true
     setLoading(true)
     setError(null)
-    backupApi.preview(serverId, backup.path, { profile_id: backup.profile_id || undefined, source: sourcePayload(source), password: password || undefined })
+    backupApi.preview(serverId, { ...sourceBody(backup, source), password: password || undefined })
       .then(({ data }) => {
         if (!active) return
+        setNeedsFetch(Boolean(data.needs_fetch))
         const list: ArchiveItem[] = data.items || []
         setItems(list)
         setTotals({
@@ -107,15 +100,35 @@ export function useRestoreArchive(serverId: string, backup: Backup) {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [backup.path, backup.profile_id, password, serverId, source, t])
+  }, [backup, fetchedRevision, password, serverId, source, t])
+
+  useEffect(() => {
+    if (!source) return
+    let active = true
+    backupApi.restorePlan(serverId, sourceBody(backup, source))
+      .then(({ data }) => { if (active) setPlan(data) })
+      .catch((err) => logger.warn('[backup] restore plan unavailable', err))
+    return () => { active = false }
+  }, [backup, fetchedRevision, serverId, source])
+
+  const fetchContents = async () => {
+    if (!source) return
+    try {
+      if (await fetchBackup(backup, source)) setFetchedRevision((current) => current + 1)
+    } catch (err) {
+      setError({ key: 'backup.preview_source_error', message: extractErrorMessage(err, t('backup.preview_source_error'), t) })
+    }
+  }
 
   const chooseSource = useCallback((next: RestoreSource | null) => {
     setPassword(undefined)
     setError(null)
     setItems([])
+    setNeedsFetch(false)
+    setPlan(null)
     setSource(next)
   }, [])
 
   const tree = useMemo(() => buildTree(items), [items])
-  return { sources, checking, recheck: () => void checkSources(true), source, chooseSource, password, unlock: setPassword, tree, totals, loading, error }
+  return { sources, checking, recheck: () => void checkSources(true), source, chooseSource, password, unlock: setPassword, tree, totals, loading, error, needsFetch, fetchContents, fetchPercent: progress?.percent ?? null, plan }
 }

@@ -9,21 +9,40 @@ JA: ファイル転送プロトコル系ストレージアダプタ（FTP、FTPS
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import os
+import re
 import ssl
 import stat
 import time
-from ftplib import FTP, FTP_TLS
+from collections.abc import Awaitable
+from ftplib import FTP, FTP_TLS, Error, all_errors, error_perm
 from typing import Any
+
+from core.logging import get_logger
 
 from services.storage.base import (
     BaseStorageAdapter,
     BrowseResult,
     ConnectionTestResult,
     RemoteEntry,
-    UploadResult,
+    RemoteRef,
+)
+from services.storage.streams import (
+    BLOCK_BYTES,
+    IDLE_TIMEOUT_SECONDS,
+    ByteSink,
+    FileRangeReader,
+    Journal,
+    RangeReader,
+    RemoteWriter,
+    RenameUnsupportedError,
+    StoredFile,
+    partial_name,
 )
 from services.storage.url_guard import validate_storage_host
+
+logger = get_logger("tasks.backup")
 
 
 def _ensure_safe_ftp_arg(value: str, field_name: str = "path") -> str:
@@ -36,12 +55,100 @@ def _ensure_safe_ftp_arg(value: str, field_name: str = "path") -> str:
     return value
 
 
+def _file_name(path: str) -> str:
+    return path.replace("\\", "/").rsplit("/", 1)[-1]
+
+
 # ---------------------------------------------------------------------------
 # FTP
 # ---------------------------------------------------------------------------
+# EN: Size column of a UNIX listing, and of the listing that Windows servers send.
+# JA: UNIX 形式の一覧と、Windows のサーバーが返す一覧における、サイズの列。
+_LISTED_SIZE = (re.compile(r"^-\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s"), re.compile(r"^\d\S*\s+\S+\s+(\d+)\s"))
+
+
+def ftp_file_size(client: FTP, name: str) -> int | None:
+    """
+    EN: Return the size of a file in the current directory, or None when the server cannot tell. Many servers answer
+        SIZE only in binary mode, which a new connection is not in.
+    JA: 現在のディレクトリにあるファイルのサイズを返す。サーバーが答えられない場合は None を返す。多くのサーバーは
+        バイナリモードでしか SIZE に答えないが、接続直後はそのモードではない。
+    """
+    client.voidcmd("TYPE I")
+    try:
+        size = client.size(name)
+        if size is not None:
+            return int(size)
+    except error_perm as exc:
+        if not str(exc).startswith(("500", "501", "502", "504")):
+            raise FileNotFoundError(f"ftp file not found: {name}") from exc
+    lines: list[str] = []
+    try:
+        client.retrlines(f"LIST {name}", lines.append)
+    except error_perm as exc:
+        raise FileNotFoundError(f"ftp file not found: {name}") from exc
+    if not lines:
+        raise FileNotFoundError(f"ftp file not found: {name}")
+    for pattern in _LISTED_SIZE:
+        if found := pattern.match(lines[0]):
+            return int(found.group(1))
+    return None
+
+
+class FtpWriter(RemoteWriter):
+    """
+    EN: Sends one STOR over the data connection and checks the size before giving the file its real name.
+    JA: データ接続で 1 回の STOR として送り、サイズを確かめてから本来の名前に変える。
+    """
+
+    def __init__(self, adapter: FtpStorageAdapter, name: str, *, journal: Journal, temporary: bool):
+        super().__init__()
+        self._adapter = adapter
+        self._name = _ensure_safe_ftp_arg(name, "filename")
+        self._temp = partial_name(name) if temporary else name
+        self._client = adapter.connect()
+        try:
+            adapter.enter_directory(self._client, adapter.remote_path, create=True)
+            self._client.voidcmd("TYPE I")
+            journal({"kind": "file", "path": adapter.join(self._temp)})
+            self._data = self._client.transfercmd(f"STOR {self._temp}")
+        except BaseException:
+            self._client.close()
+            raise
+
+    def _send(self, data: bytes) -> None:
+        self._data.sendall(data)
+
+    def commit(self, *, md5: str = "", sha256: str = "") -> StoredFile:
+        try:
+            if isinstance(self._data, ssl.SSLSocket):
+                self._data.unwrap()
+            self._data.close()
+            self._client.voidresp()
+            size = ftp_file_size(self._client, self._temp)
+            if self._temp != self._name and size in (None, self.size):
+                try:
+                    self._client.rename(self._temp, self._name)
+                except error_perm as exc:
+                    raise RenameUnsupportedError(f"ftp rename failed: {exc}") from exc
+        except EOFError as exc:
+            raise OSError("ftp: the server closed the connection") from exc
+        except all_errors as exc:
+            raise OSError(f"ftp: {exc}") from exc
+        self._client.close()
+        file_id = self._adapter.join(self._name)
+        host = self._adapter.credentials["host"]
+        return StoredFile(file_id, f"{self._adapter.storage_type}://{host}/{file_id.lstrip('/')}", size)
+
+    def abort(self) -> None:
+        self._data.close()
+        self._client.close()
+
+
 class FtpStorageAdapter(BaseStorageAdapter):
     storage_type = "ftp"
     required_credentials: tuple[str, ...] = ("host",)
+    direct_write = True
     use_tls = False
 
     # -- connection helpers --------------------------------------------------
@@ -65,7 +172,11 @@ class FtpStorageAdapter(BaseStorageAdapter):
         else:
             client = FTP()
         client.connect(host, port, timeout=int(self.credentials.get("timeout", 60)))
-        client.login(self.credentials.get("username", "anonymous"), self.credentials.get("password", ""))
+        try:
+            client.login(self.credentials.get("username", "anonymous"), self.credentials.get("password", ""))
+        except error_perm as exc:
+            client.close()
+            raise PermissionError(str(exc)) from exc
         if self.use_tls and isinstance(client, FTP_TLS):
             client.prot_p()
         if not bool(self.credentials.get("active_mode", False)):
@@ -96,6 +207,7 @@ class FtpStorageAdapter(BaseStorageAdapter):
             with self.connect() as client:
                 client.cwd(target)
                 names = client.nlst()
+                client.voidcmd("TYPE I")
                 out: list[dict[str, Any]] = []
                 for n in names:
                     if n in (".", ".."):
@@ -127,116 +239,125 @@ class FtpStorageAdapter(BaseStorageAdapter):
         parent = _parent_ftp(target)
         return BrowseResult(current=target, parent=parent, entries=entries)
 
-    def store_binary(self, file_path: str) -> tuple[str, int]:
+    def join(self, name: str) -> str:
         """
-        EN: Upload binary file over FTP/FTPS and verify uploaded file size.
-        JA: FTP/FTPS経由でバイナリファイルをアップロードし、リモートのファイルサイズを検証する。
+        EN: Return the path of a file in the configured folder, relative to the login directory unless the folder is
+            absolute.
+        JA: 設定中のフォルダにあるファイルのパスを返す。フォルダが絶対パスでない限り、ログイン先からの相対パスになる。
         """
-        raw_remote = self.remote_path or ""
-        _ensure_safe_ftp_arg(raw_remote, "remote_path")
-        is_absolute = raw_remote.startswith("/")
-        remote_dir = raw_remote.strip("/")
-        name = os.path.basename(file_path)
-        _ensure_safe_ftp_arg(name, "filename")
-        with self.connect() as client, open(file_path, "rb") as fh:
-            if is_absolute:
-                # 絶対パス指定なら一度 root に降りてから階層を辿る
-                try:
-                    client.cwd("/")
-                except Exception:  # noqa: BLE001
-                    pass
-            for part in filter(None, remote_dir.split("/")):
-                _ensure_safe_ftp_arg(part, "remote_dir")
+        folder = self.remote_path.strip("/")
+        prefix = "/" if self.remote_path.startswith("/") else ""
+        return f"{prefix}{folder}/{name}" if folder else f"{prefix}{name}"
+
+    @staticmethod
+    def enter_directory(client: FTP, folder: str, *, create: bool = False) -> None:
+        _ensure_safe_ftp_arg(folder, "remote_path")
+        if folder.startswith("/"):
+            try:
+                client.cwd("/")
+            except error_perm:
+                pass
+        for part in filter(None, folder.split("/")):
+            if create:
                 try:
                     client.mkd(part)
-                except Exception:  # noqa: BLE001
+                except error_perm:
                     pass
-                client.cwd(part)
-            client.storbinary(f"STOR {name}", fh)
-            try:
-                size = int(client.size(name) or 0)
-            except Exception:  # noqa: BLE001
-                # FTP サーバーが SIZE コマンドに対応しない場合あり。
-                # その際は LIST で確認を試みる。
-                try:
-                    listing: list[str] = []
-                    client.retrlines(f"LIST {name}", listing.append)
-                    if listing:
-                        # 例: "-rw-r--r-- 1 user user 1234 Jan 01 12:00 file.zip"
-                        parts = listing[0].split()
-                        for p in reversed(parts):
-                            if p.isdigit():
-                                size = int(p)
-                                break
-                except Exception:  # noqa: BLE001
-                    size = -1
-            location_path = f"/{remote_dir}/{name}" if remote_dir else f"/{name}"
-            return f"{self.storage_type}://{self.credentials['host']}{location_path}", size
+            client.cwd(part)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        local_size = os.path.getsize(file_path)
+    def path_of(self, ref: RemoteRef) -> str:
+        """
+        EN: Return the path of a stored file. Older records always start with a slash, even when the configured folder
+            is relative to the login directory.
+        JA: 保存済みファイルのパスを返す。以前の記録は、設定中のフォルダがログイン先からの相対パスでも、必ず
+            スラッシュで始まっている。
+        """
+        raw = ref.file_id.strip()
+        for scheme in ("ftp://", "ftps://"):
+            if raw.startswith(scheme):
+                raw = "/" + raw[len(scheme) :].partition("/")[2]
+        if not raw:
+            raw = self.join(os.path.basename(ref.filename))
+        elif raw.startswith("/") and not self.remote_path.startswith("/"):
+            raw = raw.lstrip("/")
+        return _ensure_safe_ftp_arg(raw, "path")
+
+    def enter_parent(self, client: FTP, path: str) -> str:
+        folder, _, name = path.rpartition("/")
+        self.enter_directory(client, f"{folder}/" if path.startswith("/") else folder)
+        return name
+
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
         try:
-            location, remote_size = await asyncio.to_thread(self.store_binary, file_path)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, f"{self.storage_type} upload error: {exc}")
-        # EN: Fail verification if the remote server cannot confirm an exact byte size match.
-        # JA: サイズ不明 (-1) も含め、ローカルサイズと一致しなければ失敗扱いとする。
-        if remote_size < 0:
-            return UploadResult(
-                False,
-                location,
-                False,
-                f"{self.storage_type} upload finished but remote size could not be verified",
-            )
-        verified = remote_size == local_size
-        if not verified:
-            return UploadResult(
-                False,
-                location,
-                False,
-                f"{self.storage_type} upload size mismatch (local={local_size}, remote={remote_size})",
-            )
-        prefix = f"{self.storage_type}://{self.credentials.get('host', '')}"
-        remote_id = location[len(prefix) :] if location.startswith(prefix) else location
-        return UploadResult(True, location, True, "remote-size-check", file_id=remote_id)
+            return FtpWriter(self, os.path.basename(name), journal=journal, temporary=temporary)
+        except (EOFError, Error) as exc:
+            raise OSError(f"{self.storage_type}: {exc}") from exc
+
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        path = self.path_of(ref)
+        client = self.connect()
+        try:
+            name = self.enter_parent(client, path)
+            client.retrbinary(f"RETR {name}", sink, blocksize=BLOCK_BYTES)
+        except error_perm as exc:
+            raise FileNotFoundError(f"{self.storage_type}: {exc}") from exc
+        except (EOFError, Error) as exc:
+            raise OSError(f"{self.storage_type}: {exc or 'the server closed the connection'}") from exc
+        finally:
+            client.close()
+
+    def _delete(self, path: str) -> bool:
+        try:
+            client = self.connect()
+        except (*all_errors, ValueError):
+            return False
+        try:
+            client.delete(self.enter_parent(client, path))
+            return True
+        except all_errors:
+            return False
+        finally:
+            client.close()
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
         EN: Delete an archive file over FTP/FTPS.
         JA: FTP/FTPS 経由でリモート上のアーカイブファイルを削除する。
         """
-        raw = (file_id_or_path or "").strip()
-        for scheme in ("ftp://", "ftps://"):
-            if raw.startswith(scheme):
-                rest = raw[len(scheme) :]
-                raw = "/" + rest.split("/", 1)[1] if "/" in rest else ""
-                break
-        if not raw and remote_filename:
-            raw = _join_ftp(self.remote_path or "", os.path.basename(remote_filename))
-        if not raw:
+        if not file_id_or_path and not remote_filename:
             return False
         try:
-            _ensure_safe_ftp_arg(raw, "delete_path")
+            path = self.path_of(RemoteRef(file_id_or_path, remote_filename or ""))
         except ValueError:
             return False
+        return await asyncio.to_thread(self._delete, path)
 
-        def _delete() -> bool:
+    async def discard_partial(self, entry: dict[str, Any]) -> bool:
+        path = str(entry.get("path") or "")
+
+        def _discard() -> bool:
+            if self._delete(path):
+                return True
             try:
                 with self.connect() as client:
-                    client.delete(raw)
+                    ftp_file_size(client, self.enter_parent(client, path))
+            except (FileNotFoundError, error_perm):
                 return True
-            except Exception:  # noqa: BLE001
+            except (*all_errors, ValueError):
                 return False
+            return False
 
-        return await asyncio.to_thread(_delete)
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        current = self.remote_path
-        self.remote_path = "/".join(part for part in [(current or "").strip("/"), (directory or "").strip("/")] if part)
-        try:
-            await asyncio.to_thread(self.store_binary, temp_path)
-        finally:
-            self.remote_path = current
+        return await asyncio.to_thread(_discard)
 
 
 class _ImplicitFTPTLS(FTP_TLS):
@@ -268,9 +389,177 @@ class FtpsStorageAdapter(FtpStorageAdapter):
 # ---------------------------------------------------------------------------
 # SFTP
 # ---------------------------------------------------------------------------
+_CLOSE_TIMEOUT_SECONDS = 5.0
+
+
+class _LoopBridge:
+    """
+    EN: Runs coroutines of the SFTP client, which belongs to the event loop, from a worker thread.
+    JA: イベントループに属する SFTP クライアントのコルーチンを、ワーカースレッドから実行する。
+    """
+
+    def __init__(self, loop: asyncio.AbstractEventLoop):
+        self._loop = loop
+
+    def run(self, call: Awaitable[Any], timeout: float = IDLE_TIMEOUT_SECONDS) -> Any:
+        async def _await() -> Any:
+            return await call
+
+        future = asyncio.run_coroutine_threadsafe(_await(), self._loop)
+        try:
+            return future.result(timeout)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            raise OSError("sftp: the connection stopped responding") from None
+        except (OSError, ValueError, RenameUnsupportedError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _sftp_error(exc) from exc
+
+    def close(self, connection: Any) -> None:
+        """
+        EN: Close a connection on the event loop it belongs to, and wait until that is done.
+        JA: 接続を、それが属するイベントループ上で閉じ、終わるまで待つ。
+        """
+
+        async def _close() -> None:
+            connection.close()
+            try:
+                await asyncio.wait_for(connection.wait_closed(), _CLOSE_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                connection.abort()
+
+        try:
+            if asyncio.get_running_loop() is self._loop:
+                # EN: Waiting here would block the very loop that has to do the work.
+                # JA: ここで待つと、処理を行うはずのループ自体を止めてしまう。
+                connection.close()
+                return
+        except RuntimeError:
+            pass
+        if self._loop.is_closed():
+            return
+        try:
+            self.run(_close())
+        except OSError as exc:
+            logger.debug("sftp: the connection did not close cleanly: %s", str(exc))
+
+
+def _sftp_error(exc: Exception) -> OSError:
+    import asyncssh
+
+    if isinstance(exc, asyncssh.SFTPNoSuchFile):
+        return FileNotFoundError(f"sftp: {exc}")
+    if isinstance(exc, asyncssh.PermissionDenied):
+        return PermissionError("sftp: the login was rejected")
+    return OSError(f"sftp: {exc}")
+
+
+class SftpWriter(RemoteWriter):
+    """
+    EN: Gathers blocks before sending, because the client splits a large write into parallel requests.
+    JA: ある程度まとめてから送る。クライアントは、大きな書き込みを並列のリクエストに分割するためである。
+    """
+
+    _BATCH = 4 * 1024 * 1024
+
+    def __init__(self, adapter: SftpStorageAdapter, name: str, *, journal: Journal, bridge: _LoopBridge, temporary: bool):
+        super().__init__()
+        self._adapter = adapter
+        self._bridge = bridge
+        self._pending = bytearray()
+        self._path = adapter.join(name)
+        self._temp = adapter.join(partial_name(name)) if temporary else self._path
+        self._conn = bridge.run(adapter._connect())
+        try:
+            self._sftp = bridge.run(self._conn.start_sftp_client())
+            bridge.run(self._make_folders())
+            journal({"kind": "file", "path": self._temp})
+            self._handle = bridge.run(self._sftp.open(self._temp, "wb"))
+        except BaseException:
+            self._bridge.close(self._conn)
+            raise
+
+    async def _make_folders(self) -> None:
+        import asyncssh
+
+        folder = self._path.rpartition("/")[0]
+        current = "/" if folder.startswith("/") else ""
+        for part in filter(None, folder.split("/")):
+            current = f"{current}{part}"
+            try:
+                await self._sftp.mkdir(current)
+            except asyncssh.SFTPError:
+                pass
+            current = f"{current}/"
+
+    def _send(self, data: bytes) -> None:
+        self._pending += data
+        if len(self._pending) >= self._BATCH:
+            self._flush()
+
+    def _flush(self) -> None:
+        if self._pending:
+            self._bridge.run(self._handle.write(bytes(self._pending)))
+            self._pending.clear()
+
+    def commit(self, *, md5: str = "", sha256: str = "") -> StoredFile:
+        self._flush()
+        self._bridge.run(self._handle.close())
+        size = self._bridge.run(self._sftp.stat(self._temp)).size
+        if self._temp != self._path and size in (None, self.size):
+            self._bridge.run(self._rename())
+        self._bridge.close(self._conn)
+        host = self._adapter.credentials["host"]
+        return StoredFile(self._path, f"sftp://{host}/{self._path.lstrip('/')}", None if size is None else int(size))
+
+    async def _rename(self) -> None:
+        import asyncssh
+
+        try:
+            await self._sftp.posix_rename(self._temp, self._path)
+        except asyncssh.SFTPError:
+            try:
+                await self._sftp.rename(self._temp, self._path)
+            except asyncssh.SFTPError as exc:
+                raise RenameUnsupportedError(f"sftp rename failed: {exc}") from exc
+
+    def abort(self) -> None:
+        self._bridge.close(self._conn)
+
+
+class SftpRangeReader(RangeReader):
+    def __init__(self, adapter: SftpStorageAdapter, path: str, bridge: _LoopBridge):
+        super().__init__(0)
+        self._bridge = bridge
+        self._conn: Any = None
+        self._conn = bridge.run(adapter._connect())
+        try:
+            sftp = bridge.run(self._conn.start_sftp_client())
+            size = bridge.run(sftp.stat(path)).size
+            if size is None:
+                raise OSError("sftp: the server does not report the file size")
+            self._handle = bridge.run(sftp.open(path, "rb"))
+            self._size = int(size)
+        except BaseException:
+            self._bridge.close(self._conn)
+            raise
+
+    def _fetch(self, offset: int, length: int) -> bytes:
+        return self._bridge.run(self._handle.read(length, offset))
+
+    def close(self) -> None:
+        connection, self._conn = self._conn, None
+        if connection is not None:
+            self._bridge.close(connection)
+        super().close()
+
+
 class SftpStorageAdapter(BaseStorageAdapter):
     storage_type = "sftp"
     required_credentials: tuple[str, ...] = ("host", "username")
+    direct_write = True
+    range_read = True
 
     def _known_hosts(self) -> Any:
         if not bool(self.credentials.get("strict_host_key", False)):
@@ -357,67 +646,69 @@ class SftpStorageAdapter(BaseStorageAdapter):
         parent = _parent_posix(target) if target != "/" else None
         return BrowseResult(current=target, parent=parent, entries=entries)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        local_size = os.path.getsize(file_path)
-        conn = await self._connect()
-        #         #   remote_path が絶対パス ("/srv/backups") で指定された場合は、
-        #   asyncssh.SFTPClient の CWD (デフォルトはユーザー home) を起点とする
-        #   相対パスとして解釈させると意図したディレクトリに保存されない。
-        #   ここでは絶対パスの場合 leading "/" を保ったまま mkdir / put する。
-        raw_remote = self.remote_path or ""
-        is_absolute = raw_remote.startswith("/")
-        remote_dir_clean = raw_remote.strip("/")
+    def join(self, name: str) -> str:
+        folder = self.remote_path.strip()
+        if folder in ("", ".", "./"):
+            return name
+        return f"/{name}" if folder == "/" else f"{folder.rstrip('/')}/{name}"
+
+    def path_of(self, ref: RemoteRef) -> str:
+        raw = ref.file_id.strip()
+        if raw.startswith("sftp://"):
+            raw = "/" + raw[len("sftp://") :].partition("/")[2]
+        raw = raw or self.join(os.path.basename(ref.filename))
+        if "\x00" in raw or ".." in raw.split("/"):
+            raise ValueError("Unsafe SFTP path")
+        return raw
+
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        return SftpWriter(self, os.path.basename(name), journal=journal, bridge=_LoopBridge(loop), temporary=temporary)
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        return SftpRangeReader(self, self.path_of(ref), _LoopBridge(loop))
+
+    async def discard_partial(self, entry: dict[str, Any]) -> bool:
+        import asyncssh
+
         try:
-            async with conn:
+            async with await self._connect() as conn:
                 sftp = await conn.start_sftp_client()
-                if remote_dir_clean:
-                    current = "/" if is_absolute else ""
-                    for part in filter(None, remote_dir_clean.split("/")):
-                        current = f"{current.rstrip('/')}/{part}" if current else part
-                        try:
-                            await sftp.mkdir(current)
-                        except Exception:  # noqa: BLE001
-                            pass
-                base_dir = ("/" + remote_dir_clean) if is_absolute else remote_dir_clean
-                if base_dir:
-                    remote_file = f"{base_dir.rstrip('/')}/{os.path.basename(file_path)}"
-                else:
-                    remote_file = os.path.basename(file_path)
-                await sftp.put(file_path, remote_file)
-                # post-upload に存在確認 + サイズ確認。
-                attr = await sftp.stat(remote_file)
-                size = int(attr.size or 0)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, f"sftp upload error: {exc}")
-        verified = size == local_size
-        if not verified:
-            return UploadResult(
-                False,
-                f"sftp://{self.credentials['host']}{remote_file if remote_file.startswith('/') else '/' + remote_file}",
-                False,
-                f"sftp upload size mismatch (local={local_size}, remote={size})",
-            )
-        return UploadResult(
-            True,
-            f"sftp://{self.credentials['host']}{remote_file if remote_file.startswith('/') else '/' + remote_file}",
-            True,
-            "remote-size-check",
-            file_id=remote_file,
-        )
+                await sftp.remove(str(entry.get("path") or ""))
+        except asyncssh.SFTPNoSuchFile:
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+        return True
+
+    async def free_bytes(self) -> int | None:
+        try:
+            async with await self._connect() as conn:
+                sftp = await conn.start_sftp_client()
+                volume = await sftp.statvfs(self.remote_path or ".")
+                return int(volume.bavail * volume.frsize)
+        except Exception:  # noqa: BLE001
+            return None
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
         EN: Remove an uploaded archive file over SFTP.
         JA: SFTP 経由でアップロード済みアーカイブファイルを削除する。
         """
-        raw = (file_id_or_path or "").strip()
-        if raw.startswith("sftp://"):
-            rest = raw[len("sftp://") :]
-            raw = "/" + rest.split("/", 1)[1] if "/" in rest else ""
-        if not raw and remote_filename:
-            name = os.path.basename(remote_filename)
-            raw = _join_posix(self.remote_path or "", name) if self.remote_path else name
-        if not raw or "\x00" in raw or ".." in raw.split("/"):
+        if not file_id_or_path and not remote_filename:
+            return False
+        try:
+            raw = self.path_of(RemoteRef(file_id_or_path, remote_filename or ""))
+        except ValueError:
             return False
         try:
             conn = await self._connect()
@@ -428,21 +719,54 @@ class SftpStorageAdapter(BaseStorageAdapter):
         except Exception:  # noqa: BLE001
             return False
 
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        current = self.remote_path
-        self.remote_path = "/".join(part for part in [(current or "").strip("/"), (directory or "").strip("/")] if part)
-        try:
-            await self.upload_file(temp_path, "", "")
-        finally:
-            self.remote_path = current
-
 
 # ---------------------------------------------------------------------------
 # SMB / CIFS
 # ---------------------------------------------------------------------------
+class SmbWriter(RemoteWriter):
+    def __init__(self, path: str, *, journal: Journal, temporary: bool):
+        import smbclient
+
+        super().__init__()
+        folder, _, name = path.rpartition("\\")
+        try:
+            smbclient.makedirs(folder, exist_ok=True)
+        except FileExistsError:
+            pass
+        self._path = path
+        self._temp = f"{folder}\\{partial_name(name)}" if temporary else path
+        journal({"kind": "file", "path": self._temp})
+        self._handle = smbclient.open_file(self._temp, mode="wb", buffering=BLOCK_BYTES)
+
+    def _send(self, data: bytes) -> None:
+        self._handle.write(data)
+
+    def commit(self, *, md5: str = "", sha256: str = "") -> StoredFile:
+        import smbclient
+
+        self._handle.close()
+        size = int(smbclient.stat(self._temp).st_size)
+        if self._temp != self._path and size == self.size:
+            try:
+                smbclient.replace(self._temp, self._path)
+            except OSError as exc:
+                raise RenameUnsupportedError(f"smb rename failed: {exc}") from exc
+        return StoredFile(self._path, self._path, size)
+
+    def abort(self) -> None:
+        try:
+            self._handle.close()
+        except Exception:  # noqa: BLE001
+            # EN: Closing flushes data over a connection that may be the very thing that failed.
+            # JA: 閉じる処理は残りのデータを送るため、切れた接続では失敗することがある。
+            pass
+
+
 class SmbStorageAdapter(BaseStorageAdapter):
     storage_type = "smb"
     required_credentials: tuple[str, ...] = ("server", "share")
+    direct_write = True
+    range_read = True
 
     def _register(self) -> None:
         """
@@ -566,84 +890,73 @@ class SmbStorageAdapter(BaseStorageAdapter):
         parent = "\\".join(target.split("\\")[:-1]) if target.count("\\") > 3 else None
         return BrowseResult(current=target, parent=parent, entries=entries)
 
-    def write_remote(self, file_path: str) -> tuple[str, int]:
-        """
-        EN: Upload archive to SMB share and return `(remote_path, actual_bytes_written)`.
-        JA: SMB 共有へアーカイブを書き込み、`(remote_path, 実書き込みサイズ)` を返す。
+    def path_of(self, ref: RemoteRef) -> str:
+        raw = ref.file_id.strip().replace("/", "\\")
+        if raw.startswith("\\\\"):
+            return self._validate_unc_within_share(raw)
+        return self._smb_path(raw or _file_name(ref.filename))
 
-        Propagates non-already-exists directory creation failures, manually counts
-        streamed bytes, and runs post-upload remote stat size verification.
-        """
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        self._register()
+        return SmbWriter(self._smb_path(_file_name(name)), journal=journal, temporary=temporary)
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
         import smbclient
 
+        path = self.path_of(ref)
         self._register()
-        remote = self._smb_path(os.path.basename(file_path))
-        parent = "\\".join(remote.split("\\")[:-1])
+        size = int(smbclient.stat(path).st_size)
+        return FileRangeReader(smbclient.open_file(path, mode="rb", buffering=0, share_access="r"), size)
 
-        # 親ディレクトリを安全に作成。既存なら OK。
-        try:
-            smbclient.makedirs(parent, exist_ok=True)
-        except FileExistsError:
-            pass
-        except Exception as exc:  # noqa: BLE001
-            # ENOENT 系・権限不足はそのまま例外として伝搬させ、上位で
-            # `success=False` 扱いにさせる。
-            raise RuntimeError(f"smb makedirs failed for {parent}: {exc}") from exc
+    async def discard_partial(self, entry: dict[str, Any]) -> bool:
+        def _discard() -> bool:
+            import smbclient
 
-        bytes_written = 0
-        with open(file_path, "rb") as src, smbclient.open_file(remote, mode="wb") as dst:
-            while True:
-                chunk = src.read(8 * 1024 * 1024)
-                if not chunk:
-                    break
-                dst.write(chunk)
-                bytes_written += len(chunk)
+            try:
+                path = self._validate_unc_within_share(str(entry.get("path") or ""))
+                self._register()
+                smbclient.remove(path)
+            except FileNotFoundError:
+                return True
+            except Exception:  # noqa: BLE001
+                return False
+            return True
 
-        # 書き込み直後に必ずサーバーから stat を取って実体確認。
-        try:
-            st = smbclient.stat(remote)
-            stat_size = int(st.st_size)
-        except Exception as exc:  # noqa: BLE001
-            raise RuntimeError(f"smb upload finished but remote stat failed for {remote}: {exc}") from exc
+        return await asyncio.to_thread(_discard)
 
-        # ローカルから読み出したバイト数 vs リモート上のサイズ vs ローカルファイルサイズ
-        # の三者一致を確認 (silent 0-byte 書き込みを検出)。
-        local_size = os.path.getsize(file_path)
-        if not (bytes_written == local_size == stat_size):
-            raise RuntimeError(
-                f"smb upload size mismatch: local={local_size}, written={bytes_written}, remote={stat_size}"
-            )
-        return remote, stat_size
+    async def free_bytes(self) -> int | None:
+        def _free() -> int | None:
+            import smbclient
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        local_size = os.path.getsize(file_path)
-        try:
-            remote, remote_size = await asyncio.to_thread(self.write_remote, file_path)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, f"smb upload error: {exc}")
-        verified = remote_size == local_size
-        if not verified:
-            return UploadResult(
-                False,
-                remote,
-                False,
-                f"smb upload size mismatch (local={local_size}, remote={remote_size})",
-            )
-        return UploadResult(True, remote, True, "remote-size-check", file_id=remote)
+            try:
+                self._register()
+                share = f"\\\\{self.credentials['server']}\\{self.credentials['share']}"
+                return int(smbclient.stat_volume(share).caller_available_size)
+            except Exception:  # noqa: BLE001
+                return None
+
+        return await asyncio.to_thread(_free)
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
         EN: Remove an uploaded archive file from SMB/CIFS share.
         JA: SMB/CIFS 共有上からアップロード済みアーカイブファイルを削除する。
         """
-        raw = (file_id_or_path or "").strip()
-        if not raw and remote_filename:
-            raw = self._smb_path(os.path.basename(remote_filename))
-        elif raw and not raw.startswith("\\\\"):
-            raw = self._smb_path(raw)
-        elif raw and raw.startswith("\\\\"):
-            raw = self._validate_unc_within_share(raw)
-        if not raw:
+        if not file_id_or_path and not remote_filename:
+            return False
+        try:
+            raw = self.path_of(RemoteRef(file_id_or_path, remote_filename or ""))
+        except ValueError:
             return False
 
         def _delete() -> bool:
@@ -657,14 +970,6 @@ class SmbStorageAdapter(BaseStorageAdapter):
                 return False
 
         return await asyncio.to_thread(_delete)
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        current = self.remote_path
-        self.remote_path = "/".join(part for part in [(current or "").strip("/"), (directory or "").strip("/")] if part)
-        try:
-            await asyncio.to_thread(self.write_remote, temp_path)
-        finally:
-            self.remote_path = current
 
 
 # ---------------------------------------------------------------------------
@@ -700,6 +1005,7 @@ def _parent_posix(path: str) -> str | None:
 
 
 __all__ = [
+    "ftp_file_size",
     "FtpStorageAdapter",
     "FtpsStorageAdapter",
     "SftpStorageAdapter",

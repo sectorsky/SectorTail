@@ -7,6 +7,9 @@
  * JA: 認証リダイレクト、About モーダルと OSS ライセンス表示、初期パスワード変更強制、
  *     ダッシュボード遷移、およびレスポンシブ表示を検証する Playwright スモークテスト。
  */
+import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import {
   assertNoRawI18nKeys,
@@ -801,5 +804,52 @@ test.describe.serial('SectorTail folder import and file upload smoke flow', () =
     await expect(page.getByText('one (2).txt', { exact: true })).toBeVisible({ timeout: 20_000 })
     await page.waitForTimeout(1500)
     expect(await page.evaluate(() => document.documentElement.dataset.samePage)).toBe('yes')
+  })
+
+  test('saves a backup only in another folder, keeps nothing locally, and restores it', async ({ page }) => {
+    const { SERVERS_DIR = '', BACKUP_DIR = '', BACKUP_ALLOWED_LOCAL_ROOTS: otherDisk = '' } = process.env
+    test.skip(!INITIAL_PASSWORD || !otherDisk, 'Requires the folders and E2E_INITIAL_PASSWORD provided by run-smoke orchestrator')
+    const tracker = trackBrowserErrors(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await signInAndSkipMfa(page, 'admin', ROTATED_PASSWORD)
+    const serverId = await page.evaluate(async () => {
+      const servers: { id: string; name: string }[] = await (await fetch('/api/servers')).json()
+      return servers.find((server) => server.name === 'e2e-import')!.id
+    })
+    await page.goto(`/servers/${serverId}/backup`, { waitUntil: 'networkidle' })
+    const main = page.getByRole('main')
+    const dialog = page.getByRole('dialog')
+    const files = (folder: string) => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+    const found = files(SERVERS_DIR).find((entry) => entry.name === 'level.dat')!
+    const level = path.join(found.parentPath, found.name)
+    const world = randomBytes(1024 * 1024)
+    fs.writeFileSync(level, world)
+
+    await main.getByRole('button', { name: /^(Add settings|設定を追加)$/ }).click()
+    await dialog.getByRole('textbox').first().fill('Other disk')
+    await dialog.getByRole('tab', { name: /^(Where to save|保存する場所)$/ }).click()
+    await dialog.getByRole('radio', { name: /Elsewhere only|別の場所だけ/ }).click()
+    const save = dialog.getByRole('button', { name: /^(Save|保存)$/ })
+    await save.click()
+    await expect(dialog.getByRole('alert')).toBeInViewport()
+    await dialog.getByRole('button', { name: /^(Add a place|場所を追加)$/ }).click()
+    await dialog.getByRole('combobox', { name: /^(Type|種類)$/ }).selectOption('local')
+    await dialog.getByPlaceholder('/mnt/usb/backups').fill(path.join(otherDisk, 'minecraft'))
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+
+    await main.getByRole('button', { name: /^(Back up now|今すぐ保存)$/ }).click()
+    const restore = main.getByRole('button', { name: /^(Restore|元に戻す)$/ })
+    await expect(restore).toHaveCount(1, { timeout: 30_000 })
+    expect(files(BACKUP_DIR)).toEqual([])
+    expect(files(otherDisk).map((entry) => path.extname(entry.name))).toContain('.zip')
+
+    fs.writeFileSync(level, 'broken')
+    await restore.click()
+    await dialog.getByRole('button', { name: /^(Restore|元に戻す)$/ }).click()
+    await page.getByRole('dialog', { name: /Restore this backup|元に戻しますか/ }).getByRole('button', { name: /^(Restore|元に戻す)$/ }).click()
+    await expect.poll(() => fs.readFileSync(level).equals(world), { timeout: 30_000 }).toBe(true)
+    await assertNoRawI18nKeys(page)
+    tracker.assertNoErrors()
   })
 })

@@ -106,7 +106,7 @@ export function RootPathField({
 }
 
 export function LocalForm(props: FormProps) {
-  const { credentials, onCredentialsChange, remotePath, onRemotePathChange, authState, authHint } = props
+  const { credentials, onCredentialsChange, remotePath, onRemotePathChange } = props
   const { t } = useI18n()
   return (
     <div className="space-y-3">
@@ -118,7 +118,6 @@ export function LocalForm(props: FormProps) {
         <Shield size={15} className="mr-1 inline" />
         {t('backup.destination.localTraversalWarning')}
       </p>
-      <DestinationAuthFooter state={authState} hint={authHint} />
     </div>
   )
 }

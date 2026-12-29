@@ -16,7 +16,7 @@ import os
 import posixpath
 import re as _re
 import time
-from pathlib import Path
+from contextlib import closing
 from typing import Any
 from urllib.parse import quote as urlquote
 
@@ -27,14 +27,32 @@ from services.storage.base import (
     BrowseResult,
     ConnectionTestResult,
     RemoteEntry,
+    RemoteRef,
     UploadResult,
+    checksum_file_name,
 )
+from services.storage.cloud_transfer import (
+    DriveWriter,
+    DropboxWriter,
+    OneDriveWriter,
+    S3Writer,
+    onedrive_stored_file,
+    s3_errors,
+)
+from services.storage.http_io import (
+    HttpRangeReader,
+    raise_for_remote,
+    stream_to_sink,
+    transfer_client,
+)
+from services.storage.streams import BLOCK_BYTES, ByteSink, Journal, RangeReader, RemoteWriter, pump
 
 logger = logging.getLogger(__name__)
 
 # Google Drive ルートの表示名 (UI 侧で上書き可能だが、
 # サーバー返しの display_path に含めるべース名)
 _DRIVE_ROOT_DISPLAY_NAME = "My Drive"
+_DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
 
 
 # OAuth 系で access_token 欠落を検知したときに出す共通メッセージ。
@@ -126,12 +144,27 @@ def build_s3_client(credentials: dict[str, Any]):
     )
 
 
+class S3RangeReader(RangeReader):
+    def __init__(self, client: Any, bucket: str, key: str):
+        super().__init__(int(client.head_object(Bucket=bucket, Key=key)["ContentLength"]))
+        self._client, self._bucket, self._key = client, bucket, key
+
+    def _fetch(self, offset: int, length: int) -> bytes:
+        with s3_errors():
+            response = self._client.get_object(
+                Bucket=self._bucket, Key=self._key, Range=f"bytes={offset}-{offset + length - 1}"
+            )
+            return response["Body"].read()
+
+
 class S3StorageAdapter(BaseStorageAdapter):
     storage_type = "s3"
     required_credentials: tuple[str, ...] = ("access_key_id", "secret_access_key", "bucket")
 
-    MULTIPART_THRESHOLD = 16 * 1024 * 1024  # 16 MB
-    MULTIPART_CHUNK = 8 * 1024 * 1024  # 8  MB
+    direct_write = True
+    range_read = True
+
+    MULTIPART_THRESHOLD = 16 * 1024 * 1024
 
     def _client(self):
         return build_s3_client(self.credentials)
@@ -209,54 +242,66 @@ class S3StorageAdapter(BaseStorageAdapter):
         parent_path = "/".join(prefix.rstrip("/").split("/")[:-1]) if prefix else None
         return BrowseResult(current=prefix.rstrip("/"), parent=parent_path, entries=entries)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        bucket = self.credentials["bucket"]
-        prefix = (self.remote_path or "").strip("/")
-        key = "/".join(part for part in [prefix, os.path.basename(file_path)] if part)
-        size = os.path.getsize(file_path)
+    def key_of(self, ref: RemoteRef) -> str:
+        raw = ref.file_id.strip().removeprefix(f"s3://{self.credentials.get('bucket')}/").lstrip("/")
+        return raw or self._key(os.path.basename(ref.filename))
 
-        def _run() -> tuple[str, int]:
-            from boto3.s3.transfer import TransferConfig
+    def _key(self, name: str) -> str:
+        return "/".join(part for part in [(self.remote_path or "").strip("/"), name] if part)
 
-            client = self._client()
-            raw_mb = self.credentials.get("multipart_threshold_mb")
-            try:
-                threshold_bytes = int(raw_mb) * 1024 * 1024 if raw_mb is not None and int(raw_mb) > 0 else self.MULTIPART_THRESHOLD
-            except (TypeError, ValueError):
-                threshold_bytes = self.MULTIPART_THRESHOLD
-            cfg = TransferConfig(
-                multipart_threshold=threshold_bytes,
-                multipart_chunksize=self.MULTIPART_CHUNK,
-                use_threads=True,
-            )
-            extra_args: dict[str, Any] = {"Metadata": {"md5": md5, "sha256": sha256}}
-            storage_class = str(self.credentials.get("storage_class") or "").strip()
-            if storage_class:
-                extra_args["StorageClass"] = storage_class
-            client.upload_file(
-                file_path,
-                bucket,
-                key,
-                ExtraArgs=extra_args,
-                Config=cfg,
-            )
-            head = client.head_object(Bucket=bucket, Key=key)
-            return f"s3://{bucket}/{key}", int(head["ContentLength"])
-
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
         try:
-            location, remote_size = await asyncio.to_thread(_run)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, f"s3 upload error: {exc}")
-        # post-upload verification を success と直結させる。
-        verified = remote_size == size
-        if not verified:
-            return UploadResult(
-                False,
-                location,
-                False,
-                f"s3 upload size mismatch (local={size}, remote={remote_size})",
-            )
-        return UploadResult(True, location, True, "remote-size-check", file_id=key)
+            limit = int(self.credentials.get("multipart_threshold_mb") or 0) * 1024 * 1024
+        except (TypeError, ValueError):
+            limit = 0
+        extra: dict[str, Any] = {}
+        if checksums and checksums.get("sha256"):
+            extra["Metadata"] = {"md5": checksums.get("md5", ""), "sha256": checksums["sha256"]}
+        if storage_class := str(self.credentials.get("storage_class") or "").strip():
+            extra["StorageClass"] = storage_class
+        return S3Writer(
+            self._client(),
+            self.credentials["bucket"],
+            self._key(os.path.basename(name)),
+            journal=journal,
+            size_hint=total_size or size_hint,
+            single_put_limit=limit if limit > 0 else self.MULTIPART_THRESHOLD,
+            extra=extra,
+        )
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        with s3_errors():
+            return S3RangeReader(self._client(), self.credentials["bucket"], self.key_of(ref))
+
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        with s3_errors():
+            body = self._client().get_object(Bucket=self.credentials["bucket"], Key=self.key_of(ref))["Body"]
+            pump(body, sink)
+
+    async def discard_partial(self, entry: dict[str, Any]) -> bool:
+        def _abort() -> bool:
+            try:
+                with s3_errors():
+                    self._client().abort_multipart_upload(
+                        Bucket=self.credentials["bucket"], Key=str(entry["key"]), UploadId=str(entry["upload_id"])
+                    )
+            except FileNotFoundError:
+                return True
+            except Exception:  # noqa: BLE001
+                return False
+            return True
+
+        return await asyncio.to_thread(_abort)
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
@@ -266,17 +311,9 @@ class S3StorageAdapter(BaseStorageAdapter):
         bucket = self.credentials.get("bucket")
         if not bucket:
             return False
-        raw = (file_id_or_path or "").strip()
-        s3_prefix = f"s3://{bucket}/"
-        if raw.startswith(s3_prefix):
-            key = raw[len(s3_prefix) :]
-        elif raw:
-            key = raw.lstrip("/")
-        elif remote_filename:
-            prefix = (self.remote_path or "").strip("/")
-            key = "/".join(part for part in [prefix, os.path.basename(remote_filename)] if part)
-        else:
+        if not file_id_or_path and not remote_filename:
             return False
+        key = self.key_of(RemoteRef(file_id_or_path, remote_filename or ""))
         if not key:
             return False
 
@@ -288,15 +325,6 @@ class S3StorageAdapter(BaseStorageAdapter):
                 return False
 
         return await asyncio.to_thread(_delete)
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        bucket = self.credentials["bucket"]
-        prefix = "/".join(
-            part
-            for part in [(self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)]
-            if part
-        )
-        await asyncio.to_thread(self._client().upload_file, temp_path, bucket, prefix)
 
 
 # ---------------------------------------------------------------------------
@@ -312,6 +340,9 @@ class DriveStorageAdapter(BaseStorageAdapter):
     #       旧: "https://www.googleapis.com/auth/drive.file"  ← アプリ作成ファイルしか見えない
     #       新: "https://www.googleapis.com/auth/drive"        ← マイドライブ全体を列挙・作成可
     DEFAULT_SCOPE = "https://www.googleapis.com/auth/drive"
+    direct_write = True
+    range_read = True
+    keeps_checksum_file = True
     RESUMABLE_THRESHOLD = 5 * 1024 * 1024  # 5 MB
 
     @staticmethod
@@ -580,65 +611,142 @@ class DriveStorageAdapter(BaseStorageAdapter):
             parent_display_path=parent_display_path,
         )
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # トークン欠落で UploadResult.success=False を返す
-        token = self.credentials.get("access_token")
-        if not token:
-            logger.warning("google_drive upload skipped: missing access_token")
-            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
-        # EN: Prefer unified remote_path folder ID with legacy fallback to credentials.folder_id.
-        # JA: 統一設定の remote_path を優先し、未設定時のみ旧 credentials.folder_id へフォールバックする。
-        folder_id = (self.remote_path if self.remote_path else None) or self.credentials.get("folder_id")
-        # "root" 別名をそのまま `parents=[...]` に渡すと Drive API が 404 を返すため、
-        #       別名の場合は明示的に "root" に正規化しておく。
-        if folder_id and str(folder_id).strip().lower() in _DRIVE_ROOT_ALIASES:
-            folder_id = "root"
-        # 万一 folder_id に unsafe な値 (日本語 display_path など) が残っていた場合は
-        #       システムトレースを付けてエラーを明示し、アップロードを中断する。
-        if folder_id and folder_id != "root" and not _is_safe_drive_id(str(folder_id)):
-            msg = "Google Drive folder_id is not a valid identifier. Re-select the destination folder via the picker."
-            logger.warning("%s value=%r", msg, str(folder_id)[:40])
-            return UploadResult(False, "", False, msg)
-        name = os.path.basename(file_path)
-        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
-        metadata: dict[str, Any] = {"name": name}
-        if folder_id:
-            metadata["parents"] = [folder_id]
-        size = os.path.getsize(file_path)
-
-        try:
-            if size < self.RESUMABLE_THRESHOLD:
-                with open(file_path, "rb") as fh:
-                    async with httpx.AsyncClient(timeout=None) as client:
-                        r = await client.post(
-                            "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size&supportsAllDrives=true",
-                            headers={"Authorization": f"Bearer {token}"},
-                            files={
-                                "metadata": (None, json.dumps(metadata), "application/json"),
-                                "file": (name, fh, mime),
-                            },
-                        )
-            else:
-                r = await self._resumable_upload(token, file_path, metadata, mime)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        data = r.json() if r.content else {}
-        # HTTP 成功 + remote size 一致でのみ実保存成功と扱う。
-        http_ok = bool(r.is_success)
-        verified = http_ok and int(data.get("size", 0)) == size
-        if http_ok and verified:
-            await self.copy_checksum_manifest(name, md5, sha256)
-        if not http_ok:
-            return UploadResult(False, "", False, r.text[:500] or f"google_drive http {r.status_code}")
-        if not verified:
-            return UploadResult(
-                False,
-                f"gdrive://{data.get('id', '')}",
-                False,
-                f"google_drive upload size mismatch (expected={size}, remote={data.get('size')})",
+    def _upload_parent(self) -> str:
+        """
+        EN: Return the folder ID for new files, or an empty string for the root.
+        JA: 新しいファイルを置くフォルダの ID を返す。ルートに置く場合は空文字を返す。
+        """
+        folder_id = str(self.remote_path or self.credentials.get("folder_id") or "").strip()
+        if folder_id.lower() in _DRIVE_ROOT_ALIASES:
+            return "root" if folder_id else ""
+        if not _is_safe_drive_id(folder_id):
+            raise ValueError(
+                "Google Drive folder_id is not a valid identifier. Re-select the destination folder via the picker."
             )
+        return folder_id
+
+    def _metadata(self, name: str) -> dict[str, Any]:
+        parent = self._upload_parent()
+        return {"name": name, "parents": [parent]} if parent else {"name": name}
+
+    async def upload_file(self, file_path: str, md5: str, sha256: str, *, journal: Journal | None = None) -> UploadResult:
+        if not self.credentials.get("access_token"):
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG, retryable=False)
+        size = os.path.getsize(file_path)
+        if size >= self.RESUMABLE_THRESHOLD:
+            return await super().upload_file(file_path, md5, sha256, journal=journal)
+        name = os.path.basename(file_path)
+        with open(file_path, "rb") as source:
+            content = source.read()
+        try:
+            data = await self._create_small(name, content, mimetypes.guess_type(name)[0] or "application/octet-stream")
+        except (OSError, ValueError, httpx.HTTPError) as exc:
+            return UploadResult(False, "", False, str(exc), retryable=not isinstance(exc, (PermissionError, ValueError)))
         file_id = str(data.get("id") or "")
+        if int(data.get("size") or 0) != size:
+            detail = f"google_drive upload size mismatch (local={size}, remote={data.get('size')})"
+            return UploadResult(False, f"gdrive://{file_id}", False, detail, file_id=file_id)
+        await self.copy_checksum_manifest(name, md5, sha256)
         return UploadResult(True, f"gdrive://{file_id}", True, "remote-size-check", file_id=file_id)
+
+    async def _create_small(self, name: str, content: bytes, mime: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=120) as client:
+            response = await client.post(
+                "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size&supportsAllDrives=true",
+                headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                files={
+                    "metadata": (None, json.dumps(self._metadata(name)), "application/json"),
+                    "file": (name, content, mime),
+                },
+            )
+        raise_for_remote(response, "google_drive upload")
+        return response.json()
+
+    async def put_small_file(self, name: str, content: bytes) -> None:
+        await self._create_small(name, content, "application/json")
+
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        token = _require_access_token(self.credentials)
+        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        return DriveWriter(token, self._metadata(os.path.basename(name)), mime)
+
+    def _search(self, name: str) -> dict[str, Any]:
+        """
+        EN: Return the search parameters for files with this name in the configured folder.
+        JA: 設定中のフォルダで、この名前のファイルを探すためのパラメータを返す。
+        """
+        parent = self._normalize_parent(self.remote_path, self.credentials) or "root"
+        escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+        return {
+            "q": f"'{parent}' in parents and name = '{escaped}' and trashed = false",
+            "fields": "files(id)",
+            "pageSize": 5,
+            "supportsAllDrives": "true",
+            "includeItemsFromAllDrives": "true",
+        }
+
+    @staticmethod
+    def _found_ids(response: httpx.Response) -> list[str]:
+        raise_for_remote(response, "google_drive search")
+        return [str(item["id"]) for item in (response.json() or {}).get("files") or [] if item.get("id")]
+
+    def _open_ref(self, ref: RemoteRef) -> tuple[httpx.Client, str]:
+        """
+        EN: Return an authorized client and the URL of a stored file. The caller closes the client.
+        JA: 認証済みのクライアントと、保存済みファイルの URL を返す。クライアントは呼び出し側が閉じる。
+        """
+        client = transfer_client(headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"})
+        try:
+            file_id = ref.file_id.strip().removeprefix("gdrive://")
+            if not _is_safe_drive_id(file_id):
+                found = self._found_ids(client.get(_DRIVE_FILES_URL, params=self._search(os.path.basename(ref.filename))))
+                if not found:
+                    raise FileNotFoundError(f"google_drive file not found: {ref.filename}")
+                file_id = found[0]
+            return client, f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(file_id)}"
+        except BaseException:
+            client.close()
+            raise
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        client, url = self._open_ref(ref)
+        try:
+            meta = client.get(url, params={"fields": "size", "supportsAllDrives": "true"})
+            raise_for_remote(meta, "google_drive download")
+            media = f"{url}?alt=media&supportsAllDrives=true"
+            return HttpRangeReader(client, media, int(meta.json()["size"]), what="google_drive download")
+        except BaseException:
+            client.close()
+            raise
+
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        client, url = self._open_ref(ref)
+        with closing(client):
+            media = f"{url}?alt=media&supportsAllDrives=true"
+            stream_to_sink(client, "GET", media, sink, what="google_drive download")
+
+    async def free_bytes(self) -> int | None:
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(
+                    "https://www.googleapis.com/drive/v3/about",
+                    params={"fields": "storageQuota"},
+                    headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                )
+            quota = response.json().get("storageQuota") or {}
+            return max(0, int(quota["limit"]) - int(quota.get("usage") or 0))
+        except (httpx.HTTPError, KeyError, ValueError):
+            return None
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
@@ -648,88 +756,27 @@ class DriveStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return False
-        raw = (file_id_or_path or "").strip()
-        if raw.startswith("gdrive://"):
-            raw = raw[len("gdrive://") :]
+        raw = (file_id_or_path or "").strip().removeprefix("gdrive://")
+        name = os.path.basename(remote_filename or "")
         headers = {"Authorization": f"Bearer {token}"}
-        target_ids: list[str] = []
+
         async with httpx.AsyncClient(timeout=30) as client:
-            if raw and _is_safe_drive_id(raw) and "/" not in raw:
-                target_ids.append(raw)
-            elif remote_filename:
-                parent_id = self._normalize_parent(self.remote_path, self.credentials) or "root"
-                fname = os.path.basename(remote_filename)
-                escaped_fname = fname.replace("'", "\\'")
-                q = f"'{parent_id}' in parents and name = '{escaped_fname}' and trashed = false"
-                r = await client.get(
-                    "https://www.googleapis.com/drive/v3/files",
-                    params={
-                        "q": q,
-                        "fields": "files(id)",
-                        "pageSize": 5,
-                        "supportsAllDrives": "true",
-                        "includeItemsFromAllDrives": "true",
-                    },
-                    headers=headers,
-                )
-                if r.is_success:
-                    for item in (r.json() or {}).get("files") or []:
-                        if item.get("id"):
-                            target_ids.append(str(item["id"]))
-            if not target_ids:
-                return False
-            deleted = False
-            for fid in target_ids:
-                resp = await client.delete(
-                    f"https://www.googleapis.com/drive/v3/files/{_safe_url_segment(fid)}",
-                    params={"supportsAllDrives": "true"},
-                    headers=headers,
-                )
-                if resp.is_success:
-                    deleted = True
-            return deleted
 
-    async def _resumable_upload(
-        self, token: str, file_path: str, metadata: dict[str, Any], mime: str
-    ) -> httpx.Response:
-        async with httpx.AsyncClient(timeout=None) as client:
-            init = await client.post(
-                "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size&supportsAllDrives=true",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json; charset=UTF-8",
-                    "X-Upload-Content-Type": mime,
-                },
-                content=json.dumps(metadata).encode(),
-            )
-            init.raise_for_status()
-            upload_url = init.headers.get("Location") or init.headers.get("location")
-            if not upload_url:
-                raise RuntimeError("Google Drive resumable upload URL not returned")
-            size = os.path.getsize(file_path)
-            with open(file_path, "rb") as fh:
-                r = await client.put(
-                    upload_url,
-                    headers={"Content-Length": str(size), "Content-Type": mime},
-                    content=fh.read(),
-                )
-            return r
+            async def _find(filename: str) -> list[str]:
+                response = await client.get(_DRIVE_FILES_URL, params=self._search(filename), headers=headers)
+                return self._found_ids(response)
 
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # トークン欠落時は静かに何もしない (チェックサムマニフェスト保存は best-effort)
-        token = self.credentials.get("access_token")
-        if not token:
-            return
-        with open(temp_path, "rb") as fh:
-            async with httpx.AsyncClient(timeout=120) as client:
-                await client.post(
-                    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true",
-                    headers={"Authorization": f"Bearer {token}"},
-                    files={
-                        "metadata": (None, json.dumps({"name": os.path.basename(temp_path)}), "application/json"),
-                        "file": (os.path.basename(temp_path), fh, "application/json"),
-                    },
-                )
+            async def _delete(file_id: str) -> bool:
+                url = f"{_DRIVE_FILES_URL}/{_safe_url_segment(file_id)}"
+                response = await client.delete(url, params={"supportsAllDrives": "true"}, headers=headers)
+                return bool(response.is_success)
+
+            targets = [raw] if _is_safe_drive_id(raw) else (await _find(name) if name else [])
+            deleted = [target for target in targets if await _delete(target)]
+            if deleted and name:
+                for extra in await _find(checksum_file_name(name)):
+                    await _delete(extra)
+            return bool(deleted)
 
 
 # ---------------------------------------------------------------------------
@@ -742,7 +789,12 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
     TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
     AUTH_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
     DEFAULT_SCOPE = "offline_access Files.ReadWrite"
-    LARGE_THRESHOLD = 4 * 1024 * 1024  # 4 MB (createUploadSession)
+    # EN: An upload session must be told the exact size, so a file of unknown size cannot be written directly.
+    # JA: アップロードセッションには正確なサイズが必要なため、サイズが未確定のファイルは直接書き込めない。
+    direct_write = False
+    range_read = True
+    keeps_checksum_file = True
+    LARGE_THRESHOLD = 4 * 1024 * 1024
 
     async def refresh_auth(self) -> dict[str, Any]:
         refresh = self.credentials.get("refresh_token")
@@ -825,47 +877,112 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         entries.sort(key=lambda e: (not e.is_dir, e.name.lower()))
         return BrowseResult(current=parent or "root", parent=parent_id, entries=entries)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # アクセストークン欠落チェック
-        token = self.credentials.get("access_token")
-        if not token:
-            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
+    def _item_url(self, name: str) -> str:
+        """
+        EN: Return the address of a file in the configured folder, which is either an item ID or a path.
+        JA: 設定中のフォルダにあるファイルのアドレスを返す。フォルダは項目の ID かパスで指定されている。
+        """
+        folder_id = (self.remote_path if "/" not in self.remote_path else "") or self.credentials.get("folder_id")
+        if folder_id:
+            return f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}"
+        remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
+        return f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}"
+
+    async def upload_file(self, file_path: str, md5: str, sha256: str, *, journal: Journal | None = None) -> UploadResult:
+        if not self.credentials.get("access_token"):
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG, retryable=False)
         size = os.path.getsize(file_path)
+        if size >= self.LARGE_THRESHOLD:
+            return await super().upload_file(file_path, md5, sha256, journal=journal)
         name = os.path.basename(file_path)
-        folder_id = (
-            self.remote_path if self.remote_path and "/" not in self.remote_path else ""
-        ) or self.credentials.get("folder_id")
+        with open(file_path, "rb") as source:
+            content = source.read()
         try:
-            if size < self.LARGE_THRESHOLD:
-                if folder_id:
-                    url = f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}:/content"
-                else:
-                    remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
-                    url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/content"
-                content = Path(file_path).read_bytes()
-                async with httpx.AsyncClient(timeout=None) as client:
-                    r = await client.put(url, headers={"Authorization": f"Bearer {token}"}, content=content)
-            else:
-                r = await self._session_upload(token, file_path, folder_id)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        data = r.json() if r.content else {}
-        # OneDrive も実書き込みサイズで成功判定する。
-        http_ok = bool(r.is_success)
-        verified = http_ok and int(data.get("size", 0)) == size
-        if http_ok and verified:
+            stored = onedrive_stored_file(await self._put_small(name, content), sha256)
+        except (OSError, ValueError, httpx.HTTPError) as exc:
+            return UploadResult(False, "", False, str(exc), retryable=not isinstance(exc, (PermissionError, ValueError)))
+        result = self.result_of(stored, size)
+        if result.success:
             await self.copy_checksum_manifest(name, md5, sha256)
-        if not http_ok:
-            return UploadResult(False, "", False, r.text[:500] or f"onedrive http {r.status_code}")
-        if not verified:
-            return UploadResult(
-                False,
-                data.get("webUrl", name),
-                False,
-                f"onedrive upload size mismatch (expected={size}, remote={data.get('size')})",
+        return result
+
+    async def _put_small(self, name: str, content: bytes) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=120) as client:
+            response = await client.put(
+                f"{self._item_url(name)}:/content",
+                headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                content=content,
             )
-        file_id = str(data.get("id") or "")
-        return UploadResult(True, data.get("webUrl", name), True, "remote-size-check", file_id=file_id)
+        raise_for_remote(response, "onedrive upload")
+        return response.json()
+
+    async def put_small_file(self, name: str, content: bytes) -> None:
+        await self._put_small(name, content)
+
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        if total_size is None:
+            raise ValueError("i18n:backup.error_direct_needs_size")
+        create_url = f"{self._item_url(os.path.basename(name))}:/createUploadSession"
+        return OneDriveWriter(_require_access_token(self.credentials), create_url, total_size)
+
+    def _ref_url(self, ref: RemoteRef) -> str:
+        raw = ref.file_id.strip()
+        if raw and not raw.startswith("http"):
+            if "/" not in raw:
+                return f"https://graph.microsoft.com/v1.0/me/drive/items/{raw}"
+            return f"https://graph.microsoft.com/v1.0/me/drive/root:/{raw.strip('/')}"
+        return self._item_url(os.path.basename(ref.filename))
+
+    def _content(self, ref: RemoteRef) -> tuple[httpx.Client, str, int]:
+        """
+        EN: Return a client, the pre-authorized download address, and the size. The address needs no token, and the
+            token must not be sent to the storage host behind it.
+        JA: クライアント、認可済みのダウンロード用アドレス、サイズを返す。このアドレスにトークンは不要で、実体を置く
+            ホストへトークンを送ってはならない。
+        """
+        client = transfer_client()
+        try:
+            token = _require_access_token(self.credentials)
+            response = client.get(self._ref_url(ref), headers={"Authorization": f"Bearer {token}"})
+            raise_for_remote(response, "onedrive download")
+            item = response.json()
+            url = str(item.get("@microsoft.graph.downloadUrl") or item.get("@content.downloadUrl") or "")
+            if not url:
+                raise FileNotFoundError(f"onedrive file not found: {ref.filename}")
+            return client, url, int(item.get("size") or 0)
+        except BaseException:
+            client.close()
+            raise
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        client, url, size = self._content(ref)
+        return HttpRangeReader(client, url, size, what="onedrive download")
+
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        client, url, _size = self._content(ref)
+        with closing(client):
+            stream_to_sink(client, "GET", url, sink, what="onedrive download")
+
+    async def free_bytes(self) -> int | None:
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.get(
+                    "https://graph.microsoft.com/v1.0/me/drive",
+                    headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                )
+            return int(response.json()["quota"]["remaining"])
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return None
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
@@ -875,81 +992,18 @@ class OneDriveStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return False
-        raw = (file_id_or_path or "").strip()
-        if raw and not raw.startswith("http") and "/" not in raw:
-            url = f"https://graph.microsoft.com/v1.0/me/drive/items/{raw}"
-        elif raw and not raw.startswith("http") and "/" in raw:
-            url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{raw.lstrip('/')}"
-        elif remote_filename:
-            name = os.path.basename(remote_filename)
-            folder_id = (
-                self.remote_path if self.remote_path and "/" not in self.remote_path else ""
-            ) or self.credentials.get("folder_id")
-            if folder_id:
-                url = f"https://graph.microsoft.com/v1.0/me/drive/items/{folder_id}:/{name}"
-            else:
-                remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
-                url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}"
-        else:
+        name = os.path.basename(remote_filename or "")
+        if not name and (not file_id_or_path or file_id_or_path.startswith("http")):
             return False
+        headers = {"Authorization": f"Bearer {token}"}
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                r = await client.delete(url, headers={"Authorization": f"Bearer {token}"})
-            return bool(r.is_success)
+                response = await client.delete(self._ref_url(RemoteRef(file_id_or_path or "", name)), headers=headers)
+                if response.is_success and name:
+                    await client.delete(self._item_url(checksum_file_name(name)), headers=headers)
+            return bool(response.is_success)
         except Exception:  # noqa: BLE001
             return False
-
-    async def _session_upload(self, token: str, file_path: str, folder_id: str | None) -> httpx.Response:
-        name = os.path.basename(file_path)
-        resolved_folder_id = (
-            folder_id
-            or (self.remote_path if self.remote_path and "/" not in self.remote_path else "")
-            or self.credentials.get("folder_id")
-        )
-        if resolved_folder_id:
-            create_url = (
-                f"https://graph.microsoft.com/v1.0/me/drive/items/{resolved_folder_id}:/{name}:/createUploadSession"
-            )
-        else:
-            remote = posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
-            create_url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/createUploadSession"
-        chunk = 5 * 1024 * 1024  # 5 MB
-        size = os.path.getsize(file_path)
-        async with httpx.AsyncClient(timeout=None) as client:
-            init = await client.post(
-                create_url,
-                headers={"Authorization": f"Bearer {token}"},
-                json={"item": {"@microsoft.graph.conflictBehavior": "replace"}},
-            )
-            init.raise_for_status()
-            session_url = init.json()["uploadUrl"]
-            with open(file_path, "rb") as fh:
-                offset = 0
-                r: httpx.Response | None = None
-                while offset < size:
-                    data = fh.read(chunk)
-                    end = offset + len(data) - 1
-                    r = await client.put(
-                        session_url,
-                        headers={"Content-Range": f"bytes {offset}-{end}/{size}", "Content-Length": str(len(data))},
-                        content=data,
-                    )
-                    offset = end + 1
-                if r is None:
-                    raise RuntimeError("OneDrive session upload produced no response")
-                return r
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # token 欠落時は何もしない (best-effort)
-        token = self.credentials.get("access_token")
-        if not token:
-            return
-        remote = posixpath.join(
-            (self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)
-        ).strip("/")
-        url = f"https://graph.microsoft.com/v1.0/me/drive/root:/{remote}:/content"
-        async with httpx.AsyncClient(timeout=120) as client:
-            await client.put(url, headers={"Authorization": f"Bearer {token}"}, content=Path(temp_path).read_bytes())
 
 
 # ---------------------------------------------------------------------------
@@ -960,8 +1014,10 @@ class DropboxStorageAdapter(BaseStorageAdapter):
     required_credentials: tuple[str, ...] = ("access_token",)
 
     TOKEN_URL = "https://api.dropboxapi.com/oauth2/token"
-    SESSION_THRESHOLD = 140 * 1024 * 1024  # Dropbox single-upload limit ~150 MB
-    SESSION_CHUNK = 8 * 1024 * 1024
+    direct_write = True
+    range_read = True
+    keeps_checksum_file = True
+    SESSION_THRESHOLD = 8 * 1024 * 1024
 
     async def refresh_auth(self) -> dict[str, Any]:
         refresh = self.credentials.get("refresh_token")
@@ -1031,47 +1087,122 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         parent = "/".join(folder.split("/")[:-1]) if folder else None
         return BrowseResult(current=folder, parent=parent, entries=entries)
 
-    async def upload_file(self, file_path: str, md5: str, sha256: str) -> UploadResult:
-        # アクセストークン欠落チェック
-        token = self.credentials.get("access_token")
-        if not token:
-            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG)
+    def _path(self, name: str) -> str:
+        return "/" + posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
+
+    async def upload_file(self, file_path: str, md5: str, sha256: str, *, journal: Journal | None = None) -> UploadResult:
+        if not self.credentials.get("access_token"):
+            return UploadResult(False, "", False, _NO_ACCESS_TOKEN_MSG, retryable=False)
         size = os.path.getsize(file_path)
+        if size >= self.SESSION_THRESHOLD:
+            return await super().upload_file(file_path, md5, sha256, journal=journal)
         name = os.path.basename(file_path)
-        remote = "/" + posixpath.join((self.remote_path or "").strip("/"), name).strip("/")
+        with open(file_path, "rb") as source:
+            content = source.read()
         try:
-            if size < self.SESSION_THRESHOLD:
-                async with httpx.AsyncClient(timeout=None) as client:
-                    r = await client.post(
-                        "https://content.dropboxapi.com/2/files/upload",
-                        headers={
-                            "Authorization": f"Bearer {token}",
-                            "Dropbox-API-Arg": json.dumps({"path": remote, "mode": "overwrite"}),
-                            "Content-Type": "application/octet-stream",
-                        },
-                        content=Path(file_path).read_bytes(),
-                    )
-            else:
-                r = await self._session_upload(token, file_path, remote)
-        except Exception as exc:  # noqa: BLE001
-            return UploadResult(False, "", False, str(exc))
-        data = r.json() if r.content else {}
-        # Dropbox もサイズ一致を実保存成功の条件にする。
-        http_ok = bool(r.is_success)
-        verified = http_ok and int(data.get("size", 0)) == size
-        if http_ok and verified:
-            await self.copy_checksum_manifest(name, md5, sha256)
-        if not http_ok:
-            return UploadResult(False, "", False, r.text[:500] or f"dropbox http {r.status_code}")
-        if not verified:
-            return UploadResult(
-                False,
-                f"dropbox://{remote}",
-                False,
-                f"dropbox upload size mismatch (expected={size}, remote={data.get('size')})",
+            data = await self._upload_small(name, content)
+        except (OSError, ValueError, httpx.HTTPError) as exc:
+            return UploadResult(False, "", False, str(exc), retryable=not isinstance(exc, (PermissionError, ValueError)))
+        path = self._path(name)
+        file_id = str(data.get("id") or path)
+        if int(data.get("size") or 0) != size:
+            detail = f"dropbox upload size mismatch (local={size}, remote={data.get('size')})"
+            return UploadResult(False, f"dropbox://{path}", False, detail, file_id=file_id)
+        await self.copy_checksum_manifest(name, md5, sha256)
+        return UploadResult(True, f"dropbox://{path}", True, "remote-size-check", file_id=file_id)
+
+    async def _upload_small(self, name: str, content: bytes) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=120) as client:
+            response = await client.post(
+                "https://content.dropboxapi.com/2/files/upload",
+                headers={
+                    "Authorization": f"Bearer {_require_access_token(self.credentials)}",
+                    "Dropbox-API-Arg": json.dumps({"path": self._path(name), "mode": "overwrite"}),
+                    "Content-Type": "application/octet-stream",
+                },
+                content=content,
             )
-        file_id = str(data.get("id") or remote)
-        return UploadResult(True, f"dropbox://{remote}", True, "remote-size-check", file_id=file_id)
+        raise_for_remote(response, "dropbox upload")
+        return response.json()
+
+    async def put_small_file(self, name: str, content: bytes) -> None:
+        await self._upload_small(name, content)
+
+    def open_writer(
+        self,
+        name: str,
+        *,
+        journal: Journal,
+        loop: asyncio.AbstractEventLoop,
+        total_size: int | None = None,
+        size_hint: int = 0,
+        temporary: bool = True,
+        checksums: dict[str, str] | None = None,
+    ) -> RemoteWriter:
+        def _new_token() -> str:
+            # EN: Writers run in a worker thread without an event loop, so this one-off request may use its own.
+            # JA: 書き込みはイベントループのないワーカースレッドで動くため、この 1 回だけ専用のループを使う。
+            asyncio.run(self.refresh_auth())
+            return str(self.credentials.get("access_token") or "")
+
+        return DropboxWriter(_require_access_token(self.credentials), self._path(os.path.basename(name)), _new_token)
+
+    def _ref_path(self, ref: RemoteRef) -> str:
+        raw = ref.file_id.strip().removeprefix("dropbox://")
+        if not raw:
+            return self._path(os.path.basename(ref.filename))
+        return raw if raw.startswith(("/", "id:")) else f"/{raw}"
+
+    def _download_headers(self, path: str) -> dict[str, str]:
+        token = _require_access_token(self.credentials)
+        return {"Authorization": f"Bearer {token}", "Dropbox-API-Arg": json.dumps({"path": path})}
+
+    def open_reader(self, ref: RemoteRef, loop: asyncio.AbstractEventLoop) -> RangeReader:
+        path = self._ref_path(ref)
+        client = transfer_client()
+        try:
+            meta = client.post(
+                "https://api.dropboxapi.com/2/files/get_metadata",
+                headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                json={"path": path},
+            )
+            if meta.status_code == 409:
+                raise FileNotFoundError(f"dropbox file not found: {ref.filename}")
+            raise_for_remote(meta, "dropbox download")
+            return HttpRangeReader(
+                client,
+                "https://content.dropboxapi.com/2/files/download",
+                int(meta.json()["size"]),
+                what="dropbox download",
+                method="POST",
+                headers=self._download_headers(path),
+            )
+        except BaseException:
+            client.close()
+            raise
+
+    def fetch(self, ref: RemoteRef, sink: ByteSink, loop: asyncio.AbstractEventLoop) -> None:
+        url = "https://content.dropboxapi.com/2/files/download"
+        with transfer_client() as client:
+            headers = self._download_headers(self._ref_path(ref))
+            with client.stream("POST", url, headers=headers) as response:
+                if response.status_code == 409:
+                    raise FileNotFoundError(f"dropbox file not found: {ref.filename}")
+                raise_for_remote(response, "dropbox download")
+                for chunk in response.iter_bytes(BLOCK_BYTES):
+                    sink(chunk)
+
+    async def free_bytes(self) -> int | None:
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    "https://api.dropboxapi.com/2/users/get_space_usage",
+                    headers={"Authorization": f"Bearer {_require_access_token(self.credentials)}"},
+                )
+            usage = response.json()
+            return max(0, int(usage["allocation"]["allocated"]) - int(usage["used"]))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return None
 
     async def delete_file(self, file_id_or_path: str, remote_filename: str | None = None) -> bool:
         """
@@ -1081,101 +1212,26 @@ class DropboxStorageAdapter(BaseStorageAdapter):
         token = self.credentials.get("access_token")
         if not token:
             return False
-        raw = (file_id_or_path or "").strip()
-        if raw.startswith("dropbox://"):
-            raw = raw[len("dropbox://") :]
-        if raw:
-            dbx_path = raw if (raw.startswith("/") or raw.startswith("id:")) else "/" + raw.lstrip("/")
-        elif remote_filename:
-            remote = "/" + posixpath.join(
-                (self.remote_path or "").strip("/"), os.path.basename(remote_filename)
-            ).strip("/")
-            dbx_path = remote
-        else:
+        name = os.path.basename(remote_filename or "")
+        if not file_id_or_path and not name:
             return False
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                r = await client.post(
-                    "https://api.dropboxapi.com/2/files/delete_v2",
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Content-Type": "application/json",
-                    },
-                    json={"path": dbx_path},
-                )
-            return bool(r.is_success)
+                deleted = await self._delete_path(client, token, self._ref_path(RemoteRef(file_id_or_path or "", name)))
+                if deleted and name:
+                    await self._delete_path(client, token, self._path(checksum_file_name(name)))
+            return deleted
         except Exception:  # noqa: BLE001
             return False
 
-    async def _session_upload(self, token: str, file_path: str, remote: str) -> httpx.Response:
-        async with httpx.AsyncClient(timeout=None) as client:
-            start_r = await client.post(
-                "https://content.dropboxapi.com/2/files/upload_session/start",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Dropbox-API-Arg": json.dumps({"close": False}),
-                    "Content-Type": "application/octet-stream",
-                },
-                content=b"",
-            )
-            start_r.raise_for_status()
-            session_id = start_r.json()["session_id"]
-            offset = 0
-            size = os.path.getsize(file_path)
-            with open(file_path, "rb") as fh:
-                while True:
-                    chunk = fh.read(self.SESSION_CHUNK)
-                    if not chunk:
-                        break
-                    if offset + len(chunk) >= size:
-                        # finish
-                        r = await client.post(
-                            "https://content.dropboxapi.com/2/files/upload_session/finish",
-                            headers={
-                                "Authorization": f"Bearer {token}",
-                                "Dropbox-API-Arg": json.dumps(
-                                    {
-                                        "cursor": {"session_id": session_id, "offset": offset},
-                                        "commit": {"path": remote, "mode": "overwrite"},
-                                    }
-                                ),
-                                "Content-Type": "application/octet-stream",
-                            },
-                            content=chunk,
-                        )
-                        return r
-                    await client.post(
-                        "https://content.dropboxapi.com/2/files/upload_session/append_v2",
-                        headers={
-                            "Authorization": f"Bearer {token}",
-                            "Dropbox-API-Arg": json.dumps(
-                                {"cursor": {"session_id": session_id, "offset": offset}, "close": False}
-                            ),
-                            "Content-Type": "application/octet-stream",
-                        },
-                        content=chunk,
-                    )
-                    offset += len(chunk)
-            raise RuntimeError("Dropbox session upload did not finish")
-
-    async def upload_temp_file(self, temp_path: str, directory: str) -> None:
-        # token 欠落時は何もしない (best-effort)
-        token = self.credentials.get("access_token")
-        if not token:
-            return
-        remote = "/" + posixpath.join(
-            (self.remote_path or "").strip("/"), directory.strip("/"), os.path.basename(temp_path)
-        ).strip("/")
-        async with httpx.AsyncClient(timeout=120) as client:
-            await client.post(
-                "https://content.dropboxapi.com/2/files/upload",
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Dropbox-API-Arg": json.dumps({"path": remote, "mode": "overwrite"}),
-                    "Content-Type": "application/octet-stream",
-                },
-                content=Path(temp_path).read_bytes(),
-            )
+    @staticmethod
+    async def _delete_path(client: httpx.AsyncClient, token: str, path: str) -> bool:
+        response = await client.post(
+            "https://api.dropboxapi.com/2/files/delete_v2",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"path": path},
+        )
+        return bool(response.is_success)
 
 
 __all__ = [

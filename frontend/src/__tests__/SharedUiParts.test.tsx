@@ -116,6 +116,17 @@ describe('ActionMenu', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
+  it('closes only for a scroll that moves its button', async () => {
+    await render(<><div id="around"><ActionMenu items={[{ key: 'a', label: 'A' }]} /></div><input /></>)
+    await click(host.querySelector('button'))
+    // EN: A text field scrolls back to its start when it loses focus to the menu.
+    // JA: 入力欄は、メニューへフォーカスが移ると先頭までスクロールして戻る。
+    await act(async () => host.querySelector('input')!.dispatchEvent(new Event('scroll')))
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    await act(async () => host.querySelector('#around')!.dispatchEvent(new Event('scroll')))
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+  })
+
   it('renders nothing when no action is available', async () => {
     await render(<ActionMenu items={[{ key: 'a', label: 'A', hidden: true }]} />)
     expect(host.innerHTML).toBe('')

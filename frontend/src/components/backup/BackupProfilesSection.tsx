@@ -10,6 +10,7 @@ import { Play, Plus, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react'
 import ActionMenu from '@/components/ui/ActionMenu'
 import SectionCard from '@/components/ui/SectionCard'
 import { useI18n } from '@/contexts/I18nContext'
+import { enabledPlaces, parseTargets } from '@/lib/backupLocation'
 import { formatBytes } from '@/lib/utils'
 import type { BackupProfile } from '@/types'
 
@@ -35,6 +36,13 @@ function keepRule(profile: BackupProfile, t: (key: string, params?: Record<strin
     profile.max_keep_bytes > 0 && t('backup.keep_size', { size: formatBytes(profile.max_keep_bytes) }),
   ].filter(Boolean)
   return limits.length > 0 ? limits.join(t('ui.list_separator')) : t('backup.keep_all')
+}
+
+/** EN: Where these settings save to, in one line. JA: この設定の保存先を 1 行で示す。 */
+function placesOf(profile: BackupProfile, t: (key: string) => string): string {
+  const targets = enabledPlaces(parseTargets(profile.storage_targets))
+  const local = profile.keep_local === false ? [] : [profile.storage_path || t('backup.source_label_local')]
+  return [...local, ...targets.map((target) => target.name)].join(t('ui.list_separator'))
 }
 
 export default function BackupProfilesSection({ profiles, loading, resolveProfileName, canCreate, canDelete, creatingRecommended, onCreate, onCreateRecommended, onEdit, onRun, onDelete }: BackupProfilesSectionProps) {
@@ -72,16 +80,18 @@ export default function BackupProfilesSection({ profiles, loading, resolveProfil
                 <h3 className="break-words text-base font-extrabold text-gray-800 dark:text-white">{resolveProfileName(profile.name)}</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-300">{keepRule(profile, t)}</p>
                 <p className="break-all text-sm text-gray-600 dark:text-gray-300">
-                  {[`${profile.format} (${preset(profile)})`, profile.storage_path || t('backup.default_destination')].join(t('ui.list_separator'))}
+                  {[`${profile.format} (${preset(profile)})`, placesOf(profile, t)].join(t('ui.list_separator'))}
                 </p>
               </div>
-              {canCreate && <button type="button" onClick={() => onEdit(profile)} className="btn-plain min-h-11 px-4 text-sm">{t('common.edit')}</button>}
-              <ActionMenu
-                items={[
-                  { key: 'run', label: t('backup.run_with_this'), icon: Play, onSelect: () => onRun(profile), hidden: !canCreate },
-                  { key: 'delete', label: t('common.delete'), icon: Trash2, danger: true, onSelect: () => onDelete(profile), hidden: !canDelete },
-                ]}
-              />
+              <div className="flex shrink-0 items-center gap-3">
+                {canCreate && <button type="button" onClick={() => onEdit(profile)} className="btn-plain min-h-11 px-4 text-sm">{t('common.edit')}</button>}
+                <ActionMenu
+                  items={[
+                    { key: 'run', label: t('backup.run_with_this'), icon: Play, onSelect: () => onRun(profile), hidden: !canCreate },
+                    { key: 'delete', label: t('common.delete'), icon: Trash2, danger: true, onSelect: () => onDelete(profile), hidden: !canDelete },
+                  ]}
+                />
+              </div>
             </li>
           ))}
         </ul>

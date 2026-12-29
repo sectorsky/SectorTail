@@ -5,18 +5,19 @@
  * EN: Backup operations of one server. Each one reports its own result and refreshes the list.
  * JA: 1 つのサーバーのバックアップ操作をまとめたフック。結果の通知と一覧の更新も行う。
  */
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { useI18n } from '@/contexts/I18nContext'
+import { useFetchedBackup } from '@/hooks/useFetchedBackup'
 import { backupApi } from '@/lib/api'
 import { logger } from '@/lib/logger'
 import { refreshNotificationsNow } from '@/lib/notificationStore'
 import { isReauthCancelled } from '@/lib/reauth'
-import type { RestoreRequest } from '@/lib/restoreSource'
+import { sourceBody, sourcesOf, type RestoreRequest } from '@/lib/restoreSource'
 import { extractErrorMessage } from '@/lib/utils'
 import type { Backup, BackupProfile } from '@/types'
 
-export type BackupAction = 'run' | 'recommended' | 'upload' | 'delete' | 'delete_profile'
+export type BackupAction = 'run' | 'recommended' | 'upload' | 'delete' | 'delete_profile' | 'held'
 
 interface Options {
   serverId: string
@@ -30,31 +31,21 @@ function announceTask() {
   refreshNotificationsNow()
 }
 
-function saveBlob(data: BlobPart, fileName: string) {
-  const url = URL.createObjectURL(new Blob([data]))
+/** EN: Hands the download to the browser, which writes it to disk as it arrives. JA: ダウンロードをブラウザに任せ、届いた分から順にディスクへ書かせる。 */
+function startDownload(url: string) {
   const link = document.createElement('a')
   link.href = url
-  link.download = fileName
+  link.download = ''
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
-}
-
-/** EN: A failed download carries its JSON error inside a blob. JA: ダウンロードに失敗した場合、エラーの JSON は Blob の中に入っている。 */
-async function unwrapBlobError(error: any): Promise<unknown> {
-  if (!(error?.response?.data instanceof Blob)) return error
-  try {
-    return { ...error, response: { ...error.response, data: JSON.parse(await error.response.data.text()) } }
-  } catch {
-    return error
-  }
 }
 
 export function useBackupActions({ serverId, reload, startPolling }: Options) {
   const { t } = useI18n()
   const [busy, setBusy] = useState<BackupAction | null>(null)
   const [downloadingPath, setDownloadingPath] = useState<string | null>(null)
+  const { progress: fetching, fetchBackup } = useFetchedBackup(serverId)
 
   /** EN: Returns whether the work succeeded, so callers can close their dialog. JA: 成功したかを返し、呼び出し側がダイアログを閉じられるようにする。 */
   const perform = async (action: BackupAction | null, work: () => Promise<void>, errorKey = 'common.error'): Promise<boolean> => {
@@ -78,9 +69,10 @@ export function useBackupActions({ serverId, reload, startPolling }: Options) {
     reload()
   }, 'backup.create_error')
 
-  const saveProfile = (profile: BackupProfile | null, data: unknown) => perform(null, async () => {
+  const saveProfile = (profile: BackupProfile | null, data: unknown, forgetConnections: string[]) => perform(null, async () => {
     if (profile) await backupApi.updateProfile(serverId, profile.id, data)
     else await backupApi.createProfile(serverId, data)
+    for (const id of forgetConnections) await backupApi.deleteConnection(serverId, id)
     toast.success(t('common.success'))
     reload()
   })
@@ -109,9 +101,22 @@ export function useBackupActions({ serverId, reload, startPolling }: Options) {
     reload()
   })
 
-  const removeProfile = (profile: BackupProfile) => perform('delete_profile', async () => {
-    await backupApi.deleteProfile(serverId, profile.id)
+  const removeProfile = (profile: BackupProfile, forgetConnections: boolean) => perform('delete_profile', async () => {
+    await backupApi.deleteProfile(serverId, profile.id, forgetConnections)
     toast.success(t('common.success'))
+    reload()
+  })
+
+  const resendHeld = (backup: Backup) => perform('held', async () => {
+    await backupApi.resendHeld(serverId, backup.id ?? '')
+    announceTask()
+    startPolling()
+    toast.success(t('backup.held_resend_started'))
+  })
+
+  const discardHeld = (backup: Backup) => perform('held', async () => {
+    await backupApi.discardHeld(serverId, backup.id ?? '')
+    toast.success(t('backup.held_discarded'))
     reload()
   })
 
@@ -122,22 +127,36 @@ export function useBackupActions({ serverId, reload, startPolling }: Options) {
     reload()
   }, 'notifications.upload_failed')
 
-  const remove = (backup: Backup, deleteRemote: boolean) => perform('delete', async () => {
-    await backupApi.delete(serverId, backup.path, deleteRemote)
-    toast.success(t('backup.delete_success'))
-    reload()
-  })
+  /** EN: Returns the places that still have the backup, or null when the request failed. JA: まだバックアップが残っている場所を返す。要求自体に失敗した場合は null を返す。 */
+  const remove = async (backup: Backup, deleteRemote: boolean, historyOnly = false): Promise<string[] | null> => {
+    const result: { remaining: string[] | null } = { remaining: null }
+    await perform('delete', async () => {
+      const { data } = await backupApi.delete(serverId, { backup_id: backup.id, path: backup.path, delete_remote: deleteRemote })
+      const remaining: string[] = data.remaining ?? []
+      if (!data.success && remaining.length === 0) throw new Error('delete failed')
+      if (data.success) toast.success(t(historyOnly ? 'backup.history_only_done' : 'backup.delete_success'))
+      result.remaining = remaining
+      reload()
+    })
+    return result.remaining
+  }
 
   const download = async (backup: Backup, options: { decrypt?: boolean; password?: string } = {}): Promise<boolean> => {
     setDownloadingPath(backup.path)
     try {
-      const { data } = await backupApi.downloadStream(serverId, backup.path, options)
-      const name = backup.format ? `${backup.name}.${backup.format}` : backup.name
-      saveBlob(data, backup.is_encrypted && !options.decrypt && !name.toLowerCase().endsWith('.enc') ? `${name}.enc` : name)
+      const sources = sourcesOf(backup)
+      const isLocal = sources.some((source) => source.kind === 'local' && source.available !== false)
+      const remote = isLocal ? undefined : sources.find((source) => source.kind !== 'local' && source.available !== false)
+      if (remote) {
+        toast(t('backup.download_fetching'))
+        if (!(await fetchBackup(backup, remote))) return false
+      }
+      startDownload(await backupApi.downloadUrl(serverId, { ...sourceBody(backup, remote), decrypt: Boolean(options.decrypt), ...(options.password ? { password: options.password } : {}) }))
       toast.success(t('backup.download_started'))
       return true
     } catch (error) {
-      toast.error(extractErrorMessage(await unwrapBlobError(error), t('backup.download_error'), t))
+      logger.warn('[backup] download failed', error)
+      toast.error(extractErrorMessage(error, t('backup.download_error'), t))
       return false
     } finally {
       setDownloadingPath(null)
@@ -146,21 +165,10 @@ export function useBackupActions({ serverId, reload, startPolling }: Options) {
 
   /** EN: Errors go to the dialog, which may have to ask about stopping the server. JA: サーバーを止めるかを確認する場合があるため、エラーはダイアログ側で扱う。 */
   const restore = async (request: RestoreRequest) => {
-    await backupApi.restore(serverId, request.path, request.options, { profile_id: request.profile_id, source: request.source })
+    await backupApi.restore(serverId, request)
     toast.success(t('backup.restore_success'))
     announceTask()
   }
 
-  /** EN: Looks up again where the backup exists, since the list skips that check. JA: 一覧では省いている、保存先にあるかの確認を行って最新の情報を返す。 */
-  const locate = useCallback(async (backup: Backup): Promise<Backup> => {
-    try {
-      const { data } = await backupApi.list(serverId, { checkExistence: true })
-      return (data?.backups || []).find((item: Backup) => (backup.id && item.id === backup.id) || item.path === backup.path) ?? backup
-    } catch (error) {
-      logger.warn('[backup] could not check where the backup exists', error)
-      return backup
-    }
-  }, [serverId])
-
-  return { busy, downloadingPath, run, saveProfile, createRecommended, removeProfile, upload, remove, download, restore, locate }
+  return { busy, downloadingPath, fetching, run, saveProfile, createRecommended, removeProfile, resendHeld, discardHeld, upload, remove, download, restore }
 }

@@ -16,12 +16,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 from services.path_safety import UnsafePathError, validate_local_backup_path
+from services.storage.base import RemoteRef
 from services.storage.remote import (
     FtpsStorageAdapter,
     FtpStorageAdapter,
     SftpStorageAdapter,
     SmbStorageAdapter,
     _ensure_safe_ftp_arg,
+    ftp_file_size,
 )
 
 logger = logging.getLogger(__name__)
@@ -139,6 +141,9 @@ async def _dispatch_check(kind: str, source: dict[str, Any]) -> ExistenceResult:
     if storage_type == "dropbox":
         return await _check_dropbox(creds, remote_path)
     if storage_type in ("ftp", "ftps"):
+        if file_id := str(source.get("remote_file_id") or ""):
+            configured = FtpStorageAdapter({"credentials": {}, "remote_path": source.get("remote_root") or ""})
+            remote_path = configured.path_of(RemoteRef(file_id, ""))
         return await _check_ftp(creds, remote_path, tls=storage_type == "ftps")
     if storage_type == "sftp":
         return await _check_sftp(creds, remote_path)
@@ -447,21 +452,10 @@ async def _check_ftp(
                     client.cwd(d)
                 except error_perm:
                     return ExistenceResult(False, "missing")
-            try:
-                size = client.size(file_name)
-                if size is None or size < 0:
-                    listing: list[str] = []
-                    try:
-                        client.retrlines(f"LIST {file_name}", listing.append)
-                    except error_perm:
-                        return ExistenceResult(False, "missing")
-                    if not listing:
-                        return ExistenceResult(False, "missing")
-                    return ExistenceResult(True, None, None)
-                return ExistenceResult(True, None, int(size))
-            except error_perm:
-                return ExistenceResult(False, "missing")
-        except ValueError:
+            return ExistenceResult(True, None, ftp_file_size(client, file_name))
+        except FileNotFoundError:
+            return ExistenceResult(False, "missing")
+        except (PermissionError, ValueError):
             return ExistenceResult(None, "unauthorized")
         except Exception:  # noqa: BLE001
             return ExistenceResult(None, "network_error")
@@ -489,14 +483,14 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
     if not creds.get("host"):
         return ExistenceResult(None, "unauthorized")
     try:
-        import asyncssh  # type: ignore  # noqa: F401
+        import asyncssh  # type: ignore
     except Exception:  # noqa: BLE001
         return ExistenceResult(None, "unsupported")
 
     adapter = SftpStorageAdapter({"credentials": {**creds, "timeout": float(creds.get("timeout", 8))}, "remote_path": remote_path})
     try:
         conn = await adapter._connect()
-    except ValueError:
+    except (ValueError, asyncssh.PermissionDenied):
         return ExistenceResult(None, "unauthorized")
     except Exception:  # noqa: BLE001
         return ExistenceResult(None, "network_error")
@@ -505,7 +499,7 @@ async def _check_sftp(creds: dict[str, Any], remote_path: str) -> ExistenceResul
             sftp = await conn.start_sftp_client()
             try:
                 attr = await asyncio.wait_for(sftp.stat(remote_path), timeout=DEFAULT_TIMEOUT_S)
-            except Exception:  # noqa: BLE001
+            except (asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath):
                 return ExistenceResult(False, "missing")
             mode = int(getattr(attr, "permissions", 0) or 0)
             if stat.S_ISDIR(mode):
@@ -542,8 +536,12 @@ async def _check_smb(creds: dict[str, Any], remote_path: str) -> ExistenceResult
                 st = smbclient.stat(safe_unc)
             except FileNotFoundError:
                 return ExistenceResult(False, "missing")
+            except PermissionError:
+                return ExistenceResult(None, "unauthorized")
             except OSError:
-                return ExistenceResult(False, "missing")
+                # EN: A lost connection says nothing about the file, so do not call it deleted.
+                # JA: 接続が切れてもファイルの有無は分からないため、「削除済み」とはみなさない。
+                return ExistenceResult(None, "network_error")
             if stat.S_ISDIR(st.st_mode):
                 return ExistenceResult(False, "missing")
             return ExistenceResult(True, None, int(st.st_size))

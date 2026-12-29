@@ -53,33 +53,47 @@ export function DecryptDownloadModal({ backup, downloading, onDownload, onClose 
 interface BackupDeleteModalProps {
   backup: Backup
   deleting: boolean
-  onConfirm: (backup: Backup, deleteRemote: boolean) => Promise<void> | void
+  /** EN: Resolves to the places that still have the backup. JA: まだバックアップが残っている場所を返す。 */
+  onConfirm: (backup: Backup, deleteRemote: boolean, historyOnly?: boolean) => Promise<string[] | null>
   onClose: () => void
 }
 
 export function BackupDeleteModal({ backup, deleting, onConfirm, onClose }: BackupDeleteModalProps) {
   const { t } = useI18n()
-  const [deleteRemote, setDeleteRemote] = useState(false)
-  const hasRemote = (backup.sources || []).some((source) => source.kind !== 'local') || (backup.storage_types || []).some((type) => type !== 'local')
+  const externalOnly = backup.local_state === 'none'
+  const [deleteRemote, setDeleteRemote] = useState(externalOnly)
+  const [remaining, setRemaining] = useState<string[]>([])
+  const hasRemote = (backup.sources || []).some((source) => source.kind !== 'local' && source.unavailable_reason !== 'disconnected')
+  const stuck = remaining.length > 0
+
+  const submit = async (remote: boolean, historyOnly = false) => {
+    const left = await onConfirm(backup, remote, historyOnly)
+    if (left?.length) setRemaining(left)
+    else if (left) onClose()
+  }
+
   return (
     <Dialog
       open
       onClose={() => { if (!deleting) onClose() }}
       size="sm"
-      title={t('backup.delete_title')}
-      description={t('backup.delete_confirm')}
+      title={t(stuck ? 'backup.delete_remaining_title' : 'backup.delete_title')}
+      description={stuck ? t('backup.delete_remaining_desc', { names: remaining.join(t('ui.list_separator')) }) : t('backup.delete_confirm')}
       footer={(
         <>
-          <button type="button" onClick={onClose} disabled={deleting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">{t('common.cancel')}</button>
-          <button type="button" onClick={() => void onConfirm(backup, deleteRemote)} disabled={deleting} className="btn-puffy btn-puffy-danger inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50">
-            <Trash2 size={18} aria-hidden="true" /> {t(deleting ? 'common.deleting' : 'common.delete')}
+          <button type="button" onClick={() => { if (stuck) void submit(false, true); else onClose() }} disabled={deleting} className="btn-plain min-h-12 flex-1 px-5 text-base disabled:opacity-50">
+            {t(stuck ? 'backup.history_only' : 'common.cancel')}
+          </button>
+          <button type="button" onClick={() => void submit(hasRemote && deleteRemote, externalOnly && !deleteRemote)} disabled={deleting} className="btn-puffy btn-puffy-danger inline-flex min-h-12 flex-1 items-center justify-center gap-2 px-5 text-base disabled:opacity-50">
+            <Trash2 size={18} aria-hidden="true" /> {t(deleting ? 'common.deleting' : stuck ? 'backup.delete_retry' : externalOnly && !deleteRemote ? 'backup.history_only' : 'common.delete')}
           </button>
         </>
       )}
     >
       <div className="space-y-4">
         <p className="break-all rounded-2xl surface-inset px-4 py-3 text-sm font-bold text-gray-700 dark:text-gray-100">{backup.name}</p>
-        {hasRemote && <Switch checked={deleteRemote} onChange={setDeleteRemote} disabled={deleting} label={t('backup.delete_remote_label')} description={t('backup.delete_remote_hint')} />}
+        {!stuck && externalOnly && deleteRemote && <p className="text-sm text-gray-600 dark:text-gray-300">{t('backup.delete_external_only')}</p>}
+        {!stuck && hasRemote && <Switch checked={deleteRemote} onChange={setDeleteRemote} disabled={deleting} label={t('backup.delete_remote_label')} description={t('backup.delete_remote_hint')} />}
       </div>
     </Dialog>
   )

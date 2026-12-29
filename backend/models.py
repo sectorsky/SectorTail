@@ -305,6 +305,9 @@ class MinecraftServer(Base):
         String, ForeignKey("server_groups.id", ondelete="SET NULL"), nullable=True, default=None, index=True
     )
     group_position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # EN: Set while the files are only partly restored, which keeps the server from starting. Empty otherwise.
+    # JA: ファイルの復元が途中で止まっている間だけ設定し、サーバーを起動できないようにする。通常は空。
+    incomplete_restore_json: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     backups = relationship("Backup", back_populates="server", lazy="select", cascade="all, delete-orphan")
@@ -486,6 +489,19 @@ class BackupProfile(Base):
     # EN: Toggle applying generation retention limits to remote storage destinations as well.
     # JA: 世代保持ローテーション時にリモート保存先のバックアップも連動削除するかどうかを示すフラグ。
     remote_retention_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # EN: False stores backups only at storage_targets. write_mode then decides whether the archive is built locally
+    #     first ("staged") or written straight to the destination ("direct").
+    # JA: False の場合、storage_targets にだけ保存する。このとき write_mode で、先にローカルで作るか ("staged")、
+    #     保存先へ直接書き込むか ("direct") を決める。
+    keep_local: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    write_mode: Mapped[str] = mapped_column(String(16), default="staged", server_default="staged")
+    # EN: For direct writing: keep the server running with world saving paused for a limited time ("live"), or stop it.
+    # JA: 直接書き込みのとき、ワールドの保存を一定時間止めて動かし続けるか ("live")、停止するか ("stop") を決める。
+    direct_server_mode: Mapped[str] = mapped_column(String(16), default="live", server_default="live")
+    freeze_limit_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
+    # EN: Read every uploaded archive back and compare its hash.
+    # JA: 送信したアーカイブを読み戻し、ハッシュを照合する。
+    verify_readback: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backup_profiles")
 
@@ -513,9 +529,39 @@ class Backup(Base):
     # JA: アーカイブ暗号化状態フラグおよび保存先別の実ファイル識別子 JSON。
     is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     remote_artifacts_json: Mapped[str] = mapped_column(Text, default="[]", server_default="[]")
+    # EN: "kept" is a normal local archive, "none" exists only at its destinations, and "held" is a temporary local copy
+    #     waiting to be sent again. path identifies the record even when no local file exists.
+    # JA: "kept" は通常のローカル保存、"none" は保存先にだけあるもの、"held" は送り直しを待つ一時的なローカル保管。
+    #     ローカルにファイルがない場合も、path は記録を識別する値として使う。
+    local_state: Mapped[str] = mapped_column(String(16), default="kept", server_default="kept")
+    # EN: "pre_restore" marks the copy made before a restore; empty for ordinary backups.
+    # JA: "pre_restore" は復元の前に作ったコピーを示す。通常のバックアップでは空。
+    purpose: Mapped[str] = mapped_column(String(16), default="", server_default="")
+    # EN: Unfinished uploads that may still exist at a destination, by destination ID. Written only by backup_leftovers.
+    # JA: 保存先に残っている可能性がある書きかけの送信（保存先 ID ごと）。backup_leftovers だけが書き込む。
+    leftovers_json: Mapped[str] = mapped_column(Text, default="", server_default="")
     verification_log: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     server = relationship("MinecraftServer", back_populates="backups")
+
+
+class RetainedBackupConnection(Base):
+    """
+    EN: Connection to a destination that no profile uses any more, kept because some backups exist only there. The row
+        is removed together with the last of those backups.
+    JA: どの設定からも外れたが、そこにしかないバックアップがあるために残している保存先の接続情報。該当するバックアップが
+        なくなると、この行も削除する。
+    """
+
+    __tablename__ = "retained_backup_connections"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    server_id: Mapped[str] = mapped_column(String, ForeignKey("minecraft_servers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(128), default="")
+    storage_type: Mapped[str] = mapped_column(String(16), default="")
+    # EN: One storage target in the format of BackupProfile.storage_targets, with encrypted credentials.
+    # JA: BackupProfile.storage_targets と同じ形式の保存先 1 件。認証情報は暗号化してある。
+    target_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class AutomationProfile(Base):

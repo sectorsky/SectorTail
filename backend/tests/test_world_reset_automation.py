@@ -809,7 +809,7 @@ async def test_manual_start_with_reservation_continues_in_the_background(world, 
     await api.grant("server.lifecycle.start")
     await _reserve(world)
     monkeypatch.setattr(servers, "_assert_server_startable", lambda _server: None)
-    monkeypatch.setattr("services.server_lifecycle_service.find_first_busy_port", lambda _ports: None)
+    monkeypatch.setattr("services.server_lifecycle_service.is_port_in_use", lambda _port: False)
     launched = AsyncMock(return_value=SimpleNamespace(ok=True, message="started"))
     monkeypatch.setattr("services.minecraft_control.perform_server_start", launched)
     response = await api.client.post(f"/api/servers/{SERVER_ID}/start")

@@ -219,7 +219,7 @@ async function main() {
   const frontendPort = await allocateFreePort()
   const proxyPort = await allocateFreePort()
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sectortail-e2e-'))
-  for (const dir of ['data', 'servers', 'backups', 'logs', 'java_runtimes']) {
+  for (const dir of ['data', 'servers', 'backups', 'logs', 'java_runtimes', 'other-disk']) {
     fs.mkdirSync(path.join(tmpRoot, dir), { recursive: true })
   }
 
@@ -246,6 +246,7 @@ async function main() {
       DATA_DIR: dataDir,
       SERVERS_DIR: path.join(tmpRoot, 'servers'),
       BACKUP_DIR: path.join(tmpRoot, 'backups'),
+      BACKUP_ALLOWED_LOCAL_ROOTS: path.join(tmpRoot, 'other-disk'),
       JAVA_DIR: path.join(tmpRoot, 'java_runtimes'),
       LOG_DIR: path.join(tmpRoot, 'logs'),
       CORS_ORIGINS: `http://127.0.0.1:${proxyPort},http://localhost:${proxyPort}`,
